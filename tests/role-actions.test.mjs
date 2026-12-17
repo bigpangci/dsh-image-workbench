@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 
 import {
-  PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk,
+  PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
 import { addRoleRef, createRole, getRole, importLegacyCharacters, listRoles, recordConsistency } from '../lib/roles.js'
-import { generateRoleImage, generateRoleThreeView, runRoleConsistency } from '../lib/role-actions.js'
+import {
+  generateRoleImage, generateRoleThreeView, runRoleConsistency, startRoleConsistencyJob, startRoleGenerationJob,
+} from '../lib/role-actions.js'
+import { getJob } from '../lib/engine.js'
 import { saveEntry } from '../lib/library.js'
 import { findHistory, outputAbs } from '../lib/history.js'
 import { readHistory } from '../lib/history.js'
@@ -80,6 +83,42 @@ test('role reference generation uses appearance params without existing refs', a
     assert.equal(expression.role.refs[2].refRole, '表情')
     assert.ok(mock.requests[2].body.prompt.includes('表情'))
     assert.ok(mock.requests[2].body.prompt.includes('六宫格'))
+  } finally {
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
+test('role generation and consistency run as queued jobs with progress state', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    const role = createRole({ name: '排队角色', appearance: '银发红瞳的少女' })
+    const started = startRoleGenerationJob(role.id, { kind: 'portrait' })
+    assert.ok(started.jobId)
+    assert.equal(started.kind, 'portrait')
+    const job = await waitForJob(getJob, started.jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(job.kind, 'role-generate')
+    assert.equal(job.roleId, role.id)
+    assert.equal(job.roleKind, 'portrait')
+    assert.equal(job.items[0].status, 'done')
+    assert.equal(getRole(role.id).refs.length, 1)
+    assert.equal(getRole(role.id).refs[0].label, '初始参考图')
+
+    const cstarted = startRoleConsistencyJob(role.id)
+    assert.ok(cstarted.jobId)
+    assert.equal(cstarted.count, 2)
+    const cjob = await waitForJob(getJob, cstarted.jobId)
+    assert.equal(cjob.status, 'done')
+    assert.equal(cjob.kind, 'role-consistency')
+    assert.equal(cjob.completed, 2)
+    const updated = getRole(role.id)
+    assert.equal(updated.consistency.status, 'pending')
+    assert.equal(updated.consistency.results.length, 2)
+    assert.equal(updated.consistency.results.every((r) => r.status === 'done'), true)
+    assert.ok(mock.requests.length >= 3)
   } finally {
     await mock.close()
     cleanupRoot(dir)

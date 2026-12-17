@@ -4,7 +4,7 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.12.0`
+- 当前版本： `0.15.0`
 
 ## 一、目标与落地形态
 
@@ -359,6 +359,18 @@ flowchart LR
 - 模式栏始终显示当前模式的简短目标说明，模式标签增加 `title` 悬停说明；自由创作保持完整说明
 - 「设定图」模式更名为「设定图 / 三视图」，目标说明明确角色 / 服饰 / 道具 / 场景任选一个主体；角色库「生成三视图」继续定位为角色资产生产
 
+### M18：性能、可靠性与资产管理优化 — 已完成
+
+- `/compose` 改为只解析参考图元信息，不再读取并 base64 编码图片；前端预览请求使用 AbortController 取消旧请求
+- `history.jsonl` 增加内存索引（文件签名变化才重载）、搜索/状态/收藏过滤、收藏、软删除（图片移入 `.trash/history`）和压缩；历史卡片新增收藏、删除两步确认、复用参数
+- `/file` 改为流式响应并支持 ETag / If-None-Match / Last-Modified 和 1 小时缓存；凭据刷新移出全局请求入口，只保留在配置、状态、测试、生图和角色生成等需要 Key 的路由
+- 前端 Blob URL 缓存改为引用计数 + LRU（应用 160 项 / 128MB，在线图库 180 项 / 80MB），淘汰与清理时调用 `revokeObjectURL`
+- 聊天工具 `image_library` 分类补齐 `hairs` / `poses`，`image_generate` 支持角色库引用 `{ type: 'role', roleId, refId? }`，新增 `role_library` 查询工具；聊天工具生图复用统一并发队列
+- 角色参考图 / 表情组 / 三视图 / 一致性测试改为后台 job（`role-generate` / `role-consistency`），返回 `jobId`，前端轮询进度并支持取消；一致性测试两张图通过队列受控并发，全部完成后由 finalize 写回结果
+- 存储迁移改为 copy → verify → switch pointer → delete old：先复制到目标旁临时目录并逐文件校验，全部成功后切换指针；失败自动清理/回滚，旧数据保持完整
+- 新增 `lib/maintenance.js` 与 `lib/backup.js`：存储占用统计、过期临时文件（24h）与回收站（30 天）清理、两步确认清空回收站；`GET /backup/export` 流式导出包含角色库、素材库和脱敏配置的标准 store ZIP（API Key 不写入）
+- 插件启动后每小时清理一次过期临时参考图；相关单元/接口测试新增 10 项（共 54 项）
+
 ## 七、验证与测试
 
 ### 单元 / 接口测试
@@ -370,7 +382,10 @@ flowchart LR
 - 角色参考生成：外观参数无参考图生成初始参考图、三视图与 3×2 表情组
 - 素材提取授权保护、路径安全和上传限制
 - 存储位置：默认/自定义根目录、独立素材库和输出目录、迁移与非空目标拒绝、环境变量优先级
-- HTTP 路由：state / config / storage / test / upload / compose / file / library / roles / history
+- HTTP 路由：state / config / storage / maintenance / backup / test / upload / compose / file / library / roles / history
+- 图片流式响应 / ETag 304 / `/file` 请求不触发凭据解析
+- 历史索引、搜索/收藏过滤、软删除回收站、JSONL 压缩、后台角色 job、存储统计与清理、ZIP 备份完整性/脱敏
+- 聊天工具 `hairs` / `poses` 分类、角色引用参数与 `role_library`
 - mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
 
 ### UI 验证

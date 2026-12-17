@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -83,6 +83,7 @@ test('storage settings: default root, custom root and independent library/output
     assert.ok(existsSync(path.join(newOut, '2026-01', 'keep.png')))
     assert.ok(existsSync(path.join(workbenchRoot(), 'tmp', `${temp.id}.png`)))
     assert.equal(existsSync(path.join(t.home, 'image-studio', 'workbench')), false)
+    assert.equal(readdirSync(t.base).some((name) => name.includes('.iwb-migrate-')), false)
 
     // 清空覆盖目录，跟随新数据根目录；素材库和图片目录应被迁移回来
     updateStorageSettings({ root: newRoot, libraryDir: '', outputsDir: '', migrate: true })
