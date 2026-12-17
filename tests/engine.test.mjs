@@ -1,0 +1,180 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+
+import {
+  PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
+} from './helpers.mjs'
+import { getJob, planGeneration, startJob, runToolGeneration, cancelJob, abortAllJobs } from '../lib/engine.js'
+import { readHistory } from '../lib/history.js'
+import { outputAbs } from '../lib/history.js'
+import { saveTempRef } from '../lib/refs.js'
+import { getConfig, updateConfig } from '../lib/config.js'
+import { createHandler } from '../lib/http.js'
+
+async function withMock(fn) {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    await fn({ dir, mock })
+  } finally {
+    abortAllJobs()
+    await mock.close()
+    cleanupRoot(dir)
+  }
+}
+
+test('startJob: generates and saves output + history', async () => {
+  await withMock(async ({ mock }) => {
+    const jobId = startJob({ mode: 'free', prompt: '一只猫', aspect: '1:1', resolution: '2K', count: 1 })
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(job.completed, 1)
+    assert.equal(job.failed, 0)
+    assert.equal(job.items.length, 1)
+    assert.equal(job.items[0].status, 'done')
+    assert.ok(job.items[0].historyId)
+    assert.match(job.items[0].filePath, /^\/api\/image-workbench\/file\?h=/)
+
+    const rec = readHistory(10).find((r) => r.id === job.items[0].historyId)
+    assert.equal(rec.status, 'done')
+    assert.ok(rec.files.length === 1)
+    const abs = outputAbs(rec.files[0])
+    assert.ok(existsSync(abs))
+    assert.equal(rec.apiPrompt.length <= getConfig().defaults.promptMaxChars, true)
+    assert.equal(rec.resolution, '2K')
+    assert.equal(rec.aspect, '1:1')
+    assert.equal(mock.requests.length, 1)
+    assert.equal(mock.requests[0].body.size, '2K')
+    assert.ok(mock.requests[0].body.prompt.includes('【画幅：1:1】'))
+  })
+})
+
+test('startJob: count 2 produces 2 independent requests and 2 results', async () => {
+  await withMock(async ({ mock }) => {
+    const jobId = startJob({ mode: 'free', prompt: '两朵花', count: 2 })
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(job.completed, 2)
+    assert.equal(job.items.length, 2)
+    assert.equal(mock.requests.length, 2)
+    const ids = new Set(job.items.map((it) => it.historyId))
+    assert.equal(ids.size, 2)
+  })
+})
+
+test('planGeneration validates required slots and refs max', async () => {
+  await withMock(async () => {
+    assert.throws(() => planGeneration({ mode: 'edit', prompt: '换成红色', refs: [] }), /原图/)
+    assert.throws(() => planGeneration({ mode: 'wardrobe', prompt: '换衣服', refs: [] }), /原图/)
+    const tmp = saveTempRef({ name: 'a.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })
+    const plan = planGeneration({
+      mode: 'edit', prompt: '把背景换成海边',
+      refs: [{ type: 'upload', tmpId: tmp.id, role: 'base', label: '原图' }],
+    })
+    assert.equal(plan.refs.length, 1)
+    assert.match(plan.providerRefs[0].dataUri, /^data:image\/png;base64,/)
+    assert.ok(plan.fullPrompt.includes('图1'))
+  })
+})
+
+test('runToolGeneration works with upload ref and cancellation rejects', async () => {
+  await withMock(async ({ mock }) => {
+    const tmp = saveTempRef({ name: 'base.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })
+    const rec = await runToolGeneration({
+      prompt: '换成蓝色背景',
+      mode: 'edit',
+      refs: [{ type: 'upload', tmpId: tmp.id, role: 'base' }],
+    })
+    assert.equal(rec.status, 'done')
+    assert.ok(rec.files[0])
+    assert.equal(mock.requests.length, 1)
+    assert.ok(mock.requests[0].body.image.startsWith('data:image/png;base64,'))
+
+    const ctrl = new AbortController()
+    ctrl.abort()
+    await assert.rejects(() => runToolGeneration({ prompt: 'x' }, { signal: ctrl.signal }))
+  })
+})
+
+test('cancelJob aborts an in-flight job', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => new Promise(() => {}))
+  configureMockProvider(mock.baseUrl, { concurrency: 1 })
+  try {
+    const jobId = startJob({ mode: 'free', prompt: 'slow', count: 1 })
+    await new Promise((r) => setTimeout(r, 80))
+    assert.equal(cancelJob(jobId), true)
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'cancelled')
+  } finally {
+    abortAllJobs()
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
+test('http handler: state, config, upload-ref, compose, file endpoints', async () => {
+  const dir = makeTempRoot()
+  updateConfig({ providers: { 'ark-seedream': { baseUrl: 'https://example.test/api/v3', model: 'ep-test', apiKey: 'secret-9876' } } })
+  try {
+    const handler = createHandler()
+    const http = await import('node:http')
+    const server = http.createServer((req, res) => { handler(req, res) })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${server.address().port}`
+    try {
+      const state = await fetch(`${base}/api/image-workbench/state`).then((r) => r.json())
+      assert.equal(state.providerId, 'ark-seedream')
+      assert.equal(state.config.providers['ark-seedream'].hasKey, true)
+      assert.equal(state.config.providers['ark-seedream'].apiKey, '')
+      assert.ok(Array.isArray(state.options.modes))
+      assert.ok(state.options.modes.length >= 7)
+
+      const cfg = await fetch(`${base}/api/image-workbench/config`).then((r) => r.json())
+      assert.equal(cfg.config.providers['ark-seedream'].model, 'ep-test')
+
+      const test = await fetch(`${base}/api/image-workbench/config/test`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ probe: false }),
+      }).then((r) => r.json())
+      assert.equal(test.ok, true)
+      assert.equal(test.kind, 'validate')
+
+      const upload = await fetch(`${base}/api/image-workbench/upload-ref`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'cat.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` }),
+      }).then((r) => r.json())
+      assert.equal(upload.ok, true)
+      assert.ok(upload.ref.id.startsWith('ref-'))
+      const fileRes = await fetch(`${base}${upload.ref.urlPath}`)
+      assert.equal(fileRes.status, 200)
+      assert.equal(fileRes.headers.get('content-type'), 'image/png')
+      const bytes = Buffer.from(await fileRes.arrayBuffer())
+      assert.equal(bytes.equals(PNG_1X1), true)
+
+      const compose = await fetch(`${base}/api/image-workbench/compose`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'edit', prompt: '换成海边背景', aspect: '16:9',
+          refs: [{ type: 'upload', tmpId: upload.ref.id, role: 'base' }],
+        }),
+      }).then((r) => r.json())
+      assert.equal(compose.validation.ok, true)
+      assert.ok(compose.fullPrompt.includes('【画幅：16:9】'))
+      assert.ok(compose.apiPrompt.length <= 300)
+
+      const bad = await fetch(`${base}/api/image-workbench/compose`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'edit', prompt: 'x', refs: [] }),
+      }).then((r) => r.json())
+      assert.equal(bad.validation.ok, false)
+      assert.ok(bad.validation.errors.length > 0)
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
+  } finally {
+    cleanupRoot(dir)
+  }
+})

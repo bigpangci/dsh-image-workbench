@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { buildPrompts, flattenRefs, validateMode } from '../lib/prompt.js'
+
+test('validateMode enforces required and requiredAny slots', () => {
+  const edit = validateMode('edit', { base: [] })
+  assert.equal(edit.ok, false)
+  assert.ok(edit.errors.some((e) => e.includes('原图')))
+
+  const wardrobe = validateMode('wardrobe', { base: [{ label: 'a' }], outfit: [] })
+  assert.equal(wardrobe.ok, false)
+  assert.ok(wardrobe.errors.some((e) => e.includes('服饰')))
+
+  const sheet = validateMode('sheet', { character: [{ label: 'x' }] })
+  assert.equal(sheet.ok, true)
+
+  const free = validateMode('free', {})
+  assert.equal(free.ok, true)
+})
+
+test('validateMode rejects more than max refs and multiple base images', () => {
+  const refs = Array.from({ length: 11 }, (_, i) => ({ label: `r${i}` }))
+  const over = validateMode('free', { character: refs }, 10)
+  assert.equal(over.ok, false)
+  assert.ok(over.errors.some((e) => e.includes('超过')))
+  const base = validateMode('edit', { base: [{}, {}] })
+  assert.equal(base.ok, false)
+  assert.ok(base.errors.some((e) => e.includes('只能放 1 张')))
+})
+
+test('buildPrompts: full prompt includes aspect/style/refs; compact respects maxChars', () => {
+  const refs = [
+    { role: 'base', label: '原图', description: '一个站在窗边的蓝发少女，穿着米白色针织毛衣和浅灰短裤，午后阳光从窗帘缝隙照进来，画面温暖柔和' },
+    { role: 'outfit', label: 'JK 短裙', description: '深蓝色水手服上衣与格纹百褶短裙，白色过膝袜，学院风格' },
+  ]
+  const out = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '把衣服换成参考图中的学院制服，保持人物长相、姿势、画面构图和背景不变，注意褶皱和光影自然',
+    refs,
+    style: 'anime',
+    aspect: '3:4',
+    compact: true,
+    maxChars: 120,
+    maxRefs: 10,
+  })
+  assert.equal(out.validation.ok, true)
+  assert.ok(out.fullPrompt.includes('【画幅：3:4】'))
+  assert.ok(out.fullPrompt.includes('日系二次元插画'))
+  assert.ok(out.fullPrompt.includes('图1（原图·原图）'))
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 120, `apiPrompt length ${out.apiPrompt.length} > 120`)
+  assert.ok(out.apiPrompt.includes('3:4'))
+  assert.ok(out.apiPrompt.includes('保持人物与构图'))
+})
+
+test('buildPrompts accepts flat refs and reports empty prompt', () => {
+  const out = buildPrompts({ mode: 'free', prompt: '', refs: [], maxChars: 300, maxRefs: 10 })
+  assert.equal(out.validation.ok, false)
+  assert.ok(out.validation.errors.some((e) => e.includes('写一下')))
+  const flat = flattenRefs([{ role: 'pose', label: 'p' }])
+  assert.equal(flat[0].role, 'pose')
+})
