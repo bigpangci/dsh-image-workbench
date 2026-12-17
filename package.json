@@ -1,6 +1,6 @@
 {
   "name": "dsh-image-workbench",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "description": "图片创作工作台：多模式创作、参考图组合、素材创作与提取、独立角色库与可扩展生图 Provider（首发火山引擎方舟 Seedream 5.5）。",

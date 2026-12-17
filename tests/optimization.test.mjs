@@ -292,7 +292,7 @@ test('backup export returns a store ZIP with roles, library and sanitized config
   })
 })
 
-test('maintenance stats and cleanup remove old temp/trash files only', () => {
+test('maintenance stats and cleanup remove old temp/trash files only', async () => {
   const dir = makeTempRoot()
   try {
     const oldTime = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000)
@@ -316,7 +316,7 @@ test('maintenance stats and cleanup remove old temp/trash files only', () => {
     writeFileSync(path.join(libTrashOld, '01.png'), PNG_1X1)
     utimesSync(libTrashOld, oldTime, oldTime)
 
-    const stats = storageStats()
+    const stats = await storageStats()
     assert.ok(stats.tmp.files >= 2)
     assert.ok(stats.trash.roles.files >= 2)
     assert.ok(stats.trash.library.files >= 1)

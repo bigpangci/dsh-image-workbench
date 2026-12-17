@@ -4,15 +4,15 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.16.1`
+- 当前版本： `0.17.0`
 - 最后更新： `2026-12-17`
 
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材创作 / 角色库
-- 已完成里程碑：M0–M20
-- 自动化测试：65 项全部通过（`npm test`）
-- 最新一轮：M20 修复了 P0 稳定性问题（备份导入安全与事务化、存储迁移空目录与路径交叉、回收站时间戳、跨盘删除）
+- 已完成里程碑：M0–M21
+- 自动化测试：70 项全部通过（`npm test`）
+- 最新一轮：M21 完成 P1 收口（Provider 能力全面驱动、任务生命周期恢复、请求竞态与重复请求收敛、规模化性能优化、主题与键盘可访问性）
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -421,6 +421,16 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 跨盘删除：`lib/library.js` 的 `moveEntryToTrash` 对 `EXDEV/EPERM/EACCES` 回退为复制后删除，失败时清理半成品目标
 - 新增 `tests/p0.test.mjs` 与存储迁移回归用例，测试总额 65 项全部通过
 
+### M21：P1 架构收口、可靠性与性能 — 已完成
+
+- Provider 能力打穿：`config.js` 增加 `capabilitiesOf` / `activeApiKeyEnv`，配置默认值、校验、生成计划、预览、状态接口选项与聊天工具凭据全部按 active provider 驱动；Seedream 能力补充 `maxImagesPerRequest`
+- 前端配置弹窗按 `configDefaults` / `configLimits` 动态渲染 Provider 连接字段，生成参数、分辨率、画幅、格式、背景与文案全面消费 active provider 描述；`maxRefs` 不再取 `providers[0]`
+- 任务生命周期：插件启动回收孤儿 `running` 历史记录；卸载时取消运行中与排队任务；前端保存活动 `jobId` 到 localStorage，刷新或切回工作区后恢复进度；角色任务在卸载 / 切工作区时静默停止轮询而不误报失败；404 与连续失败停止重试并退避
+- 请求竞态与重复请求：历史搜索 / 加载更多、角色搜索 / 加载更多加入序号与 `AbortController`；顶栏刷新统一走 `loadAll()`；角色保存 / 收藏 / 删除 / 引用变更只更新单一角色列表并通过本地回调同步父级，不再重复拉取两套角色摘要；Shelf「生成」标签使用独立的未筛选最近历史
+- 规模化性能：旧角色导入增加已检查标记短路扫描；历史索引缓存搜索文本并由 `queryHistory` 单次遍历完成分页与计数；素材库新增 `GET /library?summary=1&query=&category=&limit=&offset=` 摘要分页接口，前端按页加载；`storageStats()` 改为异步；备份导出异步遍历目录并通过流式读取计算 CRC / 写出 ZIP，不再整文件读入内存
+- 主题与可访问性：`.iwb-toolcard` 与 `.iwb-global-toast` 补齐 CSS 变量与浅色主题；`globalToast` 改用样式类而非硬编码内联色；参考槽位支持 Tab / Enter / 空格与 `aria-pressed`；模式页签使用 tab 语义与方向键切换；分辨率 / 张数 / 画幅 / 透明背景按钮补齐 `aria-pressed`；跨工作区顶栏新增进行中任务状态提示
+- 新增 `tests/p1.test.mjs` 覆盖 Provider 驱动、历史单次查询与孤儿回收、旧角色导入短路、素材库摘要分页、卸载取消任务；测试总额 70 项全部通过
+
 ### Mask / 局部蒙版方案评估 — 暂不实施
 
 - 官方确认：Seedream 5.5 图片生成 API 当前没有独立 `mask` 参数；官方「交互编辑」采用带手绘标记/框选/箭头的图片 + 提示词，5.5 支持多轮编辑一致性、原生 RGBA 与图层拆分
@@ -430,7 +440,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-以下测试均已包含在 `npm test` 中（当前共 65 项）。
+- 以下测试均已包含在 `npm test` 中（当前共 70 项）。
 
 ### 单元 / 接口测试
 
@@ -446,7 +456,8 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 历史索引、搜索/收藏过滤、软删除回收站、JSONL 压缩、后台角色 job、存储统计与清理、ZIP 备份完整性/脱敏
 - 聊天工具 `hairs` / `poses` 分类、角色引用参数与 `role_library`
 - 多 Provider 配置归一化/切换/HTTP 描述符；角色摘要分页与缓存；备份导入合并与配置恢复；历史重试；参考图字节估算与 requestRefs 捕获
-- P0：ZIP 解压限制（单文件/总量/谎报头部）、备份导入预校验事务性、空目标目录存储迁移、新旧路径交叉拒绝、回收站删除时间戳与跨盘删除兜底
+ - P0：ZIP 解压限制（单文件/总量/谎报头部）、备份导入预校验事务性、空目标目录存储迁移、新旧路径交叉拒绝、回收站删除时间戳与跨盘删除兜底
+- P1：Provider 能力/默认值/校验、聊天工具 active provider 凭据刷新、历史单次查询与孤儿 running 回收、旧角色导入标记短路、素材库摘要分页、卸载取消队列任务
 - mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
 
 ### UI 验证
@@ -509,14 +520,6 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 - 结果卡片动作闭环：下载、存为本地素材、设为角色参考、A/B 对比、展示 usage/耗时
 - 提示词模板 / 收藏与全局后台任务中心
 - 备份导出增加「含生成图片/历史」的完整版选项
-
-### 性能与架构向
-
-- Provider 能力打穿：前端 `maxRefs`、提示词文案、设置页默认值/范围/Limits 完全由 active provider 驱动；后端 `validateConfig` 与聊天工具凭据刷新去掉 Seedream 假设
-- 后台任务恢复与轮询收敛：启动时回收孤儿 running 记录、切页静默停止轮询、404/连续失败停止重试
-- 前端请求竞态：历史搜索/加载更多与角色搜索增加请求取消或序号保护；统一刷新入口减少重复请求
-- 规模化性能：角色接口短路旧数据迁移扫描、历史搜索缓存与单次过滤、素材库分页/摘要接口、存储统计异步化
-- 主题与可访问性：聊天工具卡片/globalToast 作用域补齐浅色变量，参考槽位键盘操作与 `aria-pressed`
 
 ### 已评估暂缓
 
