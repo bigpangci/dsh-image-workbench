@@ -5,6 +5,16 @@
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
 - 当前版本： `0.16.1`
+- 最后更新： `2026-12-17`
+
+## 当前状态快览
+
+- 已落地三个工作区：图片创作 / 素材创作 / 角色库
+- 已完成里程碑：M0–M20
+- 自动化测试：65 项全部通过（`npm test`）
+- 最新一轮：M20 修复了 P0 稳定性问题（备份导入安全与事务化、存储迁移空目录与路径交叉、回收站时间戳、跨盘删除）
+- 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
+- 已评估但未排期：见「九、后续可选工作」
 
 ## 一、目标与落地形态
 
@@ -81,19 +91,28 @@ flowchart LR
 {
   id: 'ark-seedream',
   label: '火山引擎方舟 · Seedream 5.5',
+  description: '火山引擎方舟 · Seedream 5.5',
   capabilities: {
     maxRefs: 10,
+    maxImageMB: 30,
     resolutions: ['1K', '1.5K', '2K'],
+    aspects: ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9'],
+    outputFormats: ['png', 'jpeg'],
+    backgrounds: ['opaque', 'transparent', 'auto'],
     supportsTransparent: true,
     supportsGroup: false,
     supportsStreaming: false,
     supportsMask: false
   },
+  configDefaults: { baseUrl, apiKey, apiKeyEnv, model, timeoutSec, retry, concurrency },
+  configLimits: { timeoutSec: { min, max }, retry: { min, max }, concurrency: { min, max } },
   validate(config),
   testConnection(config, options),
   generate({ prompt, refs, options, signal, onEvent })
 }
 ```
+
+Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider` 使用对应配置与能力；每个 Provider 的配置独立保存。当前 Seedream 适配器仍是唯一内置 Provider，其他 Provider 可继续通过 registry 注册扩展。
 
 ### Seedream 5.5 适配器
 
@@ -105,7 +124,7 @@ flowchart LR
 - 结果处理：优先解析 `b64_json` 立即保存；`url` 结果立即下载，避免 24 小时过期
 - 限制处理：单次只生成 1 张，选多张时按 `N` 次独立请求排队；429 / 5xx 退避重试
 
-后续 Provider 在 UI 中保留位置；当前不实现 65535 原生异步任务和 OpenAI 兼容接口。
+后续 Provider 在 UI 中保留位置；当前不实现 65535 原生异步任务和 OpenAI 兼容接口。Provider 的默认连接参数、超时/重试/并发范围、能力声明均以 Provider 导出的配置为准。
 
 ## 四、数据与存储
 
@@ -118,10 +137,11 @@ flowchart LR
   .trash/library/             素材删除回收站
   workbench/
     config.json               Provider 配置（DSH 凭据服务不可用时才保存 Key）
-    history.jsonl             本插件生成历史
+    history.jsonl             本插件生成历史（含状态、收藏、requestRefs、墓碑压缩）
     roles/<roleId>/           角色库：role.json、refs/、versions/
-    .trash/roles/             角色删除回收站
+    .trash/roles/             角色删除回收站（删除时重置时间戳，30 天清理）
     tmp/                      上传的临时参考图（超过 24 小时清理）
+  .trash/history/             历史软删除图片回收站
 ```
 
 存储位置可在设置页修改：
@@ -131,7 +151,9 @@ flowchart LR
 - 生成图片目录可独立设置，留空跟随数据根目录的 `outputs`
 - 指针文件固定在 `<DSH_HOME>/image-workbench-storage.json`
 - 环境变量 `DSH_IMAGE_WORKBENCH_DATA_DIR` 可覆盖数据根目录
-- 修改时可选择迁移现有数据；迁移前校验目标目录（非空则拒绝），跨盘先复制再删除源目录
+- 修改时可选择迁移现有数据；迁移前校验目标目录（支持已存在的空目录，非空则拒绝），跨盘先复制再删除源目录；禁止新旧目录路径交叉复用
+- 备份导出为角色库 + 素材库 + 脱敏配置的标准 store ZIP（不含 API Key、生成图片和历史）
+- 备份导入限制：单文件 64MB / 总量 256MB / 最多 20000 项，解压时有硬上限与 CRC 校验；先完整校验再事务写入，失败清理本次创建的目录并回滚，配置最后应用
 
 ### 模型配置
 
@@ -177,30 +199,37 @@ flowchart LR
 | 接口 | 用途 |
 |---|---|
 | `GET/POST /api/image-workbench/config` | 读取 / 保存配置，Key 脱敏 |
-| `GET/POST /api/image-workbench/storage` | 读取存储位置 / 应用新的存储位置并可选迁移数据 |
 | `POST /api/image-workbench/config/test` | 校验配置 / 测试连接（可选真实探针） |
-| `GET /api/image-workbench/state` | 初始状态与本地概览 |
+| `GET/POST /api/image-workbench/storage` | 读取存储位置 / 应用新的存储位置并可选迁移数据 |
+| `GET /api/image-workbench/maintenance` | 存储占用统计 |
+| `POST /api/image-workbench/maintenance/cleanup` | 清理过期临时文件 / 回收站或清空回收站 |
+| `GET /api/image-workbench/backup/export` | 导出角色库 + 素材库 + 脱敏配置 ZIP |
+| `POST /api/image-workbench/backup/import` | 导入备份 ZIP（预校验、冲突改名合并、失败回滚） |
+| `GET /api/image-workbench/state` | 初始状态、Provider 与本地概览 |
 | `GET /api/image-workbench/library` | 本地素材列表 |
 | `POST /api/image-workbench/library/save` | 保存素材条目 |
-| `PUT/DELETE /api/image-workbench/library/:category/:id` | 编辑 / 删除素材 |
-| `GET /api/image-workbench/file` | 提供本地素材 / 输出 / 角色参考图 |
+| `PUT/DELETE /api/image-workbench/library/:category/:id` | 编辑 / 移入回收站删除素材 |
+| `GET /api/image-workbench/file` | 流式提供本地素材 / 输出 / 角色参考图（ETag） |
 | `POST /api/image-workbench/upload-ref` | 接收临时参考图 |
-| `POST /api/image-workbench/compose` | 组装提示词与参考图 |
+| `POST /api/image-workbench/compose` | 组装提示词与参考图元信息 |
 | `POST /api/image-workbench/workbench/generate` | 创建生成任务 |
 | `GET /api/image-workbench/job?id=...` | 查询任务 |
 | `POST /api/image-workbench/job/cancel` | 取消任务 |
-| `GET /api/image-workbench/history` | 生成历史（支持 `limit` / `offset` / `total`） |
-| `GET/POST /api/image-workbench/roles` | 角色列表 / 新建角色（可携带初始参考图 `refs`） |
+| `GET /api/image-workbench/history` | 生成历史（`limit` / `offset` / `query` / `favorite` / `status`） |
+| `POST /api/image-workbench/history/:id/favorite` | 收藏 / 取消收藏历史 |
+| `POST /api/image-workbench/history/:id/retry` | 重试失败 / 取消任务（使用 requestRefs） |
+| `DELETE /api/image-workbench/history/:id` | 删除历史并把图片移入回收站 |
+| `GET/POST /api/image-workbench/roles` | 角色列表（支持 `summary=1`、搜索、收藏、分页）/ 新建角色（可带初始 `refs`） |
 | `GET/PUT/DELETE /api/image-workbench/roles/:id` | 角色详情 / 更新并生成版本 / 移入回收站 |
-| `POST /api/image-workbench/roles/:id/generate` | 按角色设定生成参考图：`portrait` / `threeView` / `expression` |
+| `POST /api/image-workbench/roles/:id/generate` | 后台生成参考图 / 三视图 / 表情组（返回 jobId） |
 | `POST /api/image-workbench/roles/:id/refs` | 添加参考图 |
 | `DELETE /api/image-workbench/roles/:id/refs/:refId` | 移除参考图 |
 | `POST /api/image-workbench/roles/:id/refs/:refId/primary` | 设置主参考 |
 | `POST /api/image-workbench/roles/:id/favorite` | 收藏切换 |
 | `POST /api/image-workbench/roles/:id/rollback` | 版本回滚 |
 | `GET /api/image-workbench/roles/:id/versions/:version` | 读取版本快照用于对比 |
-| `POST /api/image-workbench/roles/:id/three-view` | 生成三视图 |
-| `POST /api/image-workbench/roles/:id/consistency` | 一致性测试 |
+| `POST /api/image-workbench/roles/:id/three-view` | 兼容接口：生成三视图 |
+| `POST /api/image-workbench/roles/:id/consistency` | 一致性测试（返回 jobId） |
 | `POST /api/image-workbench/roles/:id/consistency/score` | 一致性评分 |
 | `POST /api/image-workbench/roles/import-legacy` | 导入旧人物素材 |
 | `GET /api/image-workbench/roles/trash` | 角色回收站列表 |
@@ -392,7 +421,16 @@ flowchart LR
 - 跨盘删除：`lib/library.js` 的 `moveEntryToTrash` 对 `EXDEV/EPERM/EACCES` 回退为复制后删除，失败时清理半成品目标
 - 新增 `tests/p0.test.mjs` 与存储迁移回归用例，测试总额 65 项全部通过
 
+### Mask / 局部蒙版方案评估 — 暂不实施
+
+- 官方确认：Seedream 5.5 图片生成 API 当前没有独立 `mask` 参数；官方「交互编辑」采用带手绘标记/框选/箭头的图片 + 提示词，5.5 支持多轮编辑一致性、原生 RGBA 与图层拆分
+- 第一阶段（若恢复）：在「局部修改」模式增加前端标注画布（画笔/橡皮/矩形/撤销/清空），把标注合成图作为带标记的 base 发送，并在提示词中自动追加「只修改标记区域、未标记区域保持不变、移除标注痕迹」；标注图持久化到 `workbench/masks` 并写入历史以支持重试
+- 第二阶段（若接真正支持 mask 的 Provider）：Provider 声明 `supportsMask` / `maskEncoding`，后端校验 base 与 mask 尺寸一致并传给 Provider，Seedream 继续保持 `supportsMask: false`
+- 当前决定：用户评估后认为可能用不到，暂不做 UI 和 Provider 改动；未来需要时按上述两阶段接入
+
 ## 七、验证与测试
+
+以下测试均已包含在 `npm test` 中（当前共 65 项）。
 
 ### 单元 / 接口测试
 
@@ -450,12 +488,36 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
    - `dsh-ref-autofill` 声明 `<0.3.0`，不直接依赖旧插件；只参考其 MIT 代码逻辑和远端数据源访问方式，重新适配 DSH 0.3
 
 6. **主题**
-   - 工作台保持深色视觉风格；DSH 浅色主题适配尚未做
+   - 以深色视觉风格为主，同时已完成 DSH 浅色主题适配（M19）；新增样式继续沿用 CSS 变量 + 浅色覆盖规则
+
+7. **Mask / 局部蒙版**
+   - 已评估并暂缓（详见 M20 后的方案记录）；Seedream 5.5 保持 `supportsMask: false`，局部修改继续使用原图 + 精确提示词 + 多轮编辑
+
+8. **P0 稳定性**
+   - 备份导入、存储迁移、回收站清理、跨盘删除已有回归测试保护；后续涉及这些路径的改动必须保持 `npm test` 全绿
 
 ## 九、后续可选工作
 
-- 真实 Seedream 5.5 冒烟（需要用户提供 ARK Key）
+### 待验证
+
+- 真实 Seedream 5.5 冒烟（需要用户提供 ARK Key；配置后运行 `npm run smoke -- --probe`）
+
+### 功能向
+
 - 外部分割 / 透明抠图 Provider（模型级复杂背景）
-- 更多生图 Provider（如支持 mask 的局部重绘模型）
-- 浅色主题视觉适配
-- 大规模素材 / 角色 / 历史图片的进一步性能优化
+- 更多生图 Provider（可通过 registry 接入；支持 mask 的模型按 Mask 方案第二阶段扩展）
+- 结果卡片动作闭环：下载、存为本地素材、设为角色参考、A/B 对比、展示 usage/耗时
+- 提示词模板 / 收藏与全局后台任务中心
+- 备份导出增加「含生成图片/历史」的完整版选项
+
+### 性能与架构向
+
+- Provider 能力打穿：前端 `maxRefs`、提示词文案、设置页默认值/范围/Limits 完全由 active provider 驱动；后端 `validateConfig` 与聊天工具凭据刷新去掉 Seedream 假设
+- 后台任务恢复与轮询收敛：启动时回收孤儿 running 记录、切页静默停止轮询、404/连续失败停止重试
+- 前端请求竞态：历史搜索/加载更多与角色搜索增加请求取消或序号保护；统一刷新入口减少重复请求
+- 规模化性能：角色接口短路旧数据迁移扫描、历史搜索缓存与单次过滤、素材库分页/摘要接口、存储统计异步化
+- 主题与可访问性：聊天工具卡片/globalToast 作用域补齐浅色变量，参考槽位键盘操作与 `aria-pressed`
+
+### 已评估暂缓
+
+- Mask / 局部蒙版：方案已记录，当前不做（用户表示可能用不到）
