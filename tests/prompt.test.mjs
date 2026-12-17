@@ -54,6 +54,20 @@ test('buildPrompts: full prompt includes aspect/style/refs; compact respects max
   assert.ok(out.apiPrompt.includes('保持人物与构图'))
 })
 
+test('edit and wardrobe accept an optional character reference', () => {
+  const refs = [
+    { role: 'base', label: '原图', description: '街拍人物' },
+    { role: 'character', label: '小鱼', description: '蓝发少女，金色瞳孔，猫尾' },
+    { role: 'outfit', label: 'JK 短裙', description: '水手服与百褶裙' },
+  ]
+  assert.equal(validateMode('edit', { base: refs.slice(0, 1), character: refs.slice(1, 2) }).ok, true)
+  assert.equal(validateMode('wardrobe', { base: refs.slice(0, 1), character: refs.slice(1, 2), outfit: refs.slice(2) }).ok, true)
+  const out = buildPrompts({ mode: 'wardrobe', prompt: '把衣服换成参考图中的服饰', refs, maxChars: 600 })
+  assert.equal(out.validation.ok, true)
+  assert.ok(out.fullPrompt.includes('图2（角色·小鱼）：蓝发少女'))
+  assert.ok(out.refs.some((r) => r.role === 'character'))
+})
+
 test('buildPrompts accepts flat refs and reports empty prompt', () => {
   const out = buildPrompts({ mode: 'free', prompt: '', refs: [], maxChars: 300, maxRefs: 10 })
   assert.equal(out.validation.ok, false)
