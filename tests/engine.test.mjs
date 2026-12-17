@@ -153,7 +153,9 @@ test('http handler: state, config, upload-ref, compose, file endpoints', async (
       assert.equal(state.config.providers['ark-seedream'].hasKey, true)
       assert.equal(state.config.providers['ark-seedream'].apiKey, '')
       assert.ok(Array.isArray(state.options.modes))
-      assert.ok(state.options.modes.length >= 7)
+      assert.equal(state.options.modes.length, 6)
+      assert.equal(state.options.modes.some((m) => m.id === 'style'), false)
+      assert.equal(state.options.modes.some((m) => m.id === 'edit'), true)
 
       const cfg = await fetch(`${base}/api/image-workbench/config`).then((r) => r.json())
       assert.equal(cfg.config.providers['ark-seedream'].model, 'ep-test')
