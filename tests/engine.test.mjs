@@ -114,6 +114,9 @@ test('runToolGeneration works with upload ref and cancellation rejects', async (
     assert.ok(rec.files[0])
     assert.equal(mock.requests.length, 1)
     assert.ok(mock.requests[0].body.image.startsWith('data:image/png;base64,'))
+    assert.equal(rec.requestRefs.length, 1)
+    assert.equal(rec.requestRefs[0].type, 'upload')
+    assert.equal(rec.requestRefs[0].tmpId, tmp.id)
 
     const ctrl = new AbortController()
     ctrl.abort()

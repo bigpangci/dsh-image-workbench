@@ -6,6 +6,7 @@ import {
   __resetConfigCacheForTest, getConfig, loadConfig, normalizeConfig, publicConfig,
   resolveProviderConfig, resolveProviderKey, updateConfig, validateConfig,
 } from '../lib/config.js'
+import { registerProvider } from '../lib/providers/registry.js'
 import { readFileSync } from 'node:fs'
 import { configPath } from '../lib/paths.js'
 
@@ -95,5 +96,70 @@ test('API key falls back to env when config key is empty', () => {
     // 非法环境变量名回退到默认 ARK_API_KEY
     const bad = normalizeConfig({ providers: { 'ark-seedream': { apiKeyEnv: 'BAD-NAME' } } })
     assert.equal(bad.providers['ark-seedream'].apiKeyEnv, 'ARK_API_KEY')
+  } finally { cleanupRoot(dir) }
+})
+
+test('multi-provider config: normalization, activeProvider, patch and persistence', () => {
+  const dir = makeTempRoot()
+  try {
+    registerProvider({
+      id: 'mock-provider',
+      label: 'Mock Provider',
+      description: '测试用第二 Provider',
+      capabilities: { maxRefs: 4, supportsTransparent: false },
+      configDefaults: {
+        baseUrl: 'https://mock.example/v1', apiKey: '', apiKeyEnv: 'MOCK_PROVIDER_KEY',
+        model: 'mock-1', timeoutSec: 60, retry: 2, concurrency: 3,
+      },
+      configLimits: {
+        timeoutSec: { min: 10, max: 120 },
+        retry: { min: 0, max: 3 },
+        concurrency: { min: 1, max: 4 },
+      },
+      async generate() { return { images: [] } },
+    })
+    const c = normalizeConfig({
+      activeProvider: 'mock-provider',
+      providers: {
+        'ark-seedream': { model: 'ark-x', apiKey: 'ark-key-1' },
+        'mock-provider': { model: 'mock-2', apiKey: 'mock-key-2', timeoutSec: 999, retry: 9 },
+      },
+    })
+    assert.equal(c.activeProvider, 'mock-provider')
+    assert.equal(c.providers['ark-seedream'].model, 'ark-x')
+    assert.equal(c.providers['ark-seedream'].apiKey, 'ark-key-1')
+    assert.equal(c.providers['mock-provider'].model, 'mock-2')
+    assert.equal(c.providers['mock-provider'].timeoutSec, 120)
+    assert.equal(c.providers['mock-provider'].retry, 3)
+    assert.equal(c.providers['mock-provider'].apiKeyEnv, 'MOCK_PROVIDER_KEY')
+
+    updateConfig({
+      activeProvider: 'mock-provider',
+      providers: {
+        'ark-seedream': { apiKey: 'ark-key-1' },
+        'mock-provider': { apiKey: 'mock-key-2' },
+      },
+    })
+    updateConfig({
+      activeProvider: 'mock-provider',
+      providers: {
+        'ark-seedream': { model: 'ark-y' },
+        'mock-provider': { model: 'mock-z' },
+      },
+      defaults: { promptMaxChars: 500 },
+    })
+    const saved = loadConfig()
+    assert.equal(saved.activeProvider, 'mock-provider')
+    assert.equal(saved.providers['ark-seedream'].model, 'ark-y')
+    assert.equal(saved.providers['ark-seedream'].apiKey, 'ark-key-1')
+    assert.equal(saved.providers['mock-provider'].model, 'mock-z')
+    assert.equal(saved.defaults.promptMaxChars, 500)
+    const pub = publicConfig(saved)
+    assert.equal(pub.providers['mock-provider'].hasKey, true)
+    assert.equal(pub.providers['ark-seedream'].hasKey, true)
+    assert.equal(validateConfig(saved, {}).some((e) => e.includes('API Key')), false)
+
+    updateConfig({ activeProvider: 'ark-seedream' })
+    assert.equal(getConfig().activeProvider, 'ark-seedream')
   } finally { cleanupRoot(dir) }
 })

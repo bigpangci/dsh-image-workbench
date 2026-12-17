@@ -6,12 +6,12 @@ import path from 'node:path'
 
 import { __test as hostTest, apply } from '../lib/index.js'
 import { crc32 } from '../lib/backup.js'
-import { updateConfig } from '../lib/config.js'
+import { getConfig, updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
 import { appendHistory, compactHistory, countHistory, deleteHistory, findHistory, readHistory, setHistoryFavorite } from '../lib/history.js'
 import { cleanupMaintenance, storageStats } from '../lib/maintenance.js'
 import { tmpRoot, outputsRoot, studioRoot, workbenchRoot } from '../lib/paths.js'
-import { resolveRef, resolveRefMeta, saveTempRef } from '../lib/refs.js'
+import { MAX_TOTAL_REF_BYTES, estimateDataUrlBytes, resolveRef, resolveRefMeta, saveTempRef } from '../lib/refs.js'
 import { createRole, getRole, roleLibraryText } from '../lib/roles.js'
 import { saveEntry } from '../lib/library.js'
 import {
@@ -63,6 +63,8 @@ test('ref metadata resolution does not read image bytes; full resolve keeps data
     assert.equal(meta.source.tmpId, ref.id)
     const full = resolveRef({ type: 'upload', tmpId: ref.id, role: 'base', name: 'meta.png' })
     assert.match(full.dataUri, /^data:image\/png;base64,/)
+    assert.equal(estimateDataUrlBytes(full.dataUri), PNG_1X1.length)
+    assert.ok(MAX_TOTAL_REF_BYTES >= 32 * 1024 * 1024)
   } finally { cleanupRoot(dir) }
 })
 
@@ -194,6 +196,70 @@ test('HTTP role generation returns a queued jobId and completes asynchronously',
       const updated = getRole(role.id)
       assert.equal(updated.refs.length, 1)
       assert.equal(updated.refs[0].label, '表情组')
+    })
+  } finally {
+    await mock.close()
+  }
+})
+
+test('backup import merges roles/library with conflict rename and restores sanitized config', async () => {
+  await withServer(async ({ base }) => {
+    updateConfig({ providers: { 'ark-seedream': { baseUrl: 'https://example.test/api/v3', model: 'ep-exported', apiKey: 'secret-keep' } } })
+    saveEntry({ category: 'outfits', name: '导入外套', images: [{ dataUrl: PNG_DATA_URL }] })
+    createRole({ name: '导入角色', appearance: '银发' })
+    const backupBuf = Buffer.from(await (await fetch(`${base}/api/image-workbench/backup/export`)).arrayBuffer())
+    updateConfig({ providers: { 'ark-seedream': { model: 'ep-changed' } } })
+    const imported = await fetch(`${base}/api/image-workbench/backup/import`, {
+      method: 'POST', headers: { 'content-type': 'application/zip' }, body: backupBuf,
+    }).then((r) => r.json())
+    assert.equal(imported.ok, true)
+    assert.equal(imported.rolesImported, 1)
+    assert.equal(imported.libraryImported, 1)
+    assert.equal(imported.configImported, true)
+    assert.equal(getConfig().providers['ark-seedream'].model, 'ep-exported')
+    assert.equal(getConfig().providers['ark-seedream'].apiKey, 'secret-keep')
+
+    const roles = await fetch(`${base}/api/image-workbench/roles?summary=1&limit=10`).then((r) => r.json())
+    assert.equal(roles.total, 2)
+    assert.equal(roles.roles.some((r) => r.name.includes('（导入）')), true)
+    const library = await fetch(`${base}/api/image-workbench/library`).then((r) => r.json())
+    assert.equal(library.entries.outfits.length, 2)
+  })
+})
+
+test('history retry requeues stored requests and rejects legacy refs without source', async () => {
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  try {
+    await withServer(async ({ base }) => {
+      configureMockProvider(mock.baseUrl)
+      appendHistory({
+        id: 'retry-ok', status: 'failed', mode: 'free', prompt: '重试的猫',
+        aspect: '1:1', resolution: '1K', outputFormat: 'png', background: 'opaque',
+        watermark: false, refs: [], requestRefs: [], files: [], error: 'old fail',
+      })
+      const started = await fetch(`${base}/api/image-workbench/history/retry-ok/retry`, { method: 'POST' }).then((r) => r.json())
+      assert.equal(started.ok, true)
+      assert.ok(started.jobId)
+      let job = null
+      for (let i = 0; i < 100; i++) {
+        job = await fetch(`${base}/api/image-workbench/job?id=${encodeURIComponent(started.jobId)}`).then((r) => r.json())
+        if (job.status !== 'running') break
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      assert.equal(job.status, 'done')
+      const done = readHistory(20).filter((r) => r.prompt === '重试的猫' && r.status === 'done')
+      assert.equal(done.length, 1)
+      assert.equal(mock.requests.at(-1).body.prompt.includes('重试的猫'), true)
+
+      appendHistory({
+        id: 'retry-legacy', status: 'failed', mode: 'edit', prompt: '旧图',
+        refs: [{ index: 0, role: 'base', label: '原图', description: '' }],
+        files: [], error: 'fail',
+      })
+      const legacy = await fetch(`${base}/api/image-workbench/history/retry-legacy/retry`, { method: 'POST' })
+      assert.equal(legacy.status, 409)
+      const legacyBody = await legacy.json()
+      assert.match(legacyBody.error, /参考图来源/)
     })
   } finally {
     await mock.close()

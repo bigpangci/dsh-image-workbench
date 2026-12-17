@@ -4,7 +4,7 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.15.0`
+- 当前版本： `0.16.0`
 
 ## 一、目标与落地形态
 
@@ -371,6 +371,19 @@ flowchart LR
 - 新增 `lib/maintenance.js` 与 `lib/backup.js`：存储占用统计、过期临时文件（24h）与回收站（30 天）清理、两步确认清空回收站；`GET /backup/export` 流式导出包含角色库、素材库和脱敏配置的标准 store ZIP（API Key 不写入）
 - 插件启动后每小时清理一次过期临时参考图；相关单元/接口测试新增 10 项（共 54 项）
 
+### M19：界面、扩展性与体验收尾 — 已完成
+
+- 创作台 `Shelf` / `SlotGrid` / `PromptPanel` / `ResultsPanel` / `HistoryCard` / `ConfigModal` 使用 `React.memo`，事件处理通过 `useStableCallback` 保持引用稳定，输入提示词不再触发素材与历史列表重复渲染
+- 弹窗（模型配置、素材编辑、角色版本对比/回收站、图片预览）接入 `useDialogA11y`：打开自动聚焦、Tab 焦点循环、Esc 关闭、关闭后恢复焦点，并补 `aria-modal` / `aria-labelledby` / `aria-label`
+- 角色卡片支持键盘聚焦和 Enter/空格选择；增加全局 `:focus-visible` 焦点样式与 `prefers-reduced-motion` 降级动画
+- 根据 DSH 主题状态（`body[data-ds-dark-theme]` 是否存在）自动切换深色 / 浅色配色，覆盖主面板、按钮、输入框、弹窗、历史、角色库与提示条
+- 参考图上传前在浏览器端压缩：最长边 2048px、超过 3MB 非 PNG 转 JPEG、保留 PNG 透明；服务端 `planGeneration` 按 data URL 估算并限制单次参考图总大小 48MB（超限返回 413）
+- 配置层改为 Provider 驱动：Provider 模块声明 `configDefaults` / `configLimits` / `capabilities` / `description`；`normalizeConfig`、`applyConfigPatch`、`publicConfig`、HTTP 配置与测试接口均按 `activeProvider` 工作；设置页根据 Provider 列表渲染选择器和卡片，保存所有 Provider 独立配置
+- 角色库新增 `listRoleSummaries` 轻量缓存接口（`/roles?summary=1&query=&favorite=&limit=&offset=`），按 `role.json` 签名失效；角色工作区改为服务端搜索/分页（每页 40，可加载更多）+ 按需 `GET /roles/:id` 详情；聊天工具 `role_library` 也复用摘要缓存
+- 备份导出新增配套 `POST /backup/import`：解析 store/deflate ZIP、校验路径/CRC/大小，角色与素材冲突自动改名合并，脱敏配置可恢复但保留已有 API Key；设置页新增「导入备份（ZIP）」
+- 历史记录在生成时保存 `requestRefs` 参考图来源；`POST /history/:id/retry` 可重放失败/取消任务的原始提示词、参数与参考图，旧记录缺少来源时返回 409 并提示使用「复用参数」；历史卡片新增「重试」按钮
+- 测试总额 59 项，全部通过；新增多 Provider HTTP 配置测试、角色摘要分页/缓存测试、备份导入测试、历史重试测试与参考图预算测试
+
 ## 七、验证与测试
 
 ### 单元 / 接口测试
@@ -386,6 +399,7 @@ flowchart LR
 - 图片流式响应 / ETag 304 / `/file` 请求不触发凭据解析
 - 历史索引、搜索/收藏过滤、软删除回收站、JSONL 压缩、后台角色 job、存储统计与清理、ZIP 备份完整性/脱敏
 - 聊天工具 `hairs` / `poses` 分类、角色引用参数与 `role_library`
+- 多 Provider 配置归一化/切换/HTTP 描述符；角色摘要分页与缓存；备份导入合并与配置恢复；历史重试；参考图字节估算与 requestRefs 捕获
 - mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
 
 ### UI 验证

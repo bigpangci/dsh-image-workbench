@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
-  addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleTrash, listRoles, removeRoleRef,
+  addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleSummaries, listRoleTrash, listRoles, removeRoleRef,
   restoreRole, roleRefDescription, roleRefFile, rollbackRole, setFavorite, setPrimaryRef, updateRole,
 } from '../lib/roles.js'
 import { saveEntry } from '../lib/library.js'
@@ -157,6 +157,43 @@ test('role creation accepts initial reference images', () => {
     const before = listRoles().length
     assert.throws(() => createRole({ name: '坏参考', refs: [{ dataUrl: 'nope' }] }), /data URL/)
     assert.equal(listRoles().length, before)
+  } finally { cleanupRoot(dir) }
+})
+
+test('role summaries: lightweight fields, query/favorite filters, pagination and cache invalidation', () => {
+  const dir = makeTempRoot()
+  try {
+    const a = createRole({ name: '霜蓝', appearance: '蓝发少女', tags: '冷色', favorite: true })
+    const b = createRole({ name: '赤羽', appearance: '红发剑士', tags: '暖色' })
+    const c = createRole({ name: '旧名字', appearance: '绿发旅人', tags: '自然' })
+    addRoleRef(b.id, { label: '主参考', refRole: '脸部', dataUrl, primary: true })
+
+    const page = listRoleSummaries({ limit: 2, offset: 0 })
+    assert.equal(page.total, 3)
+    assert.equal(page.roles.length, 2)
+    assert.equal(Array.isArray(page.roles[0].refs), false)
+    assert.equal(Object.hasOwn(page.roles[0], 'persona'), false)
+
+    const filtered = listRoleSummaries({ query: '红发', limit: 10 })
+    assert.equal(filtered.total, 1)
+    assert.equal(filtered.roles[0].id, b.id)
+    assert.equal(filtered.roles[0].refsCount, 1)
+    assert.equal(filtered.roles[0].primaryRef.label, '主参考')
+    assert.ok(filtered.roles[0].description.includes('红发剑士'))
+
+    const favs = listRoleSummaries({ favorite: true, limit: 10 })
+    assert.equal(favs.total, 1)
+    assert.equal(favs.roles[0].id, a.id)
+
+    const second = listRoleSummaries({ limit: 2, offset: 2 })
+    assert.equal(second.roles.length, 1)
+    assert.ok([a.id, b.id, c.id].includes(second.roles[0].id))
+
+    updateRole(c.id, { name: '新名字' }, '改名')
+    const updated = listRoleSummaries({ query: '新名字', limit: 10 })
+    assert.equal(updated.total, 1)
+    assert.equal(updated.roles[0].id, c.id)
+    assert.equal(listRoleSummaries({ query: '旧名字' }).total, 0)
   } finally { cleanupRoot(dir) }
 })
 
