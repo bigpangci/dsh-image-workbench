@@ -4,7 +4,7 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.9.0`
+- 当前版本： `0.10.0`
 
 ## 一、目标与落地形态
 
@@ -190,7 +190,7 @@ flowchart LR
 | `GET /api/image-workbench/job?id=...` | 查询任务 |
 | `POST /api/image-workbench/job/cancel` | 取消任务 |
 | `GET /api/image-workbench/history` | 生成历史（支持 `limit` / `offset` / `total`） |
-| `GET/POST /api/image-workbench/roles` | 角色列表 / 新建角色 |
+| `GET/POST /api/image-workbench/roles` | 角色列表 / 新建角色（可携带初始参考图 `refs`） |
 | `GET/PUT/DELETE /api/image-workbench/roles/:id` | 角色详情 / 更新并生成版本 / 移入回收站 |
 | `POST /api/image-workbench/roles/:id/generate` | 按角色设定生成参考图：`portrait` / `threeView` / `expression` |
 | `POST /api/image-workbench/roles/:id/refs` | 添加参考图 |
@@ -291,6 +291,13 @@ flowchart LR
 - 无参考图时按 `appearance` 等角色设定文字生成；有参考图时自动带入保持一致性
 - 生成结果自动加入参考图、必要时设为主参考，并产生版本快照
 - 已锁定角色拒绝生成；一致性测试仍要求至少一张参考图
+
+### M10：角色创建上传参考图 — 已完成
+
+- 新建角色时可上传最多 6 张参考图，支持主参考、标签、移除
+- 创建后可选择生成初始参考图 / 三视图 / 表情组；上传参考图默认三视图，不上传默认参考图
+- `POST /roles` 支持直接携带初始参考图（与角色一起写入 v1，非法图片不创建角色）
+- 已上传参考图时生成会带入参考图保持一致性；生成结果继续追加参考图和版本
 
 ## 七、验证与测试
 

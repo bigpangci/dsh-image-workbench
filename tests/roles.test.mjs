@@ -135,6 +135,31 @@ test('deleted roles go to trash and can be listed and restored', () => {
   } finally { cleanupRoot(dir) }
 })
 
+test('role creation accepts initial reference images', () => {
+  const dir = makeTempRoot()
+  try {
+    const created = createRole({
+      name: '参考创建',
+      appearance: '银发少女',
+      refs: [
+        { dataUrl, name: 'front.png', label: '正面', refRole: '脸部' },
+        { dataUrl, name: 'side.png', label: '侧面', refRole: '参考图', primary: true },
+        { dataUrl, name: 'extra.png', label: '多余主参考', refRole: '参考图', primary: true },
+      ],
+    })
+    assert.equal(created.refs.length, 3)
+    assert.equal(created.versions.length, 1)
+    assert.equal(created.versions[0].note, '初始角色设定与参考图')
+    assert.equal(created.refs.find((r) => r.primary).label, '侧面')
+    assert.ok(roleRefFile(created.id, created.refs[0].id))
+    assert.ok(roleRefFile(created.id, created.refs[1].id))
+
+    const before = listRoles().length
+    assert.throws(() => createRole({ name: '坏参考', refs: [{ dataUrl: 'nope' }] }), /data URL/)
+    assert.equal(listRoles().length, before)
+  } finally { cleanupRoot(dir) }
+})
+
 test('role APIs validate inputs and missing ids', () => {
   const dir = makeTempRoot()
   try {
