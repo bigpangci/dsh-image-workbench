@@ -4,7 +4,7 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.7.1`
+- 当前版本： `0.8.0`
 
 ## 一、目标与落地形态
 
@@ -109,7 +109,7 @@ flowchart LR
 
 ## 四、数据与存储
 
-实际路径：
+默认路径：
 
 ```text
 <DSH_HOME>/image-studio/
@@ -123,6 +123,15 @@ flowchart LR
     .trash/roles/             角色删除回收站
     tmp/                      上传的临时参考图（超过 24 小时清理）
 ```
+
+存储位置可在设置页修改：
+
+- 数据根目录默认 `<DSH_HOME>/image-studio`
+- 本地素材库目录可独立设置，留空跟随数据根目录的 `library`
+- 生成图片目录可独立设置，留空跟随数据根目录的 `outputs`
+- 指针文件固定在 `<DSH_HOME>/image-workbench-storage.json`
+- 环境变量 `DSH_IMAGE_WORKBENCH_DATA_DIR` 可覆盖数据根目录
+- 修改时可选择迁移现有数据；迁移前校验目标目录（非空则拒绝），跨盘先复制再删除源目录
 
 ### 模型配置
 
@@ -168,6 +177,7 @@ flowchart LR
 | 接口 | 用途 |
 |---|---|
 | `GET/POST /api/image-workbench/config` | 读取 / 保存配置，Key 脱敏 |
+| `GET/POST /api/image-workbench/storage` | 读取存储位置 / 应用新的存储位置并可选迁移数据 |
 | `POST /api/image-workbench/config/test` | 校验配置 / 测试连接（可选真实探针） |
 | `GET /api/image-workbench/state` | 初始状态与本地概览 |
 | `GET /api/image-workbench/library` | 本地素材列表 |
@@ -264,6 +274,14 @@ flowchart LR
 - 真实 Seedream 冒烟脚本
 - GitHub Release / tarball 发布
 
+### M8：可配置存储位置 — 已完成
+
+- 设置页新增「存储位置」
+- 支持独立配置数据根目录、本地素材库目录、生成图片目录
+- 支持迁移现有数据；目标目录非空保护；跨盘 rename/复制回退
+- 指针文件固定在 `<DSH_HOME>/image-workbench-storage.json`
+- `DSH_IMAGE_WORKBENCH_DATA_DIR` 环境变量可覆盖数据根目录
+
 ## 七、验证与测试
 
 ### 单元 / 接口测试
@@ -273,7 +291,8 @@ flowchart LR
 - 各创作模式提示词模板与精简规则
 - 角色版本快照、回滚、质量检查、锁定保护
 - 素材提取授权保护、路径安全和上传限制
-- HTTP 路由：state / config / test / upload / compose / file / library / roles / history
+- 存储位置：默认/自定义根目录、独立素材库和输出目录、迁移与非空目标拒绝、环境变量优先级
+- HTTP 路由：state / config / storage / test / upload / compose / file / library / roles / history
 - mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
 
 ### UI 验证
