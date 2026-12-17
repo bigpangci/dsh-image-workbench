@@ -5,7 +5,7 @@ import path from 'node:path'
 
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
-  CATEGORIES, categoryDir, getEntry, imagePath, saveEntry, scanAll,
+  CATEGORIES, categoryDir, deleteEntry, getEntry, imagePath, saveEntry, scanAll, updateEntry,
 } from '../lib/library.js'
 
 const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
@@ -56,6 +56,30 @@ test('saveEntry supports new hair/pose categories and deduplicates names', () =>
     assert.ok(getEntry('hairs', a.id))
     const p = saveEntry({ category: 'poses', name: '回眸站姿', images: [{ name: 'p', dataUrl }] })
     assert.ok(getEntry('poses', p.id))
+  } finally { cleanupRoot(dir) }
+})
+
+test('updateEntry edits metadata and deleteEntry moves asset to trash', () => {
+  const dir = makeTempRoot()
+  try {
+    const saved = saveEntry({
+      category: 'outfits', name: '旧名字', tags: 'a, b', description: '旧描述',
+      images: [{ name: '上衣', dataUrl }], pieces: [{ name: '上衣', label: '上装', cutout: true }],
+    })
+    const updated = updateEntry('outfits', saved.id, { name: '新名字', tags: '学院, 套装', description: '新描述' })
+    assert.equal(updated.name, '新名字')
+    assert.deepEqual(updated.tags, ['学院', '套装'])
+    assert.equal(updated.description, '新描述')
+    assert.equal(updated.pieces[0].cutout, true)
+    assert.equal(getEntry('outfits', saved.id).name, '新名字')
+
+    const removed = deleteEntry('outfits', saved.id)
+    assert.equal(removed.ok, true)
+    assert.equal(getEntry('outfits', saved.id), null)
+    assert.equal(existsSync(removed.trash), true)
+    assert.throws(() => deleteEntry('outfits', saved.id), /不存在/)
+    assert.throws(() => updateEntry('outfits', saved.id, { name: 'x' }), /不存在/)
+    assert.throws(() => updateEntry('nope', saved.id, { name: 'x' }), /未知的库/)
   } finally { cleanupRoot(dir) }
 })
 

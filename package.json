@@ -1,6 +1,6 @@
 {
   "name": "dsh-image-workbench",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "图片创作工作台：多模式创作、参考图组合、素材库与可扩展生图 Provider（首发火山引擎方舟 Seedream 5.5）。",
@@ -34,6 +34,7 @@
   },
   "files": [
     "lib",
+    "scripts",
     "locale",
     "cordis.patch.yml",
     "icon.svg",
@@ -56,6 +57,7 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check lib/client.js"
+    "check": "node --check lib/client.js",
+    "smoke": "node scripts/smoke-seedream.mjs"
   }
 }

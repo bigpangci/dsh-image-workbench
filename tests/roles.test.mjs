@@ -4,9 +4,10 @@ import { existsSync } from 'node:fs'
 
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
-  addRoleRef, createRole, deleteRole, getRole, listRoles, removeRoleRef,
-  roleRefDescription, roleRefFile, rollbackRole, setFavorite, setPrimaryRef, updateRole,
+  addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleTrash, listRoles, removeRoleRef,
+  restoreRole, roleRefDescription, roleRefFile, rollbackRole, setFavorite, setPrimaryRef, updateRole,
 } from '../lib/roles.js'
+import { saveEntry } from '../lib/library.js'
 import { resolveRef } from '../lib/refs.js'
 
 const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
@@ -70,6 +71,66 @@ test('role lifecycle: create, update versions, refs, rollback, favorite, delete'
     assert.equal(deleteRole(created.id).ok, true)
     assert.equal(getRole(created.id), null)
     assert.equal(listRoles().some((r) => r.id === created.id), false)
+  } finally { cleanupRoot(dir) }
+})
+
+test('role version snapshots are readable and default outfit links to library asset', () => {
+  const dir = makeTempRoot()
+  try {
+    const outfit = saveEntry({ category: 'outfits', name: '学院制服', description: '深蓝水手服', images: [{ name: 'a', dataUrl }] })
+    const role = createRole({ name: '服饰联动', defaultOutfitId: outfit.id, defaultOutfit: '旧文本' })
+    updateRole(role.id, { face: '鹅蛋脸' }, 'v2 note')
+    const v1 = getRoleVersion(role.id, 'v1')
+    assert.equal(v1.name, '服饰联动')
+    assert.equal(v1.face, '')
+    assert.equal(v1.defaultOutfitId, outfit.id)
+    assert.equal(getRoleVersion(role.id, 'v2').face, '鹅蛋脸')
+    const desc = roleRefDescription(getRole(role.id))
+    assert.ok(desc.includes('学院制服'))
+    assert.ok(desc.includes('深蓝水手服'))
+    assert.throws(() => getRoleVersion(role.id, 'v99'), /不存在/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('locked roles reject edits, ref changes and rollback until unlocked', () => {
+  const dir = makeTempRoot()
+  try {
+    const locked = createRole({ name: '锁定角色', status: '已锁定', face: '圆脸' })
+    assert.throws(() => updateRole(locked.id, { face: '长脸' }), /已锁定/)
+    assert.throws(() => addRoleRef(locked.id, { label: 'a', dataUrl }), /已锁定/)
+    assert.throws(() => removeRoleRef(locked.id, 'ref-missing'), /已锁定/)
+    assert.equal(getRole(locked.id).face, '圆脸')
+    const unlocked = updateRole(locked.id, { status: '可用', face: '长脸' })
+    assert.equal(unlocked.status, '可用')
+    assert.equal(unlocked.face, '长脸')
+    const relocked = updateRole(unlocked.id, { status: '已锁定' })
+    assert.equal(relocked.status, '已锁定')
+    assert.throws(() => rollbackRole(relocked.id, 'v1'), /已锁定/)
+    // 收藏仍允许（不改变角色设定）
+    const fav = setFavorite(relocked.id, true)
+    assert.equal(fav.favorite, true)
+  } finally { cleanupRoot(dir) }
+})
+
+test('deleted roles go to trash and can be listed and restored', () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '回收测试角色', tags: '回收, 测试' })
+    addRoleRef(role.id, { label: '脸部', refRole: '脸部', dataUrl, primary: true })
+    deleteRole(role.id)
+    const trash = listRoleTrash()
+    assert.equal(trash.length, 1)
+    assert.equal(trash[0].name, '回收测试角色')
+    assert.equal(trash[0].refs, 1)
+    assert.equal(getRole(role.id), null)
+
+    const restored = restoreRole(trash[0].trashId)
+    assert.equal(restored.id, role.id)
+    assert.equal(restored.name, '回收测试角色')
+    assert.equal(restored.refs.length, 1)
+    assert.equal(listRoleTrash().length, 0)
+    assert.throws(() => restoreRole(trash[0].trashId), /不存在/)
+    assert.throws(() => restoreRole('../bad'), /非法/)
   } finally { cleanupRoot(dir) }
 })
 
