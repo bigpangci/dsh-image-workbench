@@ -1,0 +1,3491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片创作工作台 · 预览</title>
+<style>
+  :root {
+    --bg: #0b0e13;
+    --bg-soft: #0f141c;
+    --panel: #121821;
+    --panel-2: #161e29;
+    --panel-3: #1b2533;
+    --border: #243041;
+    --border-soft: rgba(126, 160, 204, 0.14);
+    --text: #e7eef9;
+    --text-2: #b5c1d3;
+    --muted: #7f8da3;
+    --accent: #67d2ff;
+    --accent-2: #8d85ff;
+    --accent-ink: #051019;
+    --success: #5fe0a0;
+    --warning: #f7c66a;
+    --danger: #ff8095;
+    --radius: 14px;
+    --radius-sm: 10px;
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+    --font: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.45;
+    background:
+      radial-gradient(1100px 520px at 8% -8%, rgba(103, 210, 255, 0.11), transparent 60%),
+      radial-gradient(900px 520px at 100% 0%, rgba(141, 133, 255, 0.11), transparent 55%),
+      var(--bg);
+    overflow: hidden;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::selection { background: rgba(103, 210, 255, 0.28); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #2a3547; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  [hidden] { display: none !important; }
+  .app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+  /* ---------- mode bar ---------- */
+  .modebar {
+    flex: 0 0 auto;
+    min-height: 42px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(20, 28, 39, 0.92), rgba(14, 20, 28, 0.92));
+  }
+  .modebar-title {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 6px;
+    color: var(--muted); font-size: 11px; padding-right: 4px;
+  }
+  .modebar-title svg { width: 13px; height: 13px; color: var(--accent); }
+  .mode-tabs { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .mode-tab {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 6px 9px; border-radius: 8px; font-size: 11.5px; white-space: nowrap;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .mode-tab svg { width: 13px; height: 13px; }
+  .mode-tab:hover { color: var(--text); background: rgba(126, 160, 204, 0.08); }
+  .mode-tab.active {
+    color: #d8f5ff; background: rgba(103, 210, 255, 0.12);
+    border-color: rgba(103, 210, 255, 0.38);
+    box-shadow: inset 0 0 0 1px rgba(103, 210, 255, 0.06);
+  }
+  .mode-goal {
+    flex: 1 1 auto; min-width: 0; text-align: right;
+    color: var(--muted); font-size: 10.5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .mode-goal b { color: var(--text-2); font-weight: 600; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    flex: 0 0 auto;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(22, 30, 41, 0.94), rgba(16, 22, 31, 0.92));
+    box-shadow: var(--shadow);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 32px; height: 32px; border-radius: 10px;
+    display: grid; place-items: center;
+    color: #04121b;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 24px rgba(103, 210, 255, 0.24);
+    flex: 0 0 auto;
+  }
+  .brand-mark svg { width: 18px; height: 18px; }
+  .brand-title { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; }
+  .brand-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .topbar-center { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; min-width: 0; }
+  .project-name { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .topbar-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px;
+    border: 1px solid rgba(95, 224, 160, 0.25);
+    background: rgba(95, 224, 160, 0.08);
+    color: #9af0c5; font-size: 11px;
+  }
+  button.status-pill { cursor: pointer; }
+  button.status-pill:hover { border-color: rgba(103, 210, 255, 0.45); background: rgba(103, 210, 255, 0.08); color: #cbf4ff; }
+  .status-pill.warn { border-color: rgba(247, 198, 106, 0.3); background: rgba(247, 198, 106, 0.08); color: #f4d28f; }
+  .status-pill.warn .dot { background: var(--warning); box-shadow: 0 0 10px rgba(247, 198, 106, 0.55); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 10px rgba(95, 224, 160, 0.7); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12px;
+    transition: background .15s ease, border-color .15s ease, transform .12s ease, opacity .15s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-3); border-color: #34445b; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.primary {
+    color: var(--accent-ink);
+    background: linear-gradient(135deg, #82ddff, #a09aff);
+    border-color: transparent;
+    font-weight: 700;
+    box-shadow: 0 8px 22px rgba(103, 210, 255, 0.18);
+  }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn.soft { background: rgba(103, 210, 255, 0.08); border-color: rgba(103, 210, 255, 0.22); color: #c2eeff; }
+  .btn.soft:hover { background: rgba(103, 210, 255, 0.13); }
+  .btn.ghost { background: transparent; }
+  .btn.small { padding: 5px 8px; font-size: 11px; border-radius: 8px; }
+  .btn.icon { padding: 7px; }
+
+  /* ---------- workspace ---------- */
+  .workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(250px, 0.9fr) minmax(340px, 1.18fr) minmax(330px, 1.02fr);
+    gap: 12px;
+  }
+  .panel {
+    background: linear-gradient(180deg, rgba(22, 30, 41, 0.94), rgba(16, 22, 31, 0.94));
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    min-height: 0;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px 10px;
+    flex: 0 0 auto;
+  }
+  .panel-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+  .panel-title svg { width: 15px; height: 15px; color: var(--accent); }
+  .panel-sub { color: var(--muted); font-size: 11px; font-weight: 400; }
+
+  .assets-panel, .canvas-panel, .prompt-panel {
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+
+  /* ---------- asset shelf ---------- */
+  .asset-tools { padding: 0 12px 10px; flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  .segmented {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+    padding: 3px; background: #0d131b; border: 1px solid var(--border-soft); border-radius: 10px;
+  }
+  .segmented button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 6px 4px; border-radius: 7px; font-size: 12px;
+  }
+  .segmented button.active { background: #1d2938; color: var(--text); box-shadow: inset 0 0 0 1px rgba(126, 160, 204, .12); }
+  .search-row { position: relative; }
+  .search-row svg { position: absolute; left: 9px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); color: var(--muted); }
+  .search-row input {
+    width: 100%; padding: 8px 10px 8px 29px; border-radius: 9px;
+    border: 1px solid var(--border); background: #0e141d; color: var(--text); outline: none;
+  }
+  .search-row input:focus { border-color: rgba(103, 210, 255, 0.55); box-shadow: 0 0 0 3px rgba(103, 210, 255, 0.08); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 1px solid var(--border-soft); background: #0e141d; color: var(--muted);
+    border-radius: 999px; padding: 4px 9px; font-size: 11px; transition: .15s;
+  }
+  .chip:hover { color: var(--text); border-color: #37475e; }
+  .chip.active { color: #d6f4ff; border-color: rgba(103, 210, 255, 0.45); background: rgba(103, 210, 255, 0.1); }
+  .asset-scroll { flex: 1 1 auto; overflow: auto; padding: 0 12px 12px; }
+  .asset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .asset-card {
+    position: relative; border: 1px solid var(--border-soft); background: var(--panel-2);
+    border-radius: 11px; padding: 6px; text-align: left; overflow: hidden;
+    transition: border-color .15s, transform .15s, background .15s;
+  }
+  .asset-card:hover { border-color: rgba(103, 210, 255, 0.42); transform: translateY(-1px); background: #1a2432; }
+  .asset-card.selected { border-color: rgba(103, 210, 255, 0.75); box-shadow: 0 0 0 1px rgba(103, 210, 255, 0.25), 0 0 22px rgba(103, 210, 255, 0.07); }
+  .asset-thumb {
+    width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: #0b1118;
+    display: block; margin-bottom: 6px;
+  }
+  .asset-thumb img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .asset-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .asset-meta { font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 6px; border-radius: 999px; font-size: 10px;
+    background: rgba(103, 210, 255, 0.09); color: #a9e8ff; border: 1px solid rgba(103, 210, 255, 0.18);
+    white-space: nowrap;
+  }
+  .badge.warm { background: rgba(247, 198, 106, 0.09); color: #f4d28f; border-color: rgba(247, 198, 106, 0.2); }
+  .badge.violet { background: rgba(141, 133, 255, 0.12); color: #c7c2ff; border-color: rgba(141, 133, 255, 0.24); }
+  .badge.green { background: rgba(95, 224, 160, 0.1); color: #a6f2cc; border-color: rgba(95, 224, 160, 0.22); }
+  .badge.rowbadge { position: absolute; top: 10px; left: 10px; backdrop-filter: blur(8px); }
+  .selected-mark {
+    position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 50%;
+    display: grid; place-items: center; background: linear-gradient(135deg, #7ddbff, #a39cff); color: #061019;
+    box-shadow: 0 3px 12px rgba(0,0,0,.35);
+  }
+  .selected-mark svg { width: 12px; height: 12px; }
+  .empty-hint { color: var(--muted); text-align: center; padding: 24px 12px; font-size: 12px; border: 1px dashed var(--border); border-radius: 11px; }
+  .upload-box {
+    border: 1px dashed #33455d; border-radius: 12px; padding: 18px 12px; text-align: center;
+    background: rgba(103, 210, 255, 0.03); margin-bottom: 10px;
+  }
+  .upload-box svg { width: 24px; height: 24px; color: var(--accent); margin-bottom: 6px; }
+  .upload-box strong { display: block; font-size: 12px; margin-bottom: 3px; }
+  .upload-box span { color: var(--muted); font-size: 11px; }
+  .upload-box input { display: none; }
+  .source-note { color: var(--muted); font-size: 10.5px; margin-top: 10px; line-height: 1.5; }
+
+  /* ---------- canvas slots ---------- */
+  .canvas-body { flex: 1 1 auto; overflow: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .slots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .slot {
+    border: 1px solid var(--border-soft); background: #101720; border-radius: 12px; padding: 9px;
+    min-height: 112px; display: flex; flex-direction: column; gap: 7px;
+    transition: border-color .15s, background .15s;
+  }
+  .slot.has-refs { background: #131c27; border-color: rgba(126, 160, 204, 0.24); }
+  .slot.empty { border-style: dashed; cursor: pointer; }
+  .slot.empty:hover { border-color: rgba(103, 210, 255, 0.45); background: rgba(103, 210, 255, 0.035); }
+  .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .slot-name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; }
+  .slot-icon { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: rgba(103,210,255,.09); color: var(--accent); }
+  .slot-icon svg { width: 12px; height: 12px; }
+  .slot-count { font-size: 10px; color: var(--muted); }
+  .slot-req {
+    display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 999px;
+    font-size: 9px; font-weight: 600; color: #f4d28f;
+    background: rgba(247, 198, 106, 0.09); border: 1px solid rgba(247, 198, 106, 0.24);
+  }
+  .slot.required { border-color: rgba(247, 198, 106, 0.28); }
+  .slot.required.empty { border-style: dashed; border-color: rgba(247, 198, 106, 0.34); }
+  .slot-hint { font-size: 10.5px; color: var(--muted); }
+  .slot-empty-inner { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: var(--muted); font-size: 11px; }
+  .slot-empty-inner .plus { width: 22px; height: 22px; border-radius: 50%; border: 1px dashed #3a4c65; display: grid; place-items: center; color: var(--accent); font-size: 15px; line-height: 1; }
+  .slot-refs { display: flex; flex-direction: column; gap: 5px; overflow: auto; max-height: 120px; }
+  .slot-ref {
+    display: flex; align-items: center; gap: 6px; padding: 4px 5px; border-radius: 8px;
+    background: #0d131b; border: 1px solid rgba(126, 160, 204, 0.1);
+  }
+  .slot-ref img { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; }
+  .slot-ref-text { min-width: 0; flex: 1; }
+  .slot-ref-name { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-ref-meta { font-size: 9.5px; color: var(--muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-ref .remove {
+    width: 20px; height: 20px; border-radius: 6px; border: 0; background: transparent; color: var(--muted);
+    display: grid; place-items: center; flex: 0 0 auto;
+  }
+  .slot-ref .remove:hover { background: rgba(255, 128, 149, 0.12); color: var(--danger); }
+  .slot-ref .remove svg { width: 11px; height: 11px; }
+  .canvas-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: auto; padding: 9px 10px; border: 1px solid var(--border-soft); border-radius: 10px;
+    background: rgba(13, 19, 27, 0.72); color: var(--muted); font-size: 11px;
+  }
+  .meter { display: inline-flex; align-items: center; gap: 7px; }
+  .meter-bar { width: 74px; height: 5px; border-radius: 99px; background: #0a0f16; overflow: hidden; border: 1px solid var(--border-soft); }
+  .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .2s; }
+  .lightning-tip { display: flex; align-items: center; gap: 6px; }
+  .lightning-tip svg { width: 13px; height: 13px; color: var(--warning); }
+  .combo-card {
+    border: 1px solid var(--border-soft); border-radius: 12px; background: #0f161f;
+    padding: 9px 10px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .combo-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 700; }
+  .combo-head span:last-child { color: var(--muted); font-size: 10px; font-weight: 400; }
+  .combo-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; align-items: center; }
+  .combo-item {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 3px 3px;
+    border-radius: 8px; border: 1px solid rgba(126, 160, 204, .14); background: #131c27;
+  }
+  .combo-item img { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; }
+  .combo-num { font-size: 10px; color: var(--accent); font-weight: 700; }
+  .combo-label { font-size: 10.5px; color: var(--text-2); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combo-empty { color: var(--muted); font-size: 11px; }
+  .mask-card {
+    border: 1px solid rgba(247, 198, 106, 0.22); border-radius: 12px; background: #0f161f;
+    padding: 9px 10px; display: flex; flex-direction: column; gap: 7px; flex: 0 0 auto;
+  }
+  .mask-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 700; }
+  .mask-stage {
+    position: relative; height: 124px; border-radius: 9px; overflow: hidden; cursor: crosshair;
+    border: 1px solid var(--border-soft); background: #0a1017;
+  }
+  .mask-stage img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .78; }
+  .mask-blob {
+    position: absolute; width: 72px; height: 72px; left: 58%; top: 38%; transform: translate(-50%, -50%);
+    border-radius: 50%; border: 1.5px dashed rgba(247, 198, 106, 0.95);
+    background: rgba(247, 198, 106, 0.25); box-shadow: 0 0 0 999px rgba(5, 8, 12, 0.22);
+    transition: left .15s ease, top .15s ease;
+  }
+  .mask-blob::after {
+    content: '涂抹区域'; position: absolute; left: 50%; bottom: -17px; transform: translateX(-50%);
+    color: #f9d996; font-size: 9px; white-space: nowrap;
+  }
+  .mask-hint { color: var(--muted); font-size: 10.5px; }
+
+  /* ---------- prompt panel ---------- */
+  .prompt-body { flex: 1 1 auto; overflow: auto; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .prompt-body > * { flex: 0 0 auto; }
+  .field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: 11px; margin-bottom: 3px; }
+  .field-label span:last-child { color: var(--muted); font-size: 10.5px; }
+  textarea {
+    width: 100%; min-height: 50px; max-height: 88px; resize: vertical;
+    background: #0e141d; border: 1px solid var(--border); border-radius: 10px; padding: 8px 9px;
+    outline: none; color: var(--text); line-height: 1.5;
+  }
+  textarea:focus, select:focus { border-color: rgba(103, 210, 255, 0.55); box-shadow: 0 0 0 3px rgba(103, 210, 255, 0.07); }
+  select {
+    width: 100%; appearance: none; background: #0e141d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237f8da3' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center;
+    border: 1px solid var(--border); border-radius: 9px; padding: 6px 26px 6px 8px; outline: none; font-size: 12px;
+  }
+  .kw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .style-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .style-chip {
+    padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border-soft);
+    background: #0e141d; color: var(--muted); font-size: 11px;
+  }
+  .style-chip:hover { color: var(--text); border-color: #37475e; }
+  .style-chip.active { color: #d9f6ff; background: rgba(103, 210, 255, 0.1); border-color: rgba(103, 210, 255, 0.45); }
+  .prompt-preview {
+    border: 1px solid var(--border-soft); border-radius: 11px; background: #0b1017;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .prompt-preview-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 9px; border-bottom: 1px solid var(--border-soft);
+    font-size: 11px; color: var(--text-2); background: #0e141c;
+  }
+  .prompt-preview-head .muted { color: var(--muted); font-size: 10px; }
+  .prompt-text {
+    margin: 0; padding: 8px 9px; font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+    font-size: 10px; line-height: 1.55; color: #c3d1e5; white-space: pre-wrap; word-break: break-word;
+    max-height: 126px; overflow: auto;
+  }
+  .prompt-text .dim { color: var(--muted); }
+  .prompt-footer {
+    flex: 0 0 auto; display: flex; flex-direction: column; gap: 7px;
+    padding: 8px 12px 10px; border-top: 1px solid var(--border-soft);
+    background: rgba(11, 17, 24, 0.5);
+  }
+  .gen-params { display: grid; grid-template-columns: 1.45fr .75fr .75fr .62fr; gap: 6px; align-items: end; }
+  .gp-field { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+  .gp-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+  .gp-link { border: 0; background: transparent; color: var(--accent); font-size: 9.5px; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+  .gp-link:hover { color: #bdefff; }
+  .gp-field select {
+    width: 100%; min-width: 0; appearance: none; outline: none;
+    background: #0e141d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237f8da3' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 7px center;
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 20px 5px 7px;
+    font-size: 10.5px; color: var(--text); text-overflow: ellipsis;
+  }
+  .gp-field select:focus { border-color: rgba(103, 210, 255, 0.55); box-shadow: 0 0 0 3px rgba(103, 210, 255, 0.07); }
+  .gp-aspect { position: relative; }
+  .aspect-btn {
+    width: 100%; min-width: 0; display: flex; align-items: center; gap: 5px;
+    background: #0e141d; border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 6px; color: var(--text); font-size: 10.5px; text-align: left; outline: none;
+  }
+  .aspect-btn:hover { border-color: #3a4d66; }
+  .aspect-btn:focus-visible { border-color: rgba(103, 210, 255, 0.55); box-shadow: 0 0 0 3px rgba(103, 210, 255, 0.07); }
+  .aspect-btn .aspect-chevron { margin-left: auto; width: 10px; height: 10px; color: var(--muted); flex: 0 0 auto; }
+  .aspect-glyph { width: 15px; height: 15px; flex: 0 0 auto; display: grid; place-items: center; }
+  .aspect-shape {
+    display: block; border: 1.5px solid var(--accent); background: rgba(103, 210, 255, 0.14);
+    border-radius: 1.5px;
+  }
+  .aspect-menu {
+    position: absolute; bottom: calc(100% + 7px); left: 0; width: 238px; z-index: 35;
+    background: #121a24; border: 1px solid rgba(126, 160, 204, 0.26); border-radius: 12px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); padding: 8px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .aspect-menu[hidden] { display: none !important; }
+  .aspect-option {
+    border: 1px solid transparent; background: #0d141c; border-radius: 8px; padding: 6px 3px 5px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    color: var(--muted); font-size: 10px; line-height: 1;
+  }
+  .aspect-option:hover { border-color: rgba(103, 210, 255, 0.3); color: var(--text); background: #121c28; }
+  .aspect-option.active { border-color: rgba(103, 210, 255, 0.55); background: rgba(103, 210, 255, 0.1); color: #d6f4ff; }
+  .aspect-stage { width: 30px; height: 28px; display: grid; place-items: center; }
+  .aspect-stage .aspect-shape { border-color: currentColor; background: rgba(103, 210, 255, 0.12); }
+  .action-row { display: flex; gap: 8px; align-items: center; }
+  .action-row .btn.primary { flex: 1.35; padding: 9px 12px; font-size: 13px; }
+  .action-row .btn.soft { flex: 1; padding: 9px 10px; font-size: 12px; }
+  .gen-status { min-height: 15px; font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .gen-status:empty { display: none; }
+  .gen-status.active { color: #b9edff; }
+  .spinner { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(103, 210, 255, 0.25); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .credits { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 5px; }
+  .credits svg { width: 12px; height: 12px; color: var(--warning); flex: 0 0 auto; }
+  .link-btn {
+    border: 0; background: transparent; color: var(--accent); font-size: 10px; padding: 0;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .link-btn:hover { color: #bdefff; }
+
+  /* ---------- results panel ---------- */
+  .results-panel {
+    flex: 0 0 222px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .results-body { flex: 1 1 auto; display: flex; gap: 10px; overflow-x: auto; padding: 0 12px 12px; }
+  .result-card {
+    flex: 0 0 176px; width: 176px; border: 1px solid var(--border-soft); border-radius: 11px;
+    background: var(--panel-2); padding: 6px; display: flex; flex-direction: column; gap: 5px;
+    transition: border-color .15s, transform .15s;
+  }
+  .result-card:hover { border-color: rgba(103, 210, 255, 0.35); transform: translateY(-1px); }
+  .result-thumb { position: relative; width: 100%; height: 104px; border-radius: 8px; overflow: hidden; background: #0b1118; cursor: zoom-in; }
+  .result-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .result-badge { position: absolute; left: 6px; top: 6px; }
+  .result-title { font-size: 11.5px; font-weight: 600; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .result-meta { color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .result-actions { display: flex; gap: 4px; margin-top: auto; }
+  .result-actions .btn { flex: 1; padding: 4px 3px; font-size: 10px; border-radius: 7px; }
+  .result-actions .btn.icon { flex: 0 0 25px; padding: 4px; }
+  .results-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+
+  /* ---------- toast / lightbox ---------- */
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px);
+    background: #172331; border: 1px solid rgba(103, 210, 255, 0.28); color: #dff6ff;
+    padding: 9px 14px; border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.38);
+    font-size: 12px; opacity: 0; pointer-events: none; transition: .22s ease; z-index: 50; max-width: min(560px, 90vw);
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(4, 7, 11, 0.82); backdrop-filter: blur(10px);
+    display: none; align-items: center; justify-content: center; padding: 24px; z-index: 60;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox-card {
+    width: min(880px, 100%); max-height: 88vh; overflow: auto; background: #121a24;
+    border: 1px solid rgba(126,160,204,.22); border-radius: 16px; padding: 14px;
+    box-shadow: 0 28px 80px rgba(0,0,0,.55); display: grid; grid-template-columns: 1.1fr .9fr; gap: 14px;
+  }
+  .lightbox-card img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #0a0f16; display: block; }
+  .lightbox-title { font-size: 15px; font-weight: 700; margin: 2px 0 6px; }
+  .lightbox-meta { color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+  .lightbox-prompt { white-space: pre-wrap; font-size: 11px; line-height: 1.55; color: #c8d5e7; background: #0b1118; border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px; max-height: 46vh; overflow: auto; }
+  .lightbox-close { position: absolute; top: 16px; right: 18px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: #131c27; color: var(--text); display: grid; place-items: center; }
+
+  /* ---------- model settings modal ---------- */
+  .settings-modal {
+    position: fixed; inset: 0; z-index: 70;
+    display: none; align-items: center; justify-content: center;
+    padding: 22px; background: rgba(4, 7, 11, 0.8); backdrop-filter: blur(10px);
+  }
+  .settings-modal.open { display: flex; }
+  .settings-card {
+    width: min(960px, 100%); height: min(680px, 90vh);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: linear-gradient(180deg, #131b26, #0f151e);
+    border: 1px solid rgba(126, 160, 204, 0.24); border-radius: 16px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.58);
+  }
+  .settings-head {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid var(--border-soft);
+  }
+  .settings-title { font-size: 15px; font-weight: 700; }
+  .settings-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .settings-close {
+    width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border);
+    background: #131c27; color: var(--text-2); display: grid; place-items: center;
+  }
+  .settings-close:hover { color: var(--text); border-color: #3b4d65; }
+  .settings-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 238px 1fr; }
+  .provider-list {
+    border-right: 1px solid var(--border-soft); padding: 12px 10px; overflow: auto;
+    background: rgba(10, 15, 22, 0.55); display: flex; flex-direction: column; gap: 6px;
+  }
+  .provider-section-label { color: var(--muted); font-size: 10px; padding: 8px 6px 3px; letter-spacing: .4px; }
+  .provider-item {
+    width: 100%; text-align: left; display: flex; align-items: flex-start; gap: 9px;
+    padding: 9px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text);
+    transition: background .15s, border-color .15s;
+  }
+  .provider-item:hover { background: rgba(126, 160, 204, 0.07); }
+  .provider-item.active { background: rgba(103, 210, 255, 0.1); border-color: rgba(103, 210, 255, 0.35); }
+  .provider-item.placeholder { border-style: dashed; border-color: rgba(126, 160, 204, 0.14); margin-top: 2px; }
+  .provider-item.placeholder.active { border-color: rgba(103, 210, 255, 0.35); border-style: solid; }
+  .p-icon {
+    width: 28px; height: 28px; border-radius: 8px; flex: 0 0 auto; display: grid; place-items: center;
+    background: rgba(103, 210, 255, 0.09); color: var(--accent);
+  }
+  .p-icon svg { width: 15px; height: 15px; }
+  .provider-item.placeholder .p-icon { background: rgba(141, 133, 255, 0.09); color: #b9b4ff; }
+  .p-text { min-width: 0; flex: 1; }
+  .p-name { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .p-desc { color: var(--muted); font-size: 10px; margin-top: 2px; line-height: 1.4; }
+  .p-badge {
+    font-size: 9px; padding: 1px 5px; border-radius: 999px; font-weight: 500;
+    background: rgba(95, 224, 160, 0.1); color: #9af0c5; border: 1px solid rgba(95, 224, 160, 0.22);
+  }
+  .p-badge.reserved { background: rgba(141, 133, 255, 0.1); color: #c4beff; border-color: rgba(141, 133, 255, 0.24); }
+  .provider-note {
+    margin-top: auto; padding: 9px; border-radius: 9px; border: 1px dashed var(--border-soft);
+    color: var(--muted); font-size: 10px; line-height: 1.5;
+  }
+  .provider-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .provider-scroll { flex: 1 1 auto; overflow: auto; padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 11px; }
+  .provider-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .provider-head-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+  .provider-head-title svg { width: 16px; height: 16px; color: var(--accent); }
+  .provider-head-desc { color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .provider-current {
+    font-size: 10px; padding: 3px 7px; border-radius: 999px; white-space: nowrap;
+    color: #a9f0cb; background: rgba(95, 224, 160, 0.09); border: 1px solid rgba(95, 224, 160, 0.22);
+  }
+  .provider-current.reserved { color: #c4beff; background: rgba(141, 133, 255, 0.1); border-color: rgba(141, 133, 255, 0.24); }
+  .cfg-section {
+    border: 1px solid var(--border-soft); border-radius: 12px; background: #0f161f;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .cfg-section-title { font-size: 11.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .cfg-section-title svg { width: 13px; height: 13px; color: var(--accent); }
+  .cfg-section-title .muted { font-weight: 400; color: var(--muted); font-size: 10px; margin-left: auto; }
+  .cfg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; }
+  .cfg-field { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+  .cfg-field.wide { grid-column: 1 / -1; }
+  .cfg-label { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--text-2); font-size: 11px; }
+  .cfg-label .opt { color: var(--muted); font-size: 9.5px; font-weight: 400; }
+  .cfg-field input, .cfg-field select {
+    width: 100%; min-width: 0; background: #0a1017; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 8px; font-size: 11.5px; outline: none; color: var(--text);
+  }
+  .cfg-field input:focus, .cfg-field select:focus { border-color: rgba(103, 210, 255, 0.55); box-shadow: 0 0 0 3px rgba(103, 210, 255, 0.07); }
+  .cfg-field input::placeholder { color: #5f6d82; }
+  .cfg-hint { color: var(--muted); font-size: 10px; line-height: 1.45; }
+  .cfg-inline { display: flex; align-items: center; gap: 6px; }
+  .cfg-inline .btn { flex: 0 0 auto; }
+  .cfg-toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border: 1px solid var(--border-soft); border-radius: 9px; padding: 7px 9px; background: #0b1118;
+  }
+  .cfg-toggle-title { font-size: 11.5px; color: var(--text-2); }
+  .cfg-toggle-desc { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .switch {
+    width: 34px; height: 19px; flex: 0 0 auto; border-radius: 999px; border: 1px solid #33445a;
+    background: #1a2431; position: relative; transition: background .15s, border-color .15s; padding: 0;
+  }
+  .switch::after {
+    content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%;
+    background: #9baabd; transition: transform .15s, background .15s;
+  }
+  .switch.on { background: rgba(103, 210, 255, 0.26); border-color: rgba(103, 210, 255, 0.6); }
+  .switch.on::after { transform: translateX(15px); background: #dff8ff; }
+  .cfg-advanced summary {
+    cursor: pointer; color: var(--text-2); font-size: 11.5px; font-weight: 700; list-style: none;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .cfg-advanced summary::-webkit-details-marker { display: none; }
+  .cfg-advanced summary::before { content: '▸'; color: var(--accent); font-size: 11px; }
+  .cfg-advanced[open] summary::before { content: '▾'; }
+  .cfg-advanced .cfg-grid { margin-top: 9px; }
+  .cfg-capabilities { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cfg-cap {
+    font-size: 10px; padding: 3px 7px; border-radius: 999px; color: var(--text-2);
+    border: 1px solid var(--border-soft); background: #0b1118;
+  }
+  .cfg-cap.ok { color: #a7f0c9; border-color: rgba(95,224,160,.2); background: rgba(95,224,160,.06); }
+  .cfg-cap.off { color: var(--muted); }
+  .cfg-footer {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; justify-content: flex-end;
+    padding: 10px 18px; border-top: 1px solid var(--border-soft); background: rgba(11, 17, 24, 0.72);
+  }
+  .cfg-footer .test-result { margin-right: auto; color: var(--muted); font-size: 10.5px; min-width: 0; }
+  .cfg-footer .test-result.ok { color: #9af0c5; }
+  .cfg-footer .test-result.err { color: var(--danger); }
+  .provider-empty { display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
+  .provider-empty-box {
+    border: 1px dashed rgba(141, 133, 255, 0.35); border-radius: 12px; padding: 18px;
+    background: rgba(141, 133, 255, 0.05); display: flex; flex-direction: column; gap: 8px;
+  }
+  .provider-empty-box h4 { margin: 0; font-size: 13px; }
+  .provider-empty-box p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .provider-empty-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+  .provider-empty-item { border: 1px solid var(--border-soft); border-radius: 9px; padding: 8px 9px; background: #0b1118; font-size: 10.5px; color: var(--text-2); }
+  .provider-empty-item b { display: block; font-size: 11px; color: var(--text); margin-bottom: 2px; }
+
+  /* ---------- workspace switch / asset studio ---------- */
+  .workspace-switch {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+    background: #0d131b; border: 1px solid var(--border-soft); border-radius: 9px;
+  }
+  .workspace-switch button {
+    border: 0; background: transparent; color: var(--muted); font-size: 11px;
+    padding: 5px 9px; border-radius: 7px; white-space: nowrap; transition: .15s;
+  }
+  .workspace-switch button:hover { color: var(--text); }
+  .workspace-switch button.active {
+    background: rgba(103, 210, 255, 0.14); color: #d6f4ff;
+    box-shadow: inset 0 0 0 1px rgba(103, 210, 255, 0.25);
+  }
+  .extract-stage {
+    position: relative; height: 266px; flex: 0 0 auto; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border-soft); background: #0a1017;
+  }
+  .extract-stage > img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .86; }
+  .extract-boxes { position: absolute; inset: 0; }
+  .extract-box {
+    position: absolute; border: 1.5px dashed rgba(230, 238, 249, 0.62); border-radius: 6px;
+    background: transparent; padding: 0; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  .extract-box:hover { border-color: #fff; }
+  .extract-box.selected {
+    border: 1.5px solid var(--accent); background: rgba(103, 210, 255, 0.16);
+    box-shadow: 0 0 0 1px rgba(103, 210, 255, 0.35), inset 0 0 24px rgba(103, 210, 255, 0.08);
+  }
+  .extract-box-label {
+    position: absolute; left: -1px; top: -20px; font-size: 9px; padding: 1px 5px; border-radius: 5px;
+    background: #0c141e; border: 1px solid var(--border); color: var(--text-2);
+    white-space: nowrap; pointer-events: none;
+  }
+  .extract-box.selected .extract-box-label { color: #d6f4ff; border-color: rgba(103, 210, 255, 0.5); background: #102231; }
+  .extract-toolbar {
+    position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; padding: 4px;
+    border-radius: 9px; background: rgba(7, 11, 17, 0.72); backdrop-filter: blur(8px);
+  }
+  .extract-toolbar .btn { background: rgba(18, 26, 36, 0.85); }
+  .extract-pieces-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    color: var(--text-2); font-size: 11.5px; font-weight: 700;
+  }
+  .extract-pieces-head span:last-child { color: var(--muted); font-weight: 400; font-size: 10px; }
+  .extract-pieces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .extract-piece {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    padding: 5px; border: 1px solid var(--border-soft); border-radius: 10px;
+    background: #101720; color: var(--text); transition: .15s;
+  }
+  .extract-piece:hover { border-color: rgba(103, 210, 255, 0.35); }
+  .extract-piece.selected { border-color: rgba(103, 210, 255, 0.58); background: rgba(103, 210, 255, 0.08); }
+  .extract-piece img { width: 42px; height: 42px; border-radius: 7px; object-fit: cover; flex: 0 0 auto; }
+  .extract-piece-text { min-width: 0; flex: 1; }
+  .extract-piece-name { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .extract-piece-meta { font-size: 9.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .extract-piece-check {
+    width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border);
+    display: grid; place-items: center; flex: 0 0 auto; color: transparent;
+  }
+  .extract-piece.selected .extract-piece-check { background: linear-gradient(135deg, #7ddbff, #a39cff); border-color: transparent; color: #061019; }
+  .extract-tip {
+    color: var(--muted); font-size: 10.5px; line-height: 1.5; padding: 8px 10px;
+    border: 1px dashed var(--border-soft); border-radius: 10px; background: rgba(13, 19, 27, 0.55);
+  }
+  .asset-source-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    color: var(--muted); font-size: 10px; margin-bottom: 8px;
+  }
+  .piece-chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .piece-chip {
+    font-size: 10px; padding: 3px 7px; border-radius: 999px;
+    border: 1px solid rgba(103, 210, 255, 0.25); background: rgba(103, 210, 255, 0.08); color: #c9f1ff;
+  }
+  .piece-chip.muted { border-color: var(--border-soft); background: #0b1118; color: var(--muted); }
+  .asset-form-note {
+    color: var(--muted); font-size: 10.5px; line-height: 1.55;
+    border: 1px dashed var(--border-soft); border-radius: 10px; padding: 8px 9px; background: rgba(13, 19, 27, 0.5);
+  }
+  .asset-footer-actions { display: flex; gap: 8px; width: 100%; }
+  .asset-footer-actions .btn { flex: 1; padding: 8px 6px; font-size: 11.5px; }
+
+  /* ---------- role library ---------- */
+  .role-workspace { grid-template-columns: minmax(240px, .84fr) minmax(430px, 1.3fr) minmax(330px, .98fr); }
+  .role-actions { display: flex; gap: 6px; }
+  .role-actions .btn { flex: 1; padding: 6px 4px; font-size: 10.5px; }
+  .role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .role-card {
+    position: relative; border: 1px solid var(--border-soft); background: var(--panel-2);
+    border-radius: 11px; padding: 6px; text-align: left; color: var(--text); transition: .15s;
+  }
+  .role-card:hover { border-color: rgba(103, 210, 255, 0.42); transform: translateY(-1px); background: #1a2432; }
+  .role-card.active { border-color: rgba(103, 210, 255, 0.75); box-shadow: 0 0 0 1px rgba(103, 210, 255, 0.25), 0 0 22px rgba(103, 210, 255, 0.07); }
+  .role-card-thumb { width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: #0b1118; margin-bottom: 6px; display: block; }
+  .role-card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .role-card-name { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role-card-tags { font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role-card-meta { font-size: 9.5px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; gap: 4px; }
+  .role-status-badge {
+    display: inline-flex; align-items: center; font-size: 9px; padding: 1px 6px;
+    border-radius: 999px; border: 1px solid var(--border-soft); background: #0b1118; color: var(--muted);
+    white-space: nowrap;
+  }
+  .role-status-badge.ready { color: #9af0c5; border-color: rgba(95, 224, 160, 0.3); background: rgba(95, 224, 160, 0.08); }
+  .role-status-badge.draft { color: #f4d28f; border-color: rgba(247, 198, 106, 0.3); background: rgba(247, 198, 106, 0.08); }
+  .role-status-badge.locked { color: #cfc9ff; border-color: rgba(141, 133, 255, 0.35); background: rgba(141, 133, 255, 0.1); }
+  .role-status-badge.archived { color: var(--muted); }
+  .role-star {
+    position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%;
+    border: 1px solid rgba(126, 160, 204, 0.25); background: rgba(11, 17, 24, 0.72);
+    color: var(--muted); display: grid; place-items: center; font-size: 12px; line-height: 1;
+  }
+  .role-star.on { color: #f7c66a; border-color: rgba(247, 198, 106, 0.5); }
+  .role-banner {
+    display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--border-soft);
+    border-radius: 12px; padding: 10px; background: #0f161f;
+  }
+  .role-banner > img { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; flex: 0 0 auto; border: 1px solid var(--border-soft); }
+  .role-banner-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+  .role-banner-name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .role-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .role-section {
+    border: 1px solid var(--border-soft); border-radius: 12px; background: #0f161f;
+    padding: 10px 11px; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto;
+  }
+  .role-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+  .role-section-head .actions { display: flex; gap: 5px; }
+  .role-section-head .btn { font-size: 10px; padding: 4px 7px; border-radius: 7px; }
+  .role-refs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .role-ref-card {
+    position: relative; border: 1px solid var(--border-soft); border-radius: 10px; background: #0b1118;
+    padding: 5px; text-align: left; color: var(--text); transition: .15s;
+  }
+  .role-ref-card:hover { border-color: rgba(103, 210, 255, 0.42); }
+  .role-ref-card.primary { border-color: rgba(103, 210, 255, 0.62); box-shadow: 0 0 0 1px rgba(103, 210, 255, 0.18); }
+  .role-ref-card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 7px; display: block; margin-bottom: 5px; }
+  .role-ref-name { font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role-ref-role { font-size: 9px; color: var(--muted); margin-top: 2px; display: flex; justify-content: space-between; gap: 4px; }
+  .role-ref-primary { color: #a9e8ff; font-weight: 600; white-space: nowrap; }
+  .role-ref-add {
+    border-style: dashed; min-height: 132px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 4px; text-align: center; color: var(--muted); font-size: 10px; padding: 8px 4px;
+  }
+  .role-ref-add .plus { width: 22px; height: 22px; border-radius: 50%; border: 1px dashed #3a4c65; display: grid; place-items: center; color: var(--accent); font-size: 15px; line-height: 1; }
+  .role-anchor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .role-anchor { border: 1px solid var(--border-soft); border-radius: 8px; background: #0b1118; padding: 6px 8px; }
+  .role-anchor.wide { grid-column: 1 / -1; }
+  .role-anchor-label { font-size: 9.5px; color: var(--muted); margin-bottom: 2px; }
+  .role-anchor-value { font-size: 10.5px; color: var(--text-2); line-height: 1.45; }
+  .role-variant-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .role-variant-label { color: var(--muted); font-size: 10px; width: 62px; flex: 0 0 auto; }
+  .quality-list { display: flex; flex-direction: column; gap: 5px; }
+  .quality-item { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--muted); }
+  .quality-item.ok { color: #9af0c5; }
+  .quality-dot {
+    width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto;
+    border: 1px solid var(--border); color: transparent;
+  }
+  .quality-item.ok .quality-dot { background: rgba(95, 224, 160, 0.12); border-color: rgba(95, 224, 160, 0.35); color: #9af0c5; }
+  .cfg-field textarea {
+    width: 100%; min-height: 48px; max-height: 92px; resize: vertical; background: #0a1017;
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; font-size: 11.5px; color: var(--text); outline: none;
+  }
+  .cfg-field textarea:focus { border-color: rgba(103, 210, 255, 0.55); box-shadow: 0 0 0 3px rgba(103, 210, 255, 0.07); }
+  .cfg-field textarea::placeholder { color: #5f6d82; }
+
+  @media (max-width: 1100px) {
+    body { overflow: auto; }
+    .app { height: auto; min-height: 100vh; }
+    .workspace { grid-template-columns: 1fr; }
+    .assets-panel, .canvas-panel, .prompt-panel { max-height: none; }
+    .asset-scroll, .canvas-body, .prompt-body { max-height: 520px; }
+    .results-panel { flex-basis: auto; min-height: 214px; }
+  }
+  @media (max-width: 700px) {
+    .topbar { height: auto; min-height: 56px; padding: 9px 10px; flex-wrap: wrap; }
+    .topbar-center { display: none; }
+    .brand-sub { display: none; }
+    .modebar { flex-wrap: wrap; }
+    .mode-tabs { flex-wrap: wrap; }
+    .mode-goal { flex-basis: 100%; text-align: left; white-space: normal; }
+    .slots-grid, .kw-grid { grid-template-columns: 1fr; }
+    .lightbox-card { grid-template-columns: 1fr; }
+  }
+  @media (max-height: 820px) and (min-width: 1101px) {
+    .results-panel { flex-basis: 188px; }
+    .app { gap: 8px; padding: 10px; }
+    .topbar { height: 52px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">图片创作工作台</div>
+        <div class="brand-sub">DeepSeek Harness · 交互预览原型</div>
+      </div>
+    </div>
+    <div class="topbar-center">
+      <span class="project-name">未命名作品 <span style="color:#5d6b80">· 自动保存</span></span>
+    </div>
+    <div class="topbar-right">
+      <button class="status-pill" id="modelStatus" type="button" title="打开模型与接口配置">
+        <span class="dot"></span><span id="modelStatusText">Seedream 5.5 · 2K</span>
+      </button>
+      <button class="btn soft small" id="openSettingsBtn" type="button">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9.2a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        模型与接口
+      </button>
+      <button class="btn ghost small" id="resetBtn" type="button" title="重置演示状态">重置演示</button>
+    </div>
+  </header>
+
+  <div class="modebar" aria-label="创作模式">
+    <div class="workspace-switch" id="workspaceSwitch">
+      <button type="button" data-workspace="create" class="active">图片创作</button>
+      <button type="button" data-workspace="assets">素材创作</button>
+      <button type="button" data-workspace="roles">角色库</button>
+    </div>
+    <div class="modebar-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      <span id="modebarTitleText">创作模式</span>
+    </div>
+    <div class="mode-tabs" id="modeTabs"></div>
+    <div class="mode-goal" id="modeGoal"></div>
+  </div>
+
+  <main class="workspace" id="createWorkspace">
+    <aside class="panel assets-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4.5-4.5L8 19"/></svg>
+          素材库
+        </div>
+        <span class="panel-sub" id="assetCount">0 项</span>
+      </div>
+      <div class="asset-tools">
+        <div class="segmented" id="assetTabs">
+          <button type="button" data-tab="local" class="active">本地库</button>
+          <button type="button" data-tab="online">在线参考</button>
+          <button type="button" data-tab="upload">上传</button>
+        </div>
+        <div class="search-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="searchInput" type="search" placeholder="搜索本地素材…" autocomplete="off">
+        </div>
+        <div class="chips" id="filterChips"></div>
+      </div>
+      <div class="asset-scroll" id="assetScroll"></div>
+    </aside>
+
+    <section class="panel canvas-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>
+          参考槽位
+        </div>
+        <span class="panel-sub" id="refCount">0 / 8 张</span>
+      </div>
+      <div class="canvas-body">
+        <div class="mask-card" id="maskCard" hidden>
+          <div class="mask-head"><span>局部修改区域</span><span class="badge warm">已涂抹 1 处</span></div>
+          <div class="mask-stage" id="maskStage" title="点击图片移动涂抹区域">
+            <img id="maskImg" alt="原图">
+            <div class="mask-blob" id="maskBlob"></div>
+          </div>
+          <div class="mask-hint">只有涂抹区域会按描述重绘，其余画面保持不变。点击图片可移动涂抹位置。</div>
+        </div>
+        <div class="slots-grid" id="slotsGrid"></div>
+        <div class="combo-card">
+          <div class="combo-head"><span>参考图顺序</span><span>生成提示词时按此顺序编号</span></div>
+          <div class="combo-list" id="comboList"></div>
+        </div>
+        <div class="canvas-foot">
+          <span class="meter">
+            <span>参考图</span>
+            <span class="meter-bar"><span class="meter-fill" id="meterFill"></span></span>
+            <span id="meterText">0 / 8</span>
+          </span>
+          <span class="lightning-tip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+            点击左侧素材添加到对应槽位
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel prompt-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M5 17l.8 2.2L8 20l-2.2.8L5 23l-.8-2.2L2 20l2.2-.8L5 17z"/></svg>
+          提示词与生成
+        </div>
+        <span class="panel-sub">统一组装 · 实时预览</span>
+      </div>
+      <div class="prompt-body">
+        <div>
+          <div class="field-label"><span id="promptFieldLabel">画面描述</span><span>Ctrl + Enter 生成</span></div>
+          <textarea id="scenePrompt" spellcheck="false">窝在卧室的床上看手机，午后阳光从窗帘缝隙照进来，氛围慵懒放松</textarea>
+        </div>
+        <div id="kwSection">
+          <div class="kw-grid" id="kwGrid"></div>
+        </div>
+        <div id="styleSection">
+          <div class="field-label"><span>风格预设</span><span>来自在线图库提示词模板</span></div>
+          <div class="style-chips" id="styleChips"></div>
+        </div>
+        <div class="prompt-preview">
+          <div class="prompt-preview-head">
+            <span>最终提示词预览</span>
+            <span class="muted" id="promptLen">—</span>
+          </div>
+          <pre class="prompt-text" id="promptPreview"></pre>
+        </div>
+      </div>
+      <div class="prompt-footer">
+        <div class="gen-params">
+          <div class="gp-field">
+            <span class="gp-label">模型 <button class="gp-link" id="genModelSettingsBtn" type="button">配置</button></span>
+            <select id="genModelSelect" aria-label="生图模型"></select>
+          </div>
+          <div class="gp-field gp-aspect" id="aspectPicker">
+            <span class="gp-label">比例</span>
+            <button class="aspect-btn" id="aspectPickerBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <span class="aspect-glyph" id="aspectBtnGlyph"></span>
+              <span id="aspectBtnLabel">3:4</span>
+              <svg class="aspect-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="aspect-menu" id="aspectMenu" role="listbox" hidden></div>
+          </div>
+          <div class="gp-field">
+            <span class="gp-label">分辨率</span>
+            <select id="genResolutionSelect" aria-label="分辨率"></select>
+          </div>
+          <div class="gp-field">
+            <span class="gp-label">张数</span>
+            <select id="genCountSelect" aria-label="生成张数"></select>
+          </div>
+        </div>
+        <div class="gen-status" id="genStatus"></div>
+        <div class="action-row">
+          <button class="btn primary" id="generateBtn" type="button">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg>
+            直接生成
+          </button>
+          <button class="btn soft" id="fillBtn" type="button">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4V4z"/></svg>
+            填入对话框
+          </button>
+        </div>
+        <div class="credits">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M12 8v4l2.5 1.5"/></svg>
+          <span id="providerSummary">接口：Seedream 5.5 · 2K · 参考上限 10 张</span>
+          <button class="link-btn" id="quickSettingsBtn" type="button">修改配置</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <main class="workspace role-workspace" id="roleWorkspace" hidden>
+    <aside class="panel assets-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.7-4 3.2-6 7-6s6.3 2 7 6"/></svg>
+          角色库
+        </div>
+        <span class="panel-sub" id="roleCount">0 个角色</span>
+      </div>
+      <div class="asset-tools">
+        <div class="role-actions">
+          <button class="btn soft small" id="newRoleBtn" type="button">＋ 新建角色</button>
+          <button class="btn ghost small" id="roleFromAssetBtn" type="button">从素材创建</button>
+        </div>
+        <div class="search-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="roleSearch" type="search" placeholder="搜索角色名 / 标签 / 特征…" autocomplete="off">
+        </div>
+      </div>
+      <div class="asset-scroll" id="roleList"></div>
+    </aside>
+
+    <section class="panel canvas-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M5 17l.8 2.2L8 20l-2.2.8L5 23l-.8-2.2L2 20l2.2-.8L5 17z"/></svg>
+          角色详情
+        </div>
+        <span class="panel-sub" id="roleDetailSub">核心设定与参考图</span>
+      </div>
+      <div class="canvas-body" id="roleDetail"></div>
+    </section>
+
+    <aside class="panel prompt-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L20 8l-4-4L4 16v4z"/><path d="m14 6 4 4"/></svg>
+          编辑设定
+        </div>
+        <span class="panel-sub">修改后保存生成版本</span>
+      </div>
+      <div class="prompt-body" id="roleEditScroll"></div>
+      <div class="prompt-footer" id="roleEditFooter"></div>
+    </aside>
+  </main>
+
+  <main class="workspace" id="assetWorkspace" hidden>
+    <aside class="panel assets-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4.5-4.5L8 19"/></svg>
+          提取来源
+        </div>
+        <span class="panel-sub" id="sourceCount">0 项</span>
+      </div>
+      <div class="asset-tools">
+        <div class="segmented" id="sourceTabs">
+          <button type="button" data-source-tab="library" class="active">参考图库</button>
+          <button type="button" data-source-tab="upload">上传图片</button>
+        </div>
+        <div class="search-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="sourceSearch" type="search" placeholder="搜索服饰 / 发型 / 姿势 / 场景…" autocomplete="off">
+        </div>
+        <div class="chips" id="sourceFilterChips"></div>
+      </div>
+      <div class="asset-scroll" id="sourceScroll"></div>
+    </aside>
+
+    <section class="panel canvas-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>
+          提取画布
+        </div>
+        <span class="panel-sub" id="extractStatus">点选要提取的区域</span>
+      </div>
+      <div class="canvas-body">
+        <div class="extract-stage" id="extractStage">
+          <img id="extractImg" alt="提取原图">
+          <div class="extract-boxes" id="extractBoxes"></div>
+          <div class="extract-toolbar">
+            <button type="button" class="btn small ghost" id="extractRecognizeBtn">重新识别</button>
+            <button type="button" class="btn small ghost" id="extractAllBtn">全选</button>
+            <button type="button" class="btn small ghost" id="extractClearBtn">清空</button>
+          </div>
+        </div>
+        <div class="extract-pieces-head"><span>识别到的可提取元素</span><span id="extractPieceCount"></span></div>
+        <div class="extract-pieces" id="extractPieces"></div>
+        <div class="extract-tip">点击图中的选框或下方元素卡片选择要提取的部件。可以整图直接保存，也可以把衣服、发型、姿势、场景拆出来，组合成一套本地素材。</div>
+      </div>
+    </section>
+
+    <aside class="panel prompt-panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M5 17l.8 2.2L8 20l-2.2.8L5 23l-.8-2.2L2 20l2.2-.8L5 17z"/></svg>
+          素材信息
+        </div>
+        <span class="panel-sub">提取后写入本地素材库</span>
+      </div>
+      <div class="prompt-body" id="assetInfoScroll"></div>
+      <div class="prompt-footer" id="assetInfoFooter"></div>
+    </aside>
+  </main>
+
+  <section class="panel results-panel" id="resultsPanel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m8 13 2.2-2.5 2.5 2.8L15 10l4 5"/><circle cx="9" cy="9" r="1"/></svg>
+        <span id="resultsTitle">生成结果与历史</span>
+      </div>
+      <span class="panel-sub" id="resultsSub">点击图片查看大图 · 可继续作为参考图修改</span>
+    </div>
+    <div class="results-body" id="resultsBody"></div>
+  </section>
+</div>
+
+<div class="settings-modal" id="settingsModal" aria-hidden="true">
+  <div class="settings-card" role="dialog" aria-modal="true" aria-label="模型与接口配置">
+    <header class="settings-head">
+      <div>
+        <div class="settings-title">模型与接口</div>
+        <div class="settings-sub">生图模型配置 · Provider 可扩展 · 当前预览不会发起真实请求</div>
+      </div>
+      <button class="settings-close" id="settingsClose" type="button" aria-label="关闭">✕</button>
+    </header>
+    <div class="settings-body">
+      <aside class="provider-list" id="providerList"></aside>
+      <section class="provider-panel">
+        <div class="provider-scroll" id="providerScroll"></div>
+        <div class="cfg-footer" id="cfgFooter"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="lightbox" id="lightbox" aria-hidden="true">
+  <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭">✕</button>
+  <div class="lightbox-card" id="lightboxCard"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const FALLBACK_MAX_REFS = 8;
+  const ASPECT_OPTIONS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9'];
+  const SLOT_ORDER = ['base', 'character', 'outfit', 'pose', 'scene', 'prop', 'extra'];
+  const SLOT_DEFS = {
+    base: { label: '原图', hint: '要修改的原图 / 人物底图', icon: 'image', kind: 'result' },
+    character: { label: '人物', hint: '只参考长相与体型', icon: 'user', kind: 'face' },
+    outfit: { label: '服饰', hint: '只参考服装设计', icon: 'shirt', kind: 'outfit' },
+    pose: { label: '姿势', hint: '只参考动作与镜头', icon: 'pose', kind: 'pose' },
+    scene: { label: '场景', hint: '只参考空间与氛围', icon: 'scene', kind: 'scene' },
+    prop: { label: '道具', hint: '只参考外形与材质', icon: 'prop', kind: 'prop' },
+    extra: { label: '额外参考', hint: '底图 / 补充参考', icon: 'layers', kind: 'result' },
+  };
+  const ICONS = {
+    user: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c.7-4 3.2-6 7-6s6.3 2 7 6"/>',
+    shirt: '<path d="M8 4 4 7l2 3 2-1v10h8V9l2 1 2-3-4-3-2 2h-4L8 4z"/>',
+    pose: '<circle cx="12" cy="4.5" r="2"/><path d="M12 7v7l4 5M12 10l-4 3M12 14l-4 5"/>',
+    scene: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 16 4-4 3 3 4-5 5 6"/><circle cx="8" cy="9" r="1.2"/>',
+    prop: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5M3 17l9 5 9-5"/>',
+    check: '<path d="m5 12 4.5 4.5L19 7"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>',
+    upload: '<path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+    sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4.5-4.5L8 19"/>',
+    edit: '<path d="M4 20h4L20 8l-4-4L4 16v4z"/><path d="m14 6 4 4"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18h1.4a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h4.2A4.8 4.8 0 0 0 21 8.2C21 5.3 17 3 12 3z"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="11.5" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="1.2" fill="currentColor" stroke="none"/>',
+  };
+
+  function icon(name, size) {
+    const s = size || 14;
+    return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+  }
+
+  /* ---------- sample art ---------- */
+  const PALETTES = [
+    ['#0e2a3d', '#2c6c83', '#8ee1f0', '#f5b88b'],
+    ['#2a1e3d', '#6a4a8f', '#d6b4ff', '#ffc8a8'],
+    ['#123229', '#327a63', '#9af0c5', '#f4d28f'],
+    ['#3a2020', '#8d4a4a', '#ffb3a8', '#ffe2c4'],
+    ['#1c2a3c', '#486d9c', '#b6d6ff', '#ffd6a0'],
+    ['#332b18', '#8c7542', '#f5e2a8', '#ffb37d'],
+  ];
+  function hashString(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return Math.abs(h);
+  }
+  function artSvg(seed, kind, label) {
+    const h = hashString(String(seed) + String(kind));
+    const p = PALETTES[h % PALETTES.length];
+    const rot = -12 + (h % 25);
+    const cx = 86 + (h % 30);
+    const cy = 86 + ((h >> 3) % 26);
+    let art = '';
+    if (kind === 'face') {
+      art = `
+        <ellipse cx="${cx}" cy="${cy + 12}" rx="44" ry="52" fill="${p[3]}" opacity=".88"/>
+        <path d="M${cx - 44} ${cy + 20} Q${cx - 48} ${cy - 42} ${cx} ${cy - 50} Q${cx + 48} ${cy - 42} ${cx + 44} ${cy + 20} Q${cx + 25} ${cy - 10} ${cx} ${cy - 12} Q${cx - 25} ${cy - 10} ${cx - 44} ${cy + 20}Z" fill="${p[1]}"/>
+        <circle cx="${cx - 16}" cy="${cy + 8}" r="4" fill="${p[0]}"/><circle cx="${cx + 16}" cy="${cy + 8}" r="4" fill="${p[0]}"/>
+        <path d="M${cx - 8} ${cy + 28} Q${cx} ${cy + 36} ${cx + 8} ${cy + 28}" fill="none" stroke="${p[0]}" stroke-width="3" stroke-linecap="round"/>
+        <path d="M${cx - 58} ${cy + 68} Q${cx} ${cy + 44} ${cx + 58} ${cy + 68} L${cx + 84} 200 L${cx - 84} 200Z" fill="${p[2]}" opacity=".8"/>`;
+    } else if (kind === 'outfit') {
+      art = `
+        <path d="M${cx - 42} 56 L${cx - 72} 82 L${cx - 50} 110 L${cx - 34} 98 L${cx - 44} 178 L${cx + 44} 178 L${cx + 34} 98 L${cx + 50} 110 L${cx + 72} 82 L${cx + 42} 56 L${cx + 16} 44 L${cx} 58 L${cx - 16} 44Z" fill="${p[2]}" opacity=".86"/>
+        <path d="M${cx - 12} 48 L${cx} 74 L${cx + 12} 48" fill="none" stroke="${p[0]}" stroke-width="5" stroke-linecap="round"/>
+        <path d="M${cx - 32} 122 H${cx + 32}" stroke="${p[1]}" stroke-width="4" opacity=".8"/>`;
+    } else if (kind === 'pose') {
+      art = `
+        <circle cx="128" cy="42" r="17" fill="${p[3]}"/>
+        <path d="M120 66 Q100 94 114 122 L88 164 M116 118 L152 154 L144 196 M116 88 L74 108 M120 92 L166 78" fill="none" stroke="${p[2]}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M88 164 L62 186 M152 154 L178 176" stroke="${p[1]}" stroke-width="12" stroke-linecap="round"/>`;
+    } else if (kind === 'scene') {
+      art = `
+        <rect x="14" y="104" width="172" height="86" rx="8" fill="${p[1]}" opacity=".5"/>
+        <path d="M0 152 Q44 92 88 136 Q128 94 200 148 L200 200 L0 200Z" fill="${p[2]}" opacity=".75"/>
+        <circle cx="152" cy="47" r="20" fill="${p[3]}" opacity=".9"/>
+        <path d="M22 62 H78 V112 H22Z" fill="${p[0]}" stroke="${p[2]}" stroke-width="4" opacity=".85"/>
+        <path d="M50 62 V112 M22 87 H78" stroke="${p[2]}" stroke-width="3" opacity=".7"/>`;
+    } else if (kind === 'prop') {
+      art = `
+        <ellipse cx="100" cy="174" rx="62" ry="12" fill="${p[0]}" opacity=".55"/>
+        <rect x="62" y="82" width="76" height="76" rx="12" fill="${p[2]}" opacity=".86"/>
+        <path d="M84 82 Q80 28 124 26 Q150 28 140 82" fill="none" stroke="${p[3]}" stroke-width="11" stroke-linecap="round"/>
+        <path d="M62 112 H138" stroke="${p[1]}" stroke-width="5" opacity=".8"/>`;
+    } else {
+      art = `
+        <circle cx="154" cy="42" r="22" fill="${p[3]}" opacity=".9"/>
+        <path d="M0 148 Q52 118 96 146 Q142 112 200 150 L200 200 L0 200Z" fill="${p[1]}" opacity=".72"/>
+        <path d="M60 146 L60 84 Q100 58 140 84 L140 146Z" fill="${p[2]}" opacity=".7"/>
+        <path d="M60 92 L34 114 L48 138 L72 124 M140 92 L166 114 L152 138 L128 124" fill="none" stroke="${p[2]}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="100" cy="70" r="25" fill="${p[3]}"/>
+        <path d="M76 68 Q78 34 106 36 Q128 38 126 68 Q110 52 76 68Z" fill="${p[1]}"/>`;
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="${p[0]}"/><stop offset=".58" stop-color="${p[1]}"/><stop offset="1" stop-color="${p[2]}"/>
+        </linearGradient>
+        <radialGradient id="glow" cx=".72" cy=".18" r=".6">
+          <stop offset="0" stop-color="${p[3]}" stop-opacity=".5"/><stop offset="1" stop-color="${p[3]}" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="200" height="200" fill="url(#g)"/>
+      <rect width="200" height="200" fill="url(#glow)"/>
+      <circle cx="${170 - (h % 40)}" cy="${38 + (h % 22)}" r="${36 + (h % 18)}" fill="${p[3]}" opacity=".13"/>
+      <g transform="rotate(${rot} 100 100)" opacity=".94">${art}</g>
+      <rect x="10" y="10" width="180" height="180" rx="16" fill="none" stroke="rgba(255,255,255,.12)"/>
+      <text x="16" y="184" fill="rgba(255,255,255,.72)" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="600">${escapeXml(label || '')}</text>
+    </svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  function escapeXml(s) {
+    return String(s).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+  }
+
+  /* ---------- data ---------- */
+  const LOCAL_ASSETS = [
+    { id: 'l-char-1', source: 'local', category: 'characters', role: 'character', label: '小鱼', meta: '人物 · 蓝发 · 尾巴', desc: '蓝发少女，金色瞳孔，身后有一条蓬松的猫尾，表情灵动', kind: 'face' },
+    { id: 'l-char-2', source: 'local', category: 'characters', role: 'character', label: '阿星', meta: '人物 · 少年感', desc: '短发少年，琥珀色眼睛，常穿宽松连帽衫，笑起来有虎牙', kind: 'face' },
+    { id: 'l-out-1', source: 'local', category: 'outfits', role: 'outfit', label: '居家针织服', meta: '服饰 · 米白', desc: '米白色宽松针织毛衣与浅灰短裤，柔软居家感', kind: 'outfit' },
+    { id: 'l-out-2', source: 'local', category: 'outfits', role: 'outfit', label: 'JK 短裙', meta: '服饰 · 学院', desc: '深蓝色水手服上衣与格纹百褶短裙，白色过膝袜', kind: 'outfit' },
+    { id: 'l-scene-1', source: 'local', category: 'scenes', role: 'scene', label: '卧室', meta: '场景 · 暖色午后', desc: '小卧室，米色床品，木质床头柜，窗外有树影', kind: 'scene' },
+    { id: 'l-scene-2', source: 'local', category: 'scenes', role: 'scene', label: '雨夜街道', meta: '场景 · 霓虹', desc: '雨后的城市街道，湿润路面反射暖黄路灯与招牌', kind: 'scene' },
+    { id: 'l-prop-1', source: 'local', category: 'props', role: 'prop', label: '台灯', meta: '道具 · 暖光', desc: '复古黄铜台灯，暖黄色灯罩，散发柔和光晕', kind: 'prop' },
+    { id: 'l-prop-2', source: 'local', category: 'props', role: 'prop', label: '咖啡杯', meta: '道具 · 陶瓷', desc: '奶油白陶瓷马克杯，杯身有手绘蓝色小鱼图案', kind: 'prop' },
+  ];
+  const INITIAL_LOCAL_ASSETS_JSON = JSON.stringify(LOCAL_ASSETS);
+
+  const ONLINE_ASSETS = [
+    { id: 'o-face-1', source: 'online', category: 'face', role: 'character', label: '清冷少女', meta: '脸库 · 多角度', desc: '清冷气质，鹅蛋脸，长直黑发', kind: 'face' },
+    { id: 'o-face-2', source: 'online', category: 'face', role: 'character', label: '温柔邻家', meta: '脸库 · 多角度', desc: '柔和圆脸，浅栗色短发，亲和力强', kind: 'face' },
+    { id: 'o-face-3', source: 'online', category: 'face', role: 'character', label: '少年感', meta: '脸库 · 多角度', desc: '利落短发，双眼皮，清瘦脸型', kind: 'face' },
+    { id: 'o-costume-1', source: 'online', category: 'costume', role: 'outfit', label: '学院制服', meta: '服装库 · 写实', desc: '经典学院制服，外套 + 领结 + 百褶裙', kind: 'outfit' },
+    { id: 'o-costume-2', source: 'online', category: 'costume', role: 'outfit', label: '中式汉服', meta: '服装库 · 历代', desc: '中国历代服饰，层叠衣襟与宽袖设计', kind: 'outfit' },
+    { id: 'o-costume-3', source: 'online', category: 'costume', role: 'outfit', label: '街头机能', meta: '服装库 · 二次元', desc: '机能风外套，束带与口袋细节，深色调', kind: 'outfit' },
+    { id: 'o-pose-1', source: 'online', category: 'pose', role: 'pose', label: '托腮坐姿', meta: '姿势库 · 正面', desc: '坐姿托腮，视线微微向上', kind: 'pose', extra: '多角度 · 深度图' },
+    { id: 'o-pose-2', source: 'online', category: 'pose', role: 'pose', label: '回眸站姿', meta: '姿势库 · 斜侧', desc: '站立回眸，肩膀自然转向镜头', kind: 'pose', extra: '多角度 · 深度图' },
+    { id: 'o-pose-3', source: 'online', category: 'pose', role: 'pose', label: '伸懒腰', meta: '姿势库 · 正面', desc: '双臂上举伸懒腰，放松姿态', kind: 'pose', extra: '多角度 · 深度图' },
+    { id: 'o-pose-4', source: 'online', category: 'pose', role: 'pose', label: '俯拍自拍', meta: '姿势库 · 俯视', desc: '第一人称俯拍，手持手机身位', kind: 'pose', extra: '多角度 · 深度图' },
+  ];
+
+  const KEYWORD_GROUPS = {
+    situation: { label: '情境', options: ['在家休息', '睡前', '外出', '工作学习'], desc: { '在家休息': '放松慵懒的居家氛围，周围有生活感的小物件', '睡前': '夜晚安静的卧室，柔和床头灯光，困倦松弛的氛围', '外出': '城市街头或咖啡馆，自然光，轻松日常的氛围', '工作学习': '书桌与屏幕的暖光，专注安静的氛围' } },
+    expression: { label: '神态', options: ['开心', '害羞', '困倦', '委屈', '得意'], desc: { '开心': '眉眼弯起，自然明亮的笑容', '害羞': '脸颊泛起红晕，眼神躲闪、微微低头，嘴角含着不好意思的笑', '困倦': '眼尾微垂，轻轻打哈欠，神情放松', '委屈': '抿着嘴，眼眶微红，带着一点不服气的神情', '得意': '轻轻扬起下巴，眼神明亮，带着自信的笑' } },
+    pose: { label: '动作', options: ['托腮', '抱膝坐', '趴着', '伸懒腰', '回眸'], desc: { '托腮': '一只手托住脸颊，身体自然放松', '抱膝坐': '蜷腿抱膝坐着，姿态放松', '趴着': '趴在床上或桌面，双腿自然翘起', '伸懒腰': '双臂向上伸展，身体舒展', '回眸': '身体侧向，回头看向镜头' } },
+    shot: { label: '镜头', options: ['自拍', '近景', '全身', '俯视', '第一人称'], desc: { '自拍': '手机自拍视角：人物一只手臂伸向镜头举着手机，轻微俯拍', '近景': '胸部以上近景，突出表情与光影', '全身': '完整全身构图，保留环境信息', '俯视': '高机位俯视，人物位于画面中下部', '第一人称': '第一人称视角，观看者仿佛就在场景中' } },
+    light: { label: '光线', options: ['午后暖阳', '夜晚台灯', '黄昏逆光', '阴天柔光'], desc: { '午后暖阳': '午后温暖的阳光从窗户斜照进来，有柔和的光斑，整体暖色调', '夜晚台灯': '床头台灯发出暖黄色光晕，周围环境偏暗，氛围安静', '黄昏逆光': '黄昏逆光勾勒发丝轮廓，暖橙色天空与柔和阴影', '阴天柔光': '阴天漫射柔光，低对比度，色彩清透' } },
+  };
+
+  const STYLE_PRESETS = [
+    { id: 'cinematic', label: '写实电影感', desc: '电影感写实，柔和胶片颗粒，低饱和暖色调' },
+    { id: 'anime', label: '二次元插画', desc: '精致二次元插画，清晰线稿，柔和赛璐璐上色' },
+    { id: 'figure', label: '3D 手办', desc: '3D 盲盒手办质感，圆润造型，柔和棚拍光' },
+    { id: 'watercolor', label: '水彩绘本', desc: '水彩绘本风，纸张纹理，轻盈通透的色彩' },
+    { id: 'studio', label: '商业摄影', desc: '商业摄影质感，干净背景，专业布光，高细节' },
+  ];
+
+  const DEMO_BASE = {
+    id: 'demo-base', source: 'upload', category: 'upload', role: 'base', label: '示例原图',
+    meta: '演示素材 · 卧室自拍', desc: '示例底图：卧室自拍原图', kind: 'result', seed: 'demo-base',
+  };
+
+  const PROVIDERS = {
+    'ark-seedream': {
+      id: 'ark-seedream',
+      label: '火山引擎方舟 · Seedream 5.5',
+      short: 'Seedream 5.5',
+      icon: 'sparkles',
+      available: true,
+      badge: '已接入',
+      desc: '单图生成 · 最多 10 张参考图 · 支持透明背景',
+      capabilities: {
+        maxRefs: 10, maxImageMB: 30, supportsTransparent: true,
+        supportsGroup: false, supportsStreaming: false, supportsMask: false,
+      },
+    },
+    'custom': {
+      id: 'custom',
+      label: '更多模型 / 自定义 Provider',
+      short: '自定义接口',
+      icon: 'palette',
+      available: false,
+      badge: '预留',
+      desc: '后续其他生图模型 / 自建网关',
+    },
+  };
+
+  const DEFAULT_MODEL_CONFIG = {
+    providerId: 'ark-seedream',
+    apiKeySaved: true,
+    apiKeyTail: '4A2F',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    model: 'doubao-seedream-5-5-261028',
+    resolution: '2K',
+    aspect: '3:4',
+    outputFormat: 'png',
+    background: 'opaque',
+    watermark: true,
+    responseFormat: 'b64_json',
+    timeoutSec: 180,
+    concurrency: 2,
+    retry: 1,
+    promptMaxChars: 300,
+    compactPrompt: true,
+    safetyIdentifier: '',
+  };
+
+  const ASSET_TYPES = {
+    outfitSet: { label: '服饰套装', icon: 'shirt', goal: '从模特图里拆出上装、下装、鞋履和配饰，组合成一套可复用服饰' },
+    garment: { label: '单件服饰', icon: 'shirt', goal: '只提取一件衣服、鞋子或配饰，保存成独立素材' },
+    hair: { label: '发型', icon: 'user', goal: '提取发型轮廓、发色与质感，保存成发型参考' },
+    pose: { label: '姿势', icon: 'pose', goal: '提取动作、朝向与镜头构图，保存成姿势参考' },
+    scene: { label: '场景', icon: 'scene', goal: '提取空间、背景、光线与氛围，保存成场景素材' },
+    prop: { label: '道具', icon: 'prop', goal: '提取画面中的物品，保存成独立道具素材' },
+  };
+  const ASSET_FILTERS = [
+    ['all', '全部'], ['outfit', '服饰'], ['hair', '发型'], ['pose', '姿势'], ['scene', '场景'], ['prop', '道具'],
+  ];
+  const ASSET_SOURCES = [
+    {
+      id: 'src-outfit-1', label: '模特穿搭 · 针织居家', meta: '时尚参考 · 服饰套装', assetType: 'outfitSet', filter: 'outfit', kind: 'result',
+      defaultName: '针织居家套装', defaultTags: '针织, 居家, 米白, 冬季',
+      defaultDesc: '米白色宽松针织毛衣搭配浅灰针织短裤，柔软居家感，适合慵懒日常场景。',
+      defaultBg: 'transparent',
+      boxes: [
+        { id: 'top', label: '上装', name: '米白针织毛衣', x: 25, y: 38, w: 50, h: 28, kind: 'outfit', selected: true },
+        { id: 'bottom', label: '下装', name: '浅灰针织短裤', x: 30, y: 66, w: 40, h: 20, kind: 'outfit', selected: true },
+        { id: 'hair', label: '发型', name: '慵懒中长发', x: 36, y: 12, w: 28, h: 22, kind: 'face', selected: true },
+        { id: 'acc', label: '配饰', name: '细银项链', x: 48, y: 34, w: 14, h: 9, kind: 'prop', selected: false },
+      ],
+    },
+    {
+      id: 'src-outfit-2', label: '街拍 · 学院制服', meta: '时尚参考 · 服饰套装', assetType: 'outfitSet', filter: 'outfit', kind: 'result',
+      defaultName: '学院制服套装', defaultTags: '学院, 水手服, 百褶裙, 青春',
+      defaultDesc: '深蓝色水手服上衣搭配格纹百褶短裙与领结，干净的校园风格。',
+      defaultBg: 'transparent',
+      boxes: [
+        { id: 'top', label: '上装', name: '水手服上衣', x: 26, y: 38, w: 48, h: 26, kind: 'outfit', selected: true },
+        { id: 'bottom', label: '下装', name: '格纹百褶裙', x: 28, y: 64, w: 44, h: 22, kind: 'outfit', selected: true },
+        { id: 'acc', label: '配饰', name: '条纹领结', x: 46, y: 34, w: 16, h: 10, kind: 'prop', selected: true },
+      ],
+    },
+    {
+      id: 'src-garment-1', label: '造型 · 机能外套', meta: '时尚参考 · 单件服饰', assetType: 'garment', filter: 'outfit', kind: 'result',
+      defaultName: '街头机能外套', defaultTags: '机能, 外套, 黑色, 束带',
+      defaultDesc: '深色机能风外套，立体口袋与束带细节，适合街头与未来感造型。',
+      defaultBg: 'transparent',
+      boxes: [
+        { id: 'jacket', label: '外套', name: '机能夹克', x: 22, y: 28, w: 56, h: 46, kind: 'outfit', selected: true },
+        { id: 'strap', label: '细节', name: '束带与扣具', x: 58, y: 48, w: 18, h: 14, kind: 'prop', selected: false },
+      ],
+    },
+    {
+      id: 'src-hair-1', label: '短发 · 发型参考', meta: '造型参考 · 发型', assetType: 'hair', filter: 'hair', kind: 'face',
+      defaultName: '利落短发', defaultTags: '短发, 少年感, 黑茶色, 层次',
+      defaultDesc: '利落的层次短发，黑茶色，发尾自然内扣，清爽有少年感。',
+      defaultBg: 'transparent',
+      boxes: [
+        { id: 'hair', label: '发型', name: '层次短发', x: 30, y: 12, w: 40, h: 34, kind: 'face', selected: true },
+        { id: 'color', label: '发色', name: '黑茶色与光泽', x: 52, y: 22, w: 19, h: 16, kind: 'prop', selected: false },
+      ],
+    },
+    {
+      id: 'src-pose-1', label: '回眸站姿 · 姿势', meta: '姿势参考 · 街拍', assetType: 'pose', filter: 'pose', kind: 'pose',
+      defaultName: '回眸站姿', defaultTags: '站姿, 回眸, 街拍, 三分之二侧',
+      defaultDesc: '自然站立、肩膀微侧、回头看向镜头，适合街拍与日常人像。',
+      defaultBg: 'original',
+      boxes: [
+        { id: 'pose', label: '动作', name: '回眸站姿', x: 26, y: 16, w: 48, h: 68, kind: 'pose', selected: true },
+        { id: 'camera', label: '镜头', name: '半身三分之二侧构图', x: 18, y: 8, w: 64, h: 82, kind: 'scene', selected: false },
+      ],
+    },
+    {
+      id: 'src-scene-1', label: '雨夜街道 · 场景', meta: '场景参考 · 雨夜', assetType: 'scene', filter: 'scene', kind: 'scene',
+      defaultName: '雨夜街道', defaultTags: '雨夜, 霓虹, 街道, 暖黄灯光',
+      defaultDesc: '雨后的城市街道，湿润路面反射暖黄路灯与霓虹招牌，氛围安静。',
+      defaultBg: 'original',
+      boxes: [
+        { id: 'scene', label: '场景', name: '街道全景', x: 8, y: 20, w: 84, h: 66, kind: 'scene', selected: true },
+        { id: 'light', label: '光影', name: '霓虹与路灯反射', x: 42, y: 56, w: 44, h: 26, kind: 'prop', selected: false },
+      ],
+    },
+    {
+      id: 'src-prop-1', label: '静物 · 陶瓷咖啡杯', meta: '道具参考 · 静物', assetType: 'prop', filter: 'prop', kind: 'prop',
+      defaultName: '手绘陶瓷咖啡杯', defaultTags: '陶瓷, 咖啡杯, 手绘, 奶油白',
+      defaultDesc: '奶油白陶瓷马克杯，杯身有手绘蓝色小鱼图案，适合咖啡与居家静物。',
+      defaultBg: 'transparent',
+      boxes: [
+        { id: 'cup', label: '道具', name: '陶瓷马克杯', x: 26, y: 30, w: 48, h: 46, kind: 'prop', selected: true },
+        { id: 'pattern', label: '细节', name: '蓝色小鱼手绘', x: 38, y: 48, w: 24, h: 16, kind: 'outfit', selected: false },
+      ],
+    },
+  ];
+  const INITIAL_SAVED_ASSETS = [
+    { id: 'asset-saved-1', name: '学院制服套装', type: '服饰套装', source: '在线参考提取', tags: '学院, 水手服, 百褶裙', desc: '深蓝色水手服上衣 + 格纹百褶短裙 + 领结，适合校园题材。', seed: 'asset-saved-1', kind: 'outfit', status: '已有素材' },
+    { id: 'asset-saved-2', name: '雨夜街道场景', type: '场景', source: '参考图提取', tags: '雨夜, 霓虹, 湿润路面', desc: '雨后城市街道，暖黄路灯与招牌反射，适合夜景氛围。', seed: 'asset-saved-2', kind: 'scene', status: '已有素材' },
+  ];
+  function roleRef(id, label, role, kind, primary) {
+    return { id, label, role, kind: kind || 'face', primary: !!primary };
+  }
+  const INITIAL_ROLES = [
+    {
+      id: 'role-1', name: '小鱼', aliases: '小鱼儿, Xiaoyu', tags: '蓝发, 猫尾, 少女, 日常',
+      status: '可用', favorite: true, coverSeed: 'role-xiaoyu', kind: 'face',
+      usageCount: 18, lastUsed: '今天 10:42', updatedAt: '今天 10:20',
+      face: '鹅蛋脸，金色瞳孔，鼻尖小巧，表情灵动', hair: '蓝灰色长发，发尾微卷，头顶有一撮翘发',
+      eyes: '清亮金色虹膜', body: '身高 158cm，偏瘦，少女体型',
+      signature: '身后有一条蓬松猫尾；左耳有蓝色耳钉',
+      fixed: '蓝灰发色、金色瞳孔、猫尾、左耳蓝色耳钉不可改变',
+      negative: '不要改变年龄感，不要变成短黑发，不要去掉猫尾',
+      persona: '慢热但熟悉后很黏人，说话轻快，喜欢甜食和晒太阳。',
+      defaultOutfit: '针织居家套装', hairVariants: '慵懒中长发, 高马尾',
+      situational: '在家：针织居家套装；外出：学院制服套装；冬季：米白针织毛衣',
+      refs: [
+        roleRef('cover', '封面', '封面', 'face', true),
+        roleRef('face', '脸部特写', '脸部', 'face', true),
+        roleRef('front', '正面', '三视图', 'result', true),
+        roleRef('side', '侧面', '三视图', 'result', false),
+        roleRef('back', '背面', '三视图', 'result', false),
+        roleRef('expr1', '开心表情', '表情', 'face', false),
+        roleRef('expr2', '害羞表情', '表情', 'face', false),
+      ],
+      versions: [
+        { version: 'v2', note: '更新脸部特写与默认服饰', time: '今天 10:20' },
+        { version: 'v1', note: '初始角色设定', time: '昨天 18:05' },
+      ],
+      consistency: { status: 'passed', score: 94, note: '3 张跨场景测试通过' },
+    },
+    {
+      id: 'role-2', name: '阿星', aliases: 'Xing', tags: '短发, 少年, 连帽衫, 日常',
+      status: '可用', favorite: false, coverSeed: 'role-axing', kind: 'face',
+      usageCount: 9, lastUsed: '昨天 21:16', updatedAt: '昨天 21:10',
+      face: '清瘦脸型，琥珀色眼睛，笑起来有小虎牙', hair: '利落黑茶色短发，发尾略碎',
+      eyes: '琥珀色', body: '身高 176cm，偏瘦，少年体型',
+      signature: '笑起来右侧有一颗小虎牙',
+      fixed: '琥珀色眼睛、小虎牙、黑茶色短发不可改变',
+      negative: '不要改变年龄感，不要变成长发，不要去掉虎牙',
+      persona: '开朗随性，喜欢开玩笑，行动力强，偶尔有点倔。',
+      defaultOutfit: '街头机能外套', hairVariants: '利落短发, 微卷短发',
+      situational: '日常：连帽衫；外出：街头机能外套',
+      refs: [
+        roleRef('cover', '封面', '封面', 'face', true),
+        roleRef('face', '脸部特写', '脸部', 'face', true),
+        roleRef('front', '正面', '三视图', 'result', true),
+        roleRef('side', '侧面', '三视图', 'result', false),
+        roleRef('back', '背面', '三视图', 'result', false),
+        roleRef('expr1', '自信笑容', '表情', 'face', false),
+      ],
+      versions: [
+        { version: 'v2', note: '补充侧面与背面设定', time: '昨天 21:10' },
+        { version: 'v1', note: '初始角色设定', time: '3 天前' },
+      ],
+      consistency: { status: 'passed', score: 91, note: '2 张跨场景测试通过' },
+    },
+    {
+      id: 'role-3', name: '学院风少女', aliases: '小院', tags: '学院, 双马尾, 水手服, 草稿',
+      status: '草稿', favorite: false, coverSeed: 'role-schoolgirl', kind: 'face',
+      usageCount: 2, lastUsed: '3 天前', updatedAt: '3 天前',
+      face: '圆脸，浅棕色眼睛，笑起来有酒窝', hair: '深棕色双马尾，发尾微卷',
+      eyes: '浅棕色', body: '身高 156cm，娇小体型',
+      signature: '左侧发圈上有蓝色蝴蝶结',
+      fixed: '双马尾、浅棕眼睛、蓝色蝴蝶结发圈',
+      negative: '不要改变发型长度，不要去掉蝴蝶结',
+      persona: '认真乖巧，容易紧张，熟了之后话会变多。',
+      defaultOutfit: '学院制服套装', hairVariants: '双马尾, 披肩发',
+      situational: '上课：学院制服套装；周末：针织居家套装',
+      refs: [
+        roleRef('cover', '封面', '封面', 'face', true),
+        roleRef('face', '脸部特写', '脸部', 'face', true),
+        roleRef('front', '正面', '三视图', 'result', false),
+      ],
+      versions: [
+        { version: 'v1', note: '从素材图创建的初始草稿', time: '3 天前' },
+      ],
+      consistency: { status: 'pending', score: 0, note: '尚未运行一致性测试' },
+    },
+    {
+      id: 'role-4', name: '雨夜先生', aliases: 'Mr. Rain', tags: '成熟, 风衣, 雨夜, 男主',
+      status: '已锁定', favorite: true, coverSeed: 'role-rainman', kind: 'face',
+      usageCount: 27, lastUsed: '今天 09:18', updatedAt: '昨天 22:30',
+      face: '轮廓分明，深灰色眼睛，鼻梁高挺', hair: '黑色短背头，鬓角修剪整齐',
+      eyes: '深灰色', body: '身高 184cm，肩宽，成熟男性体型',
+      signature: '右眼下方有一颗很浅的泪痣',
+      fixed: '深灰眼睛、黑色短背头、泪痣、成熟气质不可改变',
+      negative: '不要幼态化，不要改变发型，不要去掉泪痣',
+      persona: '沉静寡言，做事克制可靠，习惯在雨夜独自散步。',
+      defaultOutfit: '长款风衣', hairVariants: '短背头, 微乱短发',
+      situational: '工作：深色西装；雨夜：长款风衣',
+      refs: [
+        roleRef('cover', '封面', '封面', 'face', true),
+        roleRef('face', '脸部特写', '脸部', 'face', true),
+        roleRef('front', '正面', '三视图', 'result', true),
+        roleRef('side', '侧面', '三视图', 'result', false),
+        roleRef('back', '背面', '三视图', 'result', false),
+        roleRef('expr1', '平静表情', '表情', 'face', false),
+      ],
+      versions: [
+        { version: 'v3', note: '锁定最终角色设定', time: '昨天 22:30' },
+        { version: 'v2', note: '补充风衣默认造型', time: '5 天前' },
+        { version: 'v1', note: '初始角色设定', time: '2 周前' },
+      ],
+      consistency: { status: 'passed', score: 97, note: '4 张跨场景测试通过' },
+    },
+  ];
+
+  const MODE_DEFS = {
+    free: {
+      label: '自由创作', icon: 'sparkles', goal: '从零开始，自由组合本地库、在线参考和上传素材',
+      slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: [],
+      promptLabel: '画面描述', prompt: '窝在卧室的床上看手机，午后阳光从窗帘缝隙照进来，氛围慵懒放松',
+      button: '直接生成', showKeywords: true, showStyles: true,
+    },
+    edit: {
+      label: '局部修改', icon: 'edit', goal: '保留原图其余部分，只修改涂抹区域里的内容',
+      slots: ['base', 'extra'], required: ['base'],
+      promptLabel: '修改描述', prompt: '把原图里 <涂抹区域> 改为：换成米白色针织毛衣，保持姿势和背景不变',
+      button: '生成编辑图', showKeywords: false, showStyles: false,
+    },
+    wardrobe: {
+      label: '换装', icon: 'shirt', goal: '保持人物长相、姿势与构图，只替换服装',
+      slots: ['base', 'outfit', 'scene', 'extra'], required: ['base', 'outfit'],
+      promptLabel: '换装要求', prompt: '保持人物长相、姿势、镜头和背景不变，把衣服换成参考图中的服饰，注意服装材质与褶皱自然',
+      button: '换装生成', showKeywords: false, showStyles: false,
+    },
+    character: {
+      label: '角色出演', icon: 'user', goal: '固定角色长相与设定，让角色进入新的场景与姿势',
+      slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: ['character'],
+      promptLabel: '画面描述', prompt: '让角色出现在新的场景中，保持角色长相、发型和标志性特征一致，动作自然放松',
+      button: '角色生成', showKeywords: true, showStyles: true,
+    },
+    pose: {
+      label: '姿势复刻', icon: 'pose', goal: '复刻参考图中的动作、构图和镜头，人物与服装按你的设定',
+      slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: ['pose'],
+      promptLabel: '画面描述', prompt: '保持人物长相和服装设定，按姿势参考图中的动作与镜头构图重新绘制，场景氛围保持一致',
+      button: '姿势生成', showKeywords: true, showStyles: true,
+    },
+    sheet: {
+      label: '设定图', icon: 'layers', goal: '为人物、服饰、道具或场景生成标准三视图 / 设定图',
+      slots: ['character', 'outfit', 'prop', 'scene', 'extra'], requiredAny: ['character', 'outfit', 'prop', 'scene'],
+      promptLabel: '设定图要求', prompt: '生成标准三视图设定图：正面、侧面、背面，中性展示姿态，纯色背景，比例一致，不添加无关场景元素',
+      button: '生成设定图', showKeywords: false, showStyles: true,
+    },
+    style: {
+      label: '风格重绘', icon: 'palette', goal: '保持原图主体与构图，只把画面转换成新的画风',
+      slots: ['base', 'extra'], required: ['base'],
+      promptLabel: '重绘要求', prompt: '保持原图主体、姿势、构图和场景布局不变，只转换画风、笔触与色彩质感，不要增删主要元素',
+      button: '风格重绘', showKeywords: false, showStyles: true,
+    },
+  };
+
+  const INITIAL_RESULTS = [
+    { id: 'img-preview-001', title: '午后卧室 · 自拍', prompt: '窝在卧室的床上看手机，午后阳光从窗帘缝隙照进来', meta: '今天 10:42 · 3 张参考', seed: 'r1', kind: 'result' },
+    { id: 'img-preview-002', title: '雨夜街道 · 回眸', prompt: '雨后的城市街道，湿润路面反射暖黄路灯', meta: '今天 09:18 · 2 张参考', seed: 'r2', kind: 'result' },
+    { id: 'img-preview-003', title: '咖啡杯 · 静物', prompt: '奶油白陶瓷马克杯放在木桌上，窗边柔光', meta: '昨天 21:06 · 1 张参考', seed: 'r3', kind: 'prop' },
+  ];
+
+  const state = {
+    workspace: 'create',
+    assetType: 'outfitSet',
+    assetSourceTab: 'library',
+    assetFilter: 'all',
+    assetSearch: '',
+    assetSources: ASSET_SOURCES.map((s) => ({ ...s, boxes: s.boxes.map((b) => ({ ...b })) })),
+    assetUploads: [],
+    assetSourceId: 'src-outfit-1',
+    assetForm: { name: '针织居家套装', tags: '针织, 居家, 米白, 冬季', desc: '米白色宽松针织毛衣搭配浅灰针织短裤，柔软居家感，适合慵懒日常场景。', bgMode: 'transparent' },
+    savedAssets: INITIAL_SAVED_ASSETS.slice(),
+    roles: INITIAL_ROLES.map((r) => JSON.parse(JSON.stringify(r))),
+    roleId: 'role-1',
+    roleFilter: 'all',
+    roleSearch: '',
+    roleDraft: null,
+    mode: 'free',
+    drafts: {},
+    genCount: 1,
+    modelConfig: { ...DEFAULT_MODEL_CONFIG },
+    modalProvider: 'ark-seedream',
+    draftConfig: null,
+    draftApiKeyInput: '',
+    settingsTest: null,
+    tab: 'local',
+    localFilter: 'all',
+    onlineFilter: 'all',
+    search: '',
+    uploads: [DEMO_BASE],
+    slots: { base: [], character: [], outfit: [], pose: [], scene: [], prop: [], extra: [] },
+    prompt: '窝在卧室的床上看手机，午后阳光从窗帘缝隙照进来，氛围慵懒放松',
+    keywords: { situation: '在家休息', expression: '害羞', pose: '托腮', shot: '自拍', light: '午后暖阳' },
+    styleId: 'cinematic',
+    results: INITIAL_RESULTS.slice(),
+    generating: false,
+    genStep: 0,
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function activeProvider() { return PROVIDERS[state.modelConfig.providerId] || PROVIDERS['ark-seedream']; }
+  function maxRefs() { return (activeProvider().capabilities && activeProvider().capabilities.maxRefs) || FALLBACK_MAX_REFS; }
+  function modeDef() {
+    const id = MODE_DEFS[state.mode] ? state.mode : 'free';
+    return { ...MODE_DEFS[id], id };
+  }
+  function activeSlotOrder() { return modeDef().slots; }
+  function selectedRefsFlat() {
+    return activeSlotOrder().flatMap((role) => state.slots[role].map((ref) => ({ ...ref, role })));
+  }
+  function totalRefs() { return selectedRefsFlat().length; }
+  function isSelected(asset) {
+    return activeSlotOrder().some((role) => state.slots[role].some((r) => r.uid === asset.source + ':' + asset.id));
+  }
+  function targetRoleFor(asset) {
+    const md = modeDef();
+    const slots = md.slots;
+    const role = asset.role || 'extra';
+    if ((asset.source === 'upload' || asset.source === 'generated') && slots.includes('base') && state.slots.base.length === 0) return 'base';
+    if (slots.includes(role)) return role;
+    if (role === 'character' && slots.includes('base') && state.slots.base.length === 0) return 'base';
+    if (slots.includes('extra')) return 'extra';
+    if (slots.includes('base')) return 'base';
+    return slots[0] || 'extra';
+  }
+  function reuseTargetRole() {
+    const slots = activeSlotOrder();
+    if (slots.includes('base')) return state.slots.base.length === 0 ? 'base' : (slots.includes('extra') ? 'extra' : 'base');
+    return slots.includes('extra') ? 'extra' : slots[0];
+  }
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  /* ---------- rendering asset shelf ---------- */
+  function currentAssets() {
+    let list;
+    if (state.tab === 'upload') list = state.uploads;
+    else if (state.tab === 'online') list = ONLINE_ASSETS;
+    else list = LOCAL_ASSETS;
+    if (state.tab === 'local' && state.localFilter !== 'all') list = list.filter((a) => a.category === state.localFilter);
+    if (state.tab === 'online' && state.onlineFilter !== 'all') list = list.filter((a) => a.category === state.onlineFilter);
+    const q = state.search.trim().toLowerCase();
+    if (q) list = list.filter((a) => `${a.label} ${a.meta || ''} ${a.desc || ''}`.toLowerCase().includes(q));
+    return list;
+  }
+  function renderFilters() {
+    const wrap = $('#filterChips');
+    if (state.tab === 'upload') { wrap.innerHTML = ''; return; }
+    const list = state.tab === 'local'
+      ? [['all', '全部'], ['characters', '人物'], ['outfits', '服饰'], ['scenes', '场景'], ['props', '道具']]
+      : [['all', '全部'], ['face', '脸'], ['costume', '服装'], ['pose', '姿势']];
+    const active = state.tab === 'local' ? state.localFilter : state.onlineFilter;
+    wrap.innerHTML = list.map(([val, label]) => `<button type="button" class="chip ${active === val ? 'active' : ''}" data-filter="${val}">${label}</button>`).join('');
+    wrap.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => {
+      if (state.tab === 'local') state.localFilter = b.dataset.filter;
+      else state.onlineFilter = b.dataset.filter;
+      renderAssetShelf();
+    }));
+  }
+  function assetCard(a, idx) {
+    const sel = isSelected(a);
+    const badge = a.source === 'online' ? `<span class="badge rowbadge violet">${a.category === 'face' ? '脸库' : a.category === 'costume' ? '服装库' : '姿势库'}</span>`
+      : a.source === 'upload' ? `<span class="badge rowbadge warm">上传</span>`
+      : `<span class="badge rowbadge">${a.category === 'characters' ? '人物' : a.category === 'outfits' ? '服饰' : a.category === 'scenes' ? '场景' : '道具'}</span>`;
+    const extra = a.extra ? `<span class="badge warm" style="margin-top:4px">${a.extra}</span>` : '';
+    return `<button type="button" class="asset-card ${sel ? 'selected' : ''}" data-asset-index="${idx}" aria-pressed="${sel}">
+      ${badge}${sel ? `<span class="selected-mark">${icon('check', 12)}</span>` : ''}
+      <span class="asset-thumb"><img src="${artSvg(a.id, a.kind || SLOT_DEFS[a.role]?.kind || 'face', a.label)}" alt="${escapeXml(a.label)}"></span>
+      <div class="asset-name">${escapeXml(a.label)}</div>
+      <div class="asset-meta">${escapeXml(a.meta || '')}</div>
+      ${extra}
+    </button>`;
+  }
+  function renderAssetShelf() {
+    renderFilters();
+    const wrap = $('#assetScroll');
+    const assets = currentAssets();
+    const input = $('#searchInput');
+    input.placeholder = state.tab === 'local' ? '搜索本地素材…' : state.tab === 'online' ? '搜索脸 / 服装 / 姿势…' : '搜索已上传图片…';
+    $$('#assetTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
+    $('#assetCount').textContent = `${assets.length} 项`;
+    if (state.tab === 'upload') {
+      wrap.innerHTML = `
+        <label class="upload-box">
+          ${icon('upload', 24)}
+          <strong>点击或拖拽上传参考图</strong>
+          <span>支持 PNG / JPG / WebP · 上传后作为${activeSlotOrder().includes('base') ? '原图或额外参考' : '额外参考'}</span>
+          <input id="uploadInput" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+        </label>
+        ${assets.length ? `<div class="asset-grid">${assets.map(assetCard).join('')}</div>` : `<div class="empty-hint">还没有上传图片<br>上传的图片不会进入本地素材库，除非你主动保存</div>`}
+        <div class="source-note">预览原型：上传图片只保存在当前演示中。正式版会经 Host 接口写入临时参考目录，并按过期时间清理。</div>
+      `;
+      const upInput = $('#uploadInput');
+      upInput.addEventListener('change', onFileUpload);
+      wrap.querySelectorAll('[data-asset-index]').forEach((el) => el.addEventListener('click', () => {
+        const a = assets[Number(el.dataset.assetIndex)];
+        if (a) addAsset(a);
+      }));
+      return;
+    }
+    if (!assets.length) {
+      wrap.innerHTML = `<div class="empty-hint">没有匹配的素材<br>换个关键词或筛选试试</div>`;
+      return;
+    }
+    wrap.innerHTML = `<div class="asset-grid">${assets.map(assetCard).join('')}</div>
+      ${state.tab === 'online' ? '<div class="source-note">在线图库运行时从公开 CDN 读取；姿势库与部分服装库图片禁止二次分发，默认仅作临时参考。</div>' : ''}`;
+    wrap.querySelectorAll('[data-asset-index]').forEach((el) => el.addEventListener('click', () => {
+      const a = assets[Number(el.dataset.assetIndex)];
+      if (a) addAsset(a, a.role);
+    }));
+  }
+  function onFileUpload(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    let pending = files.length;
+    files.forEach((file, i) => {
+      if (!file.type.startsWith('image/')) { pending--; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const id = 'up-' + Date.now() + '-' + i;
+        state.uploads.unshift({
+          id, source: 'upload', category: 'upload', role: 'extra', label: file.name.replace(/\.[^.]+$/, '').slice(0, 18),
+          meta: '本地上传 · ' + Math.max(1, Math.round(file.size / 1024)) + ' KB', kind: 'result',
+          dataUrl: String(reader.result || ''),
+        });
+        pending--;
+        if (pending <= 0) { renderAssetShelf(); toast('已添加 ' + files.length + ' 张上传图片'); }
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* ---------- adding/removing refs ---------- */
+  function addAsset(asset, role) {
+    const uid = asset.source + ':' + asset.id;
+    const slots = activeSlotOrder();
+    const existing = slots.find((r) => state.slots[r].some((x) => x.uid === uid));
+    if (existing) {
+      state.slots[existing] = state.slots[existing].filter((x) => x.uid !== uid);
+      renderAll();
+      toast(`已从「${SLOT_DEFS[existing].label}」移除 ${asset.label}`);
+      return;
+    }
+    if (totalRefs() >= maxRefs()) {
+      toast(`参考图已达上限 ${maxRefs()} 张，请先移除一张`);
+      return;
+    }
+    let target = role && slots.includes(role) ? role : targetRoleFor(asset);
+    if ((asset.source === 'upload' || asset.source === 'generated') && slots.includes('base') && state.slots.base.length === 0) target = 'base';
+    const ref = { ...asset, uid, thumb: asset.dataUrl || artSvg(asset.id, asset.kind || SLOT_DEFS[target].kind, asset.label) };
+    if (target === 'base') state.slots.base = [ref];
+    else state.slots[target].push(ref);
+    renderAll();
+    toast(`已添加到「${SLOT_DEFS[target].label}」：${asset.label}`);
+  }
+  function removeRef(role, uid) {
+    state.slots[role] = state.slots[role].filter((x) => x.uid !== uid);
+    renderAll();
+  }
+  function focusAssetForSlot(role) {
+    if (role === 'pose') { state.tab = 'online'; state.onlineFilter = 'pose'; }
+    else if (role === 'extra' || role === 'base') { state.tab = 'upload'; }
+    else {
+      state.tab = 'local';
+      state.localFilter = role === 'character' ? 'characters' : role === 'outfit' ? 'outfits' : role === 'scene' ? 'scenes' : 'props';
+    }
+    renderAssetShelf();
+    $('#assetScroll').scrollTop = 0;
+  }
+
+  /* ---------- slots rendering ---------- */
+  function renderSlots() {
+    const grid = $('#slotsGrid');
+    const md = modeDef();
+    const required = md.required || [];
+    const requiredAny = md.requiredAny || [];
+    grid.innerHTML = activeSlotOrder().map((role) => {
+      const def = SLOT_DEFS[role];
+      const refs = state.slots[role];
+      const has = refs.length > 0;
+      const isReq = required.includes(role);
+      const isAny = requiredAny.includes(role);
+      const reqBadge = isReq ? '<span class="slot-req">必填</span>' : isAny ? '<span class="slot-req">选1类</span>' : '';
+      const emptyLabel = role === 'extra' ? '额外参考' : role === 'base' ? '原图' : def.label + '参考';
+      return `<div class="slot ${has ? 'has-refs' : 'empty'} ${isReq || isAny ? 'required' : ''}" data-slot="${role}">
+        <div class="slot-head">
+          <span class="slot-name"><span class="slot-icon">${icon(def.icon, 12)}</span>${def.label}</span>
+          <span class="slot-count">${reqBadge ? reqBadge + ' ' : ''}${refs.length ? refs.length + ' 张' : '空'}</span>
+        </div>
+        ${has ? `<div class="slot-refs">${refs.map((r) => `<div class="slot-ref">
+          <img src="${r.thumb}" alt="${escapeXml(r.label)}">
+          <div class="slot-ref-text"><div class="slot-ref-name">${escapeXml(r.label)}</div><div class="slot-ref-meta">${escapeXml(r.source === 'local' ? '本地 · ' + r.meta.split(' · ')[0] : r.source === 'online' ? '在线 · ' + r.meta.split(' · ')[0] : r.source === 'generated' ? '生成结果' : '上传')}${r.extra ? ' · ' + escapeXml(r.extra) : ''}</div></div>
+          <button type="button" class="remove" data-remove="${r.uid}" title="移除">${icon('close', 11)}</button>
+        </div>`).join('')}</div>` : `<div class="slot-hint">${def.hint}</div><div class="slot-empty-inner"><span class="plus">+</span><span>点击添加${emptyLabel}</span></div>`}
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('.slot[data-slot]').forEach((el) => {
+      const role = el.dataset.slot;
+      if (el.classList.contains('empty')) {
+        el.addEventListener('click', () => focusAssetForSlot(role));
+      }
+      el.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        removeRef(role, b.dataset.remove);
+      }));
+    });
+    const n = totalRefs();
+    $('#refCount').textContent = `${n} / ${maxRefs()} 张`;
+    $('#meterText').textContent = `${n} / ${maxRefs()}`;
+    $('#meterFill').style.width = `${Math.min(100, (n / maxRefs()) * 100)}%`;
+    renderComboList();
+    renderMaskCard();
+  }
+  function renderMaskCard() {
+    const card = $('#maskCard');
+    if (!card) return;
+    const md = modeDef();
+    const base = state.slots.base[0];
+    if (md.id !== 'edit' || !base) { card.hidden = true; return; }
+    card.hidden = false;
+    const img = $('#maskImg');
+    img.src = base.thumb;
+    img.alt = base.label;
+  }
+  function renderComboList() {
+    const el = $('#comboList');
+    if (!el) return;
+    const refs = selectedRefsFlat();
+    if (!refs.length) { el.innerHTML = '<span class="combo-empty">还没有参考图，从左侧素材库选择后会自动排在这里</span>'; return; }
+    el.innerHTML = refs.map((r, i) => {
+      const def = SLOT_DEFS[r.role] || SLOT_DEFS.extra;
+      return `<span class="combo-item" title="${escapeXml(def.label + '：' + r.label)}">
+        <img src="${r.thumb}" alt="${escapeXml(r.label)}">
+        <span class="combo-num">图${i + 1}</span>
+        <span class="combo-label">${escapeXml(def.label)} · ${escapeXml(r.label)}</span>
+      </span>`;
+    }).join('');
+  }
+
+  /* ---------- prompt builder ---------- */
+  function currentStyle() { return STYLE_PRESETS.find((s) => s.id === state.styleId) || STYLE_PRESETS[0]; }
+  function renderModeUI() {
+    $$('#workspaceSwitch [data-workspace]').forEach((b) => b.classList.toggle('active', b.dataset.workspace === state.workspace));
+    if (state.workspace === 'assets') {
+      const t = assetTypeDef();
+      $('#modebarTitleText').textContent = '素材类型';
+      $('#modeTabs').innerHTML = Object.entries(ASSET_TYPES).map(([id, d]) =>
+        `<button type="button" class="mode-tab ${id === state.assetType ? 'active' : ''}" data-asset-type="${id}">${icon(d.icon, 13)}${d.label}</button>`
+      ).join('');
+      $('#modeGoal').innerHTML = `<b>${escapeXml(t.label)}</b> · ${escapeXml(t.goal)}`;
+      $('#createWorkspace').hidden = true;
+      $('#assetWorkspace').hidden = false;
+      $('#roleWorkspace').hidden = true;
+      $('#resultsTitle').textContent = '我的本地素材';
+      $('#resultsSub').textContent = '已保存 / 提取的素材 · 可直接用于创作台';
+      return;
+    }
+    if (state.workspace === 'roles') {
+      const roles = state.roles || [];
+      const ready = roles.filter((r) => r.status === '可用').length;
+      const draft = roles.filter((r) => r.status === '草稿').length;
+      const locked = roles.filter((r) => r.status === '已锁定').length;
+      $('#modebarTitleText').textContent = '角色筛选';
+      $('#modeTabs').innerHTML = [['all', '全部'], ['favorite', '收藏'], ['ready', '可用'], ['draft', '草稿'], ['locked', '已锁定']].map(([val, label]) =>
+        `<button type="button" class="mode-tab ${state.roleFilter === val ? 'active' : ''}" data-role-filter="${val}">${label}</button>`
+      ).join('');
+      $('#modeGoal').innerHTML = `共 <b>${roles.length}</b> 个角色 · 可用 ${ready} · 草稿 ${draft} · 已锁定 ${locked}`;
+      $('#createWorkspace').hidden = true;
+      $('#assetWorkspace').hidden = true;
+      $('#roleWorkspace').hidden = false;
+      $('#resultsTitle').textContent = '角色版本与记录';
+      $('#resultsSub').textContent = '保存修改会生成版本快照 · 可回滚查看历史版本（预览）';
+      return;
+    }
+    $('#modebarTitleText').textContent = '创作模式';
+    $('#createWorkspace').hidden = false;
+    $('#assetWorkspace').hidden = true;
+    $('#roleWorkspace').hidden = true;
+    $('#resultsTitle').textContent = '生成结果与历史';
+    $('#resultsSub').textContent = '点击图片查看大图 · 可继续作为参考图修改';
+    const md = modeDef();
+    $('#modeTabs').innerHTML = Object.entries(MODE_DEFS).map(([id, d]) =>
+      `<button type="button" class="mode-tab ${id === state.mode ? 'active' : ''}" data-mode="${id}">${icon(d.icon, 13)}${d.label}</button>`
+    ).join('');
+    $('#modeGoal').innerHTML = `<b>${escapeXml(md.label)}</b> · ${escapeXml(md.goal)}`;
+    const label = $('#promptFieldLabel');
+    if (label) label.textContent = md.promptLabel;
+    const kwSection = $('#kwSection');
+    if (kwSection) kwSection.hidden = !md.showKeywords;
+    const styleSection = $('#styleSection');
+    if (styleSection) styleSection.hidden = !md.showStyles;
+    const ta = $('#scenePrompt');
+    if (ta && document.activeElement !== ta) ta.placeholder = md.promptLabel + '…';
+    if (ta && ta.value !== state.prompt) ta.value = state.prompt;
+    if (!state.generating) {
+      const btn = $('#generateBtn');
+      if (btn) btn.innerHTML = `${icon(md.icon, 15)}${md.button}`;
+    }
+    renderMaskCard();
+  }
+  function setMode(id, silent) {
+    if (!MODE_DEFS[id] || id === state.mode) return;
+    state.drafts[state.mode] = state.prompt;
+    state.mode = id;
+    const md = modeDef();
+    state.prompt = state.drafts[id] !== undefined ? state.drafts[id] : md.prompt;
+    const ta = $('#scenePrompt');
+    if (ta) ta.value = state.prompt;
+    if (md.slots.includes('base') && state.slots.base.length === 0) {
+      const base = state.uploads.find((u) => u.id === 'demo-base') || DEMO_BASE;
+      state.slots.base.push({ ...base, uid: base.source + ':' + base.id, thumb: base.dataUrl || artSvg(base.id, base.kind || 'result', base.label) });
+    }
+    renderAll();
+    if (!silent) toast(`已切换到「${md.label}」模式`);
+  }
+  function validateMode() {
+    const md = modeDef();
+    const missing = (md.required || []).filter((role) => state.slots[role].length === 0);
+    if (missing.length) return `「${md.label}」需要先添加${missing.map((role) => SLOT_DEFS[role].label).join('、')}参考图`;
+    if (md.requiredAny && !md.requiredAny.some((role) => state.slots[role].length > 0)) {
+      return `「${md.label}」至少需要一个人物、服饰、道具或场景素材`;
+    }
+    return '';
+  }
+  function roleHint(role, md) {
+    if (md.id === 'edit' && role === 'base') return '原图：只修改涂抹区域按描述变化，未涂抹区域保持人物、姿势、背景和光线不变。';
+    if (md.id === 'style' && role === 'base') return '原图：保持主体、姿势、构图与场景布局不变，只转换画风、笔触与色彩质感。';
+    if (md.id === 'wardrobe' && role === 'base') return '人物底图：保持人物长相、姿势、镜头构图与背景不变。';
+    if (md.id === 'wardrobe' && role === 'outfit') return '只参考服装设计（款式、颜色、材质、细节），把它穿在底图人物身上并替换原服装。';
+    if (md.id === 'sheet' && role === 'extra') return '作为设定图的补充参考，优先保证设计特征一致。';
+    if (role === 'character') return '只用来确定长相：脸型五官、发型发色、瞳色、体型比例和标志性特征。参考图里的姿势、表情、视角和背景都不要照搬。';
+    if (role === 'outfit') return '只参考服装设计（款式、颜色、材质、细节），穿在人物身上随动作自然起褶变形。';
+    if (role === 'pose') return '只参考动作、姿势与镜头构图，人物长相和服装按其他参考与文字决定。';
+    if (role === 'scene') return '只参考空间、陈设、配色与风格；镜头角度和取景按画面描述重新安排。';
+    if (role === 'prop') return '只参考外形、材质与配色，不照搬参考图中的背景与摆放。';
+    return '作为底图或补充参考，在它的基础上按要求修改，没提到要改的部分保持不变。';
+  }
+  function buildPrompt() {
+    const md = modeDef();
+    const parts = [];
+    const style = currentStyle();
+    if (style && md.showStyles) parts.push(`【画风】${style.desc}`);
+    if (state.modelConfig.background === 'transparent') parts.push('【背景】透明背景，保留主体完整轮廓，输出带透明通道的 PNG。');
+    if (state.modelConfig.aspect) parts.push(`【画幅】${state.modelConfig.aspect}`);
+    parts.push(`【${md.id === 'free' || md.id === 'character' || md.id === 'pose' ? '画面' : md.promptLabel}】${state.prompt.trim() || '（请填写内容）'}`);
+    if (md.showKeywords) {
+      const kw = state.keywords;
+      if (kw.situation) parts.push(`【情境】${kw.situation}：${KEYWORD_GROUPS.situation.desc[kw.situation] || ''}`);
+      if (kw.expression) parts.push(`【神态】${KEYWORD_GROUPS.expression.desc[kw.expression] || kw.expression}`);
+      if (kw.pose) parts.push(`【动作】${KEYWORD_GROUPS.pose.desc[kw.pose] || kw.pose}`);
+      if (kw.shot) parts.push(`【镜头】${KEYWORD_GROUPS.shot.desc[kw.shot] || kw.shot}`);
+      if (kw.light) parts.push(`【光线氛围】${KEYWORD_GROUPS.light.desc[kw.light] || kw.light}`);
+    }
+    if (md.id === 'edit') parts.push('【修改范围】只修改标记的涂抹区域；没有涂抹的区域必须保持原样，不要重绘整张图。');
+    const refs = selectedRefsFlat();
+    const lines = [];
+    let n = 0;
+    refs.forEach((r) => {
+      n++;
+      const def = SLOT_DEFS[r.role] || SLOT_DEFS.extra;
+      const desc = roleHint(r.role, md);
+      const descLine = r.desc ? `\n  外观：${r.desc}` : '';
+      lines.push(`图${n}：${def.label}「${r.label}」——${desc}${descLine}`);
+    });
+    if (lines.length) {
+      parts.push('【参考图说明（按上传顺序编号）】\n' + lines.join('\n'));
+    } else {
+      parts.push('【参考图说明】暂无参考图，将只按文字描述生成。');
+    }
+    if (md.id === 'edit') {
+      parts.push('要求：只修改涂抹区域内的内容，未涂抹区域保持与参考图一致，包括人物长相、姿势、服装、背景、光线和构图；不要把参考图拼贴或重绘整张画面。');
+    } else if (md.id === 'style') {
+      parts.push('要求：保持原图主体、姿势、构图和场景布局不变，不要新增或删除主要元素，只按所选画风重新绘制笔触、色彩和质感。');
+    } else if (md.id === 'wardrobe') {
+      parts.push('要求：保持底图人物的长相、发型、体型、姿势、镜头与背景不变，只把服装替换为服饰参考图中的设计，服装需要自然贴合身体并随动作起褶。');
+    } else if (md.id === 'sheet') {
+      parts.push('要求：按标准三视图 / 设定图布局输出，正面、侧面、背面比例一致，纯色背景，不添加场景、文字或无关元素；参考图只用于还原设计细节。');
+    } else if (refs.length) {
+      parts.push('要求：画一张全新的画面，不要把参考图拼贴、并排或作为画中画放进去。参考图只负责「长得像」和「设计一致」：脸、发型发色、体型、标志性特征、服装款式与配色必须一致。构图、视角、景别、姿势、动作、手势、朝向、表情、光线方向和背景陈设，一律按上面的【画面】【情境】【神态】【动作】【镜头】【光线氛围】重新安排，不要沿用任何一张参考图里的站姿、坐姿、表情或取景；两者冲突时以文字为准。');
+    } else {
+      parts.push('要求：按文字描述绘制一张完整、自然的新画面。');
+    }
+    return parts.join('\n\n');
+  }
+  function renderPrompt() {
+    const prompt = buildPrompt();
+    $('#promptPreview').textContent = prompt;
+    $('#promptLen').textContent = `${prompt.length} 字 · ${selectedRefsFlat().length} 张参考`;
+  }
+  function renderKeywordControls() {
+    const wrap = $('#kwGrid');
+    wrap.innerHTML = Object.entries(KEYWORD_GROUPS).map(([key, group]) => {
+      const val = state.keywords[key] || '';
+      return `<label>
+        <span class="field-label"><span>${group.label}</span><span>${val ? '已选' : '可选'}</span></span>
+        <select data-kw="${key}">${group.options.map((opt) => `<option value="${opt}" ${opt === val ? 'selected' : ''}>${opt}</option>`).join('')}</select>
+      </label>`;
+    }).join('');
+    wrap.querySelectorAll('select[data-kw]').forEach((sel) => sel.addEventListener('change', () => {
+      state.keywords[sel.dataset.kw] = sel.value;
+      renderKeywordControls();
+      renderPrompt();
+    }));
+    $('#styleChips').innerHTML = STYLE_PRESETS.map((s) => `<button type="button" class="style-chip ${s.id === state.styleId ? 'active' : ''}" data-style="${s.id}">${s.label}</button>`).join('');
+    $$('#styleChips [data-style]').forEach((b) => b.addEventListener('click', () => {
+      state.styleId = b.dataset.style;
+      renderKeywordControls();
+      renderPrompt();
+    }));
+  }
+
+  /* ---------- model settings modal ---------- */
+  function renderProviderStatus() {
+    const p = activeProvider();
+    const cfg = state.modelConfig;
+    const hasKey = !!cfg.apiKeySaved;
+    const status = $('#modelStatus');
+    const text = $('#modelStatusText');
+    if (text) text.textContent = `${p.short} · ${cfg.resolution}${hasKey ? '' : ' · 未配置 Key'}`;
+    if (status) status.classList.toggle('warn', !hasKey);
+    const summary = $('#providerSummary');
+    if (summary) {
+      const bg = cfg.background === 'transparent' ? '透明背景' : cfg.background === 'auto' ? '自动背景' : '不透明背景';
+      summary.textContent = `接口：${p.short} · ${cfg.resolution} · ${bg} · 参考上限 ${maxRefs()} 张`;
+    }
+  }
+  function aspectShapeHtml(ratio, maxPx) {
+    const parts = String(ratio || '3:4').split(':').map(Number);
+    const w = parts[0] > 0 ? parts[0] : 3;
+    const h = parts[1] > 0 ? parts[1] : 4;
+    const scale = maxPx / Math.max(w, h);
+    const width = Math.max(4, Math.round(w * scale));
+    const height = Math.max(4, Math.round(h * scale));
+    return `<span class="aspect-shape" style="width:${width}px;height:${height}px"></span>`;
+  }
+  function renderAspectPicker() {
+    const label = $('#aspectBtnLabel');
+    const glyph = $('#aspectBtnGlyph');
+    const menu = $('#aspectMenu');
+    if (!label || !glyph || !menu) return;
+    const current = ASPECT_OPTIONS.includes(state.modelConfig.aspect) ? state.modelConfig.aspect : '3:4';
+    label.textContent = current;
+    glyph.innerHTML = aspectShapeHtml(current, 13);
+    menu.innerHTML = ASPECT_OPTIONS.map((v) => {
+      const active = v === current;
+      return `<button type="button" class="aspect-option ${active ? 'active' : ''}" data-aspect="${v}" role="option" aria-selected="${active}">
+        <span class="aspect-stage">${aspectShapeHtml(v, 22)}</span>
+        <span>${v}</span>
+      </button>`;
+    }).join('');
+  }
+  function renderGenParams() {
+    const modelSel = $('#genModelSelect');
+    if (modelSel) {
+      const available = Object.values(PROVIDERS).filter((p) => p.available);
+      modelSel.innerHTML = available.map((p) =>
+        `<option value="${p.id}" ${p.id === state.modelConfig.providerId ? 'selected' : ''}>${escapeXml(p.short)}</option>`
+      ).join('') + '<option value="" disabled>更多模型待接入…</option>';
+      modelSel.value = state.modelConfig.providerId;
+    }
+    renderAspectPicker();
+    const resSel = $('#genResolutionSelect');
+    if (resSel) {
+      const list = ['1K', '1.5K', '2K'];
+      resSel.innerHTML = list.map((v) => `<option value="${v}" ${state.modelConfig.resolution === v ? 'selected' : ''}>${v}</option>`).join('');
+      resSel.value = state.modelConfig.resolution;
+    }
+    const countSel = $('#genCountSelect');
+    if (countSel) {
+      countSel.innerHTML = [1, 2, 3, 4].map((n) => `<option value="${n}" ${state.genCount === n ? 'selected' : ''}>${n} 张</option>`).join('');
+      countSel.value = String(state.genCount);
+    }
+  }
+  function renderProviderList() {
+    const currentId = state.modelConfig.providerId;
+    const selected = state.modalProvider;
+    const item = (p) => {
+      const isCurrent = currentId === p.id;
+      const badge = p.available
+        ? (isCurrent ? '<span class="p-badge">当前</span>' : '')
+        : `<span class="p-badge reserved">${p.badge}</span>`;
+      return `<button type="button" class="provider-item ${selected === p.id ? 'active' : ''} ${p.available ? '' : 'placeholder'}" data-provider="${p.id}">
+        <span class="p-icon">${icon(p.icon, 15)}</span>
+        <span class="p-text">
+          <span class="p-name">${escapeXml(p.label)}${badge}</span>
+          <span class="p-desc">${escapeXml(p.desc)}</span>
+        </span>
+      </button>`;
+    };
+    const available = Object.values(PROVIDERS).filter((p) => p.available);
+    const reserved = Object.values(PROVIDERS).filter((p) => !p.available);
+    $('#providerList').innerHTML = `
+      <div class="provider-section-label">已接入模型</div>
+      ${available.map(item).join('')}
+      <div class="provider-section-label">预留位置 · 后续模型</div>
+      ${reserved.map(item).join('')}
+      <div class="provider-note">后续新增模型只需补上 <b>配置表单 + 能力声明 + 请求适配器</b>，创作模式、参考槽位和提示词逻辑不需要改动。</div>
+    `;
+  }
+  function renderSettingsModal() {
+    const selected = PROVIDERS[state.modalProvider] || PROVIDERS['ark-seedream'];
+    renderProviderList();
+    const scroll = $('#providerScroll');
+    const footer = $('#cfgFooter');
+    if (!selected.available) {
+      footer.innerHTML = `<button class="btn" id="cfgBackCurrent" type="button">返回当前模型</button><button class="btn primary" id="cfgCloseBtn" type="button">关闭</button>`;
+      scroll.innerHTML = `
+        <div class="provider-head">
+          <div>
+            <div class="provider-head-title">${icon(selected.icon, 16)}${escapeXml(selected.label)}</div>
+            <div class="provider-head-desc">${escapeXml(selected.desc)}</div>
+          </div>
+          <span class="provider-current reserved">${selected.badge}</span>
+        </div>
+        <div class="provider-empty">
+          <div class="provider-empty-box">
+            <h4>${selected.badge} · 后续模型接入点</h4>
+            <p>这个位置已经预留好了。后续接入新的生图模型时，只需要补上对应的配置表单、能力声明和请求适配器，工作台就会自动复用现有的创作模式、参考槽位和提示词。<br><br>当前预览中，只有 <b>火山引擎方舟 · Seedream 5.5</b> 已接入并可配置。</p>
+            <div class="cfg-capabilities">
+              <span class="cfg-cap">能力声明：参考图上限 / 分辨率 / 透明背景 / 组图 / mask</span>
+              <span class="cfg-cap">配置表单：Base URL / API Key / Model / 默认参数</span>
+              <span class="cfg-cap">请求适配器：同步 / 异步任务统一</span>
+            </div>
+          </div>
+          <div class="provider-empty-list">
+            <div class="provider-empty-item"><b>同步生图模型</b>一次请求直接返回图片结果</div>
+            <div class="provider-empty-item"><b>异步任务模型</b>提交任务、轮询进度、取回结果</div>
+            <div class="provider-empty-item"><b>自定义网关</b>兼容已有接口 / 自建生图服务</div>
+            <div class="provider-empty-item"><b>后续模型</b>复用同一套 Provider 接口与工作台 UI</div>
+          </div>
+        </div>`;
+      $('#cfgBackCurrent').addEventListener('click', () => {
+        state.modalProvider = state.modelConfig.providerId;
+        state.draftConfig = { ...state.modelConfig };
+        state.draftApiKeyInput = '';
+        state.settingsTest = null;
+        renderSettingsModal();
+      });
+      $('#cfgCloseBtn').addEventListener('click', closeSettingsModal);
+      bindProviderListEvents();
+      return;
+    }
+
+    if (!state.draftConfig) state.draftConfig = { ...state.modelConfig };
+    const cfg = state.draftConfig;
+    const isCurrent = selected.id === state.modelConfig.providerId;
+    const keyHas = !!cfg.apiKeySaved;
+    const keyPlaceholder = keyHas
+      ? `已保存 ARK API Key（末四位 ${cfg.apiKeyTail || '----'}）· 输入新 Key 替换`
+      : '输入火山方舟 ARK API Key';
+    const detailOpen = '';
+
+    scroll.innerHTML = `
+      <div class="provider-head">
+        <div>
+          <div class="provider-head-title">${icon(selected.icon, 16)}${escapeXml(selected.label)}</div>
+          <div class="provider-head-desc">${escapeXml(selected.desc)}</div>
+        </div>
+        <span class="provider-current">${isCurrent ? '当前使用' : '已接入'}</span>
+      </div>
+      <div class="cfg-capabilities">
+        <span class="cfg-cap ok">最多 ${selected.capabilities.maxRefs} 张参考图</span>
+        <span class="cfg-cap ok">1K / 1.5K / 2K</span>
+        <span class="cfg-cap ok">透明背景</span>
+        <span class="cfg-cap ok">b64_json 立即保存</span>
+        <span class="cfg-cap off">不支持组图</span>
+        <span class="cfg-cap off">不支持流式</span>
+        <span class="cfg-cap off">暂不支持 mask</span>
+      </div>
+
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('image', 13)}接口连接<span class="muted">Base URL / API Key / 模型</span></div>
+        <div class="cfg-grid">
+          <div class="cfg-field wide">
+            <div class="cfg-label"><span>API Key</span><span class="opt">只保存到后端 · 页面脱敏显示</span></div>
+            <div class="cfg-inline">
+              <input id="cfgApiKey" type="password" autocomplete="off" value="${escapeXml(state.draftApiKeyInput || '')}" placeholder="${escapeXml(keyPlaceholder)}">
+              <button class="btn small" id="cfgClearKey" type="button">清除</button>
+            </div>
+            <div class="cfg-hint" id="cfgKeyHint">${keyHas ? `已保存 ARK API Key · 末四位 ${escapeXml(cfg.apiKeyTail || '----')}；输入新 Key 可替换。` : '尚未填写 API Key，保存后工作台状态会变为“未配置 Key”。'}</div>
+          </div>
+          <div class="cfg-field wide">
+            <div class="cfg-label"><span>Base URL</span><span class="opt">火山方舟默认区域 cn-beijing</span></div>
+            <input id="cfgBaseUrl" data-cfg="baseUrl" type="text" spellcheck="false" value="${escapeXml(cfg.baseUrl || '')}" placeholder="https://ark.cn-beijing.volces.com/api/v3">
+            <div class="cfg-hint">接口路径：<code>POST {Base URL}/images/generations</code>，由后端 Provider 适配层负责请求与结果标准化。</div>
+          </div>
+          <div class="cfg-field wide">
+            <div class="cfg-label"><span>Model ID / 接入点 ID</span><span class="opt">Seedream 5.5 模型 ID 或 ep-...</span></div>
+            <input id="cfgModel" data-cfg="model" type="text" spellcheck="false" value="${escapeXml(cfg.model || '')}" placeholder="doubao-seedream-5-5-261028">
+            <div class="cfg-hint">推荐模型 ID：<code>doubao-seedream-5-5-261028</code>；如果使用方舟推理接入点，也可以填 <code>ep-...</code>。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('sparkles', 13)}默认生成参数<span class="muted">Seedream 5.5 能力</span></div>
+        <div class="cfg-grid">
+          <div class="cfg-field">
+            <div class="cfg-label"><span>分辨率</span><span class="opt">1K / 1.5K / 2K</span></div>
+            <select data-cfg="resolution">${['1K','1.5K','2K'].map(v => `<option value="${v}" ${cfg.resolution === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>默认画面比例</span><span class="opt">工作台默认 3:4</span></div>
+            <select data-cfg="aspect">${['1:1','3:4','4:3','2:3','3:2','9:16','16:9'].map(v => `<option value="${v}" ${cfg.aspect === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>输出格式</span><span class="opt">透明背景必须 PNG</span></div>
+            <select id="cfgOutputFormat" data-cfg="outputFormat">${[['png','PNG'],['jpeg','JPEG']].map(([v,l]) => `<option value="${v}" ${cfg.outputFormat === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>背景模式</span><span class="opt">RGBA 透明通道</span></div>
+            <select data-cfg="background">${[['opaque','不透明（推荐）'],['auto','自动'],['transparent','透明背景']].map(([v,l]) => `<option value="${v}" ${cfg.background === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>返回格式</span><span class="opt">优先 b64_json</span></div>
+            <select data-cfg="responseFormat">${[['b64_json','b64_json（立即保存）'],['url','url（24 小时有效）']].map(([v,l]) => `<option value="${v}" ${cfg.responseFormat === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>参考图上限</span><span class="opt">来自 Provider 能力声明</span></div>
+            <input type="text" readonly value="${selected.capabilities.maxRefs} 张参考图">
+          </div>
+          <div class="cfg-toggle-row" style="grid-column: 1 / -1">
+            <div><div class="cfg-toggle-title">水印（AI 生成）</div><div class="cfg-toggle-desc">Seedream API 的 watermark 参数；默认开启，可按需要关闭</div></div>
+            <button type="button" class="switch ${cfg.watermark ? 'on' : ''}" data-toggle="watermark" aria-label="切换水印"></button>
+          </div>
+        </div>
+      </div>
+
+      <details class="cfg-section cfg-advanced"${detailOpen}>
+        <summary>高级设置</summary>
+        <div class="cfg-grid">
+          <div class="cfg-field">
+            <div class="cfg-label"><span>请求超时（秒）</span></div>
+            <input data-cfg="timeoutSec" type="number" min="30" max="600" value="${escapeXml(cfg.timeoutSec)}">
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>最大并发</span></div>
+            <input data-cfg="concurrency" type="number" min="1" max="8" value="${escapeXml(cfg.concurrency)}">
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>失败重试次数</span><span class="opt">仅安全错误</span></div>
+            <input data-cfg="retry" type="number" min="0" max="5" value="${escapeXml(cfg.retry)}">
+          </div>
+          <div class="cfg-field">
+            <div class="cfg-label"><span>提示词上限（字）</span><span class="opt">Seedream 建议中文 ≤ 300</span></div>
+            <input data-cfg="promptMaxChars" type="number" min="100" max="1000" value="${escapeXml(cfg.promptMaxChars)}">
+          </div>
+          <div class="cfg-field wide">
+            <div class="cfg-label"><span>安全标识 safety_identifier</span><span class="opt">可选</span></div>
+            <input data-cfg="safetyIdentifier" type="text" spellcheck="false" value="${escapeXml(cfg.safetyIdentifier || '')}" placeholder="可选：用户 ID 哈希，用于平台安全检测">
+          </div>
+          <div class="cfg-toggle-row" style="grid-column: 1 / -1">
+            <div><div class="cfg-toggle-title">自动精简提示词</div><div class="cfg-toggle-desc">完整提示词留给预览，实际调用 Seedream 时压缩到上限内，避免细节被稀释</div></div>
+            <button type="button" class="switch ${cfg.compactPrompt ? 'on' : ''}" data-toggle="compactPrompt" aria-label="切换自动精简提示词"></button>
+          </div>
+        </div>
+      </details>
+      <div class="cfg-hint">预览模式：配置仅保存在当前页面内存，不会发起真实请求。正式版 API Key 只保存到本地后端配置，页面只显示末四位。</div>
+    `;
+
+    footer.innerHTML = `
+      <div class="test-result ${state.settingsTest ? state.settingsTest.kind : ''}" id="cfgTestResult">${state.settingsTest ? escapeXml(state.settingsTest.text) : '预览模式：不会发起真实请求'}</div>
+      <button class="btn" id="cfgResetBtn" type="button">恢复默认</button>
+      <button class="btn soft" id="cfgTestBtn" type="button">测试连接</button>
+      <button class="btn primary" id="cfgSaveBtn" type="button">保存配置</button>
+    `;
+
+    bindProviderListEvents();
+    bindSettingsFormEvents();
+  }
+  function bindProviderListEvents() {
+    $$('#providerList [data-provider]').forEach((b) => b.addEventListener('click', () => {
+      state.modalProvider = b.dataset.provider;
+      const p = PROVIDERS[state.modalProvider];
+      if (p && p.available) state.draftConfig = { ...state.modelConfig };
+      state.draftApiKeyInput = '';
+      state.settingsTest = null;
+      renderSettingsModal();
+    }));
+  }
+  function bindSettingsFormEvents() {
+    const applyCfg = (el) => {
+      if (!state.draftConfig) return;
+      const key = el.dataset.cfg;
+      if (!key) return;
+      if (el.type === 'number') state.draftConfig[key] = Math.max(0, Number(el.value) || 0);
+      else state.draftConfig[key] = el.value;
+      if (key === 'background' && el.value === 'transparent') {
+        state.draftConfig.outputFormat = 'png';
+        const out = $('#cfgOutputFormat');
+        if (out) out.value = 'png';
+      }
+    };
+    $$('#settingsModal [data-cfg]').forEach((el) => {
+      el.addEventListener('input', () => applyCfg(el));
+      el.addEventListener('change', () => applyCfg(el));
+    });
+    const keyEl = $('#cfgApiKey');
+    if (keyEl) keyEl.addEventListener('input', () => {
+      state.draftApiKeyInput = keyEl.value.trim();
+      if (state.draftApiKeyInput) {
+        state.draftConfig.apiKeySaved = true;
+        state.draftConfig.apiKeyTail = state.draftApiKeyInput.slice(-4).toUpperCase();
+        const hint = $('#cfgKeyHint');
+        if (hint) hint.textContent = `将保存新 ARK API Key · 末四位 ${state.draftConfig.apiKeyTail}`;
+      }
+    });
+    const clearBtn = $('#cfgClearKey');
+    if (clearBtn) clearBtn.addEventListener('click', () => {
+      state.draftConfig.apiKeySaved = false;
+      state.draftConfig.apiKeyTail = '';
+      state.draftApiKeyInput = '';
+      renderSettingsModal();
+    });
+    $$('#settingsModal [data-toggle]').forEach((btn) => btn.addEventListener('click', () => {
+      const key = btn.dataset.toggle;
+      state.draftConfig[key] = !state.draftConfig[key];
+      btn.classList.toggle('on', !!state.draftConfig[key]);
+    }));
+    const testBtn = $('#cfgTestBtn');
+    if (testBtn) testBtn.addEventListener('click', () => {
+      const res = $('#cfgTestResult');
+      if (!state.draftConfig.apiKeySaved) {
+        state.settingsTest = { kind: 'err', text: '请先填写 API Key' };
+        res.className = 'test-result err'; res.textContent = state.settingsTest.text;
+        toast('请先填写 API Key');
+        return;
+      }
+      if (!String(state.draftConfig.baseUrl || '').trim() || !String(state.draftConfig.model || '').trim()) {
+        state.settingsTest = { kind: 'err', text: 'Base URL 和 Model ID 不能为空' };
+        res.className = 'test-result err'; res.textContent = state.settingsTest.text;
+        toast('Base URL 和 Model ID 不能为空');
+        return;
+      }
+      testBtn.disabled = true;
+      res.className = 'test-result'; res.textContent = '正在连接火山方舟接口…';
+      setTimeout(() => {
+        testBtn.disabled = false;
+        state.settingsTest = { kind: 'ok', text: `连接正常（预览模拟）· ${state.draftConfig.model} 可用` };
+        const el = $('#cfgTestResult');
+        if (el) { el.className = 'test-result ok'; el.textContent = state.settingsTest.text; }
+        toast('连接测试通过（预览模拟）');
+      }, 650);
+    });
+    const saveBtn = $('#cfgSaveBtn');
+    if (saveBtn) saveBtn.addEventListener('click', () => {
+      const d = state.draftConfig;
+      if (!String(d.baseUrl || '').trim()) { toast('Base URL 不能为空'); return; }
+      if (!String(d.model || '').trim()) { toast('Model ID 不能为空'); return; }
+      if (d.background === 'transparent') d.outputFormat = 'png';
+      state.modelConfig = { ...d, providerId: 'ark-seedream' };
+      state.draftApiKeyInput = '';
+      closeSettingsModal();
+      renderAll();
+      toast(state.modelConfig.apiKeySaved ? '模型与接口配置已保存' : '配置已保存，但尚未填写 API Key');
+    });
+    const resetBtn = $('#cfgResetBtn');
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      state.draftConfig = { ...DEFAULT_MODEL_CONFIG };
+      state.draftApiKeyInput = '';
+      state.settingsTest = null;
+      renderSettingsModal();
+      toast('已恢复 Seedream 默认配置（预览）');
+    });
+  }
+  function openSettingsModal() {
+    state.modalProvider = state.modelConfig.providerId;
+    state.draftConfig = { ...state.modelConfig };
+    state.draftApiKeyInput = '';
+    state.settingsTest = null;
+    renderSettingsModal();
+    const modal = $('#settingsModal');
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+  function closeSettingsModal() {
+    const modal = $('#settingsModal');
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  /* ---------- asset studio ---------- */
+  function assetTypeDef() { return ASSET_TYPES[state.assetType] || ASSET_TYPES.outfitSet; }
+  function filterForAssetType(typeId) {
+    if (typeId === 'hair') return 'hair';
+    if (typeId === 'pose') return 'pose';
+    if (typeId === 'scene') return 'scene';
+    if (typeId === 'prop') return 'prop';
+    return 'outfit';
+  }
+  function currentAssetSource() {
+    const all = [...state.assetSources, ...state.assetUploads];
+    return all.find((s) => s.id === state.assetSourceId) || all[0] || null;
+  }
+  function assetSourceImage(source) {
+    return source.dataUrl || artSvg(source.id, source.kind || 'result', source.label);
+  }
+  function defaultBoxesForType(typeId) {
+    if (typeId === 'outfitSet') return [
+      { id: 'top', label: '上装', name: '上衣', x: 26, y: 36, w: 48, h: 28, kind: 'outfit', selected: true },
+      { id: 'bottom', label: '下装', name: '下装', x: 30, y: 64, w: 40, h: 22, kind: 'outfit', selected: true },
+      { id: 'acc', label: '配饰', name: '配饰', x: 48, y: 33, w: 14, h: 9, kind: 'prop', selected: false },
+    ];
+    if (typeId === 'garment') return [{ id: 'garment', label: '服饰', name: '单件服饰', x: 24, y: 28, w: 52, h: 48, kind: 'outfit', selected: true }];
+    if (typeId === 'hair') return [{ id: 'hair', label: '发型', name: '发型轮廓', x: 30, y: 12, w: 40, h: 34, kind: 'face', selected: true }];
+    if (typeId === 'pose') return [{ id: 'pose', label: '姿势', name: '人物动作', x: 26, y: 16, w: 48, h: 68, kind: 'pose', selected: true }];
+    if (typeId === 'scene') return [{ id: 'scene', label: '场景', name: '场景全景', x: 8, y: 20, w: 84, h: 66, kind: 'scene', selected: true }];
+    return [{ id: 'prop', label: '道具', name: '画面道具', x: 26, y: 30, w: 48, h: 46, kind: 'prop', selected: true }];
+  }
+  function resetAssetFormFor(source) {
+    const typeId = source.assetType || state.assetType;
+    const def = ASSET_TYPES[typeId] || ASSET_TYPES.outfitSet;
+    state.assetForm = {
+      name: source.defaultName || `${def.label}素材`,
+      tags: source.defaultTags || '',
+      desc: source.defaultDesc || '',
+      bgMode: source.defaultBg || (typeId === 'scene' || typeId === 'pose' ? 'original' : 'transparent'),
+    };
+  }
+  function selectAssetSource(id) {
+    const source = [...state.assetSources, ...state.assetUploads].find((s) => s.id === id);
+    if (!source) return;
+    state.assetSourceId = source.id;
+    if (source.assetType) state.assetType = source.assetType;
+    resetAssetFormFor(source);
+    renderAll();
+  }
+  function renderAssetSources() {
+    $$('#sourceTabs button').forEach((b) => b.classList.toggle('active', b.dataset.sourceTab === state.assetSourceTab));
+    const searchInput = $('#sourceSearch');
+    if (searchInput) {
+      searchInput.placeholder = state.assetSourceTab === 'upload' ? '搜索已上传的图片…' : '搜索服饰 / 发型 / 姿势 / 场景…';
+      if (searchInput.value !== state.assetSearch) searchInput.value = state.assetSearch;
+    }
+    const chips = $('#sourceFilterChips');
+    chips.innerHTML = ASSET_FILTERS.map(([val, label]) => `<button type="button" class="chip ${state.assetFilter === val ? 'active' : ''}" data-afilter="${val}">${label}</button>`).join('');
+    chips.querySelectorAll('[data-afilter]').forEach((b) => b.addEventListener('click', () => {
+      state.assetFilter = b.dataset.afilter;
+      renderAssetSources();
+    }));
+    let list = state.assetSourceTab === 'upload' ? state.assetUploads : state.assetSources;
+    if (state.assetFilter !== 'all') list = list.filter((s) => s.filter === state.assetFilter);
+    const q = state.assetSearch.trim().toLowerCase();
+    if (q) list = list.filter((s) => `${s.label} ${s.meta || ''} ${s.defaultTags || ''} ${s.defaultDesc || ''}`.toLowerCase().includes(q));
+    const wrap = $('#sourceScroll');
+    $('#sourceCount').textContent = `${list.length} 项`;
+    const cards = list.map((s) => {
+      const selected = s.id === state.assetSourceId;
+      const typeLabel = (ASSET_TYPES[s.assetType] || ASSET_TYPES.outfitSet).label;
+      return `<button type="button" class="asset-card ${selected ? 'selected' : ''}" data-source-id="${s.id}" aria-pressed="${selected}">
+        <span class="badge rowbadge violet">${escapeXml(typeLabel)}</span>
+        ${selected ? `<span class="selected-mark">${icon('check', 12)}</span>` : ''}
+        <span class="asset-thumb"><img src="${assetSourceImage(s)}" alt="${escapeXml(s.label)}"></span>
+        <div class="asset-name">${escapeXml(s.label)}</div>
+        <div class="asset-meta">${escapeXml(s.meta || '')}</div>
+      </button>`;
+    }).join('');
+    if (state.assetSourceTab === 'upload') {
+      wrap.innerHTML = `<label class="upload-box">
+        ${icon('upload', 24)}
+        <strong>上传一张想拆解的参考图</strong>
+        <span>模特穿搭、发型、姿势、场景都可以 · 支持 PNG / JPG / WebP</span>
+        <input id="assetUploadInput" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+      </label>
+      ${list.length ? `<div class="asset-grid">${cards}</div>` : '<div class="empty-hint">还没有上传图片<br>上传后会自动识别可提取区域</div>'}
+      <div class="source-note">上传图片会作为提取原图，不会直接写入本地素材库；确认提取或保存后才会生成素材。</div>`;
+      const up = $('#assetUploadInput');
+      if (up) up.addEventListener('change', onAssetSourceUpload);
+    } else if (!list.length) {
+      wrap.innerHTML = '<div class="empty-hint">没有匹配的参考图<br>换个关键词或分类试试</div>';
+    } else {
+      wrap.innerHTML = `<div class="asset-grid">${cards}</div>
+        <div class="source-note">从喜欢的参考图中框选衣服、发型、姿势或场景，提取成可复用的本地素材。</div>`;
+    }
+    wrap.querySelectorAll('[data-source-id]').forEach((el) => el.addEventListener('click', () => selectAssetSource(el.dataset.sourceId)));
+  }
+  function onAssetSourceUpload(e) {
+    const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+    let pending = files.length;
+    files.forEach((file, i) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const id = 'asset-upload-' + Date.now() + '-' + i;
+        const label = file.name.replace(/\.[^.]+$/, '').slice(0, 18) || '上传的参考图';
+        const typeId = state.assetType;
+        const source = {
+          id, label, meta: '本地上传 · 可提取', assetType: typeId, filter: filterForAssetType(typeId), kind: 'result',
+          dataUrl: String(reader.result || ''),
+          defaultName: `${ASSET_TYPES[typeId].label} · ${label}`,
+          defaultTags: '',
+          defaultDesc: '',
+          defaultBg: typeId === 'scene' || typeId === 'pose' ? 'original' : 'transparent',
+          boxes: defaultBoxesForType(typeId),
+        };
+        state.assetUploads.unshift(source);
+        state.assetSourceId = source.id;
+        resetAssetFormFor(source);
+        pending--;
+        if (pending <= 0) {
+          renderAll();
+          toast('已上传原图，并自动识别可提取区域（预览模拟）');
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  function renderExtractCanvas() {
+    const source = currentAssetSource();
+    const img = $('#extractImg');
+    const boxesEl = $('#extractBoxes');
+    const status = $('#extractStatus');
+    if (!source) {
+      img.removeAttribute('src');
+      boxesEl.innerHTML = '';
+      status.textContent = '请选择一张提取来源';
+      return;
+    }
+    img.src = assetSourceImage(source);
+    img.alt = source.label;
+    const boxes = source.boxes || [];
+    boxesEl.innerHTML = boxes.map((b) => {
+      const label = `${b.label} · ${b.name}`;
+      return `<button type="button" class="extract-box ${b.selected ? 'selected' : ''}" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%" data-box-id="${b.id}" title="${escapeXml(label)}">
+        <span class="extract-box-label">${escapeXml(label)}</span>
+      </button>`;
+    }).join('');
+    boxesEl.querySelectorAll('[data-box-id]').forEach((el) => el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const box = boxes.find((b) => b.id === el.dataset.boxId);
+      if (!box) return;
+      box.selected = !box.selected;
+      renderAssetWorkspace();
+    }));
+    const selectedCount = boxes.filter((b) => b.selected).length;
+    status.textContent = `已识别 ${boxes.length} 个区域 · 已选 ${selectedCount} 个`;
+  }
+  function renderExtractPieces() {
+    const source = currentAssetSource();
+    const wrap = $('#extractPieces');
+    const boxes = source ? (source.boxes || []) : [];
+    const selectedCount = boxes.filter((b) => b.selected).length;
+    $('#extractPieceCount').textContent = boxes.length ? `已选 ${selectedCount} / ${boxes.length}` : '';
+    if (!boxes.length) {
+      wrap.innerHTML = '<div class="empty-hint">还没有识别到可提取元素</div>';
+      return;
+    }
+    wrap.innerHTML = boxes.map((b) => `<button type="button" class="extract-piece ${b.selected ? 'selected' : ''}" data-piece-id="${b.id}">
+      <img src="${artSvg(source.id + '-' + b.id, b.kind || 'outfit', b.label)}" alt="${escapeXml(b.label)}">
+      <span class="extract-piece-text">
+        <span class="extract-piece-name">${escapeXml(b.name)}</span>
+        <span class="extract-piece-meta">${escapeXml(b.label)} · ${b.selected ? '已选入提取' : '点击加入提取'}</span>
+      </span>
+      <span class="extract-piece-check">${icon('check', 10)}</span>
+    </button>`).join('');
+    wrap.querySelectorAll('[data-piece-id]').forEach((el) => el.addEventListener('click', () => {
+      const box = boxes.find((b) => b.id === el.dataset.pieceId);
+      if (!box) return;
+      box.selected = !box.selected;
+      renderAssetWorkspace();
+    }));
+  }
+  function renderAssetInfo() {
+    const source = currentAssetSource();
+    const scroll = $('#assetInfoScroll');
+    const footer = $('#assetInfoFooter');
+    if (!source) {
+      scroll.innerHTML = '<div class="empty-hint">请先在左侧选择一张提取来源</div>';
+      footer.innerHTML = '';
+      return;
+    }
+    const typeDef = assetTypeDef();
+    const selectedBoxes = (source.boxes || []).filter((b) => b.selected);
+    scroll.innerHTML = `
+      <div class="asset-source-meta"><span>来源：${escapeXml(source.label)}</span><span>${escapeXml(typeDef.label)}</span></div>
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('edit', 13)}素材信息<span class="muted">名称 / 标签 / 描述</span></div>
+        <div class="cfg-field">
+          <div class="cfg-label"><span>素材名称</span></div>
+          <input id="assetNameInput" type="text" spellcheck="false" value="${escapeXml(state.assetForm.name || '')}" placeholder="给这套素材起个名字">
+        </div>
+        <div class="cfg-field">
+          <div class="cfg-label"><span>标签</span><span class="opt">逗号分隔</span></div>
+          <input id="assetTagsInput" type="text" spellcheck="false" value="${escapeXml(state.assetForm.tags || '')}" placeholder="例如：针织, 居家, 米白">
+        </div>
+        <div class="cfg-field">
+          <div class="cfg-label"><span>外观描述</span></div>
+          <textarea id="assetDescInput" rows="3" spellcheck="false" placeholder="描述款式、材质、颜色和适用场景">${escapeXml(state.assetForm.desc || '')}</textarea>
+        </div>
+      </div>
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('layers', 13)}${state.assetType === 'outfitSet' ? '套装配件' : '提取内容'}<span class="muted">已选 ${selectedBoxes.length} 项</span></div>
+        <div class="piece-chip-row">${selectedBoxes.length ? selectedBoxes.map((b) => `<span class="piece-chip">${escapeXml(b.label)} · ${escapeXml(b.name)}</span>`).join('') : '<span class="piece-chip muted">尚未选择提取区域</span>'}</div>
+        <div class="asset-form-note">点击左侧画布或下方元素卡片可以继续增删提取项；选择「直接保存原图」则不会拆分，只保存整张参考图。</div>
+      </div>
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('image', 13)}保存选项<span class="muted">背景处理</span></div>
+        <div class="segmented" id="assetBgSeg" style="grid-template-columns: repeat(3, 1fr)">
+          ${[['transparent', '透明底'], ['white', '白底三视图'], ['original', '保留原背景']].map(([v, l]) => `<button type="button" data-bg-mode="${v}" class="${state.assetForm.bgMode === v ? 'active' : ''}">${l}</button>`).join('')}
+        </div>
+        <div class="cfg-hint">服饰 / 发型 / 道具默认透明底；场景与姿势默认保留原背景。正式版会据此执行抠图或生成三视图。</div>
+      </div>
+      <div class="asset-form-note">预览原型：提取与三视图为模拟展示；正式版会通过分割 / 抠图 / 三视图生成，把结果写入本地素材库。</div>
+    `;
+    footer.innerHTML = `
+      <div class="test-result" style="margin-right:0;color:var(--muted);font-size:10.5px">已选 ${selectedBoxes.length} 项 · ${selectedBoxes.length ? '可提取保存' : '请先选择提取区域'}</div>
+      <div class="asset-footer-actions">
+        <button class="btn" id="saveOriginalBtn" type="button">直接保存原图</button>
+        <button class="btn primary" id="extractSaveBtn" type="button">${state.assetType === 'outfitSet' ? '提取并保存套装' : '提取并保存素材'}</button>
+      </div>
+      <button class="link-btn" id="createRoleFromAssetBtn" type="button" style="align-self:flex-start">从当前图创建角色草稿 →</button>
+    `;
+    const nameEl = $('#assetNameInput');
+    const tagsEl = $('#assetTagsInput');
+    const descEl = $('#assetDescInput');
+    if (nameEl) nameEl.addEventListener('input', () => { state.assetForm.name = nameEl.value; });
+    if (tagsEl) tagsEl.addEventListener('input', () => { state.assetForm.tags = tagsEl.value; });
+    if (descEl) descEl.addEventListener('input', () => { state.assetForm.desc = descEl.value; });
+    $$('#assetBgSeg [data-bg-mode]').forEach((b) => b.addEventListener('click', () => {
+      state.assetForm.bgMode = b.dataset.bgMode;
+      renderAssetInfo();
+    }));
+    $('#saveOriginalBtn').addEventListener('click', saveOriginalAsset);
+    $('#extractSaveBtn').addEventListener('click', extractSaveAsset);
+    const roleBtn = $('#createRoleFromAssetBtn');
+    if (roleBtn) roleBtn.addEventListener('click', createRoleFromAssetSource);
+  }
+  function renderAssetWorkspace() {
+    renderAssetSources();
+    renderExtractCanvas();
+    renderExtractPieces();
+    renderAssetInfo();
+  }
+  function saveOriginalAsset() {
+    const source = currentAssetSource();
+    if (!source) return;
+    const typeDef = assetTypeDef();
+    const name = (state.assetForm.name || source.defaultName || source.label).trim();
+    const asset = {
+      id: 'asset-' + Date.now().toString(36), name, type: typeDef.label,
+      source: '直接保存 · ' + source.label, tags: state.assetForm.tags || '', desc: state.assetForm.desc || '',
+      seed: source.id + '-orig', kind: source.kind || 'result', status: '原图已保存',
+    };
+    state.savedAssets.unshift(asset);
+    renderResults();
+    toast(`已保存原图到本地素材库：${name}`);
+  }
+  function extractSaveAsset() {
+    const source = currentAssetSource();
+    if (!source) return;
+    const selected = (source.boxes || []).filter((b) => b.selected);
+    if (!selected.length) { toast('先在画布或元素卡片中选择要提取的区域'); return; }
+    const typeDef = assetTypeDef();
+    const name = (state.assetForm.name || source.defaultName || source.label).trim();
+    const asset = {
+      id: 'asset-' + Date.now().toString(36), name,
+      type: state.assetType === 'outfitSet' ? '服饰套装' : typeDef.label,
+      source: `提取自 · ${source.label}`,
+      tags: state.assetForm.tags || '',
+      desc: state.assetForm.desc || selected.map((b) => b.name).join('、'),
+      seed: source.id + '-extract-' + selected.map((b) => b.id).join('-'),
+      kind: selected[0].kind || source.kind || 'outfit',
+      pieces: selected.map((b) => `${b.label}：${b.name}`),
+      status: `提取 ${selected.length} 项`,
+    };
+    state.savedAssets.unshift(asset);
+    renderResults();
+    toast(`已提取并保存到本地素材库：${name}`);
+    $('#resultsBody').scrollTo({ left: 0, behavior: 'smooth' });
+  }
+  function renderSavedAssets() {
+    const body = $('#resultsBody');
+    if (!body) return;
+    if (!state.savedAssets.length) { body.innerHTML = '<div class="results-empty">还没有保存的本地素材</div>'; return; }
+    body.innerHTML = state.savedAssets.map((a, idx) => `<div class="result-card">
+      <div class="result-thumb" data-saved-open="${idx}">
+        <img src="${artSvg(a.seed || a.id, a.kind || 'result', a.name)}" alt="${escapeXml(a.name)}">
+        <span class="badge green result-badge">${escapeXml(a.status || '本地素材')}</span>
+      </div>
+      <div class="result-title">${escapeXml(a.name)}</div>
+      <div class="result-meta">${escapeXml(a.type || '素材')} · ${escapeXml(a.source || '本地素材')}</div>
+      <div class="result-actions">
+        <button type="button" class="btn" data-saved-use="${idx}">用于创作</button>
+        <button type="button" class="btn" data-saved-open="${idx}">查看</button>
+      </div>
+    </div>`).join('');
+    body.querySelectorAll('[data-saved-open]').forEach((el) => el.addEventListener('click', () => {
+      const a = state.savedAssets[Number(el.dataset.savedOpen)];
+      if (!a) return;
+      openLightbox({ id: a.id, title: a.name, prompt: a.desc || '', meta: `${a.type || '素材'} · ${a.tags || ''}`, seed: a.seed || a.id, kind: a.kind || 'result' });
+    }));
+    body.querySelectorAll('[data-saved-use]').forEach((el) => el.addEventListener('click', () => {
+      const a = state.savedAssets[Number(el.dataset.savedUse)];
+      if (!a) return;
+      const kind = a.kind || 'outfit';
+      const role = kind === 'outfit' ? 'outfit' : kind === 'scene' ? 'scene' : kind === 'prop' ? 'prop' : kind === 'pose' ? 'pose' : 'character';
+      const category = kind === 'outfit' ? 'outfits' : kind === 'scene' ? 'scenes' : kind === 'prop' ? 'props' : 'characters';
+      if (!LOCAL_ASSETS.some((x) => x.id === a.id)) {
+        LOCAL_ASSETS.push({ id: a.id, source: 'local', category, role, label: a.name, meta: '本地 · 提取素材', desc: a.desc || a.tags || '', kind: a.kind || 'outfit' });
+      }
+      state.workspace = 'create';
+      state.mode = 'free';
+      state.tab = 'local';
+      state.localFilter = 'all';
+      state.search = '';
+      renderAll();
+      toast(`已加入本地库并切换到创作台：${a.name}`);
+    }));
+  }
+  function setWorkspace(ws) {
+    if (!['create', 'assets', 'roles'].includes(ws) || state.workspace === ws) return;
+    state.workspace = ws;
+    if (ws === 'roles') state.roleDraft = null;
+    renderAll();
+  }
+  function setAssetType(typeId) {
+    if (!ASSET_TYPES[typeId]) return;
+    state.assetType = typeId;
+    renderAll();
+  }
+
+  /* ---------- role library ---------- */
+  function roleStatusClass(status) {
+    return status === '可用' ? 'ready' : status === '草稿' ? 'draft' : status === '已锁定' ? 'locked' : status === '归档' ? 'archived' : '';
+  }
+  function roleTagList(role) {
+    return String(role.tags || '').split(/[，,]/).map((s) => s.trim()).filter(Boolean);
+  }
+  function roleVariantList(role) {
+    return String(role.hairVariants || '').split(/[，,]/).map((s) => s.trim()).filter(Boolean);
+  }
+  function currentRole() { return state.roles.find((r) => r.id === state.roleId) || state.roles[0] || null; }
+  function roleCover(role) { return artSvg(role.coverSeed || role.id, role.kind || 'face', role.name); }
+  function roleRefImage(role, ref) { return artSvg(ref.seed || (role.coverSeed || role.id) + '-' + ref.id, ref.kind || 'face', ref.label); }
+  function ensureRoleDraft() {
+    const role = currentRole();
+    if (!role) return null;
+    if (!state.roleDraft || state.roleDraft.id !== role.id) state.roleDraft = JSON.parse(JSON.stringify(role));
+    return state.roleDraft;
+  }
+  function selectRole(id) {
+    if (!state.roles.some((r) => r.id === id)) return;
+    state.roleId = id;
+    state.roleDraft = null;
+    renderAll();
+  }
+  function createRoleDraft(opts) {
+    const o = opts || {};
+    const id = 'role-' + Date.now().toString(36);
+    const role = {
+      id, name: o.name || '未命名角色', aliases: o.aliases || '', tags: o.tags || '新角色',
+      status: '草稿', favorite: false, coverSeed: o.coverSeed || id, kind: 'face',
+      usageCount: 0, lastUsed: '—', updatedAt: '刚刚',
+      face: o.face || '', hair: o.hair || '', eyes: o.eyes || '', body: o.body || '',
+      signature: o.signature || '', fixed: o.fixed || '', negative: o.negative || '',
+      persona: '', defaultOutfit: o.defaultOutfit || '', hairVariants: '', situational: '',
+      refs: o.refs || [roleRef('cover', '封面', '封面', 'face', true), roleRef('face', '脸部特写', '脸部', 'face', true)],
+      versions: [{ version: 'v1', note: o.versionNote || '新建角色草稿', time: '刚刚' }],
+      consistency: { status: 'pending', score: 0, note: '尚未运行一致性测试' },
+    };
+    state.roles.unshift(role);
+    state.roleId = role.id;
+    state.roleDraft = null;
+    state.roleFilter = 'all';
+    state.roleSearch = '';
+    const rs = $('#roleSearch'); if (rs) rs.value = '';
+    renderAll();
+    toast(o.toast || `已新建角色草稿：${role.name}`);
+    return role;
+  }
+  function renderRoleLibrary() {
+    const wrap = $('#roleList');
+    if (!wrap) return;
+    const q = state.roleSearch.trim().toLowerCase();
+    const list = state.roles.filter((role) => {
+      if (state.roleFilter === 'favorite' && !role.favorite) return false;
+      if (state.roleFilter === 'ready' && role.status !== '可用') return false;
+      if (state.roleFilter === 'draft' && role.status !== '草稿') return false;
+      if (state.roleFilter === 'locked' && role.status !== '已锁定') return false;
+      if (q) {
+        const hay = `${role.name} ${role.aliases || ''} ${role.tags || ''} ${role.hair || ''} ${role.face || ''} ${role.signature || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    $('#roleCount').textContent = `${list.length} / ${state.roles.length} 个角色`;
+    if (!list.length) {
+      wrap.innerHTML = '<div class="empty-hint">没有匹配的角色<br>换个关键词或筛选试试</div>';
+      return;
+    }
+    wrap.innerHTML = `<div class="role-grid">${list.map((role) => `
+      <button type="button" class="role-card ${role.id === state.roleId ? 'active' : ''}" data-role-id="${role.id}">
+        <span class="role-star ${role.favorite ? 'on' : ''}" data-role-fav="${role.id}" title="收藏 / 取消收藏">${role.favorite ? '★' : '☆'}</span>
+        <span class="role-card-thumb"><img src="${roleCover(role)}" alt="${escapeXml(role.name)}"></span>
+        <div class="role-card-name">${escapeXml(role.name)}</div>
+        <div class="role-card-tags">${escapeXml(roleTagList(role).slice(0, 3).join(' · ') || '未设置标签')}</div>
+        <div class="role-card-meta"><span class="role-status-badge ${roleStatusClass(role.status)}">${escapeXml(role.status)}</span><span>${(role.refs || []).length} 参考</span></div>
+      </button>`).join('')}</div>
+      <div class="source-note">角色库专注管理身份设定、核心参考图与版本；服饰、发型、场景等仍作为独立素材管理。</div>`;
+    wrap.querySelectorAll('[data-role-id]').forEach((el) => el.addEventListener('click', (ev) => {
+      if (ev.target.closest && ev.target.closest('[data-role-fav]')) return;
+      selectRole(el.dataset.roleId);
+    }));
+    wrap.querySelectorAll('[data-role-fav]').forEach((el) => el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const role = state.roles.find((r) => r.id === el.dataset.roleFav);
+      if (!role) return;
+      role.favorite = !role.favorite;
+      renderRoleLibrary();
+      renderRoleDetail();
+      renderRoleHistory();
+      toast(role.favorite ? `已收藏角色：${role.name}` : `已取消收藏：${role.name}`);
+    }));
+  }
+  function renderRoleDetail() {
+    const wrap = $('#roleDetail');
+    if (!wrap) return;
+    const role = currentRole();
+    if (!role) { wrap.innerHTML = '<div class="empty-hint">还没有角色</div>'; return; }
+    $('#roleDetailSub').textContent = `${role.name} · ${(role.refs || []).length} 张参考图`;
+    const tags = roleTagList(role);
+    const refs = role.refs || [];
+    const consistency = role.consistency || { status: 'pending', score: 0, note: '尚未运行一致性测试' };
+    const refCards = refs.map((ref, idx) => `<button type="button" class="role-ref-card ${ref.primary ? 'primary' : ''}" data-role-ref="${idx}" title="点击切换是否作为主参考">
+      <img src="${roleRefImage(role, ref)}" alt="${escapeXml(ref.label)}">
+      <div class="role-ref-name">${escapeXml(ref.label)}</div>
+      <div class="role-ref-role"><span>${escapeXml(ref.role || '参考')}</span><span class="role-ref-primary">${ref.primary ? '★ 主参考' : '设为主参考'}</span></div>
+    </button>`).join('');
+    wrap.innerHTML = `
+      <div class="role-banner">
+        <img src="${roleCover(role)}" alt="${escapeXml(role.name)}">
+        <div class="role-banner-info">
+          <div class="role-banner-name">${escapeXml(role.name)} <span class="role-status-badge ${roleStatusClass(role.status)}">${escapeXml(role.status)}</span>${role.favorite ? '<span class="badge violet">已收藏</span>' : ''}</div>
+          <div class="asset-source-meta" style="margin:0"><span>${escapeXml(role.aliases || '无别名')}</span><span>最近使用 ${escapeXml(role.lastUsed || '—')}</span></div>
+          <div class="role-tags">${tags.length ? tags.map((t) => `<span class="piece-chip muted">${escapeXml(t)}</span>`).join('') : '<span class="piece-chip muted">未设置标签</span>'}</div>
+          <div class="asset-source-meta" style="margin:0"><span>${refs.length} 张参考图 · 已使用 ${role.usageCount || 0} 次</span><span>更新于 ${escapeXml(role.updatedAt || '—')}</span></div>
+        </div>
+      </div>
+      <div class="role-section">
+        <div class="role-section-head"><span>核心参考图</span><span class="actions"><button class="btn small" id="generateThreeViewBtn" type="button">生成三视图</button><button class="btn small" id="addRoleRefBtn" type="button">＋ 参考图</button></span></div>
+        <div class="role-refs-grid">${refCards}<button type="button" class="role-ref-card role-ref-add" id="addRoleRefCard"><span class="plus">+</span><span>添加参考图</span><span>表情 / 角度 / 细节</span></button></div>
+      </div>
+      <div class="role-section">
+        <div class="role-section-head"><span>外观锚点</span><span class="muted" style="font-size:10px;color:var(--muted);font-weight:400">生成时优先保持不变</span></div>
+        <div class="role-anchor-grid">
+          <div class="role-anchor"><div class="role-anchor-label">脸型五官</div><div class="role-anchor-value">${escapeXml(role.face || '未填写')}</div></div>
+          <div class="role-anchor"><div class="role-anchor-label">发型发色</div><div class="role-anchor-value">${escapeXml(role.hair || '未填写')}</div></div>
+          <div class="role-anchor"><div class="role-anchor-label">瞳色</div><div class="role-anchor-value">${escapeXml(role.eyes || '未填写')}</div></div>
+          <div class="role-anchor"><div class="role-anchor-label">体型</div><div class="role-anchor-value">${escapeXml(role.body || '未填写')}</div></div>
+          <div class="role-anchor"><div class="role-anchor-label">标志性特征</div><div class="role-anchor-value">${escapeXml(role.signature || '未填写')}</div></div>
+          <div class="role-anchor"><div class="role-anchor-label">禁止变化</div><div class="role-anchor-value">${escapeXml(role.negative || '未填写')}</div></div>
+          <div class="role-anchor wide"><div class="role-anchor-label">固定约束</div><div class="role-anchor-value">${escapeXml(role.fixed || '未填写')}</div></div>
+        </div>
+      </div>
+      <div class="role-section">
+        <div class="role-section-head"><span>服饰与发型变体</span><span class="muted" style="font-size:10px;color:var(--muted);font-weight:400">可替换造型，不改变角色本体</span></div>
+        <div class="role-variant-row"><span class="role-variant-label">默认服饰</span><span class="piece-chip">${escapeXml(role.defaultOutfit || '未绑定')}</span></div>
+        <div class="role-variant-row"><span class="role-variant-label">发型变体</span>${roleVariantList(role).length ? roleVariantList(role).map((v) => `<span class="piece-chip">${escapeXml(v)}</span>`).join('') : '<span class="piece-chip muted">暂无变体</span>'}</div>
+        <div class="role-variant-row"><span class="role-variant-label">情境穿搭</span><span class="piece-chip muted">${escapeXml(role.situational || '未设置')}</span></div>
+      </div>
+      <div class="role-section">
+        <div class="role-section-head"><span>一致性测试</span><button class="btn small" id="runConsistencyBtn" type="button">运行测试</button></div>
+        <div class="quality-item ${consistency.status === 'passed' ? 'ok' : ''}"><span class="quality-dot">${consistency.status === 'passed' ? icon('check', 10) : ''}</span><span>${consistency.status === 'passed' ? `通过 · ${consistency.score} 分 · ${escapeXml(consistency.note || '')}` : `待测试 · ${escapeXml(consistency.note || '尚未运行一致性测试')}`}</span></div>
+        <div class="asset-form-note">测试会用角色的核心参考图生成不同姿势 / 场景的验证图；通过后再标记为「可用」或「已锁定」。</div>
+      </div>
+    `;
+    wrap.querySelectorAll('[data-role-ref]').forEach((el) => el.addEventListener('click', () => {
+      const idx = Number(el.dataset.roleRef);
+      const ref = role.refs[idx];
+      if (!ref) return;
+      ref.primary = !ref.primary;
+      renderRoleDetail();
+      renderRoleEdit();
+      toast(ref.primary ? `已设为主参考：${ref.label}` : `已取消主参考：${ref.label}`);
+    }));
+    const addRef = () => {
+      const n = role.refs.length + 1;
+      role.refs.push(roleRef('ref-' + Date.now().toString(36), '补充参考 ' + n, '细节', 'face', false));
+      renderRoleDetail();
+      renderRoleEdit();
+      toast('已添加参考图（预览模拟）');
+    };
+    $('#addRoleRefBtn')?.addEventListener('click', addRef);
+    $('#addRoleRefCard')?.addEventListener('click', addRef);
+    $('#generateThreeViewBtn')?.addEventListener('click', () => {
+      ['front', 'side', 'back'].forEach((id, i) => {
+        const label = ['正面', '侧面', '背面'][i];
+        if (!role.refs.some((r) => r.id === id || (r.role === '三视图' && r.label === label))) {
+          role.refs.push(roleRef(id, label, '三视图', 'result', false));
+        }
+      });
+      renderRoleDetail();
+      renderRoleEdit();
+      toast('三视图已生成 / 补齐（预览模拟）');
+    });
+    $('#runConsistencyBtn')?.addEventListener('click', runRoleConsistency);
+  }
+  function runRoleConsistency() {
+    const role = currentRole();
+    if (!role) return;
+    const btn = $('#runConsistencyBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '测试中…'; }
+    toast('正在运行角色一致性测试…');
+    setTimeout(() => {
+      role.consistency = { status: 'passed', score: 92 + Math.floor(Math.random() * 6), note: '3 张跨场景测试通过' };
+      role.updatedAt = '刚刚';
+      renderRoleDetail();
+      renderRoleEdit();
+      renderRoleHistory();
+      toast('一致性测试通过（预览模拟）');
+    }, 750);
+  }
+  function renderRoleEdit() {
+    const locked = currentRole() && currentRole().status === '已锁定';
+    const role = currentRole();
+    const d = ensureRoleDraft();
+    const scroll = $('#roleEditScroll');
+    const footer = $('#roleEditFooter');
+    if (!role || !d || !scroll || !footer) return;
+    const checks = [
+      ['封面参考图', (role.refs || []).some((r) => r.id === 'cover' || r.role === '封面')],
+      ['脸部特写', (role.refs || []).some((r) => r.id === 'face' || r.role === '脸部')],
+      ['三视图（正面 / 侧面 / 背面）', ['正面', '侧面', '背面'].every((lbl) => (role.refs || []).some((r) => (r.label || '').includes(lbl)))],
+      ['外观描述', !!(String(d.face || '').trim() || String(d.hair || '').trim())],
+      ['默认服饰', !!(String(d.defaultOutfit || '').trim())],
+      ['一致性测试通过', role.consistency && role.consistency.status === 'passed'],
+    ];
+    const okCount = checks.filter((c) => c[1]).length;
+    scroll.innerHTML = `
+      ${locked ? '<div class="asset-form-note" style="border-color:rgba(141,133,255,.3);color:#cfc9ff">该角色已锁定：核心设定受保护。保存修改会生成新版本快照；如果只是换装或换发型，建议在素材库新增变体。</div>' : ''}
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('user', 13)}基础信息<span class="muted">${escapeXml(role.id)}</span></div>
+        <div class="cfg-grid">
+          <div class="cfg-field wide"><div class="cfg-label"><span>角色名称</span></div><input data-role-field="name" value="${escapeXml(d.name || '')}" placeholder="角色叫什么"></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>别名</span></div><input data-role-field="aliases" value="${escapeXml(d.aliases || '')}" placeholder="别名或英文名，逗号分隔"></div>
+          <div class="cfg-field"><div class="cfg-label"><span>状态</span></div><select data-role-field="status">${['草稿', '可用', '已锁定', '归档'].map((s) => `<option value="${s}" ${d.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="cfg-field"><div class="cfg-label"><span>标签</span><span class="opt">逗号分隔</span></div><input data-role-field="tags" value="${escapeXml(d.tags || '')}" placeholder="蓝发, 猫尾, 少女"></div>
+        </div>
+      </div>
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('sparkles', 13)}外观锚点<span class="muted">生图时保持不变</span></div>
+        <div class="cfg-grid">
+          <div class="cfg-field wide"><div class="cfg-label"><span>脸型五官</span></div><textarea data-role-field="face" rows="2" placeholder="脸型、五官、表情特点">${escapeXml(d.face || '')}</textarea></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>发型发色</span></div><input data-role-field="hair" value="${escapeXml(d.hair || '')}" placeholder="发型、发色、发质"></div>
+          <div class="cfg-field"><div class="cfg-label"><span>瞳色</span></div><input data-role-field="eyes" value="${escapeXml(d.eyes || '')}" placeholder="例如：金色瞳孔"></div>
+          <div class="cfg-field"><div class="cfg-label"><span>体型</span></div><input data-role-field="body" value="${escapeXml(d.body || '')}" placeholder="身高、体型、年龄感"></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>标志性特征</span></div><input data-role-field="signature" value="${escapeXml(d.signature || '')}" placeholder="尾巴、耳饰、泪痣、虎牙…"></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>固定约束</span><span class="opt">必须保持一致</span></div><textarea data-role-field="fixed" rows="2" placeholder="例如：蓝灰发色、金色瞳孔、猫尾不可改变">${escapeXml(d.fixed || '')}</textarea></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>禁止变化</span><span class="opt">负面约束</span></div><textarea data-role-field="negative" rows="2" placeholder="例如：不要改变年龄感，不要变成短黑发">${escapeXml(d.negative || '')}</textarea></div>
+        </div>
+      </div>
+      <details class="cfg-section cfg-advanced" open>
+        <summary>人设与默认造型</summary>
+        <div class="cfg-grid">
+          <div class="cfg-field wide"><div class="cfg-label"><span>人设</span><span class="opt">只给对话模型，不发给生图 API</span></div><textarea data-role-field="persona" rows="3" placeholder="性格、说话方式、背景">${escapeXml(d.persona || '')}</textarea></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>默认服饰</span></div><input data-role-field="defaultOutfit" value="${escapeXml(d.defaultOutfit || '')}" placeholder="例如：针织居家套装"></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>发型变体</span><span class="opt">逗号分隔</span></div><input data-role-field="hairVariants" value="${escapeXml(d.hairVariants || '')}" placeholder="例如：慵懒中长发, 高马尾"></div>
+          <div class="cfg-field wide"><div class="cfg-label"><span>情境穿搭</span></div><textarea data-role-field="situational" rows="2" placeholder="例如：在家：针织居家套装；外出：学院制服套装">${escapeXml(d.situational || '')}</textarea></div>
+        </div>
+      </details>
+      <div class="cfg-section">
+        <div class="cfg-section-title">${icon('check', 13)}质量检查<span class="muted">${okCount} / ${checks.length} 项满足</span></div>
+        <div class="quality-list">${checks.map(([label, ok]) => `<div class="quality-item ${ok ? 'ok' : ''}"><span class="quality-dot">${ok ? icon('check', 10) : ''}</span><span>${escapeXml(label)}</span></div>`).join('')}</div>
+      </div>
+      <div class="asset-form-note">保存修改会生成一个新的版本快照；如果只是换衣服或换发型，建议在素材库新增变体，而不是修改角色本体。</div>
+    `;
+    footer.innerHTML = `<div class="asset-footer-actions"><button class="btn" id="roleUseBtn" type="button">用于创作</button><button class="btn primary" id="roleSaveBtn" type="button">保存修改</button></div>`;
+    scroll.querySelectorAll('[data-role-field]').forEach((el) => {
+      const field = el.dataset.roleField;
+      const evt = el.tagName === 'SELECT' ? 'change' : 'input';
+      el.addEventListener(evt, () => { state.roleDraft[field] = el.value; });
+    });
+    $('#roleUseBtn').addEventListener('click', useRoleInCreate);
+    $('#roleSaveBtn').addEventListener('click', saveRoleEdit);
+  }
+  function saveRoleEdit() {
+    const role = currentRole();
+    const d = state.roleDraft;
+    if (!role || !d) return;
+    if (!String(d.name || '').trim()) { toast('角色名称不能为空'); return; }
+    ['name', 'aliases', 'tags', 'status', 'face', 'hair', 'eyes', 'body', 'signature', 'fixed', 'negative', 'persona', 'defaultOutfit', 'hairVariants', 'situational'].forEach((k) => { role[k] = d[k] || ''; });
+    role.updatedAt = '刚刚';
+    role.versions = role.versions || [];
+    role.versions.unshift({ version: 'v' + ((role.versions.length || 0) + 1), note: '更新角色设定', time: '刚刚' });
+    state.roleDraft = null;
+    renderAll();
+    toast(`角色已保存并生成版本快照：${role.name}`);
+  }
+  function useRoleInCreate() {
+    const role = currentRole();
+    if (!role) return;
+    const desc = [role.hair, role.face, role.signature, role.fixed].filter(Boolean).join('；');
+    let local = LOCAL_ASSETS.find((x) => x.id === role.id || (x.category === 'characters' && x.label === role.name));
+    if (local) {
+      Object.assign(local, { label: role.name, meta: '角色库 · 本地角色', desc, kind: 'face', role: 'character', category: 'characters' });
+    } else {
+      local = {
+        id: role.id, source: 'local', category: 'characters', role: 'character', label: role.name,
+        meta: '角色库 · 本地角色', desc, kind: 'face',
+      };
+      LOCAL_ASSETS.push(local);
+    }
+    state.workspace = 'create';
+    state.mode = 'character';
+    state.prompt = MODE_DEFS.character.prompt;
+    state.slots.character = [{ ...local, uid: local.source + ':' + local.id, thumb: artSvg(local.id, local.kind, local.label) }];
+    state.roleDraft = null;
+    renderAll();
+    toast(`已带入角色「${role.name}」，进入角色出演模式`);
+  }
+  function renderRoleHistory() {
+    const body = $('#resultsBody');
+    const role = currentRole();
+    if (!body) return;
+    if (!role) { body.innerHTML = '<div class="results-empty">还没有角色</div>'; return; }
+    const versions = role.versions || [];
+    const consistency = role.consistency || { status: 'pending', score: 0, note: '尚未运行一致性测试' };
+    const cards = versions.map((v, idx) => `<div class="result-card">
+      <div class="result-thumb">
+        <img src="${artSvg((role.coverSeed || role.id) + '-' + v.version, 'face', v.version)}" alt="${escapeXml(v.version)}">
+        <span class="badge ${idx === 0 ? 'green' : 'violet'} result-badge">${escapeXml(v.version)}</span>
+      </div>
+      <div class="result-title">${escapeXml(role.name)} · ${escapeXml(v.version)}</div>
+      <div class="result-meta">${escapeXml(v.note || '角色版本')} · ${escapeXml(v.time || '')}</div>
+      <div class="result-actions">
+        <button class="btn" type="button" data-role-rollback="${idx}" ${idx === 0 ? 'disabled' : ''}>${idx === 0 ? '当前版本' : '回滚'}</button>
+        <button class="btn" type="button" data-role-use="${idx}">用于创作</button>
+      </div>
+    </div>`).join('');
+    const summaryCard = `<div class="result-card">
+      <div class="result-thumb">
+        <img src="${artSvg((role.coverSeed || role.id) + '-summary', 'face', role.name)}" alt="${escapeXml(role.name)}">
+        <span class="badge green result-badge">使用记录</span>
+      </div>
+      <div class="result-title">${escapeXml(role.name)} · 一致性与使用</div>
+      <div class="result-meta">${consistency.status === 'passed' ? `一致性通过 ${consistency.score} 分` : '一致性待测试'} · 使用 ${role.usageCount || 0} 次</div>
+      <div class="result-actions">
+        <button class="btn" type="button" id="roleHistoryTestBtn">重新测试</button>
+        <button class="btn" type="button" data-role-use="summary">用于创作</button>
+      </div>
+    </div>`;
+    body.innerHTML = summaryCard + cards;
+    body.querySelectorAll('[data-role-use]').forEach((el) => el.addEventListener('click', useRoleInCreate));
+    body.querySelectorAll('[data-role-rollback]').forEach((el) => el.addEventListener('click', () => {
+      const v = versions[Number(el.dataset.roleRollback)];
+      if (!v) return;
+      toast(`已回滚到 ${v.version}（预览模拟）`);
+    }));
+    const testBtn = $('#roleHistoryTestBtn');
+    if (testBtn) testBtn.addEventListener('click', runRoleConsistency);
+  }
+  function createRoleFromAssetSource() {
+    const source = currentAssetSource();
+    if (!source) return;
+    const rawName = (state.assetForm.name || source.defaultName || source.label || '新角色').replace(/(套装|场景|道具|素材)/g, '').trim() || '新角色';
+    state.workspace = 'roles';
+    createRoleDraft({
+      name: rawName + '（草稿）',
+      tags: '来自素材, ' + (ASSET_TYPES[state.assetType]?.label || '角色'),
+      coverSeed: source.id,
+      refs: [roleRef('cover', '封面', '封面', 'face', true), roleRef('face', '脸部特写', '脸部', 'face', true), roleRef('front', '正面', '三视图', 'result', false)],
+      signature: source.defaultDesc || '',
+      defaultOutfit: state.assetForm.name || '',
+      versionNote: '从素材参考图创建角色草稿',
+      toast: `已从当前图创建角色草稿：${rawName}（草稿）`,
+    });
+  }
+
+  /* ---------- results ---------- */
+  function resultCard(r, idx) {
+    return `<div class="result-card">
+      <div class="result-thumb" data-open-result="${idx}">
+        <img src="${r.dataUrl || artSvg(r.seed || r.id, r.kind || 'result', r.title)}" alt="${escapeXml(r.title)}">
+        <span class="badge green result-badge">${r.status || '已完成'}</span>
+      </div>
+      <div class="result-title">${escapeXml(r.title)}</div>
+      <div class="result-meta">${escapeXml(r.meta || '')} · ${escapeXml(r.id)}</div>
+      <div class="result-actions">
+        <button type="button" class="btn" data-reuse-result="${idx}" title="作为额外参考继续修改">继续改</button>
+        <button type="button" class="btn" data-save-result="${idx}" title="存入本地素材库">存入库</button>
+        <button type="button" class="btn icon ghost" data-open-result="${idx}" title="查看大图">${icon('folder', 12)}</button>
+      </div>
+    </div>`;
+  }
+  function renderResults() {
+    if (state.workspace === 'roles') { renderRoleHistory(); return; }
+    if (state.workspace === 'assets') { renderSavedAssets(); return; }
+    const body = $('#resultsBody');
+    if (!state.results.length) { body.innerHTML = '<div class="results-empty">还没有生成结果</div>'; return; }
+    body.innerHTML = state.results.map(resultCard).join('');
+    body.querySelectorAll('[data-open-result]').forEach((el) => el.addEventListener('click', () => {
+      const r = state.results[Number(el.dataset.openResult)];
+      if (r) openLightbox(r);
+    }));
+    body.querySelectorAll('[data-reuse-result]').forEach((el) => el.addEventListener('click', () => {
+      const r = state.results[Number(el.dataset.reuseResult)];
+      if (!r) return;
+      const target = reuseTargetRole();
+      const asset = { id: r.id, source: 'generated', category: 'generated', role: target, label: r.title || r.id, meta: '生成结果 · ' + r.id, desc: r.prompt || '', kind: 'result', seed: r.seed || r.id, dataUrl: r.dataUrl };
+      addAsset(asset, target);
+    }));
+    body.querySelectorAll('[data-save-result]').forEach((el) => el.addEventListener('click', () => {
+      const r = state.results[Number(el.dataset.saveResult)];
+      if (r) toast(`已加入本地素材库（演示）：${r.title}`);
+    }));
+  }
+  function openLightbox(r) {
+    const promptText = r.fullPrompt || r.prompt || '';
+    $('#lightboxCard').innerHTML = `
+      <div><img src="${r.dataUrl || artSvg(r.seed || r.id, r.kind || 'result', r.title)}" alt="${escapeXml(r.title)}"></div>
+      <div>
+        <div class="lightbox-title">${escapeXml(r.title)}</div>
+        <div class="lightbox-meta">${escapeXml(r.id)} · ${escapeXml(r.meta || '')} · ${escapeXml(activeProvider().short)}</div>
+        <div class="lightbox-prompt">${escapeXml(promptText || '（无提示词记录）')}</div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn small" type="button" id="lbReuse">作为参考继续改</button>
+          <button class="btn small" type="button" id="lbSave">存入本地库</button>
+        </div>
+      </div>`;
+    const lb = $('#lightbox');
+    lb.classList.add('open');
+    lb.setAttribute('aria-hidden', 'false');
+    $('#lbReuse').addEventListener('click', () => {
+      lb.classList.remove('open');
+      const target = reuseTargetRole();
+      addAsset({ id: r.id, source: 'generated', category: 'generated', role: target, label: r.title || r.id, meta: '生成结果 · ' + r.id, desc: r.prompt || '', kind: 'result', seed: r.seed || r.id, dataUrl: r.dataUrl }, target);
+    });
+    $('#lbSave').addEventListener('click', () => { toast(`已加入本地素材库（演示）：${r.title}`); });
+  }
+  function closeLightbox() {
+    $('#lightbox').classList.remove('open');
+    $('#lightbox').setAttribute('aria-hidden', 'true');
+  }
+
+  /* ---------- generate / fill ---------- */
+  function setGenerating(on, stepText) {
+    state.generating = on;
+    const btn = $('#generateBtn');
+    btn.disabled = on;
+    const status = $('#genStatus');
+    if (on) {
+      btn.innerHTML = `<span class="spinner"></span>${stepText || '正在生成…'}`;
+      status.className = 'gen-status active';
+      status.innerHTML = `<span class="spinner"></span>${stepText || `正在组合参考图并调用 ${activeProvider().short} 接口…`}`;
+    } else {
+      const md = modeDef();
+      btn.innerHTML = `${icon(md.icon, 15)}${md.button}`;
+      status.className = 'gen-status';
+      status.textContent = '';
+    }
+  }
+  function generate() {
+    if (state.generating) return;
+    const md = modeDef();
+    if (!state.prompt.trim()) { toast(`先写一下${md.promptLabel}`); $('#scenePrompt').focus(); return; }
+    const modeError = validateMode();
+    if (modeError) { toast(modeError); return; }
+    const fullPrompt = buildPrompt();
+    const refCount = selectedRefsFlat().length;
+    const count = Math.max(1, Math.min(4, state.genCount || 1));
+    const scene = state.prompt.trim().replace(/[，。,.!?！？]/g, ' ').split(/\s+/).slice(0, 2).join(' · ') || '未命名画面';
+    const step1 = md.id === 'edit' ? '正在理解原图与修改区域…' : md.id === 'wardrobe' ? '正在保持人物并替换服装…' : md.id === 'style' ? '正在分析原图风格…' : md.id === 'sheet' ? '正在整理设定图视角…' : '正在构思画面…';
+    const step2 = md.id === 'edit' ? '正在局部重绘…' : md.id === 'wardrobe' ? '正在重绘服装细节…' : md.id === 'style' ? '正在转换画风…' : md.id === 'sheet' ? '正在生成三视图…' : '正在画图…';
+    setGenerating(true, step1 + (count > 1 ? ` ×${count}` : ''));
+    state.genStep = 1;
+    setTimeout(() => {
+      if (!state.generating) return;
+      state.genStep = 2;
+      setGenerating(true, step2 + (count > 1 ? ` ×${count}` : ''));
+    }, 720);
+    setTimeout(() => {
+      if (!state.generating) return;
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const created = [];
+      for (let i = 0; i < count; i++) {
+        const id = 'img-' + Math.random().toString(36).slice(2, 8);
+        const suffix = count > 1 ? ` #${i + 1}` : '';
+        created.push({
+          id,
+          title: `${md.label} · ${scene.length > 12 ? scene.slice(0, 12) + '…' : scene}${suffix}`,
+          prompt: state.prompt.trim(),
+          fullPrompt,
+          meta: `今天 ${hh}:${mm} · ${refCount} 张参考 · ${md.label} · ${state.modelConfig.resolution}`,
+          seed: id + Math.random(),
+          kind: 'result',
+          status: '已完成',
+        });
+      }
+      state.results.unshift(...created);
+      setGenerating(false);
+      renderResults();
+      renderPrompt();
+      toast(count > 1 ? `已生成 ${count} 张 · 已写入历史记录` : '生成完成 · 已写入历史记录');
+      $('#resultsBody').scrollTo({ left: 0, behavior: 'smooth' });
+    }, 2200);
+  }
+  function fillChat() {
+    const n = selectedRefsFlat().length;
+    const btn = $('#fillBtn');
+    const old = btn.innerHTML;
+    btn.innerHTML = `${icon('check', 14)}已填入 ✓`;
+    btn.disabled = true;
+    toast(`已填入聊天输入框（预览）：${n} 张参考图 + 提示词`);
+    setTimeout(() => { btn.innerHTML = old; btn.disabled = false; }, 1600);
+  }
+
+  /* ---------- event wiring ---------- */
+  function bindEvents() {
+    $$('#assetTabs button').forEach((b) => b.addEventListener('click', () => {
+      state.tab = b.dataset.tab;
+      state.search = '';
+      $('#searchInput').value = '';
+      renderAssetShelf();
+    }));
+    $('#searchInput').addEventListener('input', (e) => { state.search = e.target.value; renderAssetShelf(); });
+    $('#scenePrompt').addEventListener('input', (e) => { state.prompt = e.target.value; renderPrompt(); });
+    $('#scenePrompt').addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); generate(); }
+    });
+    $('#generateBtn').addEventListener('click', generate);
+    $('#fillBtn').addEventListener('click', fillChat);
+    $('#openSettingsBtn').addEventListener('click', openSettingsModal);
+    $('#modelStatus').addEventListener('click', openSettingsModal);
+    $('#quickSettingsBtn').addEventListener('click', openSettingsModal);
+    $('#genModelSettingsBtn').addEventListener('click', openSettingsModal);
+    $('#genModelSelect').addEventListener('change', (e) => {
+      const p = PROVIDERS[e.target.value];
+      if (!p || !p.available) return;
+      state.modelConfig.providerId = p.id;
+      renderAll();
+      toast(`已切换模型：${p.label}`);
+    });
+    const aspectBtn = $('#aspectPickerBtn');
+    const aspectMenu = $('#aspectMenu');
+    const aspectPicker = $('#aspectPicker');
+    aspectBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = aspectMenu.hidden;
+      aspectMenu.hidden = !willOpen;
+      aspectBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    aspectMenu.addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('[data-aspect]') : null;
+      if (!btn) return;
+      state.modelConfig.aspect = btn.dataset.aspect;
+      aspectMenu.hidden = true;
+      aspectBtn.setAttribute('aria-expanded', 'false');
+      renderAspectPicker();
+      renderProviderStatus();
+      renderPrompt();
+    });
+    document.addEventListener('click', (e) => {
+      if (!aspectPicker.contains(e.target)) {
+        aspectMenu.hidden = true;
+        aspectBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    $('#genResolutionSelect').addEventListener('change', (e) => {
+      state.modelConfig.resolution = e.target.value;
+      renderProviderStatus();
+      renderPrompt();
+    });
+    $('#genCountSelect').addEventListener('change', (e) => {
+      state.genCount = Math.max(1, Number(e.target.value) || 1);
+      if (state.genCount > 1) toast(`Seedream 5.5 单次 1 张，将分 ${state.genCount} 次请求生成（预览模拟）`);
+    });
+    $('#settingsClose').addEventListener('click', closeSettingsModal);
+    $('#settingsModal').addEventListener('click', (e) => { if (e.target === $('#settingsModal')) closeSettingsModal(); });
+    $('#workspaceSwitch').addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('[data-workspace]') : null;
+      if (btn) setWorkspace(btn.dataset.workspace);
+    });
+    $('#modeTabs').addEventListener('click', (e) => {
+      const modeBtn = e.target.closest ? e.target.closest('[data-mode]') : null;
+      if (modeBtn && modeBtn.dataset.mode) { setMode(modeBtn.dataset.mode); return; }
+      const assetBtn = e.target.closest ? e.target.closest('[data-asset-type]') : null;
+      if (assetBtn && assetBtn.dataset.assetType) { setAssetType(assetBtn.dataset.assetType); return; }
+      const roleFilterBtn = e.target.closest ? e.target.closest('[data-role-filter]') : null;
+      if (roleFilterBtn && roleFilterBtn.dataset.roleFilter) { state.roleFilter = roleFilterBtn.dataset.roleFilter; renderAll(); }
+    });
+    $('#roleSearch').addEventListener('input', (e) => {
+      state.roleSearch = e.target.value;
+      renderRoleLibrary();
+    });
+    $('#newRoleBtn').addEventListener('click', () => {
+      createRoleDraft({ name: '未命名角色', tags: '新角色', toast: '已新建角色草稿' });
+    });
+    $('#roleFromAssetBtn').addEventListener('click', () => {
+      state.assetSourceTab = 'library';
+      setWorkspace('assets');
+      toast('请在素材创作中选择参考图，再点「从当前图创建角色草稿」');
+    });
+    $('#sourceTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('[data-source-tab]') : null;
+      if (!btn) return;
+      state.assetSourceTab = btn.dataset.sourceTab;
+      renderAssetWorkspace();
+    });
+    $('#sourceSearch').addEventListener('input', (e) => {
+      state.assetSearch = e.target.value;
+      renderAssetSources();
+    });
+    $('#extractAllBtn').addEventListener('click', () => {
+      const source = currentAssetSource();
+      if (!source) return;
+      (source.boxes || []).forEach((b) => { b.selected = true; });
+      renderAssetWorkspace();
+    });
+    $('#extractClearBtn').addEventListener('click', () => {
+      const source = currentAssetSource();
+      if (!source) return;
+      (source.boxes || []).forEach((b) => { b.selected = false; });
+      renderAssetWorkspace();
+    });
+    $('#extractRecognizeBtn').addEventListener('click', () => {
+      const source = currentAssetSource();
+      if (!source) return;
+      const status = $('#extractStatus');
+      if (status) status.textContent = '正在识别可提取区域…';
+      setTimeout(() => {
+        (source.boxes || []).forEach((b) => { b.selected = true; });
+        renderAssetWorkspace();
+        toast('识别完成 · 已选中所有可提取区域（预览模拟）');
+      }, 500);
+    });
+    $('#maskStage').addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = Math.max(14, Math.min(86, ((e.clientX - rect.left) / rect.width) * 100));
+      const y = Math.max(18, Math.min(82, ((e.clientY - rect.top) / rect.height) * 100));
+      const blob = $('#maskBlob');
+      blob.style.left = x + '%';
+      blob.style.top = y + '%';
+    });
+    $('#resetBtn').addEventListener('click', () => {
+      state.workspace = 'create';
+      state.assetType = 'outfitSet';
+      LOCAL_ASSETS.length = 0;
+      LOCAL_ASSETS.push(...JSON.parse(INITIAL_LOCAL_ASSETS_JSON));
+      state.roles = INITIAL_ROLES.map((r) => JSON.parse(JSON.stringify(r)));
+      state.roleId = 'role-1';
+      state.roleFilter = 'all';
+      state.roleSearch = '';
+      state.roleDraft = null;
+      const roleSearchInput = $('#roleSearch'); if (roleSearchInput) roleSearchInput.value = '';
+      state.assetSourceTab = 'library';
+      state.assetFilter = 'all';
+      state.assetSearch = '';
+      state.assetSources = ASSET_SOURCES.map((s) => ({ ...s, boxes: s.boxes.map((b) => ({ ...b })) }));
+      state.assetUploads = [];
+      state.assetSourceId = 'src-outfit-1';
+      state.assetForm = { name: '针织居家套装', tags: '针织, 居家, 米白, 冬季', desc: '米白色宽松针织毛衣搭配浅灰针织短裤，柔软居家感，适合慵懒日常场景。', bgMode: 'transparent' };
+      state.savedAssets = INITIAL_SAVED_ASSETS.slice();
+      const srcSearch = $('#sourceSearch'); if (srcSearch) srcSearch.value = '';
+      state.mode = 'free';
+      state.drafts = {};
+      state.genCount = 1;
+      state.modelConfig = { ...DEFAULT_MODEL_CONFIG };
+      state.modalProvider = 'ark-seedream';
+      state.draftConfig = null;
+      state.draftApiKeyInput = '';
+      state.settingsTest = null;
+      closeSettingsModal();
+      state.tab = 'local';
+      state.localFilter = 'all';
+      state.onlineFilter = 'all';
+      state.search = '';
+      state.uploads = [DEMO_BASE];
+      SLOT_ORDER.forEach((r) => { state.slots[r] = []; });
+      state.prompt = MODE_DEFS.free.prompt;
+      state.keywords = { situation: '在家休息', expression: '害羞', pose: '托腮', shot: '自拍', light: '午后暖阳' };
+      state.styleId = 'cinematic';
+      state.results = INITIAL_RESULTS.slice();
+      state.generating = false;
+      const ta = $('#scenePrompt'); if (ta) ta.value = state.prompt;
+      seedInitialRefs();
+      const si = $('#searchInput'); if (si) si.value = '';
+      setGenerating(false);
+      renderAll();
+      toast('已重置演示状态');
+    });
+    $('#lightboxClose').addEventListener('click', closeLightbox);
+    $('#lightbox').addEventListener('click', (e) => { if (e.target === $('#lightbox')) closeLightbox(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const aspectMenu = $('#aspectMenu');
+      if (aspectMenu && !aspectMenu.hidden) {
+        aspectMenu.hidden = true;
+        $('#aspectPickerBtn').setAttribute('aria-expanded', 'false');
+        return;
+      }
+      if ($('#settingsModal').classList.contains('open')) closeSettingsModal();
+      else closeLightbox();
+    });
+  }
+
+  function renderAll() {
+    renderProviderStatus();
+    if (state.workspace === 'roles') {
+      renderModeUI();
+      renderRoleLibrary();
+      renderRoleDetail();
+      renderRoleEdit();
+      renderResults();
+      return;
+    }
+    if (state.workspace === 'assets') {
+      renderModeUI();
+      renderAssetWorkspace();
+      renderResults();
+      return;
+    }
+    renderGenParams();
+    renderModeUI();
+    renderAssetShelf();
+    renderSlots();
+    renderKeywordControls();
+    renderPrompt();
+    renderResults();
+  }
+
+  // add a few initial refs to make the preview feel alive
+  function seedInitialRefs() {
+    const pick = (id) => LOCAL_ASSETS.find((a) => a.id === id) || ONLINE_ASSETS.find((a) => a.id === id);
+    ['l-char-1', 'l-out-1', 'o-pose-1'].forEach((id) => {
+      const a = pick(id);
+      if (!a) return;
+      const uid = a.source + ':' + a.id;
+      if (SLOT_ORDER.some((role) => state.slots[role].some((r) => r.uid === uid))) return;
+      state.slots[a.role].push({ ...a, uid, thumb: artSvg(a.id, a.kind, a.label) });
+    });
+  }
+  seedInitialRefs();
+
+  bindEvents();
+  renderAll();
+})();
+</script>
+</body>
+</html>

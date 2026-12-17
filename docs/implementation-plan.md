@@ -1,0 +1,326 @@
+# dsh-image-workbench 开发计划
+
+本文档保存 `dsh-image-workbench` 的初始落地计划与当前实现状态，方便后续迭代时对照。
+
+- 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
+- 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
+- 当前版本： `0.7.1`
+
+## 一、目标与落地形态
+
+目标：把预览中的三个工作区真正落地成 DeepSeek Harness 插件：
+
+```text
+图片创作 | 素材创作 | 角色库
+```
+
+- 新建独立插件项目：`dsh-image-workbench`
+- 通过 profile 安装：
+
+```powershell
+dsh plugin --profile desktop add link:E:/github/dsh-image-workbench
+```
+
+- 保留原有 `<DSH_HOME>/image-studio/` 数据目录，兼容旧素材、配置和历史记录
+- 停用旧 `dsh-ref-autofill`（它声明 `<0.3.0`，当前 DSH 是 `0.3.0-rc.3`）
+- 确认旧 `dsh-image-studio` 不会被同时启用，避免 `image_generate` 重复注册
+- 不直接编辑 `app.asar`
+
+建议目录结构（已落地）：
+
+```text
+dsh-image-workbench/
+  package.json
+  cordis.patch.yml
+  lib/                         # Host ESM 模块 + client 脚本
+  scripts/smoke-seedream.mjs   # 真实冒烟脚本
+  docs/                        # 预览与计划文档
+  tests/                       # node:test 测试
+```
+
+## 二、总体架构
+
+```mermaid
+flowchart LR
+  UI[创作台 / 素材创作 / 角色库] --> API[/api/image-workbench/*]
+  UI --> Gallery[在线参考图库 CDN]
+  Gallery -->|临时参考图| API
+  API --> Config[Provider 配置 / 凭据]
+  API --> Roles[(角色库数据)]
+  API --> Library[(本地素材库)]
+  API --> Compose[Prompt / 槽位组合引擎]
+  Compose --> Queue[生成任务队列]
+  Queue --> Provider[Provider Adapter]
+  Provider --> Seedream[火山方舟 Seedream 5.5]
+  Seedream --> Outputs[(本地输出与历史)]
+  API --> Extract[素材提取]
+  Extract --> Library
+```
+
+### Host 侧职责
+
+- 注册 `/api/image-workbench/*`
+- 注册聊天工具：`image_generate`、`image_library`
+- 管理 Provider 配置与 API Key
+- 生成任务队列、并发限制、取消、超时、重试
+- 本地素材库、角色库、历史记录、临时参考图
+- 素材提取结果保存与删除回收站
+
+### Client 侧职责
+
+- 一个 DSH 面板承载三个内部工作区：图片创作 / 素材创作 / 角色库
+- 保留聊天里 `image_generate` 的结果卡片
+- 在线图库按运行时拉取，不打包图片
+- 「填入对话」通过 DSH 0.3 的 Lexical `contenteditable` + 隐藏 file input 适配，隔离在客户端模块中
+
+## 三、Provider 设计
+
+统一接口（由 `lib/providers/registry.js` 注册）：
+
+```js
+{
+  id: 'ark-seedream',
+  label: '火山引擎方舟 · Seedream 5.5',
+  capabilities: {
+    maxRefs: 10,
+    resolutions: ['1K', '1.5K', '2K'],
+    supportsTransparent: true,
+    supportsGroup: false,
+    supportsStreaming: false,
+    supportsMask: false
+  },
+  validate(config),
+  testConnection(config, options),
+  generate({ prompt, refs, options, signal, onEvent })
+}
+```
+
+### Seedream 5.5 适配器
+
+- 接口：`POST {baseUrl}/images/generations`
+- 默认 Base URL：`https://ark.cn-beijing.volces.com/api/v3`
+- 默认 Model ID：`doubao-seedream-5-5-261028`，支持 `ep-...`
+- 参考图：1–10 张，转成 Base64 data URI 或 URL 放入 `image`
+- 请求参数：`size`、`output_format`、`background`、`response_format`、`watermark`、`optimize_prompt_options.mode`
+- 结果处理：优先解析 `b64_json` 立即保存；`url` 结果立即下载，避免 24 小时过期
+- 限制处理：单次只生成 1 张，选多张时按 `N` 次独立请求排队；429 / 5xx 退避重试
+
+后续 Provider 在 UI 中保留位置；当前不实现 65535 原生异步任务和 OpenAI 兼容接口。
+
+## 四、数据与存储
+
+实际路径：
+
+```text
+<DSH_HOME>/image-studio/
+  library/                    本地素材库（兼容旧数据；支持读取、保存、编辑、删除）
+  outputs/YYYY-MM/            生成结果（与旧插件共用）
+  .trash/library/             素材删除回收站
+  workbench/
+    config.json               Provider 配置（DSH 凭据服务不可用时才保存 Key）
+    history.jsonl             本插件生成历史
+    roles/<roleId>/           角色库：role.json、refs/、versions/
+    .trash/roles/             角色删除回收站
+    tmp/                      上传的临时参考图（超过 24 小时清理）
+```
+
+### 模型配置
+
+- Provider 选择、Base URL、Model ID、默认分辨率、比例、格式、背景、水印、返回格式、超时、并发、重试、提示词上限
+- API Key 解析顺序：`config.json` 本地值 → DSH credentials 服务解析的引用（默认 `ARK_API_KEY`）→ 本地环境变量回退
+- DSH credentials 可用时，配置页保存的新 Key 写入凭据存储，不写入 `config.json`
+- 前端只能拿到来源和掩码尾号，日志禁止输出完整 Key
+
+### 角色库
+
+`role.json` 核心字段：
+
+- 基础：`id / name / aliases / tags / status / favorite`
+- 外观锚点：`face / hair / eyes / body / signature / fixed / negative`
+- 对话人设：`persona`
+- 默认造型：`defaultOutfit / defaultOutfitId / hairVariants / situational`
+- 参考图：`refs[]`，包含 `id / label / role / file / primary`
+- 质量：`qualityChecks / consistency`
+- 版本：`versions[]`
+- 使用统计：`usageCount / lastUsedAt`
+
+状态：`草稿 / 可用 / 已锁定 / 归档`。已锁定角色拒绝编辑、参考图变更、主参考变更和回滚，需先解锁。
+
+### 通用素材库
+
+- 服饰、道具、场景、发型、姿势按素材类型存到 `library/{outfits,props,scenes,hairs,poses}/`
+- 每个条目保存描述、标签、来源、图片列表、部件信息
+- 上传或在线图库图片只进入临时参考目录，只有用户确认保存 / 提取后才进入正式素材库
+- 在线图库非 CC0 图片默认禁止保存到本地库或导出
+
+### 临时参考图
+
+```text
+<DSH_HOME>/image-studio/workbench/tmp/<id>
+```
+
+- 浏览器下载在线图或上传后经 Host 接收
+- 限制类型、大小、数量
+- 启动时清理超过 24 小时的临时文件
+
+## 五、API 设计（已实现）
+
+| 接口 | 用途 |
+|---|---|
+| `GET/POST /api/image-workbench/config` | 读取 / 保存配置，Key 脱敏 |
+| `POST /api/image-workbench/config/test` | 校验配置 / 测试连接（可选真实探针） |
+| `GET /api/image-workbench/state` | 初始状态与本地概览 |
+| `GET /api/image-workbench/library` | 本地素材列表 |
+| `POST /api/image-workbench/library/save` | 保存素材条目 |
+| `PUT/DELETE /api/image-workbench/library/:category/:id` | 编辑 / 删除素材 |
+| `GET /api/image-workbench/file` | 提供本地素材 / 输出 / 角色参考图 |
+| `POST /api/image-workbench/upload-ref` | 接收临时参考图 |
+| `POST /api/image-workbench/compose` | 组装提示词与参考图 |
+| `POST /api/image-workbench/workbench/generate` | 创建生成任务 |
+| `GET /api/image-workbench/job?id=...` | 查询任务 |
+| `POST /api/image-workbench/job/cancel` | 取消任务 |
+| `GET /api/image-workbench/history` | 生成历史（支持 `limit` / `offset` / `total`） |
+| `GET/POST /api/image-workbench/roles` | 角色列表 / 新建角色 |
+| `GET/PUT/DELETE /api/image-workbench/roles/:id` | 角色详情 / 更新并生成版本 / 移入回收站 |
+| `POST /api/image-workbench/roles/:id/refs` | 添加参考图 |
+| `DELETE /api/image-workbench/roles/:id/refs/:refId` | 移除参考图 |
+| `POST /api/image-workbench/roles/:id/refs/:refId/primary` | 设置主参考 |
+| `POST /api/image-workbench/roles/:id/favorite` | 收藏切换 |
+| `POST /api/image-workbench/roles/:id/rollback` | 版本回滚 |
+| `GET /api/image-workbench/roles/:id/versions/:version` | 读取版本快照用于对比 |
+| `POST /api/image-workbench/roles/:id/three-view` | 生成三视图 |
+| `POST /api/image-workbench/roles/:id/consistency` | 一致性测试 |
+| `POST /api/image-workbench/roles/:id/consistency/score` | 一致性评分 |
+| `POST /api/image-workbench/roles/import-legacy` | 导入旧人物素材 |
+| `GET /api/image-workbench/roles/trash` | 角色回收站列表 |
+| `POST /api/image-workbench/roles/trash/:trashId/restore` | 恢复角色 |
+
+## 六、分阶段实施
+
+### M0：工程与兼容准备 — 已完成
+
+- 创建插件骨架和 `package.json`
+- 适配 DSH 0.3.0-rc.3 的插件入口、slot、webServer 和客户端加载
+- 备份 desktop profile
+- 停用旧 `dsh-ref-autofill`，确认旧 `dsh-image-studio` 不冲突
+- 迁移旧 `image-studio` 数据目录的读取兼容
+
+### M1：Seedream 5.5 接入与模型配置 — 已完成
+
+- Provider 注册表和 Seedream 适配器
+- 模型与接口配置页：Key、Base URL、Model ID、分辨率、比例、格式、背景、水印、返回格式、超时、并发、重试
+- API Key 服务端保存 / DSH credentials 集成 / 脱敏
+- 生成任务队列、取消、超时、错误映射
+- 结果保存和生成历史
+
+### M2：图片创作工作台 — 已完成
+
+- 7 个模式：自由创作、局部修改、换装、角色出演、姿势复刻、设定图、风格重绘
+- 参考槽位、必填校验、参考图上限按 Provider 能力动态限制
+- 模型选择、比例形状选择器、分辨率、张数
+- 完整提示词与 Seedream 精简提示词分离
+- 直接生成、填入对话框、历史结果复用
+- 透明背景提示词联动
+
+### M3：素材创作与提取 — 基础完成
+
+- 上传原图、参考图库浏览、搜索筛选
+- 识别区域展示、手动框选 / 调整、全选 / 清空
+- 直接保存原图
+- 提取单件服饰、服饰套装、发型、姿势、场景、道具
+- 素材信息编辑与保存到本地素材库
+- 内置 Canvas 自动框选主体与纯色背景透明抠图（可调容差）
+- 复杂背景保留裁切结果；模型级复杂背景分割仍可通过外部分割 Provider 扩展
+
+### M4：角色库 — 已完成
+
+- 角色列表、搜索、筛选、收藏
+- 角色详情：外观锚点、参考图、服饰 / 发型变体
+- 参考图主参考切换、添加参考图
+- 编辑设定、质量检查、状态流转、锁定保护
+- 版本快照、版本对比、真正回滚
+- 「用于创作」直接带入角色出演模式
+- 从素材创作当前图创建角色草稿
+- 旧 `characters` 数据迁移
+
+### M5：角色工具、硬化与发布 — 已完成
+
+- 角色三视图生成、加入参考图并生成新版本
+- 角色一致性测试：不同场景测试图 + 人工评分
+- 删除角色两步确认与回收站恢复
+- 历史分页、素材编辑/删除、默认服饰关联素材
+- 测试、文档、安装说明
+
+### M6：凭据与安全 — 已完成
+
+- DSH credentials 正式集成（resolve / set / unset）
+- API Key 环境变量回退
+- 部分外部依赖验证
+
+### M7：体验补齐与发布 — 已完成
+
+- 内置 Canvas 自动抠图
+- 配置画幅形状选择器
+- 真实 Seedream 冒烟脚本
+- GitHub Release / tarball 发布
+
+## 七、验证与测试
+
+### 单元 / 接口测试
+
+- Seedream 请求体映射：model、image、size、background、output_format、response_format、watermark
+- 配置归一化和脱敏、DSH credentials 适配
+- 各创作模式提示词模板与精简规则
+- 角色版本快照、回滚、质量检查、锁定保护
+- 素材提取授权保护、路径安全和上传限制
+- HTTP 路由：state / config / test / upload / compose / file / library / roles / history
+- mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
+
+### UI 验证
+
+- 三个工作区切换
+- 配置页保存后创作台控件同步
+- 比例形状选择器、分辨率、张数
+- 素材创作上传、自动框选、透明抠图、保存、编辑、删除
+- 角色编辑、版本对比、回滚、锁定、删除与回收站恢复
+- 「填入对话」将文字和参考图写入 DSH 0.3 Lexical 输入框
+
+### 真实冒烟
+
+```powershell
+cd E:/github/dsh-image-workbench
+npm run smoke                # 只做本地校验；没有 Key 时自动 SKIP
+npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
+```
+
+当前环境没有提供真实 ARK Key，因此真实付费请求尚未执行；脚本已准备并只打印 Key 首尾少量字符。
+
+## 八、关键决策与风险
+
+1. **Seedream 5.5 不支持显式 mask 参数**
+   - 「局部修改」采用原图 + 精确文字指令 + 多轮编辑
+   - 像素级局部重绘需另接支持 mask 的 Provider 或单独的 inpainting 流程
+
+2. **复杂背景素材分割**
+   - 当前内置 Canvas 抠图适用于纯色背景
+   - 复杂背景可从手动框选裁切开始；外部分割 / 抠图 Provider 按相同输出协议扩展
+
+3. **Seedream 提示词长度**
+   - 完整预览版和实际调用版分离，默认压缩到约 300 字内
+
+4. **在线图库授权**
+   - 仅运行时临时参考，不默认保存到本地库或导出
+
+5. **旧插件兼容**
+   - `dsh-ref-autofill` 声明 `<0.3.0`，不直接依赖旧插件；只参考其 MIT 代码逻辑和远端数据源访问方式，重新适配 DSH 0.3
+
+6. **主题**
+   - 工作台保持深色视觉风格；DSH 浅色主题适配尚未做
+
+## 九、后续可选工作
+
+- 真实 Seedream 5.5 冒烟（需要用户提供 ARK Key）
+- 外部分割 / 透明抠图 Provider（模型级复杂背景）
+- 更多生图 Provider（如支持 mask 的局部重绘模型）
+- 浅色主题视觉适配
+- 大规模素材 / 角色 / 历史图片的进一步性能优化
