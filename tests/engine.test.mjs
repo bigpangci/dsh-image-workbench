@@ -51,6 +51,29 @@ test('startJob: generates and saves output + history', async () => {
   })
 })
 
+test('env API key fallback is used for provider requests', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  const prev = process.env.TEST_IWB_ARK_KEY
+  try {
+    configureMockProvider(mock.baseUrl, { apiKey: '', apiKeyEnv: 'TEST_IWB_ARK_KEY' })
+    delete process.env.TEST_IWB_ARK_KEY
+    assert.throws(() => planGeneration({ mode: 'free', prompt: '没有 Key' }), /API Key/)
+    process.env.TEST_IWB_ARK_KEY = 'env-secret-7777'
+    const plan = planGeneration({ mode: 'free', prompt: '用环境变量 Key' })
+    assert.equal(plan.providerCfg.apiKey, 'env-secret-7777')
+    const rec = await runToolGeneration({ prompt: '用环境变量 Key' })
+    assert.equal(rec.status, 'done')
+    assert.equal(mock.requests.at(-1).headers.authorization, 'Bearer env-secret-7777')
+  } finally {
+    if (prev === undefined) delete process.env.TEST_IWB_ARK_KEY
+    else process.env.TEST_IWB_ARK_KEY = prev
+    abortAllJobs()
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
 test('startJob: count 2 produces 2 independent requests and 2 results', async () => {
   await withMock(async ({ mock }) => {
     const jobId = startJob({ mode: 'free', prompt: '两朵花', count: 2 })
