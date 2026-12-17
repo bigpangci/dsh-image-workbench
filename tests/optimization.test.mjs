@@ -195,7 +195,7 @@ test('HTTP role generation returns a queued jobId and completes asynchronously',
       assert.equal(job.kind, 'role-generate')
       const updated = getRole(role.id)
       assert.equal(updated.refs.length, 1)
-      assert.equal(updated.refs[0].label, '表情组')
+      assert.equal(updated.refs[0].label, '表情')
     })
   } finally {
     await mock.close()

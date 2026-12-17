@@ -208,6 +208,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 | `GET /api/image-workbench/state` | 初始状态、Provider 与本地概览 |
 | `GET /api/image-workbench/library` | 本地素材列表 |
 | `POST /api/image-workbench/library/save` | 保存素材条目 |
+| `POST /api/image-workbench/library/extract` | 调用当前 Provider AI 提取素材图并写入本地素材库（后台任务 `asset-extract`） |
 | `PUT/DELETE /api/image-workbench/library/:category/:id` | 编辑 / 移入回收站删除素材 |
 | `GET /api/image-workbench/file` | 流式提供本地素材 / 输出 / 角色参考图（ETag） |
 | `POST /api/image-workbench/upload-ref` | 接收临时参考图 |
@@ -221,7 +222,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 | `DELETE /api/image-workbench/history/:id` | 删除历史并把图片移入回收站 |
 | `GET/POST /api/image-workbench/roles` | 角色列表（支持 `summary=1`、搜索、收藏、分页）/ 新建角色（可带初始 `refs`） |
 | `GET/PUT/DELETE /api/image-workbench/roles/:id` | 角色详情 / 更新并生成版本 / 移入回收站 |
-| `POST /api/image-workbench/roles/:id/generate` | 后台生成参考图 / 三视图 / 表情组（返回 jobId） |
+| `POST /api/image-workbench/roles/:id/generate` | 后台生成头像 / 全身图 / 表情 / 转面板（kind: `portrait / fullBody / expression / threeView`，返回 jobId） |
 | `POST /api/image-workbench/roles/:id/refs` | 添加参考图 |
 | `DELETE /api/image-workbench/roles/:id/refs/:refId` | 移除参考图 |
 | `POST /api/image-workbench/roles/:id/refs/:refId/primary` | 设置主参考 |
@@ -269,8 +270,8 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 直接保存原图
 - 提取单件服饰、服饰套装、发型、姿势、场景、道具
 - 素材信息编辑与保存到本地素材库
-- 内置 Canvas 自动框选主体与纯色背景透明抠图（可调容差）
-- 复杂背景保留裁切结果；模型级复杂背景分割仍可通过外部分割 Provider 扩展
+- 内置 Canvas 自动框选主体
+- M23 起「提取并保存」改为调用生图 Provider 的 AI 提取（`lib/asset-actions.js`，透明背景 PNG 或纯色背景，结果写入本地素材库）；复杂背景分割可按需接入支持 mask 的 Provider
 
 ### M4：角色库 — 已完成
 
