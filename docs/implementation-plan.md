@@ -4,7 +4,7 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.8.0`
+- 当前版本： `0.9.0`
 
 ## 一、目标与落地形态
 
@@ -192,6 +192,7 @@ flowchart LR
 | `GET /api/image-workbench/history` | 生成历史（支持 `limit` / `offset` / `total`） |
 | `GET/POST /api/image-workbench/roles` | 角色列表 / 新建角色 |
 | `GET/PUT/DELETE /api/image-workbench/roles/:id` | 角色详情 / 更新并生成版本 / 移入回收站 |
+| `POST /api/image-workbench/roles/:id/generate` | 按角色设定生成参考图：`portrait` / `threeView` / `expression` |
 | `POST /api/image-workbench/roles/:id/refs` | 添加参考图 |
 | `DELETE /api/image-workbench/roles/:id/refs/:refId` | 移除参考图 |
 | `POST /api/image-workbench/roles/:id/refs/:refId/primary` | 设置主参考 |
@@ -282,6 +283,15 @@ flowchart LR
 - 指针文件固定在 `<DSH_HOME>/image-workbench-storage.json`
 - `DSH_IMAGE_WORKBENCH_DATA_DIR` 环境变量可覆盖数据根目录
 
+### M9：简化角色创建与参数造图 — 已完成
+
+- 新建角色基础表单简化为名称 + 外观描述，高级字段收进折叠面板
+- 创建时可直接「创建并生成参考图」，失败不丢已创建角色
+- 角色详情支持生成初始参考图 / 三视图 / 表情组
+- 无参考图时按 `appearance` 等角色设定文字生成；有参考图时自动带入保持一致性
+- 生成结果自动加入参考图、必要时设为主参考，并产生版本快照
+- 已锁定角色拒绝生成；一致性测试仍要求至少一张参考图
+
 ## 七、验证与测试
 
 ### 单元 / 接口测试
@@ -290,6 +300,7 @@ flowchart LR
 - 配置归一化和脱敏、DSH credentials 适配
 - 各创作模式提示词模板与精简规则
 - 角色版本快照、回滚、质量检查、锁定保护
+- 角色参考生成：外观参数无参考图生成初始参考图、三视图与 3×2 表情组
 - 素材提取授权保护、路径安全和上传限制
 - 存储位置：默认/自定义根目录、独立素材库和输出目录、迁移与非空目标拒绝、环境变量优先级
 - HTTP 路由：state / config / storage / test / upload / compose / file / library / roles / history

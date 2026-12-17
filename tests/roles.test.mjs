@@ -15,7 +15,7 @@ const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
 test('role lifecycle: create, update versions, refs, rollback, favorite, delete', () => {
   const dir = makeTempRoot()
   try {
-    const created = createRole({ name: '小鱼', face: '鹅蛋脸，金色瞳孔', hair: '蓝灰长发', tags: '蓝发, 少女', favorite: true })
+    const created = createRole({ name: '小鱼', appearance: '蓝发少女，猫尾', face: '鹅蛋脸，金色瞳孔', hair: '蓝灰长发', tags: '蓝发, 少女', favorite: true })
     assert.ok(created.id.startsWith('role-'))
     assert.equal(created.name, '小鱼')
     assert.equal(created.status, '草稿')
@@ -59,6 +59,7 @@ test('role lifecycle: create, update versions, refs, rollback, favorite, delete'
 
     const desc = roleRefDescription(getRole(created.id))
     assert.ok(desc.includes('小鱼'))
+    assert.ok(desc.includes('外观描述：蓝发少女，猫尾'))
     assert.ok(desc.includes('蓝灰长发'))
     assert.ok(desc.includes('固定特征'))
 

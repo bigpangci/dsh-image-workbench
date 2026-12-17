@@ -6,7 +6,7 @@ import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk,
 } from './helpers.mjs'
 import { addRoleRef, createRole, getRole, importLegacyCharacters, listRoles, recordConsistency } from '../lib/roles.js'
-import { generateRoleThreeView, runRoleConsistency } from '../lib/role-actions.js'
+import { generateRoleImage, generateRoleThreeView, runRoleConsistency } from '../lib/role-actions.js'
 import { saveEntry } from '../lib/library.js'
 import { findHistory, outputAbs } from '../lib/history.js'
 import { readHistory } from '../lib/history.js'
@@ -49,13 +49,51 @@ test('three-view and consistency run through provider with role refs', async () 
   }
 })
 
-test('role actions report missing role/refs and provider config errors', async () => {
+test('role reference generation uses appearance params without existing refs', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    const role = createRole({ name: '参数角色', appearance: '银发红瞳的少女，齐肩短发，白色衬衫，日系插画风格' })
+    const portrait = await generateRoleImage(role.id, { kind: 'portrait' })
+    assert.equal(portrait.kind, 'portrait')
+    assert.equal(portrait.role.refs.length, 1)
+    assert.equal(portrait.role.refs[0].label, '初始参考图')
+    assert.equal(portrait.role.refs[0].refRole, '脸部')
+    assert.equal(portrait.role.refs[0].primary, true)
+    assert.ok(portrait.historyId)
+    assert.ok(existsSync(outputAbs(portrait.file)))
+    const firstBody = mock.requests[0].body
+    assert.equal(firstBody.image, undefined)
+    assert.ok(firstBody.prompt.includes('银发红瞳'))
+    assert.ok(firstBody.prompt.includes('角色设定'))
+
+    const three = await generateRoleImage(role.id, { kind: 'threeView' })
+    assert.equal(three.role.refs.length, 2)
+    assert.equal(three.role.refs[1].label, '三视图')
+    assert.equal(three.role.refs[1].refRole, '三视图')
+    assert.ok(mock.requests[1].body.image)
+    assert.ok(mock.requests[1].body.prompt.includes('三视图'))
+
+    const expression = await generateRoleImage(role.id, { kind: 'expression' })
+    assert.equal(expression.role.refs.length, 3)
+    assert.equal(expression.role.refs[2].refRole, '表情')
+    assert.ok(mock.requests[2].body.prompt.includes('表情'))
+    assert.ok(mock.requests[2].body.prompt.includes('六宫格'))
+  } finally {
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
+test('role actions report missing role/refs and locked provider config errors', async () => {
   const dir = makeTempRoot()
   try {
-    const role = createRole({ name: '空角色' })
-    await assert.rejects(() => generateRoleThreeView(role.id), /还没有参考图/)
+    const role = createRole({ name: '空角色', appearance: '一个测试角色' })
     await assert.rejects(() => runRoleConsistency(role.id), /还没有参考图/)
     await assert.rejects(() => generateRoleThreeView('role-missing'), /角色不存在/)
+    const locked = createRole({ name: '锁定角色', status: '已锁定', appearance: '一个锁定角色' })
+    await assert.rejects(() => generateRoleThreeView(locked.id), /已锁定/)
   } finally { cleanupRoot(dir) }
 })
 
