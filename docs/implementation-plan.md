@@ -4,7 +4,7 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.16.0`
+- 当前版本： `0.16.1`
 
 ## 一、目标与落地形态
 
@@ -384,6 +384,14 @@ flowchart LR
 - 历史记录在生成时保存 `requestRefs` 参考图来源；`POST /history/:id/retry` 可重放失败/取消任务的原始提示词、参数与参考图，旧记录缺少来源时返回 409 并提示使用「复用参数」；历史卡片新增「重试」按钮
 - 测试总额 59 项，全部通过；新增多 Provider HTTP 配置测试、角色摘要分页/缓存测试、备份导入测试、历史重试测试与参考图预算测试
 
+### M20：P0 稳定性修复 — 已完成
+
+- 备份导入安全与事务化：`parseBackupZip` 增加单文件 64MB / 总量 256MB / 20000 条目上限，解压使用 `maxOutputLength` 防止头部谎报大小；`importBackupZip` 先完整校验角色、素材与路径，再写入并在失败时清理本次创建的目录，配置最后应用，避免半导入状态与重复导入
+- 存储迁移：`moveStagingIntoPlace` 使用 `rmdirSync` 正确处理已存在的空目标目录；迁移前校验所有源/目标路径，禁止旧源与新目标交叉复用，清理旧目录时跳过任何新目标路径
+- 回收站时间戳：素材删除（含跨盘复制回退）与角色删除后重置回收站目标 mtime，避免旧资产删除后立即被过期清理误删
+- 跨盘删除：`lib/library.js` 的 `moveEntryToTrash` 对 `EXDEV/EPERM/EACCES` 回退为复制后删除，失败时清理半成品目标
+- 新增 `tests/p0.test.mjs` 与存储迁移回归用例，测试总额 65 项全部通过
+
 ## 七、验证与测试
 
 ### 单元 / 接口测试
@@ -400,6 +408,7 @@ flowchart LR
 - 历史索引、搜索/收藏过滤、软删除回收站、JSONL 压缩、后台角色 job、存储统计与清理、ZIP 备份完整性/脱敏
 - 聊天工具 `hairs` / `poses` 分类、角色引用参数与 `role_library`
 - 多 Provider 配置归一化/切换/HTTP 描述符；角色摘要分页与缓存；备份导入合并与配置恢复；历史重试；参考图字节估算与 requestRefs 捕获
+- P0：ZIP 解压限制（单文件/总量/谎报头部）、备份导入预校验事务性、空目标目录存储迁移、新旧路径交叉拒绝、回收站删除时间戳与跨盘删除兜底
 - mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
 
 ### UI 验证

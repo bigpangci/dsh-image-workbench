@@ -133,6 +133,55 @@ test('storage settings: non-empty target blocks migration, migrate=false preserv
   } finally { t.cleanup() }
 })
 
+test('storage settings: migration succeeds into existing empty target directories', () => {
+  const t = setup()
+  try {
+    updateConfig({ providers: { 'ark-seedream': { apiKey: 'secret-empty-target', model: 'ep-empty-target' } } })
+    saveEntry({
+      category: 'outfits',
+      name: '空目标套装',
+      images: [{ dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` }],
+    })
+    const newRoot = path.join(t.base, 'empty-target-root')
+    mkdirSync(path.join(newRoot, 'workbench'), { recursive: true })
+    mkdirSync(path.join(newRoot, 'library'), { recursive: true })
+    mkdirSync(path.join(newRoot, 'outputs'), { recursive: true })
+    const r = updateStorageSettings({ root: newRoot, libraryDir: '', outputsDir: '', migrate: true })
+    assert.ok(r.migrated.length >= 2)
+    assert.equal(storageInfo().root, newRoot)
+    assert.equal(storageInfo().source, 'pointer')
+    assert.ok(existsSync(path.join(newRoot, 'library', 'outfits', '空目标套装', '01.png')))
+    assert.ok(existsSync(path.join(newRoot, 'workbench', 'config.json')))
+    assert.equal(getConfig().providers['ark-seedream'].model, 'ep-empty-target')
+    assert.equal(getConfig().providers['ark-seedream'].apiKey, 'secret-empty-target')
+    assert.equal(readdirSync(t.base).some((name) => name.includes('.iwb-migrate-')), false)
+  } finally { t.cleanup() }
+})
+
+test('storage settings: rejects migration when an old source path overlaps another target path', () => {
+  const t = setup()
+  try {
+    saveEntry({
+      category: 'outfits',
+      name: '交叉路径套装',
+      images: [{ dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` }],
+    })
+    const root = storageInfo().root
+    const currentLibrary = libraryRoot()
+    const currentOutputs = outputsRoot()
+    const nextOutputs = path.join(t.base, 'next-outputs')
+    assert.throws(
+      () => updateStorageSettings({ root, libraryDir: currentOutputs, outputsDir: nextOutputs, migrate: true }),
+      /交叉复用/,
+    )
+    assert.equal(storageInfo().root, root)
+    assert.equal(storageInfo().libraryRoot, currentLibrary)
+    assert.equal(storageInfo().outputsRoot, currentOutputs)
+    assert.ok(existsSync(path.join(currentLibrary, 'outfits', '交叉路径套装', '01.png')))
+    assert.equal(existsSync(currentOutputs), true)
+  } finally { t.cleanup() }
+})
+
 test('storage settings: validation, env override and source priority', () => {
   const t = setup()
   const previous = process.env[STORAGE_ENV_NAME]
