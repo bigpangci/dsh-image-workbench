@@ -8,7 +8,7 @@ Two halves in one package:
 - **Host half** (`lib/*.js`, Node ESM): HTTP API, chat tools, in-process job queue, provider adapter, disk stores.
 - **Browser half** (`lib/client.js`): single-file React panel bundle loaded by DSH's module loader, three workspaces (图片创作 / 素材创作 / 角色库).
 
-Version `0.18.0`, MIT.
+Version `0.19.0`, MIT.
 
 ## Architecture & Data Flow
 
@@ -115,7 +115,7 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 
 ## Testing & QA
 
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 17 test files + `helpers.mjs` (77 cases). No coverage config or thresholds.
+- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 16 test files + `helpers.mjs` (78 cases). No coverage config or thresholds.
 - **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
 - **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
 - **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.
