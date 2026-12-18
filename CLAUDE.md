@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-npm test                                   # node --test tests/*.test.mjs（25 个文件 / 133 个用例）
+npm test                                   # node --test tests/*.test.mjs（25 个文件 / 136 个用例）
 node --test tests/engine.test.mjs          # 只跑一个测试文件
 node --test --test-name-pattern="confirm" tests/generation-confirm.test.mjs   # 只跑匹配的用例
 npm run build:client                       # 由 src/client 重新打包 lib/client.js + .map
@@ -53,13 +53,14 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 
 **付费生图必须先确认，且有两条独立路径。**
 - HTTP 路径：每个生成端点都有配对的 `*/preview`，返回 `apiPrompt/fullPrompt` + 一次性 `confirmToken`（`lib/confirmations.js`，内存态、TTL 10 分钟、kind 区分、单次有效、最多 24 条）。确认令牌只存**引用/配方**，不存 base64；确认时重建计划并校验提示词、provider、model 未变，变了返回 409。
-- Agent 路径：`defaults.agentConfirmBeforeGenerate`（默认 false）控制 `image_generate` / `role_manage` / `asset_manage` / `image_batch_generate`。开启后先调 DSH 原生 `ctx.approval.request()`；只有 `allowed-once` 才直接执行，其他情况退回 `confirmToken` 两阶段协议（返回 `pending:true, requiresConfirmation:true, confirmToken`）。
+- Agent 路径：`defaults.agentConfirmBeforeGenerate`（默认 true）控制 `image_generate` / `role_manage` / `asset_manage` / `image_batch_generate`。开启后先调 DSH 原生 `ctx.approval.request()`；只有 `allowed-once` 才直接执行（复用预览阶段 prepared plan），其他情况退回 `confirmToken` 两阶段协议（返回 `pending:true, requiresConfirmation:true, confirmToken`）。
+- `/image` 命令固定走预览两阶段：`/image <prompt>` 返回提示词与 `confirmToken`，`/image confirm <token>` 才提交任务；没有绕过确认的直接生成路径。
 
-两边的 `kind` 字符串不能混用：HTTP 侧是 `workbench-generate` / `role-generate` / `role-consistency` / `asset-extract` / `history-retry`，Agent 侧是 `tool-generate` / `agent-role-generate` / `agent-role-consistency` / `agent-asset-extract` / `agent-batch-generate`。`consumeConfirmation(token, kind)` 的 kind 不匹配返回 400。
+两边的 `kind` 字符串不能混用：HTTP 侧是 `workbench-generate` / `role-generate` / `role-consistency` / `asset-extract` / `history-retry`，Agent 侧是 `tool-generate` / `agent-role-generate` / `agent-role-consistency` / `agent-asset-extract` / `agent-batch-generate`，命令侧是 `command-generate`。`consumeConfirmation(token, kind)` 的 kind 不匹配返回 400。
 
 **提示词有两份，用途不同。** `fullPrompt` 供界面展示与记录，`apiPrompt` 是真正发给模型的精简版（默认截断到 `promptMaxChars`=300，画幅以 `【画幅：x:y】` 内嵌）。所有任务与历史记录都保存这两份。角色资产生成走 2K + 完整提示词（不压缩），普通创作走压缩版。
 
-**会话上下文是按 DSH sessionId 隔离并落盘的**（`lib/context.js` → `workbench/session-context/<hash>.json`）。客户端把当前模式/提示词/参考图摘要/选中角色同步到 `/context`，`workbench_context` 工具按会话读取；`workbench_draft_update` 改草稿后客户端轮询 `draftRevision` 应用改动。前端轮询不要改成分布式状态。
+**会话上下文是按 DSH sessionId 隔离并落盘的**（`lib/context.js` → `workbench/session-context/<hash>.json`）。客户端把当前模式/提示词/参考图摘要/选中角色同步到 `/context`，`workbench_context` 工具按会话读取；`workbench_draft_update` 改草稿后客户端轮询 `draftRevision` 应用改动。前端同步携带 `baseDraftRevision`，服务端在 base 落后时保留服务端草稿字段，避免旧同步覆盖 Agent 草稿；切换会话先完整重置草稿/槽位再恢复目标上下文。前端轮询不要改成分布式状态。
 
 **Provider 是可插拔的**：`{ id, label, capabilities, configDefaults, configLimits, validateConfig, generate({prompt, refs, options, signal, onEvent}) }`。`capabilities` 决定可用的分辨率/画幅/格式/背景/参考图上限；`count > 1` 会拆成 N 次独立请求（Seedream 单次只出 1 张），受 `concurrency`（1–8，默认 2）限制。新增 Provider 只需实现接口并在 `lib/providers/registry.js` 注册。
 
@@ -100,12 +101,12 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 - `tests/helpers.mjs` 提供：`makeTempRoot()`（会设置 `__setRootForTest`、重置配置缓存）、`configureMockProvider(baseUrl)`、`startMockArk(handler)`、`waitForJob(getJob, id)`、`PNG_1X1`。
 - 断言错误用 `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`。
 - 需要改内部状态时用模块导出的 `__test` 对象或 `__*ForTest` 重置函数（`__setRootForTest`、`__resetConfigCacheForTest`、`invalidateLibrary`、`resetCredentialBinding` 等）。
-- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 133 项）。
+- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 136 项）。
 - 纯客户端逻辑（槽位、格式化、项目/配置草稿转换、角色模型与槽位计划）由 `tests/client-logic.test.mjs` 直接导入 `src/client/**` 覆盖；组件渲染依赖浏览器冒烟。
 
 ## 文档
 
 - `README.md` — 功能全景、安装、配置、存储位置、真实冒烟、测试覆盖清单（用户向，条目很细）。
-- `docs/implementation-plan.md` — 架构、API 表、M0–M37 里程碑、关键决策与风险。
+- `docs/implementation-plan.md` — 架构、API 表、M0–M39 里程碑、关键决策与风险。
 - `docs/roadmap.md` — 未完成能力（导演模式、检索、预算保护等）与验收标准；新功能先看这里是否已有规划。
 - `docs/image-workbench-preview.html` — 静态交互原型，不是运行时。

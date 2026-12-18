@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.28.0`：完成 M0–M38（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.28.0`：完成 M0–M39（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -30,14 +30,14 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **带入对话**：在「提示词与生成」或生成结果卡片点击「带入对话」，自动切到对话面板，把提示词与参考图 / 结果图写入 DSH 0.3 Lexical 输入框（隐藏 file input + drop/paste 兜底，失败时提示手动拖入）
 - **生成参数**：画幅（形状选择器）、分辨率（1K / 1.5K / 2K）、张数（1–4，拆成独立请求）、透明背景（PNG RGBA）
 - **提示词引擎**：完整提示词预览 + 自动压缩的精简提示词（默认 300 字内发送）；每个模式的自动附加要求可在「自动要求」中查看、修改、清空或恢复默认，并进入组装预览、生成请求与复用参数
-- **生成前二次确认**：创作台生成、历史重试、角色参考图、角色一致性测试、素材 AI 提取在点击后都会先展示本次实际发送给模型的提示词与参数（精简提示词 + 可展开完整提示词 + 参考图），确认后才提交任务；服务端用一次性确认令牌绑定会话级轻量参数（参考图只存引用，不存 base64），确认时重建计划并校验提示词与模型未变化，取消、关闭、令牌过期或素材变化都不会调用模型
+- **生成前二次确认**：创作台生成、历史重试、角色参考图、角色一致性测试、素材 AI 提取在点击后都会先展示本次实际发送给模型的提示词与参数（精简提示词 + 可展开完整提示词 + 参考图），确认后才提交任务；服务端用一次性确认令牌绑定会话级轻量参数（参考图只存引用，不存 base64），确认时重建计划并校验提示词与模型未变化，取消、关闭、令牌过期或素材变化都不会调用模型；`/image` 命令同样先返回提示词预览与令牌，发送 `/image confirm <令牌>` 后才提交
 - **任务提示词留存**：后台任务记录保存 `prompt / fullPrompt / apiPrompt / prompts`（一致性测试含每个场景的完整提示词），任务中心可展开查看；历史记录点击提示词可查看本次执行提示词；重试会保留原记录的自定义自动要求
 - **任务记录持久化**：任务快照写入 `workbench/tasks.jsonl`，保留最近 200 条；`/jobs` 合并当前进程任务与历史任务，插件重启后任务中心仍可查看旧任务、提示词和错误信息，重启时遗留的运行中任务会自动标记为已中断；点击已完成的生成任务可直接打开结果图
-- **Agent 生图二次确认**：设置 → 默认生成参数可开启「Agent 生图二次确认」；开启后 `image_generate`、`role_manage`（generate / consistency）、`asset_manage`（extract）与 `image_batch_generate` 首次调用只返回实际提示词、参数与一次性 `confirmToken`，不调用模型；用户确认后再次调用并传入 `confirmToken` 才会执行；所有工具生成写入历史与持久任务记录，出图卡片展示实际发送提示词。默认关闭，保持 Agent 直接生成
+- **Agent 生图二次确认**：设置 → 默认生成参数可开启「Agent 生图二次确认」，默认开启；`image_generate`、`role_manage`（generate / consistency）、`asset_manage`（extract）与 `image_batch_generate` 首次调用只返回实际提示词、参数与一次性 `confirmToken`，不调用模型；用户确认后再次调用并传入 `confirmToken` 才会执行；所有工具生成写入历史与持久任务记录，出图卡片展示实际发送提示词。关闭后 Agent 才会直接生成
 - **Agent 写操作工具**：新增 `role_manage`（角色列表 / 详情 / 创建 / 更新 / 收藏 / 生成头像·全身·表情·转面板 / 一致性测试 / 历史结果设为参考图 / 回滚）、`asset_manage`（从历史结果或上传源 AI 提取素材 / 保存历史记录到素材库 / 标记素材使用）、`image_batch_generate`（1–8 项批量生图，返回 jobId 由任务中心追踪）与 `workbench_context`（读取当前工作台上下文）；角色生成与一致性测试默认等待完成并返回结果，可传 `wait:false` 只返回 jobId
 - **DSH 创作导演能力（M37）**：
   - **AI 评图**：结果卡片「AI 评图」调用 DSH 当前视觉模型查看生成图（有角色时附带主参考），输出综合分、7 项分项评分、问题、修改建议与建议提示词，结果写回历史记录；支持采用建议提示词、重新评图；Agent 可用 `image_review`
-  - **Agent 反向修改工作台草稿**：`workbench_draft_update` 修改提示词 / 自动要求 / 模式 / 画风 / 项目 / 角色关联 / 画幅 / 分辨率 / 张数 / 透明背景，前端轮询当前会话上下文实时应用并提示确认；不触发付费生成
+  - **Agent 反向修改工作台草稿**：`workbench_draft_update` 修改提示词 / 自动要求 / 模式 / 画风 / 项目 / 角色关联 / 画幅 / 分辨率 / 张数 / 透明背景，前端轮询当前会话上下文实时应用并提示确认；不触发付费生成；前端上下文同步带 `baseDraftRevision`，过期同步不会覆盖 Agent 草稿
   - **内置创作 Skills**：随插件注册 8 个 DSH Skills（角色设定资产、素材提取、画风复刻、分镜套图、商品图、提示词诊断、角色一致性 QA、批量变体），Agent 可按任务自动加载
   - **参考图 AI 理解**：每张参考图卡片支持「AI 理解」，分析主体 / 构图 / 镜头 / 光线 / 色彩 / 风格 / 服装 / 姿态 / 背景，给出建议提示词、模式、画风、槽位，可一键应用或直接保存为本地素材（不调用生图模型）；Agent 可用 `reference_analyze` / `reference_save_asset`
   - **项目级记忆 / Style Bible / 分镜**：工作台支持创作项目，保存目标、风格关键词、配色、光线、镜头、构图、避免项、备注与角色；项目风格会自动加入提示词（`【项目风格】`）并进入 AI 助手 / Agent 上下文；项目内可管理分镜镜头、载入镜头到工作台，生成完成后自动回填 `historyId` 与状态；Agent 可用 `project_manage` / `storyboard_manage`
@@ -176,7 +176,7 @@ npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-单元/集成测试覆盖（共 133 项）：
+单元/集成测试覆盖（共 136 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -200,6 +200,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 生成前二次确认：workbench / 角色参考图 / 角色一致性 / 素材提取 / 历史重试的预览提示词、确认令牌一次性与类型校验、未确认拒绝、任务记录保留完整与实际提示词、历史记录保留提示词与重试自定义要求；确认令牌仅保存引用不保存 base64、角色/模型变化后拒绝旧确认
 - 持久任务与 Agent 确认：`tasks.jsonl` 快照保存与中断恢复、`/jobs` / `/job` 历史任务补齐、工具生图任务记录、`agentConfirmBeforeGenerate` 两阶段确认与一次性令牌
 - 客户端纯逻辑：参考槽位展开与 payload、素材分组与角色使用摘要、画幅形状、项目 / 配置草稿转换、角色参考排序与槽位计划应用、路径编码
+- 上下文与确认回归：过期前端同步不覆盖 Agent 草稿、`/image` 先预览再凭 token 确认、`image_history` 历史查询、配置损坏保留副本并返回 warning、默认开启 Agent 二次确认
 - Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 
@@ -241,6 +242,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - M36（0.27.0）：角色设定简化与 AI 助手——新增 `/roles/assist`（extract 结合参考图提取外观与视觉锚点，refine 纯文本帮写 / 润色，一致性测试问题聚焦修复）与 `/roles/prompt-preview`（显示实际角色固定设定、字数与截断警告）；新建 / 详情页改为「名称 + 外观 + AI 助手」，视觉锚点、锁定项、默认服饰、人设归入角色细节，状态 / 标签 / 别名归入管理信息；固定特征改为锁定项，发型变体 / 情境穿搭不再进入生图提示词，旧版字段可一键清除；换装 / 局部修改及存在服饰参考时自动跳过默认服饰；上传参考图限制到 DSH 视觉附件安全范围；新增 6 项测试（共 118 项）
 - M37（0.28.0）：DSH 创作导演能力——AI 评图闭环、Agent 反向修改工作台草稿、8 个内置创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填；新增 7 项测试（共 125 项）
 - M38（客户端拆分）：将单文件 `lib/client.js`（约 13.4k 行）拆为 `src/client/` 下的 ESM 模块与 `styles.css`（shared 基础 / 模型 / UI / gallery、modals、workbench、roles、session、entry），新增 `scripts/build-client.mjs` 用 esbuild 打回 DSH 要求的单文件 `lib/client.js` + sourcemap；`npm run check` 校验产物与源码一致；抽离纯逻辑并新增 `tests/client-logic.test.mjs`（7 项，共 133 项）；不改变界面与功能
+- M39（稳定性批次 1/2）：切会话完整重置工作台草稿与角色槽位；上下文同步携带 `baseDraftRevision`，过期同步不会覆盖 Agent 草稿；Agent 改 `mode + roleIds` 时按新选择角色；隐藏页面暂停前端轮询；`/image` 命令改为预览 + `confirm` 令牌两步；Agent 生图二次确认默认开启；`/config` 损坏时保留 `.corrupt-*` 副本并在界面提示；新增只读 `image_history` 工具并对齐 Skills；新增 3 项回归测试（共 136 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

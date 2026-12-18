@@ -19,6 +19,7 @@ function ImageWorkbenchSettings() {
   const [creativeSkills, setCreativeSkills] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [configWarning, setConfigWarning] = useState('')
   const [busy, setBusy] = useState('')
   const [result, setResult] = useState(null)
   const backupRef = useRef(null)
@@ -48,6 +49,7 @@ function ImageWorkbenchSettings() {
       apiGet('/state'),
     ]).then(function (arr) {
       applyConfig(arr[0], selected || null)
+      setConfigWarning(arr[0] && typeof arr[0].configWarning === 'string' ? arr[0].configWarning : '')
       const st = arr[1] || {}
       setStorage(storageToDraft(st.storage, st.stats))
       setStats(st.stats || null)
@@ -193,6 +195,7 @@ function ImageWorkbenchSettings() {
     ]))
   }
   return h('div', { className: 'iwb-settings-page' }, [
+    configWarning ? h('div', { key: 'config-warning', className: 'iwb-error-banner' }, configWarning) : null,
     result ? h('div', { key: 'result', className: cx('iwb-settings-msg', result.ok ? 'ok' : 'bad') }, result.message) : null,
     h('section', { key: 'model', className: 'iwb-settings-card' }, [
       h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
@@ -240,7 +243,7 @@ function ImageWorkbenchSettings() {
         ]) : null,
         draft ? h('label', { key: 'confirm', className: 'iwb-settings-check' }, [
           h('input', { type: 'checkbox', checked: !!draft.agentConfirmBeforeGenerate, onChange: function (e) { updateDraft({ agentConfirmBeforeGenerate: e.target.checked }) } }),
-          'Agent 生图二次确认（调用模型前弹出原生确认 / 提示词确认）',
+          'Agent 生图二次确认（默认开启；调用模型前弹出原生确认 / 提示词确认）',
         ]) : null,
         promptAssist ? h('div', { key: 'assist', className: 'iwb-settings-hint' }, promptAssist.available ? ('提示词 AI 优化使用 DSH 对话模型：' + (promptAssist.model || '当前模型')) : '提示词 AI 优化当前不可用（DSH 未选择对话模型）') : null,
         roleAssist ? h('div', { key: 'role-assist-status', className: 'iwb-settings-hint' }, roleAssist.available

@@ -30,6 +30,7 @@ function WorkbenchToolRow(props) {
     asset_manage: { extract: '提取素材', saveHistory: '保存到素材库', use: '标记素材使用' },
     image_batch_generate: { '': '批量生图' },
     workbench_draft_update: { '': '更新工作台草稿' },
+    image_history: { '': '查询生成历史' },
     image_review: { '': 'AI 评图' },
     reference_analyze: { '': '参考图理解' },
     reference_save_asset: { '': '保存参考素材' },

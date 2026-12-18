@@ -87,7 +87,7 @@ test('P1 provider capabilities drive defaults, plan validation, state options an
       body: JSON.stringify({
         activeProvider: providerId,
         providers: { [providerId]: { model: 'custom-2', timeoutSec: 999 } },
-        defaults: { resolution: '1K', aspect: '16:9', outputFormat: 'jpeg', background: 'transparent' },
+        defaults: { resolution: '1K', aspect: '16:9', outputFormat: 'jpeg', background: 'transparent', agentConfirmBeforeGenerate: false },
       }),
     }).then((r) => r.json())
     assert.equal(saved.ok, true)

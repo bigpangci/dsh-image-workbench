@@ -46,6 +46,10 @@ function fallbackModes() {
   return MODE_ORDER.map(function (id) { return FALLBACK_MODES[id] })
 }
 
+function pageVisible() {
+  try { return typeof document === 'undefined' || document.visibilityState !== 'hidden' } catch (e) { return true }
+}
+
 const MemoShelf = React.memo(Shelf)
 
 const MemoSlotGrid = React.memo(SlotGrid)
@@ -182,7 +186,7 @@ function WorkbenchPanel(props) {
 
   useEffect(function () {
     refreshJobs()
-    const timer = setInterval(function () { refreshJobs() }, 4000)
+    const timer = setInterval(function () { if (pageVisible()) refreshJobs() }, 4000)
     return function () { clearInterval(timer) }
   }, [refreshJobs])
 
@@ -297,30 +301,55 @@ function WorkbenchPanel(props) {
 
   useEffect(function () { loadAll() }, [loadAll])
 
-  // 恢复当前会话的工作台上下文；在恢复完成前不把默认空表单写回 Host，避免覆盖。
+  // 恢复当前会话的工作台上下文；切会话时先完整重置草稿，避免旧会话的槽位 / 提示词串到新会话。
+  // 在恢复完成前不把默认空表单写回 Host，避免覆盖。
   useEffect(function () {
     let alive = true
     setContextReady(false)
     contextDraftRevRef.current = 0
+    const apply = function (ctx) {
+      const hasCtx = !!(ctx && typeof ctx === 'object' && ctx.updatedAt)
+      const stDefaults = (state && state.config && state.config.defaults) || {}
+      const stOptions = (state && state.options) || {}
+      const availableAspects = Array.isArray(stOptions.aspects) && stOptions.aspects.length ? stOptions.aspects : ASPECTS
+      const availableResolutions = Array.isArray(stOptions.resolutions) && stOptions.resolutions.length ? stOptions.resolutions : RESOLUTIONS
+      const nextMode = hasCtx && typeof ctx.mode === 'string' && FALLBACK_MODES[ctx.mode] ? ctx.mode : 'free'
+      const def = findModeDef(modes, nextMode)
+      const nextPrompt = hasCtx && typeof ctx.prompt === 'string' ? ctx.prompt : (def.prompt || '')
+      const nextStyle = hasCtx && typeof ctx.style === 'string' ? ctx.style : ''
+      const nextAspect = hasCtx && availableAspects.indexOf(ctx.aspect) >= 0
+        ? ctx.aspect
+        : (availableAspects.indexOf(stDefaults.aspect) >= 0 ? stDefaults.aspect : (availableAspects[0] || '3:4'))
+      const nextResolution = hasCtx && availableResolutions.indexOf(ctx.resolution) >= 0
+        ? ctx.resolution
+        : (availableResolutions.indexOf(stDefaults.resolution) >= 0 ? stDefaults.resolution : (availableResolutions[0] || '1K'))
+      const nextCount = hasCtx && Number(ctx.count) > 0 ? Math.max(1, Math.min(4, Number(ctx.count))) : 1
+      const nextTransparent = hasCtx ? ctx.transparent === true : false
+      const nextProjectId = hasCtx && typeof ctx.projectId === 'string' ? ctx.projectId : ''
+      const nextRequirement = hasCtx && typeof ctx.requirement === 'string' ? ctx.requirement : ''
+      const nextRoleIds = hasCtx && Array.isArray(ctx.selectedRoleIds) ? ctx.selectedRoleIds.slice() : []
+      const empty = emptySlots()
+      slotsRef.current = empty
+      setSlots(empty)
+      setDrafts({})
+      setRequirementEdits(nextRequirement ? { [nextMode]: nextRequirement } : {})
+      setEditKind('edit')
+      setMode(nextMode)
+      setPrompt(nextPrompt)
+      setStyle(nextStyle)
+      setAspect(nextAspect)
+      setResolution(nextResolution)
+      setCount(nextCount)
+      setTransparent(nextTransparent)
+      setProjectId(nextProjectId)
+      setActiveShotId('')
+      pendingRoleIdsRef.current = nextRoleIds.length ? nextRoleIds : null
+      contextDraftRevRef.current = hasCtx ? Number(ctx.draftRevision) || 0 : 0
+    }
     if (!activeSessionId) {
+      apply(null)
       setContextReady(true)
       return function () { alive = false }
-    }
-    const apply = function (ctx) {
-      if (!ctx || typeof ctx !== 'object') return
-      if (typeof ctx.prompt === 'string' && ctx.prompt) setPrompt(ctx.prompt)
-      if (typeof ctx.style === 'string') setStyle(ctx.style)
-      if (ctx.aspect && ASPECTS.indexOf(ctx.aspect) >= 0) setAspect(ctx.aspect)
-      if (ctx.resolution && RESOLUTIONS.indexOf(ctx.resolution) >= 0) setResolution(ctx.resolution)
-      if (Number(ctx.count) > 0) setCount(Math.max(1, Math.min(4, Number(ctx.count))))
-      if (typeof ctx.transparent === 'boolean') setTransparent(ctx.transparent)
-      if (typeof ctx.projectId === 'string') setProjectId(ctx.projectId)
-      if (ctx.requirement) {
-        setRequirementEdits(function (prev) { return Object.assign({}, prev, { [ctx.mode || effectiveMode]: String(ctx.requirement) }) })
-      }
-      if (typeof ctx.mode === 'string' && ctx.mode && FALLBACK_MODES[ctx.mode]) setMode(ctx.mode)
-      if (Array.isArray(ctx.selectedRoleIds) && ctx.selectedRoleIds.length) pendingRoleIdsRef.current = ctx.selectedRoleIds.slice()
-      contextDraftRevRef.current = Number(ctx.draftRevision) || 0
     }
     const cached = sessionContextStore.get(activeSessionId)
     if (cached) {
@@ -328,6 +357,7 @@ function WorkbenchPanel(props) {
       setContextReady(true)
       return function () { alive = false }
     }
+    apply(null)
     if (!state) return function () { alive = false }
     apiGet('/context?session=' + encodeURIComponent(activeSessionId)).then(function (r) {
       if (!alive) return
@@ -341,13 +371,14 @@ function WorkbenchPanel(props) {
       if (alive) setContextReady(true)
     })
     return function () { alive = false }
-  }, [activeSessionId, state])
+  }, [activeSessionId, state, modes])
 
   // Agent 通过 workbench_draft_update 修改草稿后，前端轮询当前会话上下文并实时应用。
   useEffect(function () {
     if (!activeSessionId || !contextReady) return undefined
     let alive = true
     async function poll() {
+      if (!pageVisible()) return
       try {
         const r = await apiGet('/context?session=' + encodeURIComponent(activeSessionId))
         if (!alive) return
@@ -455,7 +486,7 @@ function WorkbenchPanel(props) {
     if (workspace !== 'create' && workspace !== 'assets') return undefined
     const timer = setTimeout(function () {
       if (workspace === 'assets') {
-        syncWorkbenchContext({ workspace: 'assets' }, activeSessionId)
+        syncWorkbenchContext({ workspace: 'assets', baseDraftRevision: Number(contextDraftRevRef.current) || 0 }, activeSessionId)
         return
       }
       const latest = history && history[0]
@@ -467,6 +498,7 @@ function WorkbenchPanel(props) {
       })
       syncWorkbenchContext({
         workspace: 'create',
+        baseDraftRevision: Number(contextDraftRevRef.current) || 0,
         mode: effectiveMode,
         prompt: prompt,
         requirement: requirement,
@@ -517,6 +549,8 @@ function WorkbenchPanel(props) {
       const restored = { id: saved.jobId, status: 'running', stage: '恢复进度…', items: [], count: saved.count || 1 }
       setJob(restored)
       taskStore.set('create', { id: saved.jobId, status: 'running', stage: '恢复进度…', count: saved.count || 1, sessionId: activeSessionId })
+    } else {
+      setJob(null)
     }
     const savedRole = readStoredJob(sessionJobKey(ACTIVE_ROLE_JOB_KEY, activeSessionId))
     if (savedRole && savedRole.jobId) {
@@ -524,6 +558,8 @@ function WorkbenchPanel(props) {
         id: savedRole.jobId, kind: savedRole.kind, roleId: savedRole.roleId || '',
         status: 'running', stage: '角色任务进行中…',
       })
+    } else {
+      taskStore.set('role', null)
     }
   }, [activeSessionId])
 

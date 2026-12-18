@@ -56,8 +56,9 @@ export function createWorkbenchRoleSlots(ctx) {
     return next
   }
 
-  function applySelectedRoleIds(ids) {
+  function applySelectedRoleIds(ids, modeId) {
     if (!roles || !roles.length) return
+    const targetMode = modeId || effectiveMode
     const prev = slotsRef.current || slots
     let next = {}
     SLOT_ORDER.forEach(function (s) {
@@ -69,14 +70,14 @@ export function createWorkbenchRoleSlots(ctx) {
       if (!role) continue
       const available = Math.max(0, maxRefs - countRefsInSlots(next))
       if (available <= 0) break
-      let picks = smartRoleRefsClient(role, effectiveMode)
+      let picks = smartRoleRefsClient(role, targetMode)
       if (!picks.length) continue
       picks = picks.slice(0, available)
       const slot = roleSlotOf(role.id, next)
       const items = picks.map(function (ref) { return roleRefToSlotItem(role, ref, slot) })
       next = normalizeRoleMainInSlots(insertRoleItemsInSlots(next, role.id, slot, items))
     }
-    commitRoleSlots(function () { return next })
+    commitRoleSlots(function () { return next }, targetMode)
   }
 
   function applyAgentDraft(ctx) {
@@ -97,7 +98,7 @@ export function createWorkbenchRoleSlots(ctx) {
     if (Number(ctx.count) > 0) setCount(Math.max(1, Math.min(4, Number(ctx.count))))
     if (typeof ctx.transparent === 'boolean') setTransparent(ctx.transparent)
     if (typeof ctx.projectId === 'string') setProjectId(ctx.projectId)
-    if (Array.isArray(ctx.selectedRoleIds)) applySelectedRoleIds(ctx.selectedRoleIds)
+    if (Array.isArray(ctx.selectedRoleIds)) applySelectedRoleIds(ctx.selectedRoleIds, nextMode)
     showToast('DSH Agent 已更新工作台草稿，请确认后生成', 'info')
   }
 

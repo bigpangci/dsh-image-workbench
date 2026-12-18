@@ -18,6 +18,7 @@ function ConfigModal(props) {
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState(null)
   const [loadError, setLoadError] = useState('')
+  const [configWarning, setConfigWarning] = useState('')
   const [storageDraft, setStorageDraft] = useState(null)
   const [storageSaving, setStorageSaving] = useState(false)
   const [storageResult, setStorageResult] = useState(null)
@@ -34,6 +35,7 @@ function ConfigModal(props) {
   function applyConfigResponse(r, keepId) {
     const list = Array.isArray(r && r.providers) && r.providers.length ? r.providers : providerList
     const cfg = (r && r.config) || {}
+    setConfigWarning(r && typeof r.configWarning === 'string' ? r.configWarning : '')
     const fallbackId = (list[0] && list[0].id) || 'ark-seedream'
     const activeId = keepId && cfg.providers && cfg.providers[keepId] ? keepId : (cfg.activeProvider || fallbackId)
     const drafts = {}
@@ -58,6 +60,7 @@ function ConfigModal(props) {
     let alive = true
     setResult(null)
     setLoadError('')
+    setConfigWarning('')
     setDraft(null)
     setStorageDraft(null)
     setStorageResult(null)
@@ -331,6 +334,7 @@ function ConfigModal(props) {
   const body = !draft
     ? h('div', { className: 'iwb-modal-loading' }, loadError || '读取配置中…')
     : h('div', { className: 'iwb-modal-body' }, [
+      configWarning ? h('div', { key: 'config-warning', className: 'iwb-result-banner bad' }, configWarning) : null,
       providerList.length > 1 ? h(Field, { key: 'provider-select', label: '当前生图 Provider', hint: '切换后保存即成为创作台默认使用的 Provider；每个 Provider 的配置独立保存' },
         h('select', {
           className: 'iwb-input', value: draft.providerId,
@@ -404,9 +408,9 @@ function ConfigModal(props) {
           h(Field, { key: 'comp', label: '提示词压缩' },
             h('select', { className: 'iwb-input', value: draft.compactPrompt ? '1' : '0', onChange: function (e) { update('compactPrompt', e.target.value === '1') } },
               [['1', '开启（推荐）'], ['0', '关闭，完整发送']].map(function (x) { return h('option', { key: x[0], value: x[0] }, x[1]) }))),
-          h(Field, { key: 'agent-confirm', label: 'Agent 生图二次确认', hint: '开启后，对话里的 image_generate 会先返回提示词预览与确认令牌；你同意后 Agent 再次调用并传入 confirmToken 才会生成' },
+          h(Field, { key: 'agent-confirm', label: 'Agent 生图二次确认', hint: '开启后，对话里的 image_generate、role_manage 生成/一致性、asset_manage 提取和 image_batch_generate 会先返回提示词预览与确认令牌；你同意后再传入 confirmToken 才会生成。默认开启' },
             h('select', { className: 'iwb-input', value: draft.agentConfirmBeforeGenerate ? '1' : '0', onChange: function (e) { update('agentConfirmBeforeGenerate', e.target.value === '1') } },
-              [['1', '需要先确认提示词'], ['0', '直接生成（默认）']].map(function (x) { return h('option', { key: x[0], value: x[0] }, x[1]) }))),
+              [['1', '需要先确认提示词（默认）'], ['0', '直接生成（关闭确认）']].map(function (x) { return h('option', { key: x[0], value: x[0] }, x[1]) }))),
           h(Field, { key: 'safety', label: 'safety_identifier（可选）', hint: '按服务商文档用于安全标识，通常留空' },
             h('input', { type: 'text', className: 'iwb-input', value: draft.safetyIdentifier, onChange: function (e) { update('safetyIdentifier', e.target.value) } })),
         ]),

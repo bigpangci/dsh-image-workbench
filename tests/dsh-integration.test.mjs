@@ -4,9 +4,10 @@ import assert from 'node:assert/strict'
 import { PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob } from './helpers.mjs'
 import { apply } from '../lib/index.js'
 import { attachDshHost } from '../lib/dsh-jobs.js'
-import { getWorkbenchContext, setWorkbenchContext, __resetContextForTest } from '../lib/context.js'
+import { getWorkbenchContext, setWorkbenchContext, updateWorkbenchDraft, __resetContextForTest } from '../lib/context.js'
 import { getConfig, updateConfig } from '../lib/config.js'
 import { getJob, planGeneration, startPlannedJob } from '../lib/engine.js'
+import { appendHistory } from '../lib/history.js'
 
 function waitForSettled(promise, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
@@ -35,6 +36,33 @@ function makeCtx(extra = {}) {
     dispose() { for (const fn of effects.reverse()) { try { fn() } catch { /* ignore */ } } },
   }
 }
+
+test('stale frontend context sync cannot overwrite Agent draft', () => {
+  const dir = makeTempRoot()
+  try {
+    setWorkbenchContext({ workspace: 'create', mode: 'free', prompt: '旧提示词', aspect: '3:4' }, 'session-race')
+    updateWorkbenchDraft({ prompt: 'Agent 新提示词', mode: 'wardrobe', selectedRoleIds: ['role-x'] }, 'session-race')
+    const stale = setWorkbenchContext({
+      workspace: 'create', mode: 'free', prompt: '迟到的旧同步', aspect: '1:1',
+      refs: [{ type: 'upload', label: '参考图' }],
+      baseDraftRevision: 0,
+    }, 'session-race')
+    assert.equal(stale.prompt, 'Agent 新提示词')
+    assert.equal(stale.mode, 'wardrobe')
+    assert.deepEqual(stale.selectedRoleIds, ['role-x'])
+    assert.equal(stale.aspect, '3:4')
+    assert.equal(stale.refs[0].label, '参考图')
+
+    const fresh = setWorkbenchContext({
+      workspace: 'create', mode: 'wardrobe', prompt: '用户确认后的编辑', aspect: '3:4',
+      selectedRoleIds: ['role-x'], baseDraftRevision: 1,
+    }, 'session-race')
+    assert.equal(fresh.prompt, '用户确认后的编辑')
+  } finally {
+    __resetContextForTest()
+    cleanupRoot(dir)
+  }
+})
 
 test('workbench context persists per session across memory reset', () => {
   const dir = makeTempRoot()
@@ -140,7 +168,7 @@ test('agent confirmation uses DSH native approval when available and falls back 
   }
 })
 
-test('/image command registers and submits a session-owned job', async () => {
+test('/image command previews prompt and requires confirm token before submitting', async () => {
   const dir = makeTempRoot()
   const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
   const commands = []
@@ -153,19 +181,45 @@ test('/image command registers and submits a session-owned job', async () => {
       apply(h.ctx)
       const cmd = commands.find((c) => c.name === 'image')
       assert.ok(cmd)
+      assert.equal(cmd.input.images, true)
       assert.equal(cmd.input.attachments, true)
-      const result = await cmd.handler({
+      const preview = await cmd.handler({
         rawInput: '一只坐在窗台上的猫',
         agent: { session: { id: 'session-command' } },
         attachments: [],
         signal: new AbortController().signal,
       })
-      assert.equal(result.kind, 'success')
-      const match = /job-[A-Za-z0-9-]+/.exec(result.text)
+      assert.equal(preview.kind, 'success')
+      assert.match(preview.text, /尚未调用生图模型/)
+      assert.match(preview.text, /一只坐在窗台上的猫/)
+      assert.match(preview.text, /提示词：/)
+      assert.equal(mock.requests.length, 0)
+      const tokenMatch = /\/image confirm (cfm-[A-Za-z0-9-]+)/.exec(preview.text)
+      assert.ok(tokenMatch)
+
+      const confirmed = await cmd.handler({
+        rawInput: 'confirm ' + tokenMatch[1],
+        agent: { session: { id: 'session-command' } },
+        attachments: [],
+        signal: new AbortController().signal,
+      })
+      assert.equal(confirmed.kind, 'success')
+      const match = /job-[A-Za-z0-9-]+/.exec(confirmed.text)
       assert.ok(match)
       const job = getJob(match[0])
       assert.equal(job.sessionId, 'session-command')
-      await waitForJob(getJob, match[0], 5000)
+      const done = await waitForJob(getJob, match[0], 5000)
+      assert.equal(done.status, 'done')
+      assert.match(done.apiPrompt, /一只坐在窗台上的猫/)
+      assert.equal(mock.requests.length, 1)
+
+      const replay = await cmd.handler({
+        rawInput: 'confirm ' + tokenMatch[1],
+        agent: { session: { id: 'session-command' } },
+        attachments: [],
+        signal: new AbortController().signal,
+      })
+      assert.equal(replay.kind, 'error')
     } finally {
       h.dispose()
     }
@@ -173,6 +227,32 @@ test('/image command registers and submits a session-owned job', async () => {
     await mock.close()
     cleanupRoot(dir)
   }
+})
+
+test('image_history tool queries history by id and filters', async () => {
+  const dir = makeTempRoot()
+  try {
+    appendHistory({ id: 'hist-1', status: 'done', prompt: '雨夜街头', model: 'm1', files: ['2026-01/a.png'], refs: [{ roleName: '霜蓝' }] })
+    appendHistory({ id: 'hist-2', status: 'failed', prompt: '蓝色背景', error: 'bad' })
+    const h = makeCtx()
+    try {
+      apply(h.ctx)
+      const tool = h.tool('image_history')
+      assert.ok(tool)
+      const byQuery = JSON.parse(await tool.execute({ query: '雨夜' }, {}))
+      assert.equal(byQuery.total, 1)
+      assert.equal(byQuery.items[0].id, 'hist-1')
+      assert.match(byQuery.items[0].fullPrompt || byQuery.items[0].prompt, /雨夜/)
+      const byId = JSON.parse(await tool.execute({ id: 'hist-2' }, {}))
+      assert.equal(byId.history.status, 'failed')
+      const failed = JSON.parse(await tool.execute({ status: 'failed' }, {}))
+      assert.equal(failed.total, 1)
+      const missing = JSON.parse(await tool.execute({ id: 'missing' }, {}))
+      assert.equal(missing.ok, false)
+    } finally {
+      h.dispose()
+    }
+  } finally { cleanupRoot(dir) }
 })
 
 test('workbench tool outputs expose unified presentation metadata', async () => {

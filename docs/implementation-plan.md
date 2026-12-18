@@ -10,9 +10,9 @@
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M38
-- 自动化测试：133 项全部通过（`npm test`）
-- 最新一轮：M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
+- 已完成里程碑：M0–M39
+- 自动化测试：136 项全部通过（`npm test`）
+- 最新一轮：M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -535,7 +535,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ## 九、后续可选工作
 
-完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M38`）。摘要：
+完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M39`）。摘要：
 
 ### 已部分完成，待继续
 

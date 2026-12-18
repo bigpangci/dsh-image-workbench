@@ -7,7 +7,7 @@ import {
 } from './helpers.mjs'
 import { apply, __test } from '../lib/index.js'
 import { createHandler } from '../lib/http.js'
-import { updateConfig } from '../lib/config.js'
+import { getConfig, updateConfig } from '../lib/config.js'
 import { getJob } from '../lib/engine.js'
 import { getEntry } from '../lib/library.js'
 import { previewRoleConsistency, startRoleConsistencyJob } from '../lib/role-actions.js'
@@ -169,6 +169,8 @@ test('workbench context is isolated per DSH session', async () => {
 
 test('agent role, asset, and batch tools operate end to end', async () => {
   await withMock(async ({ mock }) => {
+    // 本用例验证无确认的底层工具链路；确认策略另有专门用例覆盖。
+    updateConfig({ defaults: { ...getConfig().defaults, agentConfirmBeforeGenerate: false } })
     await withPluginTools(async ({ tool }) => {
   const roleManage = tool('role_manage')
   const assetManage = tool('asset_manage')

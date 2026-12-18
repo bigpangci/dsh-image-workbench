@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 
 import { cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
-  __resetConfigCacheForTest, getConfig, loadConfig, normalizeConfig, publicConfig,
+  __resetConfigCacheForTest, getConfig, getConfigLoadWarning, loadConfig, normalizeConfig, publicConfig,
   resolveProviderConfig, resolveProviderKey, updateConfig, validateConfig,
 } from '../lib/config.js'
 import { registerProvider } from '../lib/providers/registry.js'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { configPath } from '../lib/paths.js'
 
 test('normalizeConfig: defaults, bounds, transparent -> png', () => {
@@ -26,6 +27,23 @@ test('normalizeConfig: defaults, bounds, transparent -> png', () => {
   assert.equal(c.defaults.promptMaxChars, 100)
   assert.equal(c.defaults.watermark, true)
   assert.equal(c.defaults.responseFormat, 'b64_json')
+  assert.equal(c.defaults.agentConfirmBeforeGenerate, true)
+})
+
+test('loadConfig preserves corrupt config and reports a warning instead of silently overwriting', () => {
+  const dir = makeTempRoot()
+  try {
+    const file = configPath()
+    writeFileSync(file, '{"broken":', 'utf8')
+    const cfg = loadConfig()
+    assert.equal(cfg.defaults.agentConfirmBeforeGenerate, true)
+    const warning = getConfigLoadWarning()
+    assert.match(warning, /损坏副本/)
+    assert.equal(readFileSync(file, 'utf8'), '{"broken":')
+    const copies = readdirSync(path.dirname(file)).filter((name) => name.includes('config.json.corrupt-'))
+    assert.equal(copies.length, 1)
+    assert.equal(copies[0].includes('config.json.corrupt-'), true)
+  } finally { cleanupRoot(dir) }
 })
 
 test('publicConfig masks API key and updateConfig preserves it when blank', () => {

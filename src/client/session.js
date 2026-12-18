@@ -133,7 +133,11 @@ function SessionWorkbenchBridge(props) {
     const payload = sessionContextStore.get(sessionId)
     if (payload) {
       try {
-        apiPost('/context', Object.assign({ sessionId: sessionId }, payload)).catch(function () { /* 上下文重同步失败不阻塞会话 */ })
+        const body = Object.assign({ sessionId: sessionId }, payload)
+        if (!Object.prototype.hasOwnProperty.call(body, 'baseDraftRevision')) {
+          body.baseDraftRevision = Number(payload.draftRevision) || 0
+        }
+        apiPost('/context', body).catch(function () { /* 上下文重同步失败不阻塞会话 */ })
       } catch (e) { /* ignore */ }
     }
     return function () {
@@ -379,7 +383,11 @@ function syncWorkbenchContext(payload, explicitSessionId) {
     const prev = sessionId ? (sessionContextStore.get(sessionId) || {}) : {}
     const merged = sessionId ? Object.assign({}, prev, payload) : payload
     if (sessionId) sessionContextStore.set(sessionId, merged)
-    apiPost('/context', Object.assign({ sessionId: sessionId }, merged)).catch(function () { /* 上下文同步失败不影响创作 */ })
+    const body = Object.assign({ sessionId: sessionId }, merged)
+    if (!Object.prototype.hasOwnProperty.call(body, 'baseDraftRevision')) {
+      body.baseDraftRevision = Number(prev.draftRevision) || 0
+    }
+    apiPost('/context', body).catch(function () { /* 上下文同步失败不影响创作 */ })
   } catch (e) { /* ignore */ }
 }
 
