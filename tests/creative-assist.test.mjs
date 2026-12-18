@@ -1,0 +1,280 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+import {
+  getWorkbenchContext, setWorkbenchContext, updateWorkbenchDraft, workbenchContextText, __resetContextForTest,
+} from '../lib/context.js'
+import {
+  imageReviewTool, projectManageTool, referenceAnalyzeTool, referenceSaveAssetTool, storyboardManageTool,
+  workbenchDraftUpdateTool,
+} from '../lib/creative-tools.js'
+import { analyzeReference, saveReferenceAsAsset, __test as referenceTest } from '../lib/reference-assist.js'
+import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
+import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot } from '../lib/projects.js'
+import { planGeneration } from '../lib/engine.js'
+import { refinePrompt } from '../lib/prompt-assist.js'
+import { appendHistory, findHistory } from '../lib/history.js'
+import { outputsRoot } from '../lib/paths.js'
+import { registerCreativeSkills, CREATIVE_SKILLS } from '../lib/skills.js'
+import { createHandler } from '../lib/http.js'
+import { PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot } from './helpers.mjs'
+
+const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+
+function mockContext(output, extra = {}) {
+  const calls = []
+  const saved = []
+  const llm = {
+    async resolveModelInfo() { return extra.modelInfo || { inputModalities: ['text', 'image'] } },
+    stream(options) {
+      calls.push(options)
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: output }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  }
+  const attachments = {
+    async saveImage(input) {
+      saved.push(input)
+      return { attachmentId: 'att-' + saved.length, mediaType: input.mediaType, bytes: input.data.byteLength, width: 1, height: 1, name: input.name }
+    },
+  }
+  return {
+    calls,
+    saved,
+    ctx: {
+      get(name) {
+        if (name === 'llm') return llm
+        if (name === 'agentDefaultModel') return { currentSelection() { return { provider: 'deepseek-official', model: 'deepseek-vision' } } }
+        if (name === 'attachments') return attachments
+        return undefined
+      },
+    },
+  }
+}
+
+test('projects store style bible, fixed fields and shots; prompt adds project style', () => {
+  const dir = makeTempRoot()
+  try {
+    configureMockProvider('http://127.0.0.1:1')
+    const project = createProject({
+      name: '雨夜侦探', brief: '一套 4 张分镜', styleKeywords: '电影感、雨夜霓虹', palette: '青蓝 + 暖橙',
+      lighting: '低调侧逆光', camera: '35mm 浅景深', avoid: '不要文字',
+    })
+    assert.equal(listProjects().length, 1)
+    assert.match(project.name, /雨夜侦探/)
+    assert.equal(project.shots.length, 0)
+    const updated = updateProject(project.id, { notes: '主角固定为霜蓝' })
+    assert.equal(updated.notes, '主角固定为霜蓝')
+    const added = addShots(project.id, [
+      { title: '街角相遇', prompt: '雨夜街角，青蓝霓虹，主角撑伞回头', mode: 'character', aspect: '16:9', style: 'film' },
+      { title: '天台远眺', description: '天台边缘，城市灯光背景' },
+    ])
+    assert.equal(added.shots.length, 2)
+    const shot = added.shots[0]
+    const put = updateShot(project.id, shot.id, { historyId: 'img-1', status: 'done' })
+    assert.equal(put.shot.historyId, 'img-1')
+    assert.equal(put.shot.status, 'done')
+
+    const plan = planGeneration({ prompt: '雨夜街角', projectId: project.id, refs: [], mode: 'free' })
+    assert.match(plan.fullPrompt, /【项目风格】/)
+    assert.match(plan.fullPrompt, /电影感、雨夜霓虹/)
+    assert.match(plan.fullPrompt, /不要文字/)
+    assert.equal(plan.projectId, project.id)
+
+    const tool = projectManageTool({ action: 'get', projectId: project.id }, 'sess-1')
+    assert.match(tool.summary, /雨夜侦探/)
+    const active = projectManageTool({ action: 'set_active', projectId: project.id }, 'sess-1')
+    assert.equal(active.draft.projectId, project.id)
+    assert.equal(getWorkbenchContext('sess-1').projectId, project.id)
+    assert.match(workbenchContextText('sess-1'), /雨夜侦探/)
+
+    const board = storyboardManageTool({ action: 'get', projectId: project.id }, 'sess-1')
+    assert.equal(board.shots.length, 2)
+    const applied = storyboardManageTool({ action: 'apply_shot', projectId: project.id, shotId: shot.id }, 'sess-1')
+    assert.equal(applied.draft.draft.prompt, shot.prompt)
+    assert.equal(applied.draft.draft.mode, 'character')
+    assert.equal(getWorkbenchContext('sess-1').draftRevision >= 1, true)
+
+    deleteProject(project.id)
+    assert.equal(listProjects().length, 0)
+  } finally { cleanupRoot(dir) }
+})
+
+test('prompt assist includes project style bible when projectId is active', async () => {
+  const dir = makeTempRoot()
+  try {
+    const project = createProject({ name: '雨夜侦探', styleKeywords: '电影感、雨夜霓虹', avoid: '不要文字' })
+    const mock = mockContext('{"prompt":"雨夜街角回头的少女，电影感霓虹","notes":"结合项目风格"}')
+    const res = await refinePrompt(mock.ctx, { mode: 'free', prompt: '雨夜街角少女', projectId: project.id })
+    assert.equal(res.ok, true)
+    const userText = mock.calls[0].messages[0].content[0].text
+    assert.match(userText, /雨夜侦探/)
+    assert.match(userText, /电影感、雨夜霓虹/)
+    assert.match(userText, /不要文字/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('Agent workbench draft updates keep revision and frontend sync does not clobber draftRevision', () => {
+  const dir = makeTempRoot()
+  try {
+    __resetContextForTest()
+    setWorkbenchContext({ prompt: '旧提示词', mode: 'free', workspace: 'create' }, 'sess-ctx')
+    const before = getWorkbenchContext('sess-ctx')
+    const updated = workbenchDraftUpdateTool({
+      prompt: '新提示词', mode: 'character', style: 'film', aspect: '16:9', count: 2,
+      requirement: '保持角色一致', projectId: '', roleIds: [],
+    }, 'sess-ctx')
+    assert.equal(updated.ok, true)
+    assert.match(updated.message, /尚未生成/)
+    const after = getWorkbenchContext('sess-ctx')
+    assert.equal(after.prompt, '新提示词')
+    assert.equal(after.mode, 'character')
+    assert.equal(after.style, 'film')
+    assert.equal(after.count, 2)
+    assert.equal(after.draftRevision, before.draftRevision + 1)
+    // 前端随后把自己的草稿写回，不能把 draftRevision 清零（否则下一次 Agent 修改无法被识别）。
+    const sync = setWorkbenchContext({ prompt: '用户继续改了', mode: 'character', workspace: 'create' }, 'sess-ctx')
+    assert.equal(sync.draftRevision, after.draftRevision)
+    assert.equal(sync.prompt, '用户继续改了')
+    const second = updateWorkbenchDraft({ prompt: 'Agent 再改一次' }, 'sess-ctx')
+    assert.equal(second.draftRevision, after.draftRevision + 1)
+    assert.throws(() => workbenchDraftUpdateTool({ mode: 'bad-mode' }, 'sess-ctx'), (e) => e.status === 400)
+    assert.throws(() => workbenchDraftUpdateTool({ count: 9 }, 'sess-ctx'), (e) => e.status === 400)
+  } finally { cleanupRoot(dir) }
+})
+
+test('AI image review calls DSH vision model, attaches result, parses and persists review', async () => {
+  const dir = makeTempRoot()
+  try {
+    writeFileSync(path.join(outputsRoot(), 'review-source.png'), PNG_1X1)
+    appendHistory({
+      id: 'img-review-1', status: 'done', files: ['review-source.png'], prompt: '雨夜街道上的银发少女',
+      fullPrompt: '【画幅：3:4】雨夜街道上的银发少女', mode: 'character', aspect: '3:4', resolution: '1K',
+      refs: [{ role: 'character', label: '头像', description: '银发红瞳少女' }],
+    })
+    const mock = mockContext('{"overall":86,"scores":{"promptAdherence":88,"composition":84,"lighting":82,"anatomy":90,"artifacts":92,"characterConsistency":80,"styleMatch":85},"issues":["右手手指略僵硬"],"suggestions":["调整手势描述，补一点环境反光"],"suggestedPrompt":"雨夜街道上的银发少女，单手撑透明伞回头，霓虹在湿润地面反射","notes":"整体完成度高"}')
+    const result = await reviewHistoryImage(mock.ctx, { historyId: 'img-review-1' })
+    assert.equal(result.ok, true)
+    assert.equal(result.review.overall, 86)
+    assert.equal(result.review.scores.composition, 84)
+    assert.deepEqual(result.review.issues, ['右手手指略僵硬'])
+    assert.equal(result.review.usedImages, 1)
+    assert.equal(mock.saved.length, 1)
+    assert.equal(mock.saved[0].mediaType, 'image/png')
+    assert.match(mock.calls[0].messages[0].content[0].text, /雨夜街道上的银发少女/)
+    assert.match(mock.calls[0].system, /characterConsistency/)
+    assert.equal(findHistory('img-review-1').review.overall, 86)
+    const tool = await imageReviewTool(mock.ctx, { historyId: 'img-review-1' })
+    assert.match(tool.summary, /综合评分：86/)
+
+    const normalized = normalizeReview({ scores: { composition: 150, lighting: -3 }, issues: 'x'.repeat(300), suggestedPrompt: 'p' })
+    assert.equal(normalized.scores.composition, 100)
+    assert.equal(normalized.scores.lighting, 0)
+    assert.ok(normalized.issues[0].length <= 240)
+    assert.equal(normalized.overall, 100)
+
+    await assert.rejects(reviewHistoryImage({}, { historyId: 'img-review-1' }), (e) => e.status === 503)
+    await assert.rejects(reviewHistoryImage(mock.ctx, { historyId: 'missing' }), (e) => e.status === 404)
+  } finally { cleanupRoot(dir) }
+})
+
+test('reference analysis and direct save to library work for uploaded / data URL sources', async () => {
+  const dir = makeTempRoot()
+  try {
+    const mock = mockContext('{"summary":"室内柔和自然光人像，侧光突出面部轮廓","subject":"银发少女","composition":"半身居中","camera":"50mm 中景","lighting":"窗边柔光","color":"低饱和暖灰","style":"写实人像摄影","clothing":"白色衬衫","pose":"侧身回头","background":"浅色室内","tags":["人像","柔光","银发"],"suggestedPrompt":"室内窗边柔光下的银发少女半身像，白色衬衫，侧身回头","suggestedMode":"character","suggestedStyle":"photo","suggestedSlot":"character","saveAs":{"category":"outfits","name":"白色衬衫","description":"白色宽松衬衫"}}')
+    const result = await analyzeReference(mock.ctx, { dataUrl, prompt: '做一张室内人像' })
+    assert.equal(result.ok, true)
+    assert.equal(result.analysis.suggestedMode, 'character')
+    assert.equal(result.analysis.suggestedStyle, 'photo')
+    assert.equal(result.analysis.suggestedSlot, 'character')
+    assert.equal(result.analysis.saveAs.category, 'outfits')
+    assert.equal(result.analysis.saveAs.name, '白色衬衫')
+    assert.equal(result.analysis.usedImages, 1)
+    assert.equal(mock.saved.length, 1)
+    const tool = await referenceAnalyzeTool(mock.ctx, { source: { dataUrl }, mode: 'free' })
+    assert.equal(tool.analysis.suggestedMode, 'character')
+
+    const saved = saveReferenceAsAsset({ dataUrl, category: 'outfits', name: '白色衬衫', description: '白色宽松衬衫', tags: ['人像'] })
+    assert.equal(saved.ok, true)
+    assert.equal(saved.entry.category, 'outfits')
+    assert.equal(saved.entry.name, '白色衬衫')
+    const savedTool = referenceSaveAssetTool({ dataUrl, category: 'poses', name: '侧身回头', description: '侧身回头姿势' })
+    assert.equal(savedTool.entry.category, 'poses')
+
+    const bad = referenceTest.normalizeReferenceAnalysis({ suggestedMode: 'nope', suggestedStyle: 'nope', suggestedSlot: 'nope', saveAs: { category: 'unknown' } })
+    assert.equal(bad.suggestedMode, 'free')
+    assert.equal(bad.suggestedStyle, '')
+    assert.equal(bad.suggestedSlot, 'extra')
+    assert.equal(bad.saveAs, null)
+  } finally { cleanupRoot(dir) }
+})
+
+test('creative skills register with DSH skills service and are loadable', () => {
+  assert.equal(CREATIVE_SKILLS.length >= 8, true)
+  const names = CREATIVE_SKILLS.map((s) => s.name)
+  for (const expected of ['iwb-character-sheet', 'iwb-outfit-extract', 'iwb-style-clone', 'iwb-storyboard', 'iwb-product-shot', 'iwb-prompt-debug', 'iwb-role-consistency-qa', 'iwb-batch-variants']) {
+    assert.ok(names.includes(expected), expected)
+  }
+  const registered = []
+  const service = { register(s) { registered.push(s); return () => { registered.pop() } } }
+  const dispose = registerCreativeSkills(service)
+  assert.equal(registered.length, CREATIVE_SKILLS.length)
+  assert.equal(registered[0].invocation.modelInvocable, true)
+  assert.match(registered[0].content, /role_library/)
+  assert.match(registered[0].content, /二次确认|确认/)
+  dispose()
+  assert.equal(registered.length, 0)
+  // 没有 skills 服务时不抛错
+  assert.equal(typeof registerCreativeSkills(null), 'function')
+})
+
+test('creative capabilities are exposed over HTTP endpoints', async () => {
+  const dir = makeTempRoot()
+  try {
+    const mock = mockContext('{"summary":"参考图摘要","subject":"人物","suggestedPrompt":"参考图提示词","suggestedMode":"free","suggestedStyle":"","suggestedSlot":"extra","tags":["参考"]}')
+    const handler = createHandler(mock.ctx)
+    const server = createServer((req, res) => { handler(req, res) })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${server.address().port}`
+    try {
+      const createRes = await fetch(`${base}/api/image-workbench/projects`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'HTTP 项目', styleKeywords: '电影感' }),
+      })
+      assert.equal(createRes.status, 200)
+      const created = await createRes.json()
+      assert.equal(created.project.name, 'HTTP 项目')
+      const shotRes = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(created.project.id)}/shots`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ shots: [{ title: '镜头 1', prompt: '雨夜街角' }] }),
+      })
+      assert.equal(shotRes.status, 200)
+      const shotData = await shotRes.json()
+      assert.equal(shotData.project.shots.length, 1)
+      const putRes = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(created.project.id)}/shots/${encodeURIComponent(shotData.shots[0].id)}`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done', historyId: 'img-x' }),
+      })
+      assert.equal(putRes.status, 200)
+      assert.equal((await putRes.json()).shot.historyId, 'img-x')
+
+      const analyzeRes = await fetch(`${base}/api/image-workbench/reference/analyze`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dataUrl }),
+      })
+      assert.equal(analyzeRes.status, 200)
+      const analyzed = await analyzeRes.json()
+      assert.equal(analyzed.analysis.summary, '参考图摘要')
+
+      const saveRes = await fetch(`${base}/api/image-workbench/reference/save-asset`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dataUrl, category: 'scenes', name: '雨夜街道' }),
+      })
+      assert.equal(saveRes.status, 200)
+      assert.equal((await saveRes.json()).entry.category, 'scenes')
+    } finally {
+      server.closeAllConnections?.()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  } finally { cleanupRoot(dir) }
+})
