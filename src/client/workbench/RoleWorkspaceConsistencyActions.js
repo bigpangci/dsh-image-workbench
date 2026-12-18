@@ -59,7 +59,7 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
     if (!selectedRole || actionBusy) return
     if (selectedRole.refs.length === 0) { toast('先添加至少一张参考图', 'error'); return }
     const roleId = selectedRole.id
-    const body = { merge: !!merge }
+    const body = { merge: !!merge, sessionId: resolveActiveSessionId() }
     if (Array.isArray(scenes) && scenes.length) body.prompts = scenes
     try {
       const previewRes = await apiPost('/roles/' + encodeURIComponent(roleId) + '/consistency/preview', body)
@@ -71,11 +71,12 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
         title: merge ? '确认重新生成测试场景' : '确认一致性测试',
         subtitle: '角色「' + (preview.roleName || selectedRole.name || '') + '」' + versionLabel + ' · 将' + (merge ? '重新生成 ' : '生成 ') + testCount + ' 张测试图',
         preview: preview,
+        budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
         confirmLabel: merge ? '确认重新生成' : ('确认生成 ' + testCount + ' 张'),
         note: '确认后会调用 ' + providerLabel + ' 生成测试图并可能产生费用。',
-        onConfirm: async function (token) {
-          const started = await apiPost('/roles/' + encodeURIComponent(roleId) + '/consistency', { confirmToken: token, sessionId: resolveActiveSessionId() })
+        onConfirm: async function (token, opts) {
+          const started = await apiPost('/roles/' + encodeURIComponent(roleId) + '/consistency', { confirmToken: token, sessionId: resolveActiveSessionId(), budgetOverride: !!(opts && opts.budgetOverride) })
           if (!started || !started.jobId) throw new Error('接口没有返回任务 ID')
           writeStoredJob(sessionJobKey(ACTIVE_ROLE_JOB_KEY, resolveActiveSessionId()), { jobId: started.jobId, kind: 'consistency', roleId: roleId, savedAt: Date.now() })
           setActionBusy('consistency')

@@ -8,6 +8,8 @@ const PROVIDER_FIELD_LABELS = {
   timeoutSec: '超时（秒）',
   retry: '失败重试次数',
   concurrency: '并发请求数',
+  pricePerImage: '单张价格（用于预算估算）',
+  priceCurrency: '价格币种',
 }
 
 const PROVIDER_FIELD_HINTS = {
@@ -17,6 +19,8 @@ const PROVIDER_FIELD_HINTS = {
   timeoutSec: '单次请求超时时间',
   retry: '仅对 429 / 5xx 等可重试错误生效；网络超时可能已扣费',
   concurrency: '多张生成时同时请求的数量',
+  pricePerImage: '填写 Provider 单张生成价格；填 0 表示未配置，不参与预算拦截（仅提示提示词与张数）',
+  priceCurrency: '预算与消费统计使用的币种，默认 CNY；与单价币种一致时才会按金额拦截',
 }
 
 function providerDraftConfig(cfg, providerId, desc) {

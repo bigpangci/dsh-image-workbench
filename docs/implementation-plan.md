@@ -4,15 +4,15 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.28.0`
+- 当前版本： `0.29.0`
 - 最后更新： `2026-12-18`
 
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M43
-- 自动化测试：155 项全部通过（`npm test`）
-- 最新一轮：M43 Agent 草稿精细编辑与全局偏好（`refOps` 增删替换参考图 / 设置主角、`preview` / `undo`、diff 与冲突提示、草稿变更 banner / 差异弹窗 / 撤销、全局偏好存储与注入）；M42 评图与参考图增强（A/B 对比 AI 差异分析、最佳 / 问题图标记与按建议重跑、右侧栏 AI 评图、多参考图批量理解、素材库重新提取）；M41 体验与智能辅助（主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 共享设置逻辑；参考图 AI 理解持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；生成后自动评图、批量评图队列与汇总、Agent `image_review(historyIds)`）；M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
+- 已完成里程碑：M0–M44
+- 自动化测试：160 项全部通过（`npm test`）
+- 最新一轮：M44 自然语言检索与预算保护（`workbench_search` + `/search` + 全局搜索弹窗、角色版本基准、成本估算与消费账本、HTTP / Agent 双层预算闸门、DSH `ask_user_question` 超预算确认与 `budgetOverride` 令牌回退）；M43 Agent 草稿精细编辑与全局偏好（`refOps` 增删替换参考图 / 设置主角、`preview` / `undo`、diff 与冲突提示、草稿变更 banner / 差异弹窗 / 撤销、全局偏好存储与注入）；M42 评图与参考图增强（A/B 对比 AI 差异分析、最佳 / 问题图标记与按建议重跑、右侧栏 AI 评图、多参考图批量理解、素材库重新提取）与素材库 / 历史 / 大图 / 对比 / 角色参考入口；生成后自动评图、批量评图队列与汇总、Agent `image_review(historyIds)`）；M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -502,6 +502,16 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - UI：PromptPanel「记住偏好」、模型设置弹窗「全局创作偏好」、DSH 设置页「全局创作偏好」卡片与弹窗；偏好可编辑、清空
 - 新增 `tests/batch6.test.mjs` 4 项回归测试（共 155 项）
 
+### M44：自然语言检索与预算保护 — 已完成
+
+- 统一检索：`lib/search.js` 解析关键词 / 类别 / 画风 / 模式 / 时间 / 状态 / 收藏 / 未使用 / 当前角色与项目上下文，跨生成历史、素材库、角色、角色版本（含一致性稳定排序）与项目镜头检索；`GET/POST /api/image-workbench/search` 与 Agent `workbench_search`
+- 一站式复用：搜索弹窗（顶栏 + `Ctrl/Cmd+K`）按范围分组展示结果，支持历史复用参数 / 带入槽位 / 设为基准、素材带入槽位、角色选用、角色版本 `POST /roles/:id/versions/:v/baseline` 设为基准、分镜镜头应用
+- 成本预算：新增 `lib/budget.js` 与 `budget.json` / `spend-ledger.jsonl`；Provider 配置新增 `pricePerImage` / `priceCurrency`；支持 `pricePerImage` 或 Provider 静态 `pricing`，汇总单次 / 会话 / 项目消费（历史删除后账本保留），支持 `confirm / block` 策略
+- 全链路预算闸门：工作台生成 / 历史重试 / 角色生成 / 一致性测试 / 素材提取预览与确认，以及 `image_generate` / `image_batch_generate` / `role_manage` / `asset_manage` 都会评估预算；超预算确认弹窗显示预计费用、已用与上限并要求勾选确认
+- DSH `ask_user_question`：Agent 超预算优先调用 `ctx.userQuestions.ask` 给出「取消本次生成 (Recommended)」/「仍要生成（超出预算）」；拒绝 / 取消不会生成；无 UI 服务时回退原生审批或返回 `requiresBudgetConfirmation` + 新确认令牌，必须 `budgetOverride:true` 才会继续
+- UI：顶栏「搜索」「预算」入口；`GlobalSearchModal` / `BudgetModal` / `BudgetSettingsCard`；生成确认弹窗预算块；设置页「预算与消费」卡片；模型配置弹窗「预算与消费」入口
+- 测试：新增 `tests/batch7.test.mjs` 5 项回归测试（共 160 项）
+
 ### Mask / 局部蒙版方案评估 — 暂不实施
 
 - 官方确认：Seedream 5.5 图片生成 API 当前没有独立 `mask` 参数；官方「交互编辑」采用带手绘标记/框选/箭头的图片 + 提示词，5.5 支持多轮编辑一致性、原生 RGBA 与图层拆分
@@ -511,7 +521,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 155 项）。
+- 以下测试均已包含在 `npm test` 中（当前共 160 项）。
 
 ### 单元 / 接口测试
 
@@ -524,6 +534,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 存储位置：默认/自定义根目录、独立素材库和输出目录、迁移与非空目标拒绝、环境变量优先级
 - Batch 3：项目 / 模板备份导入冲突改名、历史 / 任务按保留天数清理、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存刷新与损坏副本保留
 - Batch 4：参考图分析缓存 / 强制刷新、批量评图队列与 Agent 摘要、自动评图不递归、损坏 warning 经 `/state` 返回、历史清理文件立即删除
+- Batch 7：统一自然语言检索与复用 payload、角色版本稳定排序与设为基准、预算估算 / 确认 / 拦截 / 消费账本、agent `ask_user_question` 预算拒绝与同意、role / asset / batch 预算闸门、pending 令牌 + `budgetOverride`
 - HTTP 路由：state / config / storage / maintenance / backup / test / upload / compose / file / library / roles / history
 - 图片流式响应 / ETag 304 / `/file` 请求不触发凭据解析
 - 历史索引、搜索/收藏过滤、软删除回收站、JSONL 压缩、后台角色 job、存储统计与清理、ZIP 备份完整性/脱敏
@@ -546,6 +557,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 创作页快速选材：本地 / 角色 / 生成 / 在线、上传参考、管理跳转
 - 角色编辑、版本对比、回滚、锁定、删除与回收站恢复
 - 「填入对话」将文字和参考图写入 DSH 0.3 Lexical 输入框
+- 顶栏全局搜索（Ctrl/Cmd+K）与范围筛选；搜索示例与结果分组；预算弹窗、设置页预算卡片与生成确认预算提示
 
 ### 真实冒烟
 
@@ -587,24 +599,17 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ## 九、后续可选工作
 
-完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M43`）。摘要：
+完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.29.0 / M44`）。摘要：
 
 ### 已部分完成，待继续
 
 - 创作导演模式深度编排：接入 DSH Goal / Plan / Todo / Subagents / Agent Team，完成分镜 → 批量生成 → 评图 → 重跑闭环
-- 视觉反馈闭环增强：自动评图、批量评图、A/B 差异分析、最佳图筛选、右侧栏 AI 评图
-- 参考图理解覆盖扩展：素材库、角色参考、历史大图、对比弹窗、多图批量分析
-- Agent 草稿编辑扩展：精确参考槽位增删、diff 预览 / 撤销、模板与自动要求细粒度编辑
 
 ### 未开始
 
-- 历史与素材自然语言检索
-- `ask_user_question` 与预算决策 / 成本估算
-- 全局长期偏好记忆（跨项目、跨会话）
 - 自动后处理与归档（打标、去重、自动收藏、缩略图）
 - 历史会话搜索联动
 - Schedule 定时创作（低优先级）
-- 成本 / 预算保护
 - 单项目导入导出与项目模板
 
 ### 待验证

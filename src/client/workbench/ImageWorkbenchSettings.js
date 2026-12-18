@@ -4,6 +4,7 @@ import { formatBytes, storageSourceLabel } from '../shared/config-model.js'
 import { ASPECTS, RESOLUTIONS } from '../shared/constants.js'
 import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
+import { BudgetSettingsCard } from '../modals/BudgetModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
 import { useWorkbenchSettings } from './useWorkbenchSettings.js'
 
@@ -42,6 +43,7 @@ function ImageWorkbenchSettings() {
   return h('div', { className: 'iwb-settings-page' }, [
     configWarning ? h('div', { key: 'config-warning', className: 'iwb-error-banner' }, configWarning) : null,
     dataWarnings && dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
+    h(BudgetSettingsCard, { key: 'budget' }),
     h('section', { key: 'preferences', className: 'iwb-settings-card' }, [
       h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
         h('div', { key: 't', className: 'iwb-settings-card-title' }, [h(Icon, { key: 'i', name: 'gear', size: 15 }), '全局创作偏好']),

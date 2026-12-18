@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.28.0`：完成 M0–M43（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.29.0`：完成 M0–M44（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -50,6 +50,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **AI 评图自动化**：设置中可开启「生成后自动 AI 评图」（默认关闭，使用 DSH 当前视觉模型，不调用生图模型）；历史结果支持「批量评图」并进入统一后台任务队列（任务中心可见、可取消），完成弹窗汇总新评 / 跳过 / 失败数量、平均分与低分项；Agent `image_review` 支持 `historyIds` 批量评审与 `force`
 - **评图与参考图增强（M42）**：A/B 对比弹窗支持「AI 差异分析」（各维度 A/B 评分、推荐保留项、差异与建议提示词，API `POST /history/compare`，Agent `image_compare`）；已评图结果自动标记「最佳 / 问题图」，低分结果与评图弹窗支持「按建议重跑」（仍走确认令牌与费用提示）；右侧栏结果详情支持「AI 评图」并展示评分与建议提示词；多张参考图支持「批量理解」与汇总（`POST /reference/analyze/batch`、`reference_analyze(items)`）；素材库详情「重新提取」可把 AI 提取的名称 / 分类 / 标签 / 描述写回素材
 - **Agent 草稿精细编辑与偏好（M43）**：`workbench_draft_update` 支持 `refOps`（`add` / `remove` / `replace` / `clear` / `set_main_role`）精确增删替换参考图、调整主角，支持 `action: preview` 预览差异与 `action: undo` 撤销；上下文记录变更 diff、冲突提示（缺失必填 / 不支持槽位 / 多原图 / 超限 / 多主角 / 换装默认服饰冲突）与撤销快照；主工作台显示草稿变更 banner、差异弹窗与「撤销 / 继续撤销」；新增全局长期偏好（默认画风 / 避免元素 / 光线 / 色彩 / 负面反馈），`GET/PUT /preferences` 持久化，注入提示词优化、灵感问答与 Agent `workbench_context`，主工作台「记住偏好」与模型设置 / DSH 设置页均可管理
+- **自然语言检索与预算保护（M44）**：新增 `lib/search.js`、`GET/POST /api/image-workbench/search` 与 Agent `workbench_search`，统一检索历史 / 素材 / 角色 / 角色版本 / 分镜镜头；支持时间范围、画风、模式、收藏、未使用、类别与“这个角色 / 当前项目”上下文；主工作台顶栏「搜索」/ `Ctrl+K` 打开全局搜索弹窗，结果可复用参数、带入槽位、设为角色基准或应用镜头；新增 `lib/budget.js`，按 Provider `pricePerImage` / `priceCurrency` 估算费用并记录消费账本，支持单次 / 会话 / 项目预算与 `confirm / block` 策略；所有付费 HTTP 路由和 Agent 工具统一预算闸门，Agent 超预算时接入 DSH 原生 `ask_user_question`（`ctx.userQuestions`）并保留 pending 令牌 / `budgetOverride` 回退；新增 `BudgetModal`、设置页「预算与消费」卡片与生成确认弹窗预算提示
 - **设置页共享逻辑**：`useWorkbenchSettings` 统一模型配置、存储位置、备份导入导出与保留期清理逻辑，弹窗式「模型设置」和 DSH 设置页不再各自维护一套状态机；项目 / 模板损坏 warning 在主工作台、右侧栏、设置弹窗与设置页显示
 - **存储与性能细节**：旧历史按保留天数清理时直接删除输出文件并立即计入释放空间；素材库散图扫描使用 Set 判断 id 冲突，避免大库 O(n²)
 - **AI 辅助提示词**：创作台提示词右上角「AI 优化 / AI 帮写」调用 DSH 当前默认对话模型（`ctx.llm` + `agentDefaultModel`，不需要额外配置文本模型 Key），结合创作模式、自动要求、画风、画幅与参考图说明生成建议；支持替换、追加、换一版，用户描述为空时直接起草首版提示词；模型不可用或超时会在面板内给出明确提示
@@ -182,7 +183,7 @@ npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-单元/集成测试覆盖（共 155 项）：
+单元/集成测试覆盖（共 160 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -211,6 +212,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 - Batch 3 备份 / 存储 / 缓存回归：项目与模板随标准备份导出/导入并冲突改名、历史与任务按保留天数清理（保留收藏 / 运行中）、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存按文件签名刷新与损坏副本保留
 - Batch 4 体验与智能辅助回归：参考图分析缓存命中 / 强制刷新、批量评图队列 / 跳过已有 / 强制重评 / Agent 摘要、生成后自动评图不递归、损坏项目与模板 warning 通过 `/state` 返回、旧历史清理立即删除文件并计入释放空间
+- Batch 7 自然语言检索与预算保护：统一搜索（历史 / 未使用素材 / 稳定角色版本 / 胶片风时间检索 / 分镜镜头 / 版本基准）、HTTP `/search`、`workbench_search`、预算估算与确认 / 拦截 / 消费账本持久化、Agent `ask_user_question` 拒绝与同意、role / asset / batch 预算闸门、pending 令牌 + `budgetOverride`
 
 ## 阶段记录
 
@@ -255,6 +257,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - M41（体验与智能辅助）：主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删除文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 合并两处设置逻辑；参考图 AI 理解增加持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；新增生成后自动评图、批量评图队列与汇总、`image_review(historyIds)`；新增 4 项回归测试（共 145 项）
 - M42（评图与参考图增强）：A/B 对比 AI 差异分析（`POST /history/compare`、`image_compare`）；最佳 / 问题图标记与低分「按建议重跑」（确认令牌不变）；右侧栏结果详情 AI 评图；多参考图批量理解与汇总（`POST /reference/analyze/batch`、`reference_analyze(items)`）；素材库「重新提取」写回素材信息；新增 6 项回归测试（共 151 项）
 - M43（Agent 草稿与偏好）：`workbench_draft_update` 新增 `refOps` 精确参考图操作 / `action:preview` / `action:undo`；上下文 diff、冲突提示与撤销快照；主工作台草稿变更 banner 与差异弹窗；全局长期偏好 `GET/PUT /preferences`、设置 UI 与提示词优化 / 灵感问答 / Agent 上下文注入；新增 4 项回归测试（共 155 项）
+- M44（0.29.0，自然语言检索与预算保护）：`workbench_search` + `GET/POST /search` + 全局搜索弹窗（Ctrl/Cmd+K）；角色版本基准接口；`lib/budget.js` 成本估算 / 消费账本 / 预算设置与 HTTP / Agent 双层闸门；DSH `ask_user_question` 预算确认与 `budgetOverride` 令牌回退；新增 5 项回归测试（共 160 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

@@ -177,13 +177,14 @@ export function createWorkbenchCreateActions(ctx) {
         title: '确认本次生成',
         subtitle: '请核对将发送给模型的提示词与参数，确认后才会提交任务',
         preview: previewRes.preview,
+        budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
         confirmLabel: payload.count > 1 ? '确认并生成 ' + payload.count + ' 张' : '确认并生成',
         onCancel: function () { setJob(null); taskStore.set('create', null) },
-        onConfirm: async function (token) {
+        onConfirm: async function (token, opts) {
           setJob({ id: '', status: 'submitting', stage: '提交任务…', items: [], count: payload.count })
           try {
-            const r = await apiPost('/workbench/generate', Object.assign({}, payload, { confirmToken: token }))
+            const r = await apiPost('/workbench/generate', Object.assign({}, payload, { confirmToken: token, budgetOverride: !!(opts && opts.budgetOverride) }))
             if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
             writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, activeSessionId), { jobId: r.jobId, count: payload.count, savedAt: Date.now() })
             const nextJob = { id: r.jobId, status: 'running', stage: '准备中…', items: [], count: payload.count }

@@ -182,14 +182,14 @@ function useGenerateConfirm() {
       try { current.onCancel() } catch (e) { /* 取消回调不应阻塞关闭弹窗 */ }
     }
   }, [])
-  const confirm = useCallback(async function () {
+  const confirm = useCallback(async function (options) {
     if (busyRef.current || !requestRef.current) return
     const current = requestRef.current
     busyRef.current = true
     setBusy(true)
     setError('')
     try {
-      await current.onConfirm(current.confirmToken)
+      await current.onConfirm(current.confirmToken, options || {})
       if (!mountedRef.current) return
       requestRef.current = null
       setRequest(null)

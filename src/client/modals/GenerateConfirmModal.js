@@ -1,16 +1,28 @@
 // 生成前二次确认弹窗。
+import { cx } from '../shared/api.js'
 import { PromptExecutionList, PromptRefsList } from '../shared/prompt-display.js'
-import { h, useRef } from '../shared/react.js'
+import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, useDialogA11y } from '../shared/ui.js'
+
+function moneyText(n) {
+  const v = Number(n)
+  return Number.isFinite(v) ? v.toFixed(2) : '0.00'
+}
 
 function GenerateConfirmModal(props) {
   const request = props.request
   const busy = !!props.busy
   const error = props.error || ''
   const dialogRef = useRef(null)
+  const [budgetAck, setBudgetAck] = useState(false)
+  useEffect(function () { setBudgetAck(false) }, [request])
   useDialogA11y(!!request, function () { if (!busy && props.onCancel) props.onCancel() }, dialogRef)
   if (!request) return null
   const preview = request.preview || {}
+  const budget = request.budget || null
+  const budgetBlocked = !!(budget && budget.blocked)
+  const budgetNeedsAck = !!(budget && budget.requiresConfirmation && !budget.blocked)
+  const canConfirm = !busy && !budgetBlocked && (!budgetNeedsAck || budgetAck)
   const items = Array.isArray(preview.prompts) && preview.prompts.length ? preview.prompts : [preview]
   const refs = Array.isArray(preview.refs) ? preview.refs : (items[0] && Array.isArray(items[0].refs) ? items[0].refs : [])
   const chips = []
@@ -22,6 +34,8 @@ function GenerateConfirmModal(props) {
   if (preview.background === 'transparent') chips.push('透明背景')
   else if (preview.background === 'opaque') chips.push('纯色背景')
   if (preview.watermark === false) chips.push('无水印')
+  const cost = preview.cost || (budget && budget.known ? { known: true, amount: budget.amount, currency: budget.currency } : null)
+  if (cost && cost.known) chips.push('预计 ' + moneyText(cost.amount) + ' ' + (cost.currency || ''))
   return h('div', {
     className: 'iwb-modal-overlay',
     onMouseDown: function (e) { if (e.target === e.currentTarget && !busy) props.onCancel() },
@@ -48,14 +62,38 @@ function GenerateConfirmModal(props) {
         compacted: preview.compacted,
       })),
       h(PromptRefsList, { key: 'refs', refs: refs }),
+      budget ? h('div', {
+        key: 'budget',
+        className: cx('iwb-confirm-budget', budgetBlocked && 'blocked', budgetNeedsAck && 'warn', budget.status === 'unknown' && 'muted'),
+      }, [
+        h('div', { key: 'h', className: 'iwb-confirm-budget-head' }, [
+          h(Icon, { key: 'i', name: budgetBlocked || budgetNeedsAck ? 'gear' : 'sparkles', size: 13 }),
+          h('span', { key: 't' }, budgetBlocked ? '预算拦截' : budgetNeedsAck ? '超出预算' : budget.status === 'unknown' ? '预算提示' : '预计费用'),
+        ]),
+        h('div', { key: 'm', className: 'iwb-confirm-budget-msg' }, budget.message || ''),
+        budget.known ? h('div', { key: 'd', className: 'iwb-confirm-budget-detail' }, [
+          '本次 ' + moneyText(budget.amount) + ' ' + budget.currency,
+          budget.limits && budget.limits.sessionLimit > 0 ? ' · 会话已用 ' + moneyText(budget.spent && budget.spent.session) + ' / 上限 ' + moneyText(budget.limits.sessionLimit) : '',
+          budget.limits && budget.limits.projectLimit > 0 ? ' · 项目已用 ' + moneyText(budget.spent && budget.spent.project) + ' / 上限 ' + moneyText(budget.limits.projectLimit) : '',
+          budget.limits && budget.limits.requestLimit > 0 ? ' · 单次上限 ' + moneyText(budget.limits.requestLimit) : '',
+        ].join('')) : null,
+        budgetNeedsAck ? h('label', { key: 'ack', className: 'iwb-check-row iwb-confirm-budget-ack' }, [
+          h('input', { key: 'i', type: 'checkbox', checked: budgetAck, onChange: function (e) { setBudgetAck(e.target.checked) } }),
+          h('span', { key: 't' }, '我已知晓本次预计超出预算，仍要生成'),
+        ]) : null,
+        budgetBlocked ? h('div', { key: 'b', className: 'iwb-confirm-budget-block' }, '请先在预算设置中提高上限，或减少张数 / 降低分辨率后重试。') : null,
+      ]) : null,
       error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
       h('div', { key: 'note', className: 'iwb-confirm-note' }, request.note || '确认后会提交任务并调用模型，可能产生费用。'),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('div', { key: 'hint', className: 'iwb-foot-note' }, '提示词与参数已锁定；取消不会发起生成'),
+      h('div', { key: 'hint', className: 'iwb-foot-note' }, budgetBlocked ? '已超过预算上限，本次不会提交' : '提示词与参数已锁定；取消不会发起生成'),
       h('div', { key: 'actions', className: 'iwb-row' }, [
         h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy, onClick: props.onCancel }, busy ? '提交中…' : '取消'),
-        h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: busy, onClick: props.onConfirm }, [
+        h('button', {
+          key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: !canConfirm,
+          onClick: function () { props.onConfirm({ budgetOverride: !!(budgetNeedsAck && budgetAck) }) },
+        }, [
           busy ? h('span', { key: 's', className: 'iwb-spinner' }) : null,
           busy ? '提交中…' : (request.confirmLabel || '确认并生成'),
         ]),

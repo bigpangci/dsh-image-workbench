@@ -20,6 +20,8 @@ function renderWorkbenchModals(v) {
       onClose: stableCloseConfig,
       onSaved: stableOnSavedConfig,
       onStorageSaved: stableOnStorageSaved,
+      sessionId: v.sessionId || '',
+      projectId: projectId || '',
       toast: showToast,
     }),
     templateDraft ? h(TemplateSaveModal, {

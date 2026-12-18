@@ -471,6 +471,7 @@ export function createRoleWorkspaceCoreActions(ctx) {
       const previewRes = await apiPost('/roles/' + encodeURIComponent(roleId) + '/generate/preview', {
         kind: kind,
         promptExtra: promptExtra || '',
+        sessionId: resolveActiveSessionId(),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
       const preview = previewRes.preview || {}
@@ -481,13 +482,14 @@ export function createRoleWorkspaceCoreActions(ctx) {
           ? '角色「' + (preview.roleName || '') + '」已创建 · 确认后才会调用模型生成' + label
           : '角色「' + (preview.roleName || '') + '」 · 确认后才会调用模型并加入参考图',
         preview: preview,
+        budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
         confirmLabel: '确认生成' + label,
         note: '确认后会调用 ' + providerLabel + ' 生成 1 张图片并可能产生费用。',
         onCancel: opts.onCancel,
-        onConfirm: async function (token) {
+        onConfirm: async function (token, opts) {
           const started = await apiPost('/roles/' + encodeURIComponent(roleId) + '/generate', {
-            kind: kind, promptExtra: promptExtra || '', confirmToken: token, sessionId: resolveActiveSessionId(),
+            kind: kind, promptExtra: promptExtra || '', confirmToken: token, sessionId: resolveActiveSessionId(), budgetOverride: !!(opts && opts.budgetOverride),
           })
           if (!started || !started.jobId) throw new Error('接口没有返回任务 ID')
           writeStoredJob(sessionJobKey(ACTIVE_ROLE_JOB_KEY, resolveActiveSessionId()), { jobId: started.jobId, kind: kind, roleId: roleId, savedAt: Date.now() })

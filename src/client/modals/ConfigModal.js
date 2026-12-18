@@ -6,6 +6,7 @@ import { aspectBox } from '../shared/format.js'
 import { React, h, useRef, useState } from '../shared/react.js'
 import { Field, Icon, useDialogA11y } from '../shared/ui.js'
 import { useWorkbenchSettings } from '../workbench/useWorkbenchSettings.js'
+import { BudgetModal } from './BudgetModal.js'
 import { PreferencesModal } from './PreferencesModal.js'
 
 function ConfigModal(props) {
@@ -15,6 +16,7 @@ function ConfigModal(props) {
   const dialogRef = useRef(null)
   const backupInputRef = useRef(null)
   const [showPreferences, setShowPreferences] = useState(false)
+  const [showBudget, setShowBudget] = useState(false)
   const ws = useWorkbenchSettings({
     active: open,
     toast: toast,
@@ -309,6 +311,7 @@ function ConfigModal(props) {
           h('div', { key: 'left', className: 'iwb-foot-note' }, (currentProvider.label || '当前 Provider') + ' 最多 ' + (cap.maxRefs || 10) + ' 张参考图' + (cap.supportsTransparent === false ? '；不支持透明背景' : '；透明背景必须 PNG')),
           h('div', { key: 'actions', className: 'iwb-row' }, [
             h('button', { key: 'pref', type: 'button', className: 'iwb-btn', onClick: function () { setShowPreferences(true) } }, '全局创作偏好'),
+            h('button', { key: 'budget', type: 'button', className: 'iwb-btn', onClick: function () { setShowBudget(true) } }, '预算与消费'),
             h('button', { key: 'test', type: 'button', className: 'iwb-btn', disabled: !draft || testing, onClick: function () { validate(!!(draft && draft.probe)) } },
               testing ? '测试中…' : (draft && draft.probe ? '真实测试连接' : '校验配置')),
             h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !draft || saving, onClick: save },
@@ -320,6 +323,11 @@ function ConfigModal(props) {
     showPreferences ? h(PreferencesModal, {
       key: 'preferences', open: true, toast: toast,
       onClose: function () { setShowPreferences(false) },
+    }) : null,
+    showBudget ? h(BudgetModal, {
+      key: 'budget', open: true, toast: toast,
+      sessionId: props.sessionId || '', projectId: props.projectId || '',
+      onClose: function () { setShowBudget(false) },
     }) : null,
   ])
 }

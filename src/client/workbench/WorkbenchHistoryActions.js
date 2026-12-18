@@ -101,14 +101,15 @@ export function createWorkbenchHistoryActions(ctx) {
         title: promptOverride ? '确认按建议重跑' : '确认重试任务',
         subtitle: promptOverride ? '将使用 AI 评图建议的提示词重新生成，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成，请核对本次执行的提示词',
         preview: previewRes.preview,
+        budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
         confirmLabel: promptOverride ? '确认按建议重跑' : '确认重试',
         note: promptOverride ? '按建议重跑会重新调用模型生成 1 张图片，可能产生费用。' : '重试会重新调用模型生成 1 张图片，可能产生费用。',
         onCancel: function () { setJob(null); taskStore.set('create', null) },
-        onConfirm: async function (token) {
+        onConfirm: async function (token, opts) {
           setJob({ id: '', status: 'submitting', stage: '提交重试任务…', items: [], count: 1 })
           try {
-            const r = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry', { confirmToken: token, sessionId: activeSessionId })
+            const r = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry', { confirmToken: token, sessionId: activeSessionId, budgetOverride: !!(opts && opts.budgetOverride) })
             if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
             writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, activeSessionId), { jobId: r.jobId, count: 1, savedAt: Date.now() })
             setJob({ id: r.jobId, status: 'running', stage: '重试中…', items: [], count: 1 })

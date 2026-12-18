@@ -1,0 +1,256 @@
+// 全局自然语言搜索：跨历史 / 素材 / 角色 / 角色版本 / 分镜镜头，支持一键复用。
+import { apiGet, cx } from '../shared/api.js'
+import { Img, Icon, useDialogA11y } from '../shared/ui.js'
+import { historyImagePath, libraryPath, roleRefPath } from '../shared/paths.js'
+import { h, useEffect, useRef, useState } from '../shared/react.js'
+
+const FILTERS = [
+  ['all', '全部'],
+  ['history', '历史'],
+  ['assets', '素材'],
+  ['roles', '角色'],
+  ['roleVersions', '版本'],
+  ['shots', '镜头'],
+]
+
+const GROUPS = [
+  ['history', '生成历史'],
+  ['assets', '本地素材'],
+  ['roles', '角色'],
+  ['roleVersions', '角色版本'],
+  ['shots', '分镜镜头'],
+]
+
+const EXAMPLES = [
+  '上次那张蓝色和服雨景',
+  '还没用过的服装素材',
+  '这个角色哪个版本的脸最稳定',
+  '上周那组胶片风参数',
+]
+
+function itemCoverPath(item) {
+  const cover = item && item.cover ? item.cover : {}
+  if (cover.kind === 'history') return historyImagePath(cover.id, cover.index || 0)
+  if (cover.kind === 'asset') {
+    return libraryPath({
+      category: cover.category,
+      id: cover.id,
+      cover: cover.file || '',
+      images: cover.file ? [{ file: cover.file }] : [],
+    })
+  }
+  if (cover.kind === 'role') return roleRefPath(cover.roleId, cover.refId)
+  return ''
+}
+
+function GlobalSearchModal(props) {
+  const open = !!props.open
+  const onClose = props.onClose
+  const dialogRef = useRef(null)
+  const inputRef = useRef(null)
+  const seqRef = useRef(0)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  useDialogA11y(open, onClose, dialogRef)
+
+  useEffect(function () {
+    if (!open) return
+    setFilter('all')
+    setError('')
+    const timer = setTimeout(function () {
+      if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus()
+    }, 30)
+    return function () { clearTimeout(timer) }
+  }, [open])
+
+  useEffect(function () {
+    if (!open) return undefined
+    const q = String(query || '').trim()
+    if (!q) {
+      setResult(null)
+      setLoading(false)
+      setError('')
+      return undefined
+    }
+    const seq = ++seqRef.current
+    setLoading(true)
+    setError('')
+    const timer = setTimeout(function () {
+      let url = '/search?q=' + encodeURIComponent(q) + '&limit=8'
+      if (filter !== 'all') url += '&type=' + encodeURIComponent(filter)
+      if (props.sessionId) url += '&sessionId=' + encodeURIComponent(props.sessionId)
+      if (props.projectId) url += '&projectId=' + encodeURIComponent(props.projectId)
+      apiGet(url).then(function (r) {
+        if (seq !== seqRef.current) return
+        setResult(r)
+      }).catch(function (e) {
+        if (seq !== seqRef.current) return
+        setResult(null)
+        setError(String((e && e.message) || e))
+      }).finally(function () {
+        if (seq === seqRef.current) setLoading(false)
+      })
+    }, 220)
+    return function () { clearTimeout(timer) }
+  }, [open, query, filter, props.sessionId, props.projectId])
+
+  if (!open) return null
+  const groups = (result && result.groups) || {}
+  const totals = (result && result.totals) || {}
+  const totalCount = Object.keys(totals).reduce(function (n, k) { return n + (Number(totals[k]) || 0) }, 0)
+  const showGroups = filter === 'all' ? GROUPS : GROUPS.filter(function (g) { return g[0] === filter })
+
+  async function runAction(item, fn) {
+    if (!fn || busyId) return
+    setBusyId(item.id)
+    try {
+      await fn(item)
+      if (typeof onClose === 'function') onClose()
+    } catch (e) {
+      if (typeof props.toast === 'function') props.toast('操作失败：' + String((e && e.message) || e), 'error')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  function actionsOf(item) {
+    const buttons = []
+    if (item.type === 'history') {
+      const record = item.payload && item.payload.record
+      if (!record) return buttons
+      if (props.onReuseParams) buttons.push(h('button', {
+        key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onReuseParams(record) }) },
+      }, '复用参数'))
+      if (props.onUseHistoryRef) buttons.push(h('button', {
+        key: 'ref', type: 'button', className: 'iwb-btn tiny', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onUseHistoryRef(record) }) },
+      }, '带入槽位'))
+      const roleRefs = Array.isArray(record.refs) ? record.refs.filter(function (r) { return r && r.roleId }) : []
+      if (props.onSetBaseline && roleRefs.length) buttons.push(h('button', {
+        key: 'base', type: 'button', className: 'iwb-btn tiny', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onSetBaseline(record) }) },
+      }, '设为基准'))
+    } else if (item.type === 'asset') {
+      const entry = item.payload && item.payload.entry
+      if (entry && props.onPickEntry) buttons.push(h('button', {
+        key: 'use', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onPickEntry(entry) }) },
+      }, '带入槽位'))
+    } else if (item.type === 'role') {
+      const role = item.payload && item.payload.role
+      if (role && props.onUseRole) buttons.push(h('button', {
+        key: 'use', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onUseRole(role) }) },
+      }, '选用角色'))
+    } else if (item.type === 'roleVersion') {
+      const p = item.payload || {}
+      if (props.onAdoptVersion) buttons.push(h('button', {
+        key: 'base', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onAdoptVersion(p.roleId, p.version) }) },
+      }, busyId === item.id ? '设置中…' : '设为基准'))
+    } else if (item.type === 'shot') {
+      const p = item.payload || {}
+      if (props.onApplyShot && p.project && p.shot) buttons.push(h('button', {
+        key: 'apply', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
+        onClick: function () { runAction(item, function () { return props.onApplyShot(p.project, p.shot) }) },
+      }, '应用镜头'))
+    }
+    return buttons
+  }
+
+  function renderItem(item) {
+    const path = itemCoverPath(item)
+    const actions = actionsOf(item)
+    return h('div', { key: item.type + ':' + item.id, className: 'iwb-search-result' }, [
+      h('div', { key: 'cover', className: 'iwb-search-result-cover' }, path
+        ? h(Img, { path: path, alt: item.title || '', className: 'iwb-search-result-img' })
+        : h(Icon, { name: item.type === 'role' || item.type === 'roleVersion' ? 'user' : item.type === 'shot' ? 'tasks' : 'image', size: 18 })),
+      h('div', { key: 'main', className: 'iwb-search-result-main' }, [
+        h('div', { key: 'title', className: 'iwb-search-result-title', title: item.title || '' }, item.title || '未命名'),
+        item.subtitle ? h('div', { key: 'sub', className: 'iwb-search-result-sub', title: item.subtitle }, item.subtitle) : null,
+        item.tags && item.tags.length ? h('div', { key: 'tags', className: 'iwb-search-result-tags' }, item.tags.map(function (t, i) {
+          return h('span', { key: i, className: 'iwb-search-result-tag' }, t)
+        })) : null,
+      ]),
+      actions.length ? h('div', { key: 'actions', className: 'iwb-search-result-actions' }, actions) : null,
+    ])
+  }
+
+  return h('div', {
+    className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget) onClose() },
+  }, h('div', {
+    className: 'iwb-modal iwb-search-modal', ref: dialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-search-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-search-title', className: 'iwb-modal-title' }, '全局搜索'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '自然语言查找历史、素材、角色版本与分镜镜头，可直接复用'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭全局搜索', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-search-body' }, [
+      h('div', { key: 'input', className: 'iwb-search-input-wrap' }, [
+        h(Icon, { key: 'i', name: 'search', size: 16 }),
+        h('input', {
+          key: 'in', ref: inputRef, type: 'text', className: 'iwb-input iwb-search-global-input',
+          value: query, placeholder: '试试：上次那张蓝色和服雨景 / 还没用过的服装素材',
+          'aria-label': '自然语言搜索', autoComplete: 'off',
+          onChange: function (e) { setQuery(e.target.value) },
+          onKeyDown: function (e) { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') } },
+        }),
+        query ? h('button', { key: 'clear', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '清空搜索', onClick: function () { setQuery('') } }, h(Icon, { name: 'x', size: 12 })) : null,
+      ]),
+      h('div', { key: 'filters', className: 'iwb-search-filters' }, FILTERS.map(function (f) {
+        return h('button', {
+          key: f[0], type: 'button',
+          className: cx('iwb-chip iwb-search-filter', filter === f[0] && 'active'),
+          'aria-pressed': filter === f[0],
+          onClick: function () { setFilter(f[0]) },
+        }, f[1])
+      })),
+      !query ? h('div', { key: 'empty', className: 'iwb-search-empty' }, [
+        h(Icon, { key: 'i', name: 'search', size: 22 }),
+        h('div', { key: 't' }, '用自然语言描述你想找的内容'),
+        h('div', { key: 's' }, '支持中文关键词、时间（今天 / 上周 / 最近 7 天）、画风、模式、收藏、未使用、角色版本稳定性等。'),
+        h('div', { key: 'ex', className: 'iwb-search-examples' }, EXAMPLES.map(function (ex) {
+          return h('button', { key: ex, type: 'button', className: 'iwb-chip iwb-search-example', onClick: function () { setQuery(ex) } }, ex)
+        })),
+      ]) : null,
+      loading ? h('div', { key: 'loading', className: 'iwb-search-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '搜索中…']) : null,
+      error ? h('div', { key: 'err', className: 'iwb-validation' }, '搜索失败：' + error) : null,
+      result && !loading && totalCount === 0 ? h('div', { key: 'none', className: 'iwb-search-empty' }, [
+        h(Icon, { key: 'i', name: 'search', size: 20 }),
+        h('div', { key: 't' }, '没有找到匹配内容'),
+        h('div', { key: 's' }, '试试更短的关键词，或切换上方范围。'),
+      ]) : null,
+      result ? h('div', { key: 'groups', className: 'iwb-search-groups' }, showGroups.map(function (g) {
+        const list = groups[g[0]] || []
+        if (!list.length) return null
+        return h('section', { key: g[0], className: 'iwb-search-group' }, [
+          h('div', { key: 'h', className: 'iwb-search-group-head' }, [
+            h('span', { key: 't', className: 'iwb-search-group-title' }, g[1]),
+            h('span', { key: 'c', className: 'iwb-search-group-count' }, String(list.length)),
+          ]),
+          h('div', { key: 'list', className: 'iwb-search-group-list' }, list.map(renderItem)),
+        ])
+      })) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('div', { key: 'hint', className: 'iwb-foot-note' }, result && result.parsed && result.parsed.tokens && result.parsed.tokens.length
+        ? '匹配词：' + result.parsed.tokens.slice(0, 8).join(' · ')
+        : 'Ctrl / Cmd + K 快速打开'),
+      h('div', { key: 'actions', className: 'iwb-row' }, [
+        h('button', { key: 'close', type: 'button', className: 'iwb-btn', onClick: onClose }, '关闭'),
+      ]),
+    ]),
+  ]))
+}
+
+export { GlobalSearchModal, itemCoverPath }

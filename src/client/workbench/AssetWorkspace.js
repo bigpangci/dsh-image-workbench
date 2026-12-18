@@ -373,6 +373,7 @@ function AssetWorkspace(props) {
         tags: meta.tags,
         description: meta.description,
         sourceName: source.name || '源图',
+        sessionId: resolveActiveSessionId(),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
       setSaving(false)
@@ -381,16 +382,17 @@ function AssetWorkspace(props) {
         title: '确认 AI 提取' + (previewRes.preview && previewRes.preview.label ? ' · ' + previewRes.preview.label : ''),
         subtitle: '请核对将发送给模型的提示词与输出参数，确认后才会开始提取并保存到素材库',
         preview: previewRes.preview,
+        budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
         confirmLabel: '确认并提取',
         note: '确认后会调用当前生图模型提取素材并写入本地素材库，可能产生费用。',
         onCancel: function () { setSaving(false); setSavingStage('') },
-        onConfirm: async function (token) {
+        onConfirm: async function (token, opts) {
           setSaving(true)
           setSavingStage('提交提取任务…')
           let started
           try {
-            started = await apiPost('/library/extract', { confirmToken: token, sessionId: resolveActiveSessionId() })
+            started = await apiPost('/library/extract', { confirmToken: token, sessionId: resolveActiveSessionId(), budgetOverride: !!(opts && opts.budgetOverride) })
             if (!started || !started.jobId) throw new Error('接口没有返回任务 ID')
           } catch (e) {
             setSaving(false)

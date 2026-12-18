@@ -5,7 +5,12 @@ import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, hasKey, loadAll, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
+  const { activeTasks, budgetInfo, hasKey, loadAll, onOpenBudget, onOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
+  const summary = budgetInfo && budgetInfo.summary ? budgetInfo.summary : null
+  const budgetValue = summary && Number(summary.sessionSpent) > 0
+    ? Number(summary.sessionSpent).toFixed(2)
+    : (summary && Number(summary.total) > 0 ? Number(summary.total).toFixed(2) : '')
+  const budgetLabel = budgetValue ? ('已用 ' + budgetValue + ' ' + (summary.currency || 'CNY')) : '预算'
   return h('header', { key: 'top', className: 'iwb-topbar' }, [
         h('div', { key: 'brand', className: 'iwb-brand' }, [
           h('div', { key: 'logo', className: 'iwb-logo' }, h(Icon, { name: 'sparkles', size: 20 })),
@@ -32,6 +37,17 @@ function renderWorkbenchTopbar(v) {
           }, [h(Icon, { key: 'i', name: 'user', size: 14 }), '角色库']),
         ]),
         h('div', { key: 'right', className: 'iwb-top-actions' }, [
+          onOpenSearch ? h('button', {
+            key: 'search', type: 'button', className: 'iwb-btn iwb-search-open',
+            title: '自然语言搜索历史 / 素材 / 角色版本 / 分镜（Ctrl+K）',
+            'aria-label': '全局搜索',
+            onClick: onOpenSearch,
+          }, [h(Icon, { key: 'i', name: 'search', size: 14 }), h('span', { key: 't', className: 'iwb-search-open-label' }, '搜索')]) : null,
+          onOpenBudget ? h('button', {
+            key: 'budget', type: 'button', className: 'iwb-btn iwb-budget-open',
+            title: '预算与消费（会话 / 项目消费统计与预算上限）',
+            onClick: onOpenBudget,
+          }, [h(Icon, { key: 'i', name: 'tasks', size: 14 }), h('span', { key: 't', className: 'iwb-budget-open-label' }, budgetLabel)]) : null,
           h('button', {
             key: 'rightbar', type: 'button', className: 'iwb-btn iwb-rb-open',
             title: '在右侧栏打开图片工作台，边聊边看',
