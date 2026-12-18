@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.28.0`：完成 M0–M40（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.28.0`：完成 M0–M41（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -45,7 +45,11 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **右侧栏图片工作台**：通过 DSH `sidebarRightTabs` 注册「图片工作台」tab（含右侧栏引导入口），会话级展示快速创作（提示词、画幅、分辨率、张数、透明背景、提示词模板与 AI 优化）、生成确认、任务进度与取消、最近生成历史、带入对话、结果详情操作和图片预览；「完整」按钮可随时打开全屏工作台，主工作台顶栏新增「右侧栏」入口切回对话并打开右侧栏
 - **M31 平台深度融合**：会话上下文落盘到 `workbench/session-context` 并在刷新/重启后恢复；任务记录携带 `sessionId`，按会话使用独立活跃任务键，并桥接 DSH Jobs（任务面板可见、可取消、通过 `jobs.wait` 抑制空闲会话唤醒）；Agent 确认优先走 DSH 原生审批并保留 `confirmToken` 回退；新增 DSH 设置页「图片工作台」（模型、存储迁移、完整备份导入导出、Agent 确认）；注册 `/image` 命令与工作流 guidance；注册 `dsh-resource://image-workbench/...` 图片资源协议；`role_manage` / `asset_manage` / `image_batch_generate` 聊天工具卡片统一展示；右侧栏结果详情支持复用参数、继续修改、生成变体、带入对话、存素材、设为角色参考、收藏、复制资源地址、打开完整工作台和删除，并支持 AI 优化/帮写与提示词模板
 - **角色一致性工作流**：支持自定义测试场景（每行一个，最多 3 个）、单张测试图独立评分 / 问题标签 / 备注、根据标签给出修正建议、测试结果绑定角色版本、以及「重跑本场景」「重跑失败/低分」合并保留其他场景结果；总体分为已评分场景的平均分
-- **备份范围**：标准版 ZIP 导出/导入角色库、素材库、项目（`projects.json`）、提示词模板（`prompt-templates.json`）与脱敏配置；完整版额外包含 `outputs/`、`history.jsonl` 与 `tasks.jsonl`，任务按 id 合并并保护已有较新任务；导入先完整校验，写入失败会清理新建文件并回滚项目 / 模板 / 历史 / 任务 / 配置；API Key 永不写入备份
+- **备份范围**：标准版 ZIP 导出/导入角色库、素材库、项目（`projects.json`）、提示词模板（`prompt-templates.json`）与脱敏配置；完整版额外包含 `outputs/`、`history.jsonl` 与 `tasks.jsonl`，任务按 id 合并并保护已有较新任务；导入先完整校验，写入失败会清理新建文件并回滚项目 / 模板 / 历史 / 任务 / 配置；API Key 永不写入备份；仅在本次实际写入状态文件前才做快照，避免标准备份把大体积历史 / 任务读入内存
+- **AI 参考图理解**：主工作台槽位、素材库详情、历史结果（卡片 / 大图 / A/B 对比）与角色参考图都提供「AI 理解」入口；分析结果按图片内容与当前上下文缓存在 `workbench/reference-analysis-cache.json`，重复查看直接复用，点「重新分析」强制刷新
+- **AI 评图自动化**：设置中可开启「生成后自动 AI 评图」（默认关闭，使用 DSH 当前视觉模型，不调用生图模型）；历史结果支持「批量评图」并进入统一后台任务队列（任务中心可见、可取消），完成弹窗汇总新评 / 跳过 / 失败数量、平均分与低分项；Agent `image_review` 支持 `historyIds` 批量评审与 `force`
+- **设置页共享逻辑**：`useWorkbenchSettings` 统一模型配置、存储位置、备份导入导出与保留期清理逻辑，弹窗式「模型设置」和 DSH 设置页不再各自维护一套状态机；项目 / 模板损坏 warning 在主工作台、右侧栏、设置弹窗与设置页显示
+- **存储与性能细节**：旧历史按保留天数清理时直接删除输出文件并立即计入释放空间；素材库散图扫描使用 Set 判断 id 冲突，避免大库 O(n²)
 - **AI 辅助提示词**：创作台提示词右上角「AI 优化 / AI 帮写」调用 DSH 当前默认对话模型（`ctx.llm` + `agentDefaultModel`，不需要额外配置文本模型 Key），结合创作模式、自动要求、画风、画幅与参考图说明生成建议；支持替换、追加、换一版，用户描述为空时直接起草首版提示词；模型不可用或超时会在面板内给出明确提示
 - **多 Provider 配置抽象**：Provider 通过 registry 注册并声明 `configDefaults` / `configLimits` / `capabilities` / `description`；配置以 `activeProvider` + 每个 Provider 独立配置保存；`/config` 返回 Provider 列表，设置页按列表动态渲染 Provider 选择器与字段；其他 Provider 可共用统一生成队列、历史、预算与存储体系
 - **Seedream 5.5 Provider**
@@ -176,7 +180,7 @@ npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-单元/集成测试覆盖（共 141 项）：
+单元/集成测试覆盖（共 145 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -204,6 +208,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 - Batch 3 备份 / 存储 / 缓存回归：项目与模板随标准备份导出/导入并冲突改名、历史与任务按保留天数清理（保留收藏 / 运行中）、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存按文件签名刷新与损坏副本保留
+- Batch 4 体验与智能辅助回归：参考图分析缓存命中 / 强制刷新、批量评图队列 / 跳过已有 / 强制重评 / Agent 摘要、生成后自动评图不递归、损坏项目与模板 warning 通过 `/state` 返回、旧历史清理立即删除文件并计入释放空间
 
 ## 阶段记录
 
@@ -245,6 +250,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - M38（客户端拆分）：将单文件 `lib/client.js`（约 13.4k 行）拆为 `src/client/` 下的 ESM 模块与 `styles.css`（shared 基础 / 模型 / UI / gallery、modals、workbench、roles、session、entry），新增 `scripts/build-client.mjs` 用 esbuild 打回 DSH 要求的单文件 `lib/client.js` + sourcemap；`npm run check` 校验产物与源码一致；抽离纯逻辑并新增 `tests/client-logic.test.mjs`（7 项，共 133 项）；不改变界面与功能
 - M39（稳定性批次 1/2）：切会话完整重置工作台草稿与角色槽位；上下文同步携带 `baseDraftRevision`，过期同步不会覆盖 Agent 草稿；Agent 改 `mode + roleIds` 时按新选择角色；隐藏页面暂停前端轮询；`/image` 命令改为预览 + `confirm` 令牌两步；Agent 生图二次确认默认开启；`/config` 损坏时保留 `.corrupt-*` 副本并在界面提示；新增只读 `image_history` 工具并对齐 Skills；新增 3 项回归测试（共 136 项）
 - M40（稳定性批次 2/2）：标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时同步更新缓存；存储迁移覆盖历史回收站并提示旧插件按分类自定义目录；新增按保留天数清理历史 / 任务（收藏与运行中记录保留）及 UI 入口；旧素材目录配置、项目、模板按文件签名缓存，角色摘要缓存随变更失效；项目 / 模板损坏文件保留 `.corrupt-*` 副本并在 `/state` 返回 warning；新增 5 项回归测试（共 141 项）
+- M41（体验与智能辅助）：主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删除文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 合并两处设置逻辑；参考图 AI 理解增加持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；新增生成后自动评图、批量评图队列与汇总、`image_review(historyIds)`；新增 4 项回归测试（共 145 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

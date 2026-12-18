@@ -12,7 +12,7 @@ import { appendHistory, findHistory, setHistoryFavorite } from '../lib/history.j
 import { categoryDir, invalidateLibrary } from '../lib/library.js'
 import { cleanupMaintenance } from '../lib/maintenance.js'
 import {
-  __setDshHomeForTest, __setRootForTest, clearStorageCache, ensureDirs, storageInfo, studioRoot, workbenchRoot,
+  __setDshHomeForTest, __setRootForTest, clearStorageCache, ensureDirs, outputsRoot, storageInfo, studioRoot, workbenchRoot,
 } from '../lib/paths.js'
 import {
   createProject, getProjectsLoadWarning, invalidateProjectsCache, listProjects,
@@ -109,7 +109,10 @@ test('retention cleanup prunes old history/tasks while keeping favorites and run
   try {
     const oldIso = '2020-01-01T00:00:00.000Z'
     const oldMs = Date.parse(oldIso)
-    appendHistory({ id: 'old-h', status: 'done', prompt: '旧图', createdAt: oldIso })
+    const oldRel = 'old-h.png'
+    const oldAbs = path.join(outputsRoot(), oldRel)
+    writeFileSync(oldAbs, PNG_1X1)
+    appendHistory({ id: 'old-h', status: 'done', prompt: '旧图', files: [oldRel], createdAt: oldIso })
     appendHistory({ id: 'fav-h', status: 'done', prompt: '收藏图', createdAt: oldIso })
     appendHistory({ id: 'run-h', status: 'running', prompt: '运行图', createdAt: oldIso })
     appendHistory({ id: 'new-h', status: 'done', prompt: '新图', createdAt: new Date().toISOString() })
@@ -121,6 +124,9 @@ test('retention cleanup prunes old history/tasks while keeping favorites and run
     const result = cleanupMaintenance({ mode: 'expired', historyDays: 30, tasksDays: 30 })
     assert.equal(result.retention.history.pruned, 1)
     assert.equal(result.retention.tasks.pruned, 1)
+    assert.equal(result.retention.history.freedBytes >= PNG_1X1.length, true)
+    assert.equal(result.freedBytes >= PNG_1X1.length, true)
+    assert.equal(existsSync(oldAbs), false)
     assert.equal(findHistory('old-h'), null)
     assert.ok(findHistory('fav-h'))
     assert.equal(findHistory('run-h').status, 'running')

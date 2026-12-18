@@ -151,6 +151,7 @@ function CompareModal(props) {
   const a = props.a
   const b = props.b
   const onClose = props.onClose
+  const onAnalyzeReference = props.onAnalyzeReference
   const dialogRef = useRef(null)
   useDialogA11y(!!(a && b), onClose, dialogRef)
   if (!a || !b) return null
@@ -164,6 +165,12 @@ function CompareModal(props) {
       h('div', { key: 'im', className: 'iwb-compare-img' }, h(Img, { path: path, alt: record.prompt || label })),
       h('div', { key: 'p', className: 'iwb-compare-prompt' }, record.prompt || '（无提示词）'),
       h('div', { key: 'm', className: 'iwb-foot-hint' }, [record.model, record.resolution, record.aspect, resultUsageText(record)].filter(Boolean).join(' · ')),
+      onAnalyzeReference ? h('div', { key: 'act', className: 'iwb-row' }, [
+        h('button', {
+          key: 'ai', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图',
+          onClick: function () { onAnalyzeReference({ type: 'history', historyId: record.id, index: 0, name: record.prompt || record.id, path: path }) },
+        }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), 'AI 理解']),
+      ]) : null,
     ])
   }
   return h('div', {
@@ -177,6 +184,80 @@ function CompareModal(props) {
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭 A/B 对比', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-compare-body' }, [card(a, 'A'), card(b, 'B')]),
+  ]))
+}
+
+function BatchReviewModal(props) {
+  const state = props.state || null
+  const onClose = props.onClose
+  const dialogRef = useRef(null)
+  useDialogA11y(!!state, onClose, dialogRef)
+  if (!state) return null
+  const job = state.job || null
+  const result = state.result || null
+  const busy = !!state.busy
+  const total = Number(state.total || (job && job.count) || 0)
+  const completed = Number((job && job.completed) || 0)
+  const rows = result && Array.isArray(result.items)
+    ? result.items
+    : (job && Array.isArray(job.items) ? job.items.map(function (it) {
+      const r = it && it.result && it.result.review ? it.result.review : null
+      return { historyId: (it && it.historyId) || '', status: it && it.status, skipped: !!(it && it.result && it.result.skipped), overall: r ? r.overall : null, error: (it && it.error) || '' }
+    }) : [])
+  return h('div', {
+    className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget) onClose() },
+  }, h('div', { className: 'iwb-modal iwb-review-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-batch-review-title' }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-batch-review-title', className: 'iwb-modal-title' }, '批量 AI 评图'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, busy ? '正在排队评审，结果会自动写回历史记录' : '汇总本次批量评审结果'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭批量评图', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-review-body' }, [
+      busy && !result
+        ? h('div', { key: 'busy', className: 'iwb-review-state' }, [
+          h('span', { key: 's', className: 'iwb-spinner' }),
+          h('span', { key: 't' }, (job && job.stage) || '批量评图中…'),
+        ])
+        : state.error
+          ? h('div', { key: 'err', className: 'iwb-review-state bad' }, [
+            h('div', { key: 'm', className: 'iwb-validation' }, state.error),
+            h('div', { key: 'acts', className: 'iwb-row' }, [h('button', { key: 'x', type: 'button', className: 'iwb-btn tiny', onClick: onClose }, '关闭')]),
+          ])
+          : result
+            ? h(React.Fragment, { key: 'res' }, [
+              h('div', { key: 'summary', className: 'iwb-review-summary' }, [
+                h('span', { key: 'n', className: 'iwb-pill ok' }, '共 ' + (result.total || total) + ' 张'),
+                h('span', { key: 'new', className: 'iwb-pill' }, '新评 ' + (result.reviewed || 0)),
+                result.alreadyReviewed ? h('span', { key: 'skip', className: 'iwb-pill' }, '跳过已有 ' + result.alreadyReviewed) : null,
+                result.failed ? h('span', { key: 'fail', className: 'iwb-pill lock' }, '失败 ' + result.failed) : null,
+                result.averageOverall != null ? h('span', { key: 'avg', className: 'iwb-pill ok' }, '平均 ' + result.averageOverall + ' 分') : null,
+                result.lowCount ? h('span', { key: 'low', className: 'iwb-pill lock' }, '低分 ' + result.lowCount) : null,
+              ]),
+              h('div', { key: 'rows', className: 'iwb-task-list' }, rows.map(function (row, i) {
+                const status = row.status === 'failed' ? '失败' : row.status === 'cancelled' ? '已取消' : row.skipped ? '已有评图' : '已评图'
+                const score = row.overall == null ? '' : (row.overall + ' 分')
+                return h('div', { key: (row.historyId || 'row') + ':' + i, className: 'iwb-task-row' }, [
+                  h('div', { key: 'main', className: 'iwb-task-main' }, [
+                    h('div', { key: 'top', className: 'iwb-row' }, [
+                      h('span', { key: 'id', className: 'iwb-task-stage' }, row.historyId || '未命名结果'),
+                      h('span', { key: 'st', className: cx('iwb-pill', row.status === 'done' && 'ok', row.status === 'failed' && 'lock') }, status),
+                      score ? h('span', { key: 'sc', className: 'iwb-foot-hint' }, score) : null,
+                    ]),
+                    row.error ? h('div', { key: 'e', className: 'iwb-live-err' }, row.error) : null,
+                  ]),
+                ])
+              })),
+            ])
+            : h('div', { key: 'idle', className: 'iwb-review-state' }, '暂无批量评图结果'),
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('div', { key: 'note', className: 'iwb-foot-note' }, '评图使用 DSH 当前视觉模型；可关闭弹窗，任务会在后台继续，可在任务中心查看。'),
+      h('div', { key: 'acts', className: 'iwb-row' }, [
+        h('button', { key: 'close', type: 'button', className: 'iwb-btn primary', onClick: onClose }, '关闭'),
+      ]),
+    ]),
   ]))
 }
 
@@ -516,4 +597,4 @@ function AddMaterialModal(props) {
   ]))
 }
 
-export { SaveHistoryAssetModal, HistoryToRoleRefModal, CompareModal, TaskCenterModal, TemplateSaveModal, AssetEditModal, AddMaterialModal }
+export { SaveHistoryAssetModal, HistoryToRoleRefModal, CompareModal, BatchReviewModal, TaskCenterModal, TemplateSaveModal, AssetEditModal, AddMaterialModal }

@@ -8,7 +8,7 @@ import { cx } from '../shared/api.js'
 import { ZoomableImage } from '../shared/gallery.js'
 import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
-import { CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
+import { BatchReviewModal, CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
 
 function renderWorkbenchModals(v) {
   const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableApplyProjectShot, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
@@ -51,7 +51,13 @@ function renderWorkbenchModals(v) {
       a: compareA,
       b: compareB,
       onClose: closeCompare,
+      onAnalyzeReference: v.stableAnalyzeReference,
     }),
+    v.reviewBatchState ? h(BatchReviewModal, {
+      key: 'batch-review',
+      state: v.reviewBatchState,
+      onClose: v.stableCloseBatchReview,
+    }) : null,
     h(TaskCenterModal, {
       key: 'task-center',
       open: showTasks,
@@ -87,7 +93,7 @@ function renderWorkbenchModals(v) {
       key: 'ref-analyze',
       state: refAnalyzeState,
       onClose: function () { setRefAnalyzeState(null) },
-      onRetry: function () { runReferenceAnalyze(refAnalyzeState.ref) },
+      onRetry: function () { runReferenceAnalyze(refAnalyzeState.ref, true) },
       onApplyPrompt: applyRefAnalysisPrompt,
       onApplySettings: applyRefAnalysisSettings,
       onSaveAsset: saveRefAnalysisAsset,
@@ -110,6 +116,10 @@ function renderWorkbenchModals(v) {
       onMouseDown: function (e) { if (e.target === e.currentTarget) setLightbox(null) },
     }, [
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lightbox-close', 'aria-label': '关闭图片预览', onClick: function () { setLightbox(null) } }, h(Icon, { name: 'x', size: 20 })),
+      lightbox.ref && typeof runReferenceAnalyze === 'function' ? h('button', {
+        key: 'analyze', type: 'button', className: 'iwb-btn small iwb-lightbox-analyze',
+        onClick: function () { const ref = lightbox.ref; setLightbox(null); runReferenceAnalyze(ref) },
+      }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解']) : null,
       h('div', { key: 'in', className: 'iwb-lightbox-inner' }, [
         h(ZoomableImage, { key: 'im', path: lightbox.path || '', alt: lightbox.caption || '', kind: 'app' }),
         lightbox.caption ? h('div', { key: 'cap', className: 'iwb-lightbox-cap' }, lightbox.caption) : null,

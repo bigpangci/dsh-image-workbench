@@ -10,9 +10,9 @@
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M40
-- 自动化测试：141 项全部通过（`npm test`）
-- 最新一轮：M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
+- 已完成里程碑：M0–M41
+- 自动化测试：145 项全部通过（`npm test`）
+- 最新一轮：M41 体验与智能辅助（主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 共享设置逻辑；参考图 AI 理解持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；生成后自动评图、批量评图队列与汇总、Agent `image_review(historyIds)`）；M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -154,7 +154,10 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 修改时可选择迁移现有数据；迁移前校验目标目录（支持已存在的空目录，非空则拒绝），跨盘先复制再删除源目录；禁止新旧目录路径交叉复用
 - 备份导出为标准 store ZIP：角色库、素材库、项目（`projects.json`）、提示词模板（`prompt-templates.json`）与脱敏配置；`full=1` 时额外包含生成图片（`outputs/`）、历史（`history.jsonl`）与任务（`tasks.jsonl`）；API Key 永不写入
 - 备份导入限制：单文件 64MB / 总量 256MB / 最多 20000 项，解压时有硬上限与 CRC 校验；先完整校验再事务写入，失败清理本次创建的目录并回滚项目 / 模板 / 历史 / 任务 / 配置快照，配置最后应用
-- 清理接口除过期临时文件与回收站外，可显式传入 `historyDays` / `tasksDays` 按保留天数清理旧历史与旧任务；默认保留收藏与运行中记录
+- 清理接口除过期临时文件与回收站外，可显式传入 `historyDays` / `tasksDays` 按保留天数清理旧历史与旧任务；默认保留收藏与运行中记录；历史清理直接删除输出文件并立即计入释放空间
+- 备份导入仅在本次实际写入前对相应状态文件做快照；完整备份恢复历史 / 任务时刷新缓存
+- 参考图 AI 理解结果按图片哈希 + 来源 + 上下文缓存在 `workbench/reference-analysis-cache.json`；`force: true` 可强制刷新
+- 生成后自动 AI 评图开关默认关闭；批量评图复用统一任务队列，结果写入历史记录并在任务 `result` 中保留汇总
 - 迁移时同时搬家 `.trash/history`；旧插件按分类自定义的素材目录不自动搬走，迁移结果中给出保留原路径的警告
 
 ### 模型配置
@@ -206,6 +209,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 | `GET/POST /api/image-workbench/storage` | 读取存储位置 / 应用新的存储位置并可选迁移数据 |
 | `GET /api/image-workbench/maintenance` | 存储占用统计 |
 | `POST /api/image-workbench/maintenance/cleanup` | 清理过期临时文件 / 回收站或清空回收站；可选 `historyDays` / `tasksDays` 清理旧历史 / 任务 |
+| `POST /api/image-workbench/history/review/batch` | 提交批量 AI 评图任务（`historyIds` / `force`），复用统一任务队列并返回 `jobId` |
 | `GET /api/image-workbench/backup/export` | 导出角色库 + 素材库 + 项目 / 模板 + 脱敏配置 ZIP；`full=1` 含 outputs / history / tasks |
 | `POST /api/image-workbench/backup/import` | 导入备份 ZIP（预校验、冲突改名合并、失败回滚） |
 | `GET /api/image-workbench/state` | 初始状态、Provider 与本地概览 |
@@ -463,6 +467,15 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 素材库旧目录配置、项目、提示词模板改为按文件签名缓存；项目 / 模板损坏时保留 `.corrupt-*` 副本，`/state` 返回 `projectsWarning` / `templatesWarning`
 - 角色摘要列表缓存随创建 / 更新 / 删除 / 恢复失效；新增 `tests/batch3.test.mjs` 5 项回归测试（共 141 项）
 
+### M41：体验与智能辅助（设置共享 / 参考图理解缓存 / AI 评图自动化）— 已完成
+
+- 数据 warning：`/state` 主动读取项目与模板以填充 `projectsWarning` / `templatesWarning`，主工作台、右侧栏、模型设置弹窗与 DSH 设置页均展示；素材库旧目录配置缓存与项目 / 模板损坏副本保留
+- 性能与可靠性：备份导入只快照实际会改动文件；旧历史清理默认直接删除输出文件并计入 `freedBytes`；素材库散图扫描改用 Set 判断 id 冲突
+- 设置合并：新增 `src/client/workbench/useWorkbenchSettings.js`，统一 ConfigModal 与 ImageWorkbenchSettings 的模型、存储、备份、清理状态与动作
+- 参考图理解：`analyzeReference` 增加持久化缓存；素材库详情、历史卡片 / 大图 / A/B 对比、角色参考图都提供「AI 理解」入口；弹窗展示缓存状态并支持强制重新分析
+- 评图自动化：`defaults.autoReviewAfterGenerate` 开关（默认关闭）；`lib/review-queue.js` 复用 `startTaskJob` 建立批量评图队列、去重跳过已有评图与汇总；`image_review` 支持 `historyIds` 批量与 `force`；历史结果列表新增「批量评图」入口和汇总弹窗
+- 新增 `tests/batch4.test.mjs` 4 项回归测试（共 145 项）
+
 ### Mask / 局部蒙版方案评估 — 暂不实施
 
 - 官方确认：Seedream 5.5 图片生成 API 当前没有独立 `mask` 参数；官方「交互编辑」采用带手绘标记/框选/箭头的图片 + 提示词，5.5 支持多轮编辑一致性、原生 RGBA 与图层拆分
@@ -472,7 +485,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 141 项）。
+- 以下测试均已包含在 `npm test` 中（当前共 145 项）。
 
 ### 单元 / 接口测试
 
@@ -484,6 +497,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 素材提取授权保护、路径安全和上传限制
 - 存储位置：默认/自定义根目录、独立素材库和输出目录、迁移与非空目标拒绝、环境变量优先级
 - Batch 3：项目 / 模板备份导入冲突改名、历史 / 任务按保留天数清理、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存刷新与损坏副本保留
+- Batch 4：参考图分析缓存 / 强制刷新、批量评图队列与 Agent 摘要、自动评图不递归、损坏 warning 经 `/state` 返回、历史清理文件立即删除
 - HTTP 路由：state / config / storage / maintenance / backup / test / upload / compose / file / library / roles / history
 - 图片流式响应 / ETag 304 / `/file` 请求不触发凭据解析
 - 历史索引、搜索/收藏过滤、软删除回收站、JSONL 压缩、后台角色 job、存储统计与清理、ZIP 备份完整性/脱敏
@@ -547,7 +561,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ## 九、后续可选工作
 
-完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M40`）。摘要：
+完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M41`）。摘要：
 
 ### 已部分完成，待继续
 

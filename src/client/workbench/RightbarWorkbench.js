@@ -8,6 +8,7 @@ import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
 import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, Img, styleOptionNodes, useDialogA11y, useGenerateConfirm } from '../shared/ui.js'
 import { HistoryToRoleRefModal, SaveHistoryAssetModal } from './HistoryModals.js'
+import { dataWarningsOf } from './useWorkbenchSettings.js'
 
 function ResourceImageInner(props) {
   const snap = props.useResource(props.address)
@@ -33,6 +34,7 @@ function RightbarWorkbench(props) {
   const sessionId = props && props.sessionId ? String(props.sessionId) : ''
   const useResourceHook = props && typeof props.useResource === 'function' ? props.useResource : null
   const [state, setState] = useState(null)
+  const [dataWarnings, setDataWarnings] = useState([])
   const [history, setHistory] = useState([])
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(true)
@@ -83,6 +85,7 @@ function RightbarWorkbench(props) {
       const items = (arr[1] && arr[1].items) || []
       const tpl = (arr[2] && Array.isArray(arr[2].items)) ? arr[2].items : []
       setState(st)
+      setDataWarnings(dataWarningsOf(st))
       setHistory(items)
       setTemplates(tpl)
       if (loadedSessionRef.current !== sid) {
@@ -515,6 +518,7 @@ function RightbarWorkbench(props) {
       ]),
     ]),
     h('div', { key: 'scroll', className: 'iwb-rb-scroll' }, [
+      dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-rb-error' }, dataWarnings.join('；')) : null,
       error ? h('div', { key: 'err', className: 'iwb-rb-error' }, [
         h('span', { key: 't' }, '加载失败：' + error),
         h('button', { key: 'b', type: 'button', className: 'iwb-btn tiny', onClick: loadData }, '重试'),

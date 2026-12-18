@@ -34,6 +34,7 @@ import { useWorkbenchLibrary } from './useWorkbenchLibrary.js'
 import { renderWorkbenchTopbar } from './WorkbenchPanelChrome.js'
 import { renderCreateWorkspace } from './WorkbenchPanelCreateView.js'
 import { renderWorkbenchModals } from './WorkbenchPanelModalsView.js'
+import { dataWarningsOf } from './useWorkbenchSettings.js'
 
 function findModeDef(modes, id) {
   if (modes && Array.isArray(modes)) {
@@ -64,6 +65,7 @@ function WorkbenchPanel(props) {
   const openConversation = props && props.openConversation
   const activeSessionId = useActiveSessionId()
   const [state, setState] = useState(null)
+  const [dataWarnings, setDataWarnings] = useState([])
   const [roles, setRoles] = useState([])
   const [rolesTotal, setRolesTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -105,6 +107,7 @@ function WorkbenchPanel(props) {
   const [showProjectModal, setShowProjectModal] = useState(false)
   const [activeShotId, setActiveShotId] = useState('')
   const [reviewState, setReviewState] = useState(null)
+  const [reviewBatchState, setReviewBatchState] = useState(null)
   const [refAnalyzeState, setRefAnalyzeState] = useState(null)
   const contextDraftRevRef = useRef(0)
   const pendingRoleIdsRef = useRef(null)
@@ -263,6 +266,7 @@ function WorkbenchPanel(props) {
       .then(function (arr) {
         const st = arr[0]
         setState(st)
+        setDataWarnings(dataWarningsOf(st))
         setTemplates((arr[5] && Array.isArray(arr[5].items)) ? arr[5].items : [])
         setProjects((arr[6] && Array.isArray(arr[6].items)) ? arr[6].items : [])
         const libPage = arr[1] || {}
@@ -643,8 +647,8 @@ function WorkbenchPanel(props) {
 
   const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast })
   const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord } = historyActions
-  const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
-  const { patchHistoryRecord, runImageReview, openImageReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
+  const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
+  const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
 
   const projectActions = createWorkbenchProjects({ aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode })
   const { selectProject, handleProjectsChanged, handleProjectDeleted, applyProjectShot } = projectActions
@@ -756,7 +760,10 @@ function WorkbenchPanel(props) {
   }
 
   const stableAnalyzeRef = useStableCallback(function (_slot, ref) { runReferenceAnalyze(ref) })
+  const stableAnalyzeReference = useStableCallback(function (ref) { runReferenceAnalyze(ref) })
   const stableOpenReview = useStableCallback(function (record) { openImageReview(record) })
+  const stableBatchReview = useStableCallback(function (records, force) { return runBatchReview(records, force) })
+  const stableCloseBatchReview = useStableCallback(function () { setReviewBatchState(null) })
   const stableSelectProject = useStableCallback(function (id) { selectProject(id) })
   const stableOpenProjectModal = useStableCallback(function () { setShowProjectModal(true) })
   const stableApplyProjectShot = useStableCallback(function (project, shot) { applyProjectShot(project, shot) })
@@ -791,7 +798,7 @@ function WorkbenchPanel(props) {
     })
   })
   const stableOnShelfError = useStableCallback(function (message) { showToast(message, 'error') })
-  const stableOnOpenImage = useStableCallback(function (path, caption) { setLightbox({ path: path, caption: caption }) })
+  const stableOnOpenImage = useStableCallback(function (path, caption, ref) { setLightbox({ path: path, caption: caption, ref: ref || null }) })
   const stableCloseConfig = useStableCallback(function () { setShowConfig(false) })
   const stableOnRoleCreated = useStableCallback(function () { refreshRoles() })
   const stableOnRoleMutation = useStableCallback(applyRoleMutation)
@@ -825,7 +832,8 @@ function WorkbenchPanel(props) {
 
   return h('div', { className: 'iwb-root' }, [
     renderWorkbenchTopbar({ activeTasks, hasKey, loadAll, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
-    workspace === 'create' ? renderCreateWorkspace({ MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableApplyRoleSelection, stableApplyTemplate, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'assets' ? h(React.Fragment, { key: 'asset-workspace' }, [
+    dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
+    workspace === 'create' ? renderCreateWorkspace({ MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'assets' ? h(React.Fragment, { key: 'asset-workspace' }, [
       error ? h('div', { key: 'error', className: 'iwb-error-banner' }, [
         h('span', { key: 't' }, '加载失败：' + error),
         h('button', { key: 'b', type: 'button', className: 'iwb-btn small', onClick: loadAll }, '重试'),
@@ -838,6 +846,7 @@ function WorkbenchPanel(props) {
         onUseEntry: stableUseLibraryEntry,
         onRoleCreated: stableOnRoleCreated,
         onOpenImage: stableOnOpenImage,
+        onAnalyzeReference: stableAnalyzeReference,
       }),
     ]) : h(React.Fragment, { key: 'role-workspace' }, [
       error ? h('div', { key: 'error', className: 'iwb-error-banner' }, [
@@ -855,10 +864,11 @@ function WorkbenchPanel(props) {
         roleAssist: options.roleAssist || null,
         onUseRole: useRoleInCreate,
         onOpenImage: function (path, caption) { setLightbox({ path: path, caption: caption }) },
+        onAnalyzeReference: stableAnalyzeReference,
         toast: showToast,
       }),
     ]),
-    ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableApplyProjectShot, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast }),
+    ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableAnalyzeReference, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast }),
   ])
 }
 

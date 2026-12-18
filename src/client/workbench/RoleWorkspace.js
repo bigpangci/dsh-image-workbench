@@ -17,6 +17,7 @@ function RoleWorkspace(props) {
   const initialRoles = Array.isArray(props.roles) ? props.roles : []
   const onUseRole = props.onUseRole
   const onOpenImage = props.onOpenImage
+  const onAnalyzeReference = props.onAnalyzeReference
   const toast = props.toast
   const providerLabel = props.providerLabel || '生图模型'
   const rolePrompts = props.rolePrompts || null
@@ -244,6 +245,7 @@ function RoleWorkspace(props) {
     loadRoleList,
     note,
     onOpenImage,
+    onAnalyzeReference,
     onUseRole,
     openTrash,
     outfitEntries,

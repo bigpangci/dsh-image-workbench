@@ -50,7 +50,11 @@ function ReferenceAnalyzeModal(props) {
             ])
             : analysis
               ? h(React.Fragment, { key: 'res' }, [
-                h('div', { key: 'sum', className: 'iwb-refanalyze-summary' }, analysis.summary || '（无摘要）'),
+                h('div', { key: 'sum', className: 'iwb-refanalyze-summary' }, [
+                  analysis.cached ? h('span', { key: 'cache', className: 'iwb-pill ok', title: '同一图片与上下文会复用上次分析结果；点“重新分析”可强制刷新' }, '缓存结果') : null,
+                  ' ',
+                  analysis.summary || '（无摘要）',
+                ]),
                 analysis.tags && analysis.tags.length ? h('div', { key: 'tags', className: 'iwb-row iwb-refanalyze-tags' }, analysis.tags.map(function (t) { return h('span', { key: t, className: 'iwb-chip' }, t) })) : null,
                 h('div', { key: 'grid', className: 'iwb-refanalyze-grid' }, [
                   ['主体', analysis.subject], ['构图', analysis.composition], ['镜头', analysis.camera], ['光线', analysis.lighting],

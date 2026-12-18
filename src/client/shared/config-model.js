@@ -65,6 +65,7 @@ function providerDraftConfig(cfg, providerId, desc) {
     promptMaxChars: d.promptMaxChars || 300,
     compactPrompt: d.compactPrompt !== false,
     agentConfirmBeforeGenerate: d.agentConfirmBeforeGenerate === true,
+    autoReviewAfterGenerate: d.autoReviewAfterGenerate === true,
     safetyIdentifier: d.safetyIdentifier || '',
     clearKey: false,
     probe: false,
@@ -103,6 +104,7 @@ function defaultsPatch(d) {
     promptMaxChars: Number(d.promptMaxChars),
     compactPrompt: !!d.compactPrompt,
     agentConfirmBeforeGenerate: !!d.agentConfirmBeforeGenerate,
+    autoReviewAfterGenerate: !!d.autoReviewAfterGenerate,
     safetyIdentifier: d.safetyIdentifier || '',
   }
 }

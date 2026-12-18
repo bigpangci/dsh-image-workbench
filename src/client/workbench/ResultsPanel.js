@@ -21,6 +21,7 @@ function HistoryCard(props) {
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
+  const onAnalyzeReference = props.onAnalyzeReference
   const compareSelected = !!props.compareSelected
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
@@ -28,6 +29,7 @@ function HistoryCard(props) {
   const path = r.files && r.files[0] ? historyImagePath(r.id, 0) : ''
   const done = r.status === 'done'
   const ok = done && path
+  const analyzeRef = { type: 'history', historyId: r.id, index: 0, name: r.prompt || r.id, path: path }
   const usageLine = resultUsageText(r)
   const roleGroups = roleUsageOfRecord(r)
   const roleUsage = roleUsageText(r)
@@ -42,7 +44,7 @@ function HistoryCard(props) {
   return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected') }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
       ok
-        ? h(Img, { path: path, alt: r.prompt || '生成结果', onClick: function () { onOpenImage(path, r.prompt || '') } })
+        ? h(Img, { path: path, alt: r.prompt || '生成结果', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } })
         : h('div', { className: 'iwb-result-fail' }, h(Icon, { name: ok ? 'image' : 'x', size: 20 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
     h('div', { key: 'body', className: 'iwb-result-body' }, [
       h('div', { key: 'top', className: 'iwb-result-top' }, [
@@ -77,7 +79,7 @@ function HistoryCard(props) {
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
         h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { if (onDownload) onDownload(r) } }, '下载'),
         h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
-        h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', onClick: function () { onOpenImage(path, r.prompt || '') } }, '大图'),
+        h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } }, '大图'),
       ] : [
         h('button', {
           key: 'retry', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
@@ -93,6 +95,7 @@ function HistoryCard(props) {
           h('button', { key: 'fill', type: 'button', className: 'iwb-btn tiny', title: '把结果图与提示词带入对话输入框', onClick: function () { closeMore(); onFillChat(r) } }, '带入对话'),
           h('button', { key: 'role-ref', type: 'button', className: 'iwb-btn tiny', title: '设为角色库中某个角色的参考图', onClick: function () { closeMore(); if (onUseAsRoleRef) onUseAsRoleRef(r) } }, '角色参考'),
           h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { closeMore(); if (onReview) onReview(r) } }, 'AI 评图'),
+          onAnalyzeReference ? h('button', { key: 'analyze', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图', onClick: function () { closeMore(); onAnalyzeReference(analyzeRef) } }, 'AI 理解') : null,
           h('button', {
             key: 'compare', type: 'button',
             className: cx('iwb-btn tiny', compareSelected && 'active'),
@@ -126,6 +129,7 @@ function ResultsPanel(props) {
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
+  const onBatchReview = props.onBatchReview
   const compareAId = props.compareAId || ''
   const busy = !!props.busy
   const refresh = props.onRefresh
@@ -163,6 +167,12 @@ function ResultsPanel(props) {
         h('button', { key: 'r', type: 'button', className: 'iwb-btn tiny iwb-results-refresh', onClick: refresh, disabled: loading }, [
           h(Icon, { key: 'i', name: 'refresh', size: 12, className: loading ? 'iwb-spinning' : undefined }), '刷新',
         ]),
+        onBatchReview ? h('button', {
+          key: 'batch-review', type: 'button', className: 'iwb-btn tiny',
+          disabled: !list.some(function (r) { return r.status === 'done' }),
+          title: '批量评审当前列表里的完成结果（已有评图的记录会跳过）',
+          onClick: function () { onBatchReview(list.filter(function (r) { return r.status === 'done' })) },
+        }, '批量评图') : null,
       ]),
     ]),
     activeItems.length > 0 ? h('div', { key: 'live', className: 'iwb-live-row' }, activeItems.map(function (it) {
@@ -188,7 +198,7 @@ function ResultsPanel(props) {
               onRetry: onRetry, busy: busy,
               onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
               onSetBaseline: onSetBaseline,
-              onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, compareSelected: compareAId === r.id,
+              onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
             })
           }),
     ),

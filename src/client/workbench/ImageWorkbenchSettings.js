@@ -1,228 +1,32 @@
 // 设置页中的图片工作台配置。
-import { apiGet, apiPost, cx } from '../shared/api.js'
-import { defaultsPatch, draftPatch, formatBytes, providerConfigPatch, providerDraftConfig, storageSourceLabel, storageToDraft } from '../shared/config-model.js'
-import { API, ASPECTS, RESOLUTIONS } from '../shared/constants.js'
-import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
+import { cx } from '../shared/api.js'
+import { formatBytes, storageSourceLabel } from '../shared/config-model.js'
+import { ASPECTS, RESOLUTIONS } from '../shared/constants.js'
+import { h, useRef } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
+import { useWorkbenchSettings } from './useWorkbenchSettings.js'
 
 function ImageWorkbenchSettings() {
-  const [config, setConfig] = useState(null)
-  const [providers, setProviders] = useState([])
-  const [drafts, setDrafts] = useState({})
-  const [providerId, setProviderId] = useState('')
-  const [selected, setSelected] = useState('')
-  const [storage, setStorage] = useState(null)
-  const [stats, setStats] = useState(null)
-  const [promptAssist, setPromptAssist] = useState(null)
-  const [roleAssist, setRoleAssist] = useState(null)
-  const [visionAssist, setVisionAssist] = useState(null)
-  const [creativeSkills, setCreativeSkills] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [configWarning, setConfigWarning] = useState('')
-  const [busy, setBusy] = useState('')
-  const [result, setResult] = useState(null)
-  const [historyDays, setHistoryDays] = useState('')
-  const [tasksDays, setTasksDays] = useState('')
-  const [retentionArmed, setRetentionArmed] = useState(false)
+  const ws = useWorkbenchSettings({ active: true })
+  const {
+    config, providers, draft, desc, defs, configKeys, providerId, storageDraft: storage, stats,
+    loading, error, configWarning, dataWarnings,
+    modelResult, storageResult, busy,
+    historyDays, setHistoryDays, tasksDays, setTasksDays, retentionArmed, setRetentionArmed,
+    updateDraft, updateConfigValue, switchProvider,
+    saveModel, testModel, updateStorage, saveStorage, runRetentionCleanup,
+  } = ws
   const backupRef = useRef(null)
-
-  const applyConfig = useCallback(function (r, keepId) {
-    const list = Array.isArray(r && r.providers) ? r.providers : []
-    const cfg = (r && r.config) || {}
-    const nextDrafts = {}
-    for (const p of list) {
-      if (p && p.id) nextDrafts[p.id] = providerDraftConfig(cfg, p.id, p)
-    }
-    const active = keepId && nextDrafts[keepId] ? keepId : ((cfg.activeProvider && nextDrafts[cfg.activeProvider]) ? cfg.activeProvider : (list[0] ? list[0].id : ''))
-    if (active && !nextDrafts[active]) nextDrafts[active] = providerDraftConfig(cfg, active, list.find(function (p) { return p.id === active }) || null)
-    setConfig(cfg)
-    setProviders(list)
-    setDrafts(nextDrafts)
-    setProviderId(active)
-    setSelected(active)
-  }, [])
-
-  const load = useCallback(function () {
-    setLoading(true)
-    setError('')
-    return Promise.all([
-      apiGet('/config'),
-      apiGet('/storage'),
-      apiGet('/state'),
-    ]).then(function (arr) {
-      applyConfig(arr[0], selected || null)
-      setConfigWarning(arr[0] && typeof arr[0].configWarning === 'string' ? arr[0].configWarning : '')
-      const st = arr[1] || {}
-      setStorage(storageToDraft(st.storage, st.stats))
-      setStats(st.stats || null)
-      setPromptAssist((arr[2] && arr[2].options && arr[2].options.promptAssist) || null)
-      setRoleAssist((arr[2] && arr[2].options && arr[2].options.roleAssist) || null)
-      setVisionAssist((arr[2] && arr[2].options && arr[2].options.visionAssist) || null)
-      setCreativeSkills((arr[2] && arr[2].options && Array.isArray(arr[2].options.creativeSkills)) ? arr[2].options.creativeSkills : [])
-    }).catch(function (e) {
-      setError(String((e && e.message) || e))
-    }).finally(function () { setLoading(false) })
-  }, [applyConfig, selected])
-
-  useEffect(function () { load() }, [])
-
-  const draft = drafts[providerId] || null
-  const desc = providers.find(function (p) { return p && p.id === providerId; }) || null
-  const defs = (desc && desc.defaults) || {}
-  const configKeys = Object.keys(defs).filter(function (k) { return k !== 'apiKey' && k !== 'apiKeyEnv'; })
-
-  function switchProvider(id) {
-    setProviderId(id)
-    if (!drafts[id] && config) {
-      const next = providerDraftConfig(config, id, providers.find(function (p) { return p.id === id; }) || null)
-      setDrafts(function (prev) { return Object.assign({}, prev, { [id]: next }) })
-    }
-    setResult(null)
-  }
-
-  function updateDraft(patch) {
-    if (!draft) return
-    const next = Object.assign({}, draft, patch)
-    setDrafts(function (prev) { return Object.assign({}, prev, { [next.providerId]: next }) })
-  }
-
-  function updateConfigValue(key, value) {
-    if (!draft) return
-    const values = Object.assign({}, draft.configValues || {}, { [key]: value })
-    updateDraft({ configValues: values })
-  }
-
-  async function saveModel() {
-    if (!draft || busy) return
-    setBusy('model')
-    setResult(null)
-    try {
-      const r = await apiPost('/config', {
-        activeProvider: draft.providerId,
-        providers: { [draft.providerId]: providerConfigPatch(draft, desc) },
-        defaults: defaultsPatch(draft),
-        clearKey: !!draft.clearKey,
-        clearKeyProvider: draft.providerId,
-      })
-      applyConfig(r, draft.providerId)
-      setResult({ ok: true, message: '模型配置已保存' })
-    } catch (e) {
-      setResult({ ok: false, message: String((e && e.message) || e) })
-    } finally { setBusy('') }
-  }
-
-  async function testModel() {
-    if (!draft || busy) return
-    setBusy('test')
-    setResult(null)
-    try {
-      const r = await apiPost('/config/test', { patch: draftPatch(draft, desc), probe: false })
-      setResult({ ok: r && r.ok !== false, message: (r && r.message) || (r && r.ok ? '连接校验通过' : '连接校验未通过') })
-    } catch (e) {
-      setResult({ ok: false, message: String((e && e.message) || e) })
-    } finally { setBusy('') }
-  }
-
-  function updateStorage(key, value) {
-    setStorage(function (prev) { return prev ? Object.assign({}, prev, { [key]: value }) : prev })
-  }
-
-  async function saveStorage() {
-    if (!storage || busy || !storage.current || !storage.current.controllable) return
-    setBusy('storage')
-    setResult(null)
-    try {
-      const r = await apiPost('/storage', {
-        root: storage.root,
-        libraryDir: storage.libraryDir,
-        outputsDir: storage.outputsDir,
-        migrate: !!storage.migrate,
-      })
-      setStorage(storageToDraft(r && r.storage, r && r.stats))
-      setStats((r && r.stats) || stats)
-      setResult({ ok: true, message: '存储位置已更新' })
-    } catch (e) {
-      setResult({ ok: false, message: String((e && e.message) || e) })
-    } finally { setBusy('') }
-  }
-
-  async function exportBackup() {
-    if (busy) return
-    setBusy('backup')
-    setResult(null)
-    try {
-      const res = await fetch(API + '/backup/export?full=1', { credentials: 'same-origin' })
-      if (!res.ok) throw new Error('HTTP ' + res.status)
-      const blob = await res.blob()
-      const disp = res.headers.get('content-disposition') || ''
-      const m = /filename="([^"]+)"/.exec(disp)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = m ? m[1] : ('dsh-image-workbench-backup-' + Date.now() + '.zip')
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(function () { URL.revokeObjectURL(url) }, 1000)
-      setResult({ ok: true, message: '完整备份已导出' })
-    } catch (e) {
-      setResult({ ok: false, message: String((e && e.message) || e) })
-    } finally { setBusy('') }
-  }
-
-  async function runRetentionCleanup() {
-    if (busy) return
-    const hd = Number(historyDays)
-    const td = Number(tasksDays)
-    const hasHistory = Number.isFinite(hd) && hd > 0
-    const hasTasks = Number.isFinite(td) && td > 0
-    if (!hasHistory && !hasTasks) {
-      setResult({ ok: false, message: '请至少填写一个大于 0 的保留天数' })
-      return
-    }
-    if (!retentionArmed) {
-      setRetentionArmed(true)
-      return
-    }
-    setRetentionArmed(false)
-    setBusy('retention')
-    setResult(null)
-    try {
-      const r = await apiPost('/maintenance/cleanup', {
-        mode: 'expired',
-        historyDays: hasHistory ? hd : undefined,
-        tasksDays: hasTasks ? td : undefined,
-      })
-      if (r && r.stats) setStats(r.stats)
-      const retention = (r && r.retention) || {}
-      const historyPruned = retention.history && retention.history.pruned ? retention.history.pruned : 0
-      const taskPruned = retention.tasks && retention.tasks.pruned ? retention.tasks.pruned : 0
-      setResult({
-        ok: true,
-        message: '旧历史清理 ' + historyPruned + ' 条，旧任务清理 ' + taskPruned + ' 条（收藏与运行中的记录保留）',
-      })
-    } catch (e) {
-      setResult({ ok: false, message: '清理旧记录失败：' + String((e && e.message) || e) })
-    } finally { setBusy('') }
-  }
-
-  async function importBackup(file) {
-    if (!file || busy) return
-    setBusy('import')
-    setResult(null)
-    try {
-      const res = await fetch(API + '/backup/import', {
-        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/zip' }, body: file,
-      })
-      const data = await res.json().catch(function () { return null })
-      if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status))
-      setResult({ ok: true, message: '备份导入完成：角色 ' + (data.rolesImported || 0) + ' 个，素材 ' + (data.libraryImported || 0) + ' 个' })
-      await load()
-    } catch (e) {
-      setResult({ ok: false, message: String((e && e.message) || e) })
-    } finally { setBusy('') }
-  }
+  const result = storageResult || modelResult
+  const load = ws.load
+  const exportBackup = function () { return ws.exportBackup(true) }
+  const importBackup = ws.importBackupFile
+  const stateOptions = (ws.stateData && ws.stateData.options) || {}
+  const promptAssist = stateOptions.promptAssist || null
+  const roleAssist = stateOptions.roleAssist || null
+  const visionAssist = stateOptions.visionAssist || null
+  const creativeSkills = Array.isArray(stateOptions.creativeSkills) ? stateOptions.creativeSkills : []
+  const testConnection = function () { return testModel(false) }
 
   if (loading && !draft) {
     return h('div', { className: 'iwb-settings-page' }, h('div', { className: 'iwb-settings-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '读取配置中…']))
@@ -235,6 +39,7 @@ function ImageWorkbenchSettings() {
   }
   return h('div', { className: 'iwb-settings-page' }, [
     configWarning ? h('div', { key: 'config-warning', className: 'iwb-error-banner' }, configWarning) : null,
+    dataWarnings && dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     result ? h('div', { key: 'result', className: cx('iwb-settings-msg', result.ok ? 'ok' : 'bad') }, result.message) : null,
     h('section', { key: 'model', className: 'iwb-settings-card' }, [
       h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
@@ -284,6 +89,10 @@ function ImageWorkbenchSettings() {
           h('input', { type: 'checkbox', checked: !!draft.agentConfirmBeforeGenerate, onChange: function (e) { updateDraft({ agentConfirmBeforeGenerate: e.target.checked }) } }),
           'Agent 生图二次确认（默认开启；调用模型前弹出原生确认 / 提示词确认）',
         ]) : null,
+        draft ? h('label', { key: 'auto-review', className: 'iwb-settings-check' }, [
+          h('input', { type: 'checkbox', checked: !!draft.autoReviewAfterGenerate, onChange: function (e) { updateDraft({ autoReviewAfterGenerate: e.target.checked }) } }),
+          '生成后自动 AI 评图（使用 DSH 视觉模型；不调用生图模型，默认关闭）',
+        ]) : null,
         promptAssist ? h('div', { key: 'assist', className: 'iwb-settings-hint' }, promptAssist.available ? ('提示词 AI 优化使用 DSH 对话模型：' + (promptAssist.model || '当前模型')) : '提示词 AI 优化当前不可用（DSH 未选择对话模型）') : null,
         roleAssist ? h('div', { key: 'role-assist-status', className: 'iwb-settings-hint' }, roleAssist.available
           ? ('角色 AI 助手使用 DSH 对话模型：' + (roleAssist.model || '当前模型') + (roleAssist.visionAvailable ? ' · 支持结合参考图识别' : (' · ' + (roleAssist.visionReason || '当前模型不支持图片识别，可使用 AI 帮写 / 润色'))))
@@ -296,7 +105,7 @@ function ImageWorkbenchSettings() {
         creativeSkills.length ? h('div', { key: 'skills-status', className: 'iwb-settings-hint' }, 'DSH 创作 Skills 已注册：' + creativeSkills.map(function (s) { return s.name }).join(' · ')) : null,
         h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
           h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: !!busy, onClick: saveModel }, busy === 'model' ? '保存中…' : '保存模型配置'),
-          h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!busy, onClick: testModel }, busy === 'test' ? '校验中…' : '测试连接'),
+          h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!busy, onClick: testConnection }, busy === 'test' ? '校验中…' : '测试连接'),
         ]),
       ]),
     ]),

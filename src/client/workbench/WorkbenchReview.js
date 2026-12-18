@@ -1,10 +1,10 @@
 // 工作台 AI 评图与参考图理解控制器：从 WorkbenchPanel 拆出的闭包工厂。
-import { apiPost } from '../shared/api.js'
+import { apiGet, apiPost } from '../shared/api.js'
 import { FALLBACK_MODES, SLOT_ORDER } from '../shared/constants.js'
 import { roleUsageOfRecord } from '../shared/format.js'
 
 export function createWorkbenchReview(ctx) {
-  const { effectiveMode, projectId, prompt, refAnalyzeState, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode } = ctx
+  const { effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode } = ctx
   function patchHistoryRecord(id, patch) {
     setHistoryView(function (prev) { return prev.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x }) })
     setHistory(function (prev) { return prev.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x }) })
@@ -42,6 +42,50 @@ export function createWorkbenchReview(ctx) {
     runImageReview(record, true)
   }
 
+  async function runBatchReview(records, force) {
+    const ids = (Array.isArray(records) ? records : [])
+      .filter(function (r) { return r && r.status === 'done' && r.id })
+      .map(function (r) { return r.id })
+    if (!ids.length) {
+      showToast('当前列表没有可评图的完成结果', 'info')
+      return
+    }
+    if (setReviewBatchState) setReviewBatchState({ busy: true, jobId: '', total: ids.length, job: null, result: null, error: '' })
+    try {
+      const started = await apiPost('/history/review/batch', {
+        historyIds: ids,
+        projectId: projectId || '',
+        force: force === true,
+      })
+      const jobId = started && started.jobId
+      if (!jobId) throw new Error('批量评图没有返回任务 id')
+      if (setReviewBatchState) setReviewBatchState({ busy: true, jobId: jobId, total: ids.length, job: null, result: null, error: '' })
+      let job = null
+      for (let i = 0; i < 600; i++) {
+        await new Promise(function (resolve) { setTimeout(resolve, 700) })
+        job = await apiGet('/job?id=' + encodeURIComponent(jobId))
+        if (!job || job.status !== 'running') break
+        if (setReviewBatchState) setReviewBatchState({ busy: true, jobId: jobId, total: ids.length, job: job, result: null, error: '' })
+      }
+      if (!job || job.status === 'running') throw new Error('批量评图超时，可在任务中心查看')
+      const result = job.result || null
+      if (refreshHistory) await refreshHistory()
+      if (setReviewBatchState) setReviewBatchState({ busy: false, jobId: jobId, total: ids.length, job: job, result: result, error: job.status === 'failed' ? (job.error || '批量评图失败') : '' })
+      if (job.status === 'done') {
+        const summary = result
+          ? ('批量评图完成：新评 ' + (result.reviewed || 0) + ' 张' + (result.alreadyReviewed ? '，跳过已有 ' + result.alreadyReviewed + ' 张' : '') + (result.failed ? '，失败 ' + result.failed + ' 张' : '') + (result.averageOverall != null ? '，平均 ' + result.averageOverall + ' 分' : ''))
+          : '批量评图完成'
+        showToast(summary, result && result.failed ? 'info' : 'success')
+      } else {
+        showToast(job.error || '批量评图失败', 'error')
+      }
+    } catch (e) {
+      const message = String((e && e.message) || e)
+      if (setReviewBatchState) setReviewBatchState(function (prev) { return Object.assign({}, prev || { total: ids.length }, { busy: false, error: message }) })
+      showToast('批量评图失败：' + message, 'error')
+    }
+  }
+
   function applyReviewPrompt(text) {
     const next = String(text || '').trim()
     if (!next) return
@@ -61,11 +105,14 @@ export function createWorkbenchReview(ctx) {
     return null
   }
 
-  async function runReferenceAnalyze(ref) {
+  async function runReferenceAnalyze(ref, force) {
     if (!ref) return
     const source = sourceOfRef(ref)
     if (!source) { showToast('这个参考图来源暂不支持 AI 理解', 'error'); return }
-    setRefAnalyzeState({ ref: ref, busy: true, result: null, error: '', saving: false })
+    setRefAnalyzeState(function (prev) {
+      const keep = prev && prev.ref === ref
+      return { ref: ref, busy: true, result: keep ? prev.result : null, error: '', saving: false }
+    })
     try {
       const r = await apiPost('/reference/analyze', {
         source: source,
@@ -73,11 +120,13 @@ export function createWorkbenchReview(ctx) {
         mode: effectiveMode,
         projectId: projectId || '',
         name: ref.name || ref.label || '',
+        force: force === true,
       })
       setRefAnalyzeState(function (prev) {
         if (!prev || prev.ref !== ref) return prev
-        return Object.assign({}, prev, { busy: false, result: r.analysis, error: '' })
+        return Object.assign({}, prev, { busy: false, result: r.analysis, cached: r.cached === true, error: '' })
       })
+      if (r && r.cached === true) showToast('已读取参考图分析缓存', 'info')
     } catch (e) {
       setRefAnalyzeState(function (prev) {
         if (!prev || prev.ref !== ref) return prev
@@ -125,5 +174,5 @@ export function createWorkbenchReview(ctx) {
       showToast('保存素材失败：' + String((e && e.message) || e), 'error')
     }
   }
-  return { patchHistoryRecord, runImageReview, openImageReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset }
+  return { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset }
 }

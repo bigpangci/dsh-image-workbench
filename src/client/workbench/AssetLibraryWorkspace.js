@@ -11,6 +11,7 @@ import { AddMaterialModal, AssetEditModal } from './HistoryModals.js'
 function AssetLibraryWorkspace(props) {
   const toast = props.toast
   const onChanged = props.onChanged
+  const onAnalyzeReference = props.onAnalyzeReference
   const history = props.history || []
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
@@ -463,6 +464,13 @@ function AssetLibraryWorkspace(props) {
           h('div', { key: 'row1', className: 'iwb-lib-foot-row' }, [
             h('button', { key: 'use', type: 'button', className: 'iwb-btn primary', onClick: function () { if (props.onUseEntry) props.onUseEntry(detail) } }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), '用于创作']),
             h('button', { key: 'edit', type: 'button', className: 'iwb-btn', onClick: function () { setEditEntry(detail) } }, [h(Icon, { key: 'i', name: 'edit', size: 14 }), '编辑']),
+            onAnalyzeReference ? h('button', {
+              key: 'analyze', type: 'button', className: 'iwb-btn', title: '用 DSH 视觉模型理解当前素材图片',
+              onClick: function () {
+                const file = activeDetailFile || detail.cover || (detailImages[0] && detailImages[0].file) || ''
+                onAnalyzeReference({ type: 'library', category: detail.category, id: detail.id, file: file, name: detail.name, path: libraryFilePath(detail, file) })
+              },
+            }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), 'AI 理解']) : null,
           ]),
           h('div', { key: 'row2', className: 'iwb-lib-foot-row' }, [
             h('select', { key: 'cat', className: 'iwb-input small', value: detailMoveCat, title: '移动到分类', onChange: function (e) { setDetailMoveCat(e.target.value) } },

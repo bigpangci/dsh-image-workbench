@@ -569,6 +569,7 @@
     .iwb-lightbox-loading { padding: 40px 60px; color: var(--iwb-muted); font-size: 12px; }
     .iwb-lightbox-cap { color: var(--iwb-muted); font-size: 12px; max-width: 760px; text-align: center; line-height: 1.5; }
     .iwb-lightbox-close { position: absolute; top: 16px; right: 16px; z-index: 1; background: rgba(15,19,27,.7); }
+    .iwb-lightbox-analyze { position: absolute; top: 16px; left: 16px; z-index: 1; }
 
     .iwb-toolcard { border: 1px solid var(--iwb-line); border-radius: 11px; background: #151a24; color: var(--iwb-text); overflow: hidden; max-width: 420px; }
     .iwb-tool-head { padding: 8px 10px; font-size: 11px; color: var(--iwb-muted); display: flex; align-items: center; gap: 7px; border-bottom: 1px solid var(--iwb-line); }
@@ -1264,6 +1265,7 @@
     .iwb-review-block li + li { margin-top: 2px; }
     .iwb-review-notes { color: var(--iwb-muted); font-size: 11px; line-height: 1.55; }
     .iwb-review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding-top: 2px; }
+    .iwb-review-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
     .iwb-refanalyze-body { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; overflow: auto; }
     .iwb-refanalyze-media { display: flex; align-items: flex-start; }
     .iwb-refanalyze-media .iwb-img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px; background: var(--iwb-surface-2); }

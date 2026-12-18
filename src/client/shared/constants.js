@@ -82,6 +82,6 @@ const ASSET_SAVE_CATEGORIES = [['outfits', '服饰'], ['scenes', '场景'], ['pr
 
 const ROLE_REF_ROLE_OPTIONS = ['封面', '脸部', '头像', '全身', '三视图', '转面板', '表情', '服装', '姿势', '参考图']
 
-const JOB_KIND_LABELS = { generate: '图片生成', 'tool-generate': '对话生图', 'batch-generate': '批量生成', 'role-generate': '角色参考图', 'role-consistency': '角色一致性测试', 'asset-extract': '素材提取', task: '后台任务' }
+const JOB_KIND_LABELS = { generate: '图片生成', 'tool-generate': '对话生图', 'batch-generate': '批量生成', 'role-generate': '角色参考图', 'role-consistency': '角色一致性测试', 'asset-extract': '素材提取', 'image-review': 'AI 批量评图', task: '后台任务' }
 
 export { API, MAX_REFS, IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND, SLOT_DEFS, SLOT_ORDER, FALLBACK_MODES, MODE_ORDER, ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS, CATS, CAT_LABELS, ASSET_TYPES, LIB_ASSET_TYPES, LIB_SORT_OPTIONS, LIB_PAGE_SIZE, ASSET_SAVE_CATEGORIES, ROLE_REF_ROLE_OPTIONS, JOB_KIND_LABELS }
