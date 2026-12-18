@@ -8,6 +8,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 
 - [设计预览（交互式 HTML 原型）](./docs/image-workbench-preview.html)
 - [开发计划与实现记录](./docs/implementation-plan.md)
+- [后续待办与路线图](./docs/roadmap.md)
 
 ## 功能
 
