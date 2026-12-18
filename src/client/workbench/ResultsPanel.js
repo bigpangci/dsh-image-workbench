@@ -1,0 +1,201 @@
+// 生成结果与历史列表。
+import { cx } from '../shared/api.js'
+import { formatTime, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { historyImagePath } from '../shared/paths.js'
+import { React, h, useMemo, useRef, useState } from '../shared/react.js'
+import { Icon, Img, SearchInput } from '../shared/ui.js'
+
+function HistoryCard(props) {
+  const r = props.record
+  const onReuse = props.onReuse
+  const onFillChat = props.onFillChat
+  const onOpenImage = props.onOpenImage
+  const onFavorite = props.onFavorite
+  const onDelete = props.onDelete
+  const onReuseParams = props.onReuseParams
+  const onRetry = props.onRetry
+  const onDownload = props.onDownload
+  const onSaveAsset = props.onSaveAsset
+  const onUseAsRoleRef = props.onUseAsRoleRef
+  const onSetBaseline = props.onSetBaseline
+  const onCompare = props.onCompare
+  const onViewPrompt = props.onViewPrompt
+  const onReview = props.onReview
+  const compareSelected = !!props.compareSelected
+  const busy = !!props.busy
+  const [deleteArmed, setDeleteArmed] = useState(false)
+  const moreRef = useRef(null)
+  const path = r.files && r.files[0] ? historyImagePath(r.id, 0) : ''
+  const done = r.status === 'done'
+  const ok = done && path
+  const usageLine = resultUsageText(r)
+  const roleGroups = roleUsageOfRecord(r)
+  const roleUsage = roleUsageText(r)
+  const review = r.review && typeof r.review === 'object' ? r.review : null
+  function closeMore() { if (moreRef.current) moreRef.current.open = false }
+  function handleDeleteClick() {
+    if (!deleteArmed) { setDeleteArmed(true); return }
+    setDeleteArmed(false)
+    closeMore()
+    if (onDelete) onDelete(r)
+  }
+  return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected') }, [
+    h('div', { key: 'media', className: 'iwb-result-media' },
+      ok
+        ? h(Img, { path: path, alt: r.prompt || '生成结果', onClick: function () { onOpenImage(path, r.prompt || '') } })
+        : h('div', { className: 'iwb-result-fail' }, h(Icon, { name: ok ? 'image' : 'x', size: 20 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
+    h('div', { key: 'body', className: 'iwb-result-body' }, [
+      h('div', { key: 'top', className: 'iwb-result-top' }, [
+        h('button', {
+          key: 'prompt', type: 'button', className: 'iwb-result-prompt iwb-result-prompt-btn',
+          title: (r.prompt || '') + ' · 点击查看本次执行的完整提示词',
+          onClick: function () { if (onViewPrompt) onViewPrompt(r) },
+        }, r.prompt || '（无提示词）'),
+        h('button', {
+          key: 'fav', type: 'button', className: cx('iwb-result-fav', r.favorite && 'on'),
+          title: r.favorite ? '取消收藏' : '收藏这条记录',
+          onClick: function () { if (onFavorite) onFavorite(r) },
+        }, r.favorite ? '★' : '☆'),
+      ]),
+      r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error' }, r.error) : null,
+      h('div', { key: 'meta', className: 'iwb-result-meta' }, [
+        formatTime(r.updatedAt || r.createdAt),
+        r.model ? ' · ' + r.model : '',
+        r.resolution ? ' · ' + r.resolution : '',
+        r.aspect ? ' · ' + r.aspect : '',
+      ].join('')),
+      usageLine ? h('div', { key: 'usage', className: 'iwb-result-usage', title: JSON.stringify(r.meta || {}).slice(0, 500) }, usageLine) : null,
+      roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
+      review ? h('button', {
+        key: 'review-line', type: 'button', className: cx('iwb-result-review', Number(review.overall) >= 85 ? 'good' : Number(review.overall) >= 70 ? 'warn' : 'bad'),
+        title: '点击查看 AI 评图详情',
+        onClick: function () { if (onReview) onReview(r) },
+      }, 'AI 评图 ' + (review.overall ?? '-') + ' 分' + (Array.isArray(review.issues) && review.issues.length ? ' · ' + review.issues.length + ' 个问题' : '')) : null,
+      h('div', { key: 'actions', className: 'iwb-result-actions' }, done ? [
+        h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '用于修改'),
+        roleGroups.length && onSetBaseline ? h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { onSetBaseline(r) } }, '设为基准') : null,
+        h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
+        h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { if (onDownload) onDownload(r) } }, '下载'),
+        h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
+        h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', onClick: function () { onOpenImage(path, r.prompt || '') } }, '大图'),
+      ] : [
+        h('button', {
+          key: 'retry', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
+          title: '使用保存的原始提示词与参考图来源重新提交生成',
+          onClick: function () { if (onRetry) onRetry(r) },
+        }, '重试'),
+        h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { if (onReuseParams) onReuseParams(r) } }, '复用参数'),
+        h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny', deleteArmed && 'danger confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
+      ]),
+      done ? h('details', { key: 'more', ref: moreRef, className: 'iwb-result-more' }, [
+        h('summary', { key: 's', className: 'iwb-result-more-summary' }, '更多操作'),
+        h('div', { key: 'menu', className: 'iwb-result-more-menu' }, [
+          h('button', { key: 'fill', type: 'button', className: 'iwb-btn tiny', title: '把结果图与提示词带入对话输入框', onClick: function () { closeMore(); onFillChat(r) } }, '带入对话'),
+          h('button', { key: 'role-ref', type: 'button', className: 'iwb-btn tiny', title: '设为角色库中某个角色的参考图', onClick: function () { closeMore(); if (onUseAsRoleRef) onUseAsRoleRef(r) } }, '角色参考'),
+          h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { closeMore(); if (onReview) onReview(r) } }, 'AI 评图'),
+          h('button', {
+            key: 'compare', type: 'button',
+            className: cx('iwb-btn tiny', compareSelected && 'active'),
+            title: compareSelected ? '取消对比选择' : '选择两条结果进行 A/B 对比',
+            onClick: function () { closeMore(); if (onCompare) onCompare(r) },
+          }, compareSelected ? '已选 A' : '对比'),
+          h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { closeMore(); if (onReuseParams) onReuseParams(r) } }, '复用参数'),
+          h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
+        ]),
+      ]) : null,
+    ]),
+  ])
+}
+
+const HistoryCardMemo = React.memo(HistoryCard)
+
+function ResultsPanel(props) {
+  const history = props.history
+  const job = props.job
+  const onReuse = props.onReuse
+  const onFillChat = props.onFillChat
+  const onOpenImage = props.onOpenImage
+  const onFavorite = props.onFavorite
+  const onDelete = props.onDelete
+  const onReuseParams = props.onReuseParams
+  const onRetry = props.onRetry
+  const onDownload = props.onDownload
+  const onSaveAsset = props.onSaveAsset
+  const onUseAsRoleRef = props.onUseAsRoleRef
+  const onSetBaseline = props.onSetBaseline
+  const onCompare = props.onCompare
+  const onViewPrompt = props.onViewPrompt
+  const onReview = props.onReview
+  const compareAId = props.compareAId || ''
+  const busy = !!props.busy
+  const refresh = props.onRefresh
+  const loading = props.loading
+  const onLoadMore = props.onLoadMore
+  const hasMore = !!props.hasMore
+  const loadingMore = !!props.loadingMore
+  const total = props.total || 0
+  const query = props.query || ''
+  const favoriteOnly = !!props.favoriteOnly
+  const activeItems = (job && job.status === 'running' && job.items) ? job.items : []
+  const list = useMemo(function () {
+    return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
+  }, [history])
+
+  return h('section', { className: 'iwb-results' }, [
+    h('div', { key: 'bar', className: 'iwb-results-bar' }, [
+      h('div', { key: 'l', className: 'iwb-row iwb-results-title' }, [
+        h('span', { key: 't', className: 'iwb-section-title' }, '生成结果'),
+        h('span', { key: 'c', className: 'iwb-section-sub' }, list.length ? '最近 ' + list.length + ' 条' + (total ? ' / 共 ' + total + ' 条' : '') : ''),
+      ]),
+      h('div', { key: 'tools', className: 'iwb-history-tools' }, [
+        h(SearchInput, {
+          key: 'q', className: 'iwb-history-search', value: query,
+          placeholder: '搜索历史提示词 / 模型 / 错误',
+          onChange: function (e) { if (props.onQueryChange) props.onQueryChange(e.target.value) },
+          onClear: function () { if (props.onQueryChange) props.onQueryChange('') },
+        }),
+        h('button', {
+          key: 'fav', type: 'button', className: cx('iwb-chip', favoriteOnly && 'active'),
+          'aria-pressed': favoriteOnly,
+          title: '只显示收藏的生成记录',
+          onClick: function () { if (props.onFavoriteOnlyChange) props.onFavoriteOnlyChange(!favoriteOnly) },
+        }, [h('span', { key: 'i', className: 'iwb-hico' }, h(Icon, { name: 'star', size: 12 })), '仅收藏']),
+        h('button', { key: 'r', type: 'button', className: 'iwb-btn tiny iwb-results-refresh', onClick: refresh, disabled: loading }, [
+          h(Icon, { key: 'i', name: 'refresh', size: 12, className: loading ? 'iwb-spinning' : undefined }), '刷新',
+        ]),
+      ]),
+    ]),
+    activeItems.length > 0 ? h('div', { key: 'live', className: 'iwb-live-row' }, activeItems.map(function (it) {
+      return h('div', { key: it.index, className: 'iwb-live-card' }, [
+        it.status === 'done' && it.filePath
+          ? h(Img, { key: 'im', path: it.filePath, alt: '生成中', onClick: function () { onOpenImage(it.filePath, '') } })
+          : h('div', { key: 'ph', className: 'iwb-live-ph' }, [
+            it.status === 'failed' || it.status === 'cancelled' ? h(Icon, { key: 'i', name: 'x', size: 16 }) : h('span', { key: 's', className: 'iwb-spinner' }),
+            h('span', { key: 't' }, it.status === 'queued' ? '排队中' : it.status === 'running' ? '生成中' : it.status === 'failed' ? '失败' : '已取消'),
+          ]),
+        it.error ? h('div', { key: 'e', className: 'iwb-live-err' }, it.error) : null,
+      ])
+    })) : null,
+    h('div', { key: 'list', className: 'iwb-history-row' },
+      loading && list.length === 0
+        ? h('div', { className: 'iwb-empty' }, '读取历史…')
+        : list.length === 0
+          ? h('div', { className: 'iwb-empty' }, (query || favoriteOnly) ? '没有匹配的生成记录。' : '还没有生成记录，填写描述后生成第一张图吧。')
+          : list.map(function (r) {
+            return h(HistoryCardMemo, {
+              key: r.id, record: r, onReuse: onReuse, onFillChat: onFillChat, onOpenImage: onOpenImage,
+              onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,
+              onRetry: onRetry, busy: busy,
+              onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
+              onSetBaseline: onSetBaseline,
+              onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, compareSelected: compareAId === r.id,
+            })
+          }),
+    ),
+    hasMore ? h('div', { key: 'more', className: 'iwb-history-more' }, [
+      h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: loadingMore, onClick: onLoadMore }, loadingMore ? '加载中…' : '加载更多历史'),
+    ]) : null,
+  ])
+}
+
+export { HistoryCard, HistoryCardMemo, ResultsPanel }

@@ -57,7 +57,11 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check lib/client.js",
+    "build:client": "node scripts/build-client.mjs",
+    "check": "node --check lib/client.js && node scripts/build-client.mjs --check",
     "smoke": "node scripts/smoke-seedream.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
   }
 }

@@ -1,0 +1,150 @@
+// Provider / 存储配置草稿转换（纯函数）。
+import { ASPECTS, RESOLUTIONS } from './constants.js'
+
+const PROVIDER_FIELD_LABELS = {
+  baseUrl: 'Base URL',
+  model: 'Model ID',
+  apiKeyEnv: 'API Key 环境变量 / 凭据名',
+  timeoutSec: '超时（秒）',
+  retry: '失败重试次数',
+  concurrency: '并发请求数',
+}
+
+const PROVIDER_FIELD_HINTS = {
+  baseUrl: '接口基础地址；可填官方端点或自定义 / 代理网关地址',
+  model: '填写服务商模型 ID，或服务商要求的接入点 / 模型标识',
+  apiKeyEnv: 'DSH 凭据存储中的引用名或本地环境变量名',
+  timeoutSec: '单次请求超时时间',
+  retry: '仅对 429 / 5xx 等可重试错误生效；网络超时可能已扣费',
+  concurrency: '多张生成时同时请求的数量',
+}
+
+function providerDraftConfig(cfg, providerId, desc) {
+  const c = cfg || {}
+  const pid = providerId || c.activeProvider || 'ark-seedream'
+  const p = (c.providers && c.providers[pid]) || {}
+  const providerDefaults = (desc && desc.defaults) || {}
+  const cap = (desc && desc.capabilities) || {}
+  const d = c.defaults || {}
+  const configValues = {}
+  Object.keys(providerDefaults).forEach(function (k) {
+    if (k === 'apiKey') return
+    const fallback = providerDefaults[k]
+    let value = p[k]
+    if (value === undefined || value === null) value = fallback
+    configValues[k] = value
+  })
+  const resolutions = (Array.isArray(cap.resolutions) && cap.resolutions.length) ? cap.resolutions : RESOLUTIONS
+  const aspects = (Array.isArray(cap.aspects) && cap.aspects.length) ? cap.aspects : ASPECTS
+  const formats = (Array.isArray(cap.outputFormats) && cap.outputFormats.length) ? cap.outputFormats : ['png', 'jpeg']
+  const rawBackgrounds = (Array.isArray(cap.backgrounds) && cap.backgrounds.length) ? cap.backgrounds : ['opaque', 'auto']
+  const backgrounds = cap.supportsTransparent === false
+    ? rawBackgrounds.filter(function (b) { return b !== 'transparent' })
+    : rawBackgrounds
+  const usableBackgrounds = backgrounds.length ? backgrounds : ['opaque']
+  const pick = function (value, list, fallback) { return list.indexOf(value) >= 0 ? value : (list.indexOf(fallback) >= 0 ? fallback : list[0]) }
+  const resolution = pick(d.resolution, resolutions, '1K')
+  const aspect = pick(d.aspect, aspects, '3:4')
+  const outputFormat = pick(d.outputFormat, formats, 'png')
+  let background = pick(d.background, usableBackgrounds, 'opaque')
+  if (background === 'transparent' && outputFormat !== 'png' && formats.indexOf('png') >= 0) {
+    // 透明背景需要 PNG；只在默认生成参数里联动，不改变 Provider 配置。
+  }
+  return {
+    providerId: pid,
+    apiKey: '',
+    hasKey: !!p.hasKey,
+    keySource: p.keySource || 'none',
+    keyHint: p.keyHint || '',
+    configValues: configValues,
+    resolution: resolution,
+    aspect: aspect,
+    outputFormat: background === 'transparent' && formats.indexOf('png') >= 0 ? 'png' : outputFormat,
+    background: background,
+    watermark: d.watermark !== false,
+    promptMaxChars: d.promptMaxChars || 300,
+    compactPrompt: d.compactPrompt !== false,
+    agentConfirmBeforeGenerate: d.agentConfirmBeforeGenerate === true,
+    safetyIdentifier: d.safetyIdentifier || '',
+    clearKey: false,
+    probe: false,
+  }
+}
+
+function providerConfigPatch(d, desc) {
+  const out = {}
+  const defs = (desc && desc.defaults) || {}
+  const values = (d && d.configValues) || {}
+  Object.keys(values).forEach(function (key) {
+    if (key === 'apiKey') return
+    const value = values[key]
+    if (typeof defs[key] === 'number') {
+      const n = Number(value)
+      out[key] = Number.isFinite(n) ? n : defs[key]
+    } else if (typeof defs[key] === 'boolean') {
+      out[key] = !!value
+    } else if (defs[key] && typeof defs[key] === 'object') {
+      try { out[key] = typeof value === 'string' ? JSON.parse(value) : value } catch (e) { out[key] = defs[key] }
+    } else if (typeof value === 'string') {
+      out[key] = value
+    }
+  })
+  out.apiKey = d && d.apiKey ? d.apiKey : ''
+  return out
+}
+
+function defaultsPatch(d) {
+  return {
+    resolution: d.resolution,
+    aspect: d.aspect,
+    outputFormat: d.outputFormat,
+    background: d.background,
+    watermark: !!d.watermark,
+    promptMaxChars: Number(d.promptMaxChars),
+    compactPrompt: !!d.compactPrompt,
+    agentConfirmBeforeGenerate: !!d.agentConfirmBeforeGenerate,
+    safetyIdentifier: d.safetyIdentifier || '',
+  }
+}
+
+function draftPatch(d, desc) {
+  return {
+    activeProvider: d.providerId,
+    providers: { [d.providerId]: providerConfigPatch(d, desc) },
+    defaults: defaultsPatch(d),
+    clearKey: !!d.clearKey,
+    clearKeyProvider: d.providerId,
+  }
+}
+
+function storageToDraft(info, stats) {
+  const s = info || {}
+  const overrides = s.overrides || {}
+  return {
+    root: s.root || s.defaultRoot || '',
+    defaultRoot: s.defaultRoot || '',
+    libraryDir: overrides.libraryDir || '',
+    outputsDir: overrides.outputsDir || '',
+    migrate: true,
+    current: s,
+    stats: stats || null,
+  }
+}
+
+function formatBytes(n) {
+  const v = Number(n) || 0
+  if (v < 1024) return v + ' B'
+  if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB'
+  if (v < 1024 * 1024 * 1024) return (v / 1024 / 1024).toFixed(1) + ' MB'
+  return (v / 1024 / 1024 / 1024).toFixed(2) + ' GB'
+}
+
+function storageSourceLabel(info) {
+  if (!info) return ''
+  if (info.source === 'env') return '环境变量 ' + (info.envName || 'DSH_IMAGE_WORKBENCH_DATA_DIR')
+  if (info.source === 'pointer') return '自定义位置'
+  if (info.source === 'test') return '测试模式'
+  return '默认位置'
+}
+
+export { PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, providerDraftConfig, providerConfigPatch, defaultsPatch, draftPatch, storageToDraft, formatBytes, storageSourceLabel }

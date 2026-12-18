@@ -1,0 +1,206 @@
+// 通用 UI 组件与 hooks。
+import { cx, useBlobUrl } from './api.js'
+import { STYLE_GROUP_LABELS, STYLE_PRESETS } from './constants.js'
+import { h, useCallback, useEffect, useRef, useState } from './react.js'
+
+function styleOptionNodes(styles, groupLabels) {
+  const list = styles || STYLE_PRESETS
+  const labels = groupLabels || STYLE_GROUP_LABELS
+  const defaults = list.filter(function (s) { return !s.value })
+  const grouped = list.filter(function (s) { return !!s.value })
+  const map = {}
+  grouped.forEach(function (s) {
+    const group = s.group || 'utility'
+    if (!map[group]) map[group] = []
+    map[group].push(s)
+  })
+  const order = Object.keys(STYLE_GROUP_LABELS).concat(Object.keys(map).filter(function (g) { return !Object.hasOwn(STYLE_GROUP_LABELS, g) }))
+  const nodes = defaults.map(function (s) { return h('option', { key: 'default:' + s.value, value: s.value }, s.label) })
+  order.forEach(function (g) {
+    if (!map[g] || !map[g].length) return
+    nodes.push(h('optgroup', { key: g, label: labels[g] || g }, map[g].map(function (s) {
+      return h('option', { key: s.value, value: s.value }, s.label)
+    })))
+  })
+  return nodes
+}
+
+const ICONS = {
+  sparkles: '<path d="M12 3l1.7 5 5 1.7-5 1.7L12 16l-1.7-4.6-5-1.7 5-1.7L12 3z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2z"/>',
+  edit: '<path d="M4 20h4l11-11-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+  shirt: '<path d="M8 4l4 3 4-3 4 3-2.5 3.5L16 9v11H8V9l-1.5 1.5L4 7l4-3z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  pose: '<circle cx="12" cy="5" r="2"/><path d="M12 8v6l-4 5M12 14l4 5M8 11l4 1 4-1"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.4-1-2-1-3 0-1.2 1-2 2.4-2H18a3 3 0 0 0 3-3c0-4-4.2-8-9-8z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7l2.8-2.8.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/>',
+  upload: '<path d="M12 16V4m0 0L7 9m5-5l5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 15l-4.5-4.5L8 19"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.4L4 8m0-4v4h4M4 13a8 8 0 0 0 14.6 4.4L20 16m0 4v-4h-4"/>',
+  check: '<path d="M5 12l4.5 4.5L19 7"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>',
+  star: '<path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1L3.2 9.4l6.1-.9L12 3z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  download: '<path d="M12 4v12m0 0l-4-4m4 4l4-4"/><path d="M4 20h16"/>',
+  tasks: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  expand: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>',
+  send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"/><path d="M8 9h8M8 13h5"/>',
+}
+
+function Icon(props) {
+  const name = props && props.name ? props.name : 'image'
+  const size = props && props.size ? props.size : 16
+  const inner = ICONS[name] || ICONS.image
+  return h('svg', {
+    width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+    stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+    className: props && props.className ? props.className : undefined,
+    'aria-hidden': true, style: { flexShrink: 0 },
+  }, h('g', { dangerouslySetInnerHTML: { __html: inner } }))
+}
+
+function Img(props) {
+  const url = useBlobUrl(props.path || '')
+  const style = Object.assign({}, props.style || {})
+  if (!url) {
+    return h('div', {
+      className: cx('iwb-img-ph', props.className),
+      style: style,
+      title: props.alt || '',
+    }, h(Icon, { name: 'image', size: 18 }))
+  }
+  return h('img', {
+    src: url,
+    alt: props.alt || '',
+    className: cx('iwb-img', props.className),
+    style: style,
+    onClick: props.onClick,
+    draggable: false,
+  })
+}
+
+function Field(props) {
+  return h('label', { className: 'iwb-field' }, [
+    h('span', { key: 'l', className: 'iwb-field-label' }, props.label),
+    props.children,
+    props.hint ? h('span', { key: 'h', className: 'iwb-field-hint' }, props.hint) : null,
+  ])
+}
+
+function SearchInput(props) {
+  const value = props.value == null ? '' : String(props.value)
+  return h('div', { className: cx('iwb-search-box', props.className) }, [
+    h(Icon, { key: 'i', name: 'search', size: 14 }),
+    h('input', {
+      key: 'in', type: 'text', className: 'iwb-input small iwb-search-input',
+      value: value, placeholder: props.placeholder || '搜索',
+      'aria-label': props.placeholder || '搜索',
+      onChange: props.onChange,
+    }),
+    value ? h('button', {
+      key: 'x', type: 'button', className: 'iwb-search-clear',
+      title: '清空搜索', 'aria-label': '清空搜索',
+      onClick: function () { if (props.onClear) props.onClear() },
+    }, h(Icon, { name: 'x', size: 12 })) : null,
+  ])
+}
+
+function useStableCallback(fn) {
+  const ref = useRef(fn)
+  ref.current = fn
+  return useCallback(function () { return ref.current.apply(this, arguments) }, [])
+}
+
+function useDialogA11y(active, onClose, ref) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(function () {
+    if (!active) return undefined
+    const node = ref && ref.current
+    const previous = document.activeElement
+    function focusables() {
+      if (!node) return []
+      return Array.from(node.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) { return !el.disabled && el.getAttribute('aria-hidden') !== 'true' && el.offsetParent !== null })
+    }
+    const list = focusables()
+    if (list.length) list[0].focus()
+    else if (node && typeof node.focus === 'function') node.focus()
+    function onKeyDown(ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        if (typeof closeRef.current === 'function') closeRef.current()
+        return
+      }
+      if (ev.key !== 'Tab') return
+      const items = focusables()
+      if (!items.length) { ev.preventDefault(); return }
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus() }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return function () {
+      document.removeEventListener('keydown', onKeyDown)
+      if (previous && typeof previous.focus === 'function') {
+        try { previous.focus() } catch (e) { /* ignore */ }
+      }
+    }
+  }, [active, ref])
+}
+
+function useGenerateConfirm() {
+  const [request, setRequest] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const requestRef = useRef(null)
+  const busyRef = useRef(false)
+  const mountedRef = useRef(true)
+  useEffect(function () {
+    mountedRef.current = true
+    return function () { mountedRef.current = false }
+  }, [])
+  const open = useCallback(function (next) {
+    requestRef.current = next || null
+    setError('')
+    setBusy(false)
+    busyRef.current = false
+    setRequest(next || null)
+  }, [])
+  const cancel = useCallback(function () {
+    if (busyRef.current || !requestRef.current) return
+    const current = requestRef.current
+    requestRef.current = null
+    setRequest(null)
+    setError('')
+    if (typeof current.onCancel === 'function') {
+      try { current.onCancel() } catch (e) { /* 取消回调不应阻塞关闭弹窗 */ }
+    }
+  }, [])
+  const confirm = useCallback(async function () {
+    if (busyRef.current || !requestRef.current) return
+    const current = requestRef.current
+    busyRef.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await current.onConfirm(current.confirmToken)
+      if (!mountedRef.current) return
+      requestRef.current = null
+      setRequest(null)
+    } catch (e) {
+      if (mountedRef.current) setError(String((e && e.message) || e))
+    } finally {
+      busyRef.current = false
+      if (mountedRef.current) setBusy(false)
+    }
+  }, [])
+  return { request: request, busy: busy, error: error, open: open, cancel: cancel, confirm: confirm }
+}
+
+export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, useStableCallback, useDialogA11y, useGenerateConfirm }
