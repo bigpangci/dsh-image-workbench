@@ -32,7 +32,11 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **生成前二次确认**：创作台生成、历史重试、角色参考图、角色一致性测试、素材 AI 提取在点击后都会先展示本次实际发送给模型的提示词与参数（精简提示词 + 可展开完整提示词 + 参考图），确认后才提交任务；服务端用一次性确认令牌绑定会话级轻量参数（参考图只存引用，不存 base64），确认时重建计划并校验提示词与模型未变化，取消、关闭、令牌过期或素材变化都不会调用模型
 - **任务提示词留存**：后台任务记录保存 `prompt / fullPrompt / apiPrompt / prompts`（一致性测试含每个场景的完整提示词），任务中心可展开查看；历史记录点击提示词可查看本次执行提示词；重试会保留原记录的自定义自动要求
 - **任务记录持久化**：任务快照写入 `workbench/tasks.jsonl`，保留最近 200 条；`/jobs` 合并当前进程任务与历史任务，插件重启后任务中心仍可查看旧任务、提示词和错误信息，重启时遗留的运行中任务会自动标记为已中断；点击已完成的生成任务可直接打开结果图
-- **Agent 生图二次确认**：设置 → 默认生成参数可开启「Agent 生图二次确认」；开启后对话里的 `image_generate` 首次调用只返回实际提示词、参数与一次性 `confirmToken`，不调用模型；用户确认后再次调用并传入 `confirmToken` 才会生成；对话工具生成同样写入历史与持久任务记录，出图卡片展示实际发送提示词。默认关闭，保持 Agent 直接生成
+- **Agent 生图二次确认**：设置 → 默认生成参数可开启「Agent 生图二次确认」；开启后 `image_generate`、`role_manage`（generate / consistency）、`asset_manage`（extract）与 `image_batch_generate` 首次调用只返回实际提示词、参数与一次性 `confirmToken`，不调用模型；用户确认后再次调用并传入 `confirmToken` 才会执行；所有工具生成写入历史与持久任务记录，出图卡片展示实际发送提示词。默认关闭，保持 Agent 直接生成
+- **Agent 写操作工具**：新增 `role_manage`（角色列表 / 详情 / 创建 / 更新 / 收藏 / 生成头像·全身·表情·转面板 / 一致性测试 / 历史结果设为参考图 / 回滚）、`asset_manage`（从历史结果或上传源 AI 提取素材 / 保存历史记录到素材库 / 标记素材使用）、`image_batch_generate`（1–8 项批量生图，返回 jobId 由任务中心追踪）与 `workbench_context`（读取当前工作台上下文）；角色生成与一致性测试默认等待完成并返回结果，可传 `wait:false` 只返回 jobId
+- **工作台上下文同步与 DSH 原生输入桥**：创作台/素材库/角色库会把当前模式、提示词、参考图摘要、选中角色与最近结果同步到 `/context`，供 Agent 读取；「带入对话」优先使用 DSH 正式的 `uiWorkspace` / `sessions` / `conversation.input` 草案接口（`setDraft`、`createDrafts` + `addAttachments`，或在无当前会话时用 `startSession` 初始化草稿），不可用时才回退到原有 DOM 填充桥
+- **角色一致性工作流**：支持自定义测试场景（每行一个，最多 3 个）、单张测试图独立评分 / 问题标签 / 备注、根据标签给出修正建议、测试结果绑定角色版本、以及「重跑本场景」「重跑失败/低分」合并保留其他场景结果；总体分为已评分场景的平均分
+- **完整备份包含任务记录**：完整版 ZIP 导出/导入包含 `tasks.jsonl`，导入时按任务 id 合并并保护已有较新任务；`/jobs` 与 `/job` 重启后仍可查询
 - **AI 辅助提示词**：创作台提示词右上角「AI 优化 / AI 帮写」调用 DSH 当前默认对话模型（`ctx.llm` + `agentDefaultModel`，不需要额外配置文本模型 Key），结合创作模式、自动要求、画风、画幅与参考图说明生成建议；支持替换、追加、换一版，用户描述为空时直接起草首版提示词；模型不可用或超时会在面板内给出明确提示
 - **多 Provider 配置抽象**：Provider 通过 registry 注册并声明 `configDefaults` / `configLimits` / `capabilities` / `description`；配置以 `activeProvider` + 每个 Provider 独立配置保存；`/config` 返回 Provider 列表，设置页按列表动态渲染 Provider 选择器与字段；其他 Provider 可共用统一生成队列、历史、预算与存储体系
 - **Seedream 5.5 Provider**
@@ -43,7 +47,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
   - 透明背景必须 PNG 校验
 - **界面与无障碍**：创作台子列表与历史卡片使用 `React.memo`，事件回调使用稳定引用，避免输入提示词时重复渲染素材/历史列表；弹窗支持角色语义、`aria-modal`、标题关联、焦点陷阱、Esc 关闭和关闭后焦点恢复；支持 `:focus-visible` 与 `prefers-reduced-motion`；按 DSH 主题状态自动切换浅色 / 深色配色
 - **历史记录**：结果保存到 `~/.dsh/image-studio/outputs/YYYY-MM/<id>.png`，支持「用于修改」把结果放回原图槽位、复用参数（提示词/模式/画幅/分辨率）、搜索、收藏、删除（图片移入 `.trash/history`）、失败/取消记录一键重试；生成请求会把参考图来源与完整/实际提示词写入历史，重试保留自定义自动要求；历史使用内存索引按文件签名失效，并在追加墓碑/旧 patch 过多时自动压缩 JSONL
-- **角色生成任务**：角色头像 / 全身图 / 表情 / 转面板 / 一致性测试都通过统一后台队列执行，返回 `jobId`，前端轮询显示阶段并支持取消；一致性测试两张图受并发队列限制，全部完成后再写回角色版本
+- **角色生成任务**：角色头像 / 全身图 / 表情 / 转面板 / 一致性测试都通过统一后台队列执行，返回 `jobId`，前端轮询显示阶段并支持取消；一致性测试按场景逐张生成，全部完成后写回角色版本并可逐张评分 / 重跑
 - **聊天工具**：`image_generate`（支持 `mode / aspect / resolution / style / references / extra_images`，references 支持本地素材与角色库 `{ type: 'role', roleId, refId? }`）+ `image_library`（服饰/发型/姿势/场景/道具及旧人物分类）+ `role_library`；聊天里注册 `image_generate` 出图卡片
 
 ## 安装
@@ -162,7 +166,7 @@ npm test                  # node:test，含 mock Ark HTTP 服务
 npm run check             # node --check lib/client.js
 ```
 
-单元/集成测试覆盖（共 93 项）：
+单元/集成测试覆盖（共 98 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -185,6 +189,8 @@ npm run check             # node --check lib/client.js
 - 提示词透明化与 AI 辅助：自动要求覆盖 / 清空 / 恢复默认、角色补充要求、角色自动提示词查看与 HTTP 状态；提示词 AI 辅助的状态检测、上下文组装、JSON / 代码块解析、空描述起草、换一版、模型失败与 HTTP 接口
 - 生成前二次确认：workbench / 角色参考图 / 角色一致性 / 素材提取 / 历史重试的预览提示词、确认令牌一次性与类型校验、未确认拒绝、任务记录保留完整与实际提示词、历史记录保留提示词与重试自定义要求；确认令牌仅保存引用不保存 base64、角色/模型变化后拒绝旧确认
 - 持久任务与 Agent 确认：`tasks.jsonl` 快照保存与中断恢复、`/jobs` / `/job` 历史任务补齐、工具生图任务记录、`agentConfirmBeforeGenerate` 两阶段确认与一次性令牌
+- Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
+- 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 
 ## 阶段记录
 
@@ -210,6 +216,7 @@ npm run check             # node --check lib/client.js
 - M25：提示词透明化与 AI 辅助——自动要求支持查看 / 修改 / 清空 / 恢复默认；角色生成支持补充要求与查看默认提示词；新增 `lib/prompt-assist.js` 与 `POST /api/image-workbench/prompt/assist`，通过 DSH 默认对话模型生成提示词建议（替换 / 追加 / 换一版 / 空描述起草）；新增 4 项测试（共 85 项）
 - M26：生成前二次确认与任务提示词留存——新增 `lib/confirmations.js` 一次性确认令牌与 `/workbench/generate/preview`、`/roles/:id/generate/preview`、`/roles/:id/consistency/preview`、`/library/extract/preview`、`/history/:id/retry/preview`；所有生成入口先展示实际发送提示词 / 参数 / 参考图，确认后才启动任务；任务中心与历史记录可查看执行提示词，角色一致性结果与重试保留完整提示词；新增 3 项测试（共 88 项）
 - M27：任务持久化与 Agent 确认——新增 `lib/tasks.js` 持久任务日志（最近 200 条、中断恢复），任务中心与 `/jobs` / `/job` 合并历史任务；确认令牌改为保存轻量引用并在确认时重建校验提示词/模型；新增 `image_generate` 的 `agentConfirmBeforeGenerate` 两阶段确认策略与对话任务记录；新增 5 项测试（共 93 项）
+- M28：Agent 写操作与一致性工作流——新增 `role_manage` / `asset_manage` / `image_batch_generate` / `workbench_context` 与工作台上下文同步；「带入对话」优先走 DSH 原生草案与附件接口；角色一致性支持自定义场景、逐张评分/问题标签/建议、版本记录与合并重跑；完整备份包含任务记录；新增 5 项测试（共 98 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

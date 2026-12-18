@@ -1,0 +1,303 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+
+import {
+  PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
+} from './helpers.mjs'
+import { apply } from '../lib/index.js'
+import { createHandler } from '../lib/http.js'
+import { updateConfig } from '../lib/config.js'
+import { getJob } from '../lib/engine.js'
+import { getEntry } from '../lib/library.js'
+import { previewRoleConsistency, startRoleConsistencyJob } from '../lib/role-actions.js'
+import { addRoleRef, createRole, getRole, scoreConsistencyResult } from '../lib/roles.js'
+import { listTasks, saveTask } from '../lib/tasks.js'
+
+const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+
+async function withMock(fn) {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    await fn({ dir, mock })
+  } finally {
+    await mock.close()
+    cleanupRoot(dir)
+  }
+}
+
+async function withPluginTools(fn) {
+  const tools = []
+  const effects = []
+  const ctx = {
+    credentials: null,
+    effect(fn2) { const dispose = fn2(); if (typeof dispose === 'function') effects.push(dispose) },
+    tools: { register(def) { tools.push(def); return () => {} } },
+    webServer: { register() { return () => {} } },
+    logger: { info() {}, warn() {}, error() {} },
+  }
+  try {
+    apply(ctx)
+    await fn({ tools, tool: (name) => tools.find((t) => t.name === name) })
+  } finally {
+    for (const dispose of effects.reverse()) {
+      try { dispose() } catch { /* ignore */ }
+    }
+  }
+}
+
+async function execJson(tool, args) {
+  return JSON.parse(await tool.execute(args || {}, {}))
+}
+
+async function withServer(fn) {
+  const handler = createHandler()
+  const server = createServer((req, res) => { handler(req, res) })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    await fn({ base })
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+}
+
+test('workbench context syncs through HTTP and workbench_context tool', async () => {
+  const dir = makeTempRoot()
+  try {
+    await withServer(async ({ base }) => {
+      const saved = await fetch(`${base}/api/image-workbench/context`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspace: 'create', mode: 'edit', prompt: '把背景改成海边', requirement: '保持人物不变',
+          aspect: '1:1', resolution: '2K', count: 1,
+          refs: [{ type: 'upload', role: 'base', label: '原图' }],
+          selectedRole: { id: 'role-x', name: '角色甲', appearance: '银发' },
+          recentResult: { id: 'img-x', prompt: '旧结果', files: ['2026-01/x.png'] },
+        }),
+      }).then((r) => r.json())
+      assert.equal(saved.ok, true)
+      assert.equal(saved.context.prompt, '把背景改成海边')
+      assert.equal(saved.context.selectedRole.name, '角色甲')
+      const got = await fetch(`${base}/api/image-workbench/context`).then((r) => r.json())
+      assert.equal(got.context.mode, 'edit')
+      assert.equal(got.context.refs[0].label, '原图')
+    })
+    await withPluginTools(async ({ tool }) => {
+      const names = ['role_manage', 'asset_manage', 'image_batch_generate', 'workbench_context', 'image_generate'].map((n) => tool(n) && tool(n).name)
+      assert.deepEqual(names, ['role_manage', 'asset_manage', 'image_batch_generate', 'workbench_context', 'image_generate'])
+      const text = await tool('workbench_context').execute({}, {})
+      assert.match(text, /把背景改成海边/)
+      assert.match(text, /角色甲/)
+      assert.match(text, /旧结果/)
+    })
+  } finally {
+    cleanupRoot(dir)
+  }
+})
+
+test('agent role, asset, and batch tools operate end to end', async () => {
+  await withMock(async ({ mock }) => {
+    await withPluginTools(async ({ tool }) => {
+  const roleManage = tool('role_manage')
+  const assetManage = tool('asset_manage')
+  const batchTool = tool('image_batch_generate')
+
+  const created = await execJson(roleManage, {
+    action: 'create',
+    patch: { name: '工具角色', appearance: '银发红瞳的少女', face: '鹅蛋脸', fixed: '红瞳不可改变' },
+  })
+  assert.equal(created.ok, true)
+  const roleId = created.role.id
+
+  const updated = await execJson(roleManage, { action: 'update', id: roleId, patch: { hair: '银白长发' }, note: '补充发型' })
+  assert.equal(updated.role.hair, '银白长发')
+  const listed = await execJson(roleManage, { action: 'list', query: '工具角色' })
+  assert.ok(listed.roles.some((r) => r.id === roleId))
+
+  const generated = await execJson(roleManage, { action: 'generate', id: roleId, kind: 'portrait' })
+  assert.equal(generated.ok, true)
+  assert.equal(generated.role.refs.some((r) => r.label === '头像'), true)
+  assert.equal(generated.job.kind, 'role-generate')
+  assert.ok(generated.job.apiPrompt.includes('红瞳不可改变'))
+  const historyId = generated.job.items[0].historyId
+  assert.ok(historyId)
+
+  const consistency = await execJson(roleManage, {
+    action: 'consistency', id: roleId, prompts: ['室内看镜头', '雨夜街道'],
+  })
+  assert.equal(consistency.ok, true)
+  assert.equal(consistency.role.consistency.results.length, 2)
+  assert.ok(consistency.role.consistency.version)
+
+  const refAdded = await execJson(roleManage, {
+    action: 'addRefFromHistory', id: roleId, historyId, label: '生成头像参考', refRole: '脸部', primary: false,
+  })
+  assert.equal(refAdded.ok, true)
+  assert.equal(refAdded.role.refs.length, 2)
+
+  const extracted = await execJson(assetManage, {
+    action: 'extract', historyId, type: 'outfit', name: '工具提取服饰', background: 'transparent',
+  })
+  assert.equal(extracted.ok, true)
+  assert.ok(extracted.entry && getEntry(extracted.entry.category, extracted.entry.id))
+
+  const saved = await execJson(assetManage, { action: 'saveHistory', historyId, category: 'poses', name: '工具保存姿势' })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.entry.category, 'poses')
+
+  const batchStarted = await execJson(batchTool, {
+    tasks: [
+      { prompt: '批量猫一', aspect: '1:1' },
+      { prompt: '批量猫二', aspect: '3:4' },
+    ],
+  })
+  assert.equal(batchStarted.ok, true)
+  assert.ok(batchStarted.jobId)
+  const batchJob = await waitForJob(getJob, batchStarted.jobId)
+  assert.equal(batchJob.status, 'done')
+  assert.equal(batchJob.kind, 'batch-generate')
+  assert.equal(batchJob.prompts.length, 2)
+  assert.equal(batchJob.items.filter((it) => it.status === 'done').length, 2)
+  assert.equal(mock.requests.length, 1 + 2 + 1 + 2)
+  assert.ok(listTasks(50).some((task) => task.id === batchStarted.jobId && task.prompts.length === 2))
+    })
+  })
+})
+
+test('agent confirmation policy applies to role, asset, and batch tools', async () => {
+  await withMock(async ({ mock }) => {
+    await withPluginTools(async ({ tool }) => {
+  updateConfig({ defaults: { agentConfirmBeforeGenerate: true } })
+  const roleManage = tool('role_manage')
+  const assetManage = tool('asset_manage')
+  const batchTool = tool('image_batch_generate')
+
+  const created = await execJson(roleManage, { action: 'create', patch: { name: '确认工具角色', appearance: '黑发少女' } })
+  const roleId = created.role.id
+
+  const pendingRole = await execJson(roleManage, { action: 'generate', id: roleId, kind: 'portrait' })
+  assert.equal(pendingRole.requiresConfirmation, true)
+  assert.ok(pendingRole.confirmToken)
+  assert.ok(pendingRole.apiPrompt.includes('黑发少女'))
+  assert.equal(mock.requests.length, 0)
+  const roleDone = await execJson(roleManage, { action: 'generate', id: roleId, kind: 'portrait', confirmToken: pendingRole.confirmToken })
+  assert.equal(roleDone.ok, true)
+  assert.equal(mock.requests.length, 1)
+  const historyId = roleDone.job.items[0].historyId
+
+  const pendingAsset = await execJson(assetManage, { action: 'extract', historyId, type: 'outfit' })
+  assert.equal(pendingAsset.requiresConfirmation, true)
+  assert.ok(pendingAsset.confirmToken)
+  assert.equal(mock.requests.length, 1)
+  const assetDone = await execJson(assetManage, { action: 'extract', historyId, type: 'outfit', confirmToken: pendingAsset.confirmToken })
+  assert.equal(assetDone.ok, true)
+  assert.equal(mock.requests.length, 2)
+
+  const tasks = [{ prompt: '批量确认一' }, { prompt: '批量确认二' }]
+  const pendingBatch = await execJson(batchTool, { tasks })
+  assert.equal(pendingBatch.requiresConfirmation, true)
+  assert.equal(pendingBatch.prompts.length, 2)
+  assert.equal(mock.requests.length, 2)
+  const batchDone = await execJson(batchTool, { tasks, confirmToken: pendingBatch.confirmToken, wait: true })
+  assert.equal(batchDone.ok, true)
+  assert.equal(batchDone.job.kind, 'batch-generate')
+  assert.equal(batchDone.job.status, 'done')
+  assert.equal(mock.requests.length, 4)
+
+  const batchAgain = await execJson(batchTool, { tasks, confirmToken: pendingBatch.confirmToken })
+  assert.equal(batchAgain.ok, false)
+  assert.match(batchAgain.error, /过期|不存在/)
+    })
+  })
+})
+
+test('consistency workflow supports custom scenes, per-image scoring, version tracking and merge rerun', async () => {
+  await withMock(async () => {
+    const role = createRole({ name: '评分角色', appearance: '银发少女', fixed: '银发不可改变' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+
+    const prep = previewRoleConsistency(role.id, { prompts: ['室内看镜头', '雨夜街道'] })
+    assert.equal(prep.preview.count, 2)
+    assert.ok(prep.preview.roleVersion)
+    const started = startRoleConsistencyJob(role.id, { prepared: prep.prep })
+    const job = await waitForJob(getJob, started.jobId)
+    assert.equal(job.status, 'done')
+    let after = getRole(role.id)
+    assert.equal(after.consistency.results.length, 2)
+    assert.equal(after.consistency.version, prep.preview.roleVersion)
+    assert.equal(after.consistency.results.every((r) => r.score === null && Array.isArray(r.problems)), true)
+
+    after = scoreConsistencyResult(role.id, {
+      index: 0, score: 82, problems: ['脸型漂移', '发型变化'], note: '脸部略漂移',
+    })
+    assert.equal(after.consistency.score, 82)
+    assert.equal(after.consistency.results[0].score, 82)
+    assert.deepEqual(after.consistency.results[0].problems, ['脸型漂移', '发型变化'])
+    assert.equal(after.consistency.results[0].note, '脸部略漂移')
+
+    await withServer(async ({ base }) => {
+      const res = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/consistency/result`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ historyId: after.consistency.results[1].historyId, score: 38, problems: ['服装变化'], note: '服装变了' }),
+      }).then((r) => r.json())
+      assert.equal(res.ok, true)
+      assert.equal(res.role.consistency.score, 60)
+      assert.equal(res.role.consistency.results[1].score, 38)
+    })
+
+    const rerun = previewRoleConsistency(role.id, { prompts: ['新场景：海边奔跑'], merge: true })
+    const rerunStarted = startRoleConsistencyJob(role.id, { prepared: rerun.prep })
+    const rerunJob = await waitForJob(getJob, rerunStarted.jobId)
+    assert.equal(rerunJob.status, 'done')
+    after = getRole(role.id)
+    assert.equal(after.consistency.results.length, 3)
+    assert.equal(after.consistency.results[0].score, 82)
+    assert.equal(after.consistency.results[1].score, 38)
+    assert.equal(after.consistency.results[2].prompt, '新场景：海边奔跑')
+    assert.equal(after.consistency.results[2].score, null)
+    assert.equal(after.consistency.score, 60)
+    assert.match(after.consistency.note, /重新生成 1 张/)
+  })
+})
+
+test('full backup exports and restores persistent task records', async () => {
+  const dir1 = makeTempRoot()
+  let zip = null
+  try {
+    saveTask({
+      id: 'task-backup-1', kind: 'generate', mode: 'free', status: 'done', stage: '完成',
+      createdAt: Date.now() - 1000, finishedAt: Date.now(), prompt: '备份任务提示词',
+      fullPrompt: '完整备份提示词', apiPrompt: '实际备份提示词',
+      prompts: [{ index: 0, prompt: '备份任务提示词', fullPrompt: '完整备份提示词', apiPrompt: '实际备份提示词' }],
+      items: [{ index: 0, historyId: 'img-backup-1', status: 'done', filePath: '', error: '', result: null }],
+    })
+    await withServer(async ({ base }) => {
+      const res = await fetch(`${base}/api/image-workbench/backup/export?full=1`)
+      assert.equal(res.status, 200)
+      zip = Buffer.from(await res.arrayBuffer())
+    })
+  } finally {
+    cleanupRoot(dir1)
+  }
+  assert.ok(zip)
+  const dir2 = makeTempRoot()
+  try {
+    await withServer(async ({ base }) => {
+      const imported = await fetch(`${base}/api/image-workbench/backup/import`, {
+        method: 'POST', headers: { 'content-type': 'application/zip' }, body: zip,
+      }).then((r) => r.json())
+      assert.equal(imported.ok, true)
+      assert.ok(imported.tasksImported >= 1)
+      const task = await fetch(`${base}/api/image-workbench/job?id=task-backup-1`).then((r) => r.json())
+      assert.equal(task.id, 'task-backup-1')
+      assert.equal(task.prompt, '备份任务提示词')
+      assert.equal(task.apiPrompt, '实际备份提示词')
+      assert.ok(listTasks(20).some((row) => row.id === 'task-backup-1'))
+    })
+  } finally {
+    cleanupRoot(dir2)
+  }
+})
