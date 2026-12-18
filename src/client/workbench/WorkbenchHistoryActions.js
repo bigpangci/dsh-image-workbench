@@ -1,0 +1,127 @@
+// 工作台历史结果复用、收藏、删除与重试动作：从 WorkbenchPanel 拆出的闭包工厂。
+import { sessionJobKey } from '../session.js'
+import { ACTIVE_CREATE_JOB_KEY, apiDelete, apiPost, taskStore, writeStoredJob } from '../shared/api.js'
+import { FALLBACK_MODES } from '../shared/constants.js'
+import { historyImagePath } from '../shared/paths.js'
+
+export function createWorkbenchHistoryActions(ctx) {
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast } = ctx
+  function reuseRecord(record) {
+    if (!record || !record.files || !record.files[0]) return
+    if (mode !== 'edit' || editKind !== 'edit') {
+      setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
+      const def = findModeDef(modes, 'edit')
+      setEditKind('edit')
+      setMode('edit')
+      setPrompt(drafts.edit !== undefined ? drafts.edit : (def.prompt || ''))
+      setStyle('')
+    }
+    const ref = {
+      uid: 'history:' + record.id + ':0',
+      type: 'history',
+      historyId: record.id,
+      index: 0,
+      name: '上一轮生成结果',
+      label: '上一轮结果',
+      path: historyImagePath(record.id, 0),
+    }
+    setSlots(function (prev) { return Object.assign({}, prev, { base: [Object.assign({}, ref, { role: 'base' })] }) })
+    setTargetSlot('base')
+    showToast('已放入「原图」槽位，可以继续修改', 'success')
+  }
+
+  async function toggleHistoryFavorite(record) {
+    if (!record) return
+    try {
+      const res = await apiPost('/history/' + encodeURIComponent(record.id) + '/favorite', { favorite: !record.favorite })
+      const updated = res && res.record
+      if (updated) {
+        setHistoryView(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, updated) : x }) })
+        setHistory(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, updated) : x }) })
+        if (historyFavOnly && !updated.favorite) refreshHistory()
+      } else {
+        refreshHistory()
+      }
+      showToast(updated && updated.favorite ? '已收藏这条生成记录' : '已取消收藏', 'success')
+    } catch (e) {
+      showToast('操作失败：' + String(e.message || e), 'error')
+    }
+  }
+
+  async function deleteHistoryRecord(record) {
+    if (!record) return
+    try {
+      await apiDelete('/history/' + encodeURIComponent(record.id))
+      setHistory(function (prev) { return prev.filter(function (x) { return x.id !== record.id }) })
+      await refreshHistory()
+      showToast('已删除历史记录，图片已移入回收站', 'success')
+    } catch (e) {
+      showToast('删除失败：' + String(e.message || e), 'error')
+    }
+  }
+
+  function reuseParams(record) {
+    if (!record) return
+    const rawMode = record.mode === 'style' ? 'style' : (record.mode || 'free')
+    const nextMode = rawMode === 'style' ? 'edit' : (FALLBACK_MODES[rawMode] ? rawMode : 'free')
+    setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
+    setEditKind(rawMode === 'style' ? 'style' : 'edit')
+    setMode(nextMode)
+    setPrompt(record.prompt || '')
+    setStyle(record.style || '')
+    setRequirementEdits(function (prev) {
+      const next = Object.assign({}, prev)
+      if (record.requirement !== undefined) next[rawMode] = record.requirement || ''
+      else delete next[rawMode]
+      return next
+    })
+    if (record.aspect && aspects.indexOf(record.aspect) >= 0) setAspect(record.aspect)
+    if (record.resolution && resolutions.indexOf(record.resolution) >= 0) setResolution(record.resolution)
+    setTransparent(record.background === 'transparent' && options.supportsTransparent !== false)
+    setWorkspace('create')
+    showToast(record.refs && record.refs.length ? '已复用参数；参考图需要重新选择' : '已复用提示词与参数', 'success')
+  }
+
+  async function retryHistoryRecord(record) {
+    if (!record) return
+    if (job && (job.status === 'running' || job.status === 'submitting')) {
+      showToast('已有生成任务进行中，请稍候', 'error')
+      return
+    }
+    setJob({ id: '', status: 'submitting', stage: '准备重试提示词…', items: [], count: 1 })
+    try {
+      const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', { sessionId: activeSessionId })
+      if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
+      setJob(null)
+      genConfirm.open({
+        title: '确认重试任务',
+        subtitle: '将使用保存的参数与提示词重新生成，请核对本次执行的提示词',
+        preview: previewRes.preview,
+        confirmToken: previewRes.confirmToken,
+        confirmLabel: '确认重试',
+        note: '重试会重新调用模型生成 1 张图片，可能产生费用。',
+        onCancel: function () { setJob(null); taskStore.set('create', null) },
+        onConfirm: async function (token) {
+          setJob({ id: '', status: 'submitting', stage: '提交重试任务…', items: [], count: 1 })
+          try {
+            const r = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry', { confirmToken: token, sessionId: activeSessionId })
+            if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
+            writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, activeSessionId), { jobId: r.jobId, count: 1, savedAt: Date.now() })
+            setJob({ id: r.jobId, status: 'running', stage: '重试中…', items: [], count: 1 })
+            taskStore.set('create', { id: r.jobId, status: 'running', stage: '重试中…', count: 1, sessionId: activeSessionId })
+            showToast('已提交重试任务', 'info')
+          } catch (e) {
+            setJob(null)
+            taskStore.set('create', null)
+            throw e
+          }
+        },
+      })
+    } catch (e) {
+      setJob(null)
+      taskStore.set('create', null)
+      showToast('重试准备失败：' + String((e && e.message) || e), 'error')
+    }
+  }
+  return { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord }
+}

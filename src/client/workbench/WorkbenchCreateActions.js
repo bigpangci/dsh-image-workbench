@@ -1,0 +1,214 @@
+// 工作台参考选择、对话带入与生成动作：从 WorkbenchPanel 拆出的闭包工厂。
+import { requestFillChat, sessionJobKey } from '../session.js'
+import { ACTIVE_CREATE_JOB_KEY, apiPost, prepareReferenceDataUrl, taskStore, writeStoredJob } from '../shared/api.js'
+import { slotLabel } from '../shared/format.js'
+import { galRefDescription } from '../shared/gallery.js'
+import { historyImagePath, libraryPath } from '../shared/paths.js'
+import { refPayload } from '../shared/slots.js'
+
+export function createWorkbenchCreateActions(ctx) {
+  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
+  function pickHistoryEntry(record, index) {
+    if (!record || !record.files || !record.files[index]) {
+      showToast('这条生成结果没有可用图片', 'error')
+      return
+    }
+    const prompt = String(record.prompt || '').trim()
+    const ref = {
+      uid: 'history:' + record.id + ':' + index,
+      type: 'history',
+      historyId: record.id,
+      index: index,
+      name: prompt ? (prompt.length > 26 ? prompt.slice(0, 26) + '…' : prompt) : ('生成结果 ' + (index + 1)),
+      label: '生成结果 ' + (index + 1),
+      description: prompt,
+      path: historyImagePath(record.id, index),
+    }
+    addRef(targetSlot, ref)
+    showToast('已加入「' + slotLabel(targetSlot) + '」槽位', 'success')
+  }
+
+  function markLibraryUsed(category, id) {
+    if (!category || !id) return
+    apiPost('/library/' + encodeURIComponent(category) + '/' + encodeURIComponent(id) + '/use', {}).catch(function () { /* 使用记录不影响主流程 */ })
+  }
+
+  function pickEntry(entry) {
+    const slot = targetSlot
+    const ref = {
+      uid: 'library:' + entry.category + ':' + entry.id,
+      type: 'library',
+      category: entry.category,
+      id: entry.id,
+      file: entry.cover || (entry.images && entry.images[0] && entry.images[0].file) || '',
+      name: entry.name,
+      label: entry.name,
+      description: entry.description || '',
+      path: libraryPath(entry),
+    }
+    addRef(slot, ref)
+    markLibraryUsed(entry.category, entry.id)
+  }
+
+  function useLibraryEntry(entry) {
+    if (!entry) return
+    const uid = 'library:' + entry.category + ':' + entry.id
+    const current = slots[targetSlot] || []
+    if (current.some(function (r) { return r.uid === uid })) {
+      markLibraryUsed(entry.category, entry.id)
+      setWorkspace('create')
+      showToast('该素材已在「' + slotLabel(targetSlot) + '」槽位', 'info')
+      return
+    }
+    pickEntry(entry)
+    setWorkspace('create')
+    showToast('已加入「' + slotLabel(targetSlot) + '」槽位', 'success')
+  }
+
+  async function pickGallery(item, dataUrl, fileName) {
+    try {
+      const r = await apiPost('/upload-ref', { name: fileName, dataUrl: dataUrl })
+      const slot = targetSlot
+      const ref = {
+        uid: 'upload:' + r.ref.id,
+        type: 'upload',
+        tmpId: r.ref.id,
+        name: item.title || fileName,
+        label: item.title || '在线参考',
+        description: galRefDescription(item),
+        path: r.ref.urlPath,
+        online: true,
+      }
+      addRef(slot, ref)
+      showToast('已加入「' + slotLabel(slot) + '」槽位（在线参考仅作临时使用）', 'success')
+    } catch (e) {
+      showToast('添加在线参考失败：' + String(e.message || e), 'error')
+    }
+  }
+
+  function startFillChat(pending) {
+    if (!pending || (!String(pending.text || '').trim() && !(pending.fileSpecs && pending.fileSpecs.length))) {
+      showToast('先填写提示词或添加参考图', 'error')
+      return
+    }
+    if (typeof openConversation !== 'function') {
+      showToast('当前环境无法切换对话面板，请手动复制提示词', 'error')
+      return
+    }
+    requestFillChat(pending, openConversation)
+  }
+
+  function fillCurrentToChat() {
+    const specs = activeRefs.filter(function (r) { return r.path }).map(function (r, i) {
+      return { path: r.path, name: (r.role || 'ref') + '-' + (i + 1) + '-' + (r.name || 'image') }
+    })
+    const text = (composition && composition.fullPrompt) || prompt || ''
+    startFillChat({ text: text, fileSpecs: specs })
+  }
+
+  function fillRecordToChat(record) {
+    if (!record) return
+    const specs = record.files && record.files[0]
+      ? [{ path: historyImagePath(record.id, 0), name: 'result-' + String(record.id).slice(-8) }]
+      : []
+    const text = record.fullPrompt || record.apiPrompt || record.prompt || ''
+    startFillChat({ text: text, fileSpecs: specs })
+  }
+
+  async function uploadFiles(files, forcedSlot) {
+    const list = files || []
+    if (!list.length) return
+    const slot = forcedSlot || targetSlot
+    setUploading(true)
+    let added = 0
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i]
+        if (!/^image\//.test(file.type)) { showToast('只支持图片文件', 'error'); continue }
+        if (file.size > 30 * 1024 * 1024) { showToast('单张图片不能超过 30MB：' + file.name, 'error'); continue }
+        try {
+          const dataUrl = await prepareReferenceDataUrl(file)
+          const r = await apiPost('/upload-ref', { name: file.name, dataUrl: dataUrl })
+          const ref = {
+            uid: 'upload:' + r.ref.id,
+            type: 'upload',
+            tmpId: r.ref.id,
+            name: r.ref.name,
+            label: r.ref.name,
+            path: r.ref.urlPath,
+          }
+          addRef(slot, ref)
+          added++
+        } catch (e) {
+          showToast('上传失败：' + String(e.message || e), 'error')
+        }
+      }
+      if (added) showToast('已添加 ' + added + ' 张参考图到「' + slotLabel(slot) + '」', 'success')
+    } finally { setUploading(false) }
+  }
+
+  async function generate() {
+    if (job && (job.status === 'running' || job.status === 'submitting')) return
+    const validation = composition && composition.validation
+    if (!validation || !validation.ok) {
+      showToast((validation && validation.errors && validation.errors[0]) || '请先补全提示词与必填参考图', 'error')
+      return
+    }
+    const payload = {
+      sessionId: activeSessionId,
+      mode: effectiveMode,
+      prompt: prompt,
+      requirement: requirement,
+      style: style,
+      projectId: projectId,
+      aspect: aspect,
+      resolution: resolution,
+      count: count,
+      background: transparent ? 'transparent' : (defaults.background || 'opaque'),
+      watermark: defaults.watermark !== false,
+      refs: activeRefs.map(refPayload),
+    }
+    setJob({ id: '', status: 'submitting', stage: '准备执行提示词…', items: [], count: count })
+    try {
+      const previewRes = await apiPost('/workbench/generate/preview', payload)
+      if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
+      setJob(null)
+      genConfirm.open({
+        title: '确认本次生成',
+        subtitle: '请核对将发送给模型的提示词与参数，确认后才会提交任务',
+        preview: previewRes.preview,
+        confirmToken: previewRes.confirmToken,
+        confirmLabel: payload.count > 1 ? '确认并生成 ' + payload.count + ' 张' : '确认并生成',
+        onCancel: function () { setJob(null); taskStore.set('create', null) },
+        onConfirm: async function (token) {
+          setJob({ id: '', status: 'submitting', stage: '提交任务…', items: [], count: payload.count })
+          try {
+            const r = await apiPost('/workbench/generate', Object.assign({}, payload, { confirmToken: token }))
+            if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
+            writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, activeSessionId), { jobId: r.jobId, count: payload.count, savedAt: Date.now() })
+            const nextJob = { id: r.jobId, status: 'running', stage: '准备中…', items: [], count: payload.count }
+            setJob(nextJob)
+            taskStore.set('create', { id: r.jobId, status: 'running', stage: '准备中…', count: payload.count, sessionId: activeSessionId })
+          } catch (e) {
+            setJob(null)
+            taskStore.set('create', null)
+            throw e
+          }
+        },
+      })
+    } catch (e) {
+      setJob(null)
+      taskStore.set('create', null)
+      showToast('准备生成失败：' + String(e.message || e), 'error')
+    }
+  }
+
+  async function cancel() {
+    if (!job || !job.id) return
+    try {
+      await apiPost('/job/cancel', { id: job.id })
+      showToast('已请求取消', 'info')
+    } catch (e) { showToast(String(e.message || e), 'error') }
+  }
+  return { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, uploadFiles, generate, cancel }
+}
