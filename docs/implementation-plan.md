@@ -10,9 +10,9 @@
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M42
-- 自动化测试：151 项全部通过（`npm test`）
-- 最新一轮：M42 评图与参考图增强（A/B 对比 AI 差异分析、最佳 / 问题图标记与按建议重跑、右侧栏 AI 评图、多参考图批量理解、素材库重新提取）；M41 体验与智能辅助（主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 共享设置逻辑；参考图 AI 理解持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；生成后自动评图、批量评图队列与汇总、Agent `image_review(historyIds)`）；M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
+- 已完成里程碑：M0–M43
+- 自动化测试：155 项全部通过（`npm test`）
+- 最新一轮：M43 Agent 草稿精细编辑与全局偏好（`refOps` 增删替换参考图 / 设置主角、`preview` / `undo`、diff 与冲突提示、草稿变更 banner / 差异弹窗 / 撤销、全局偏好存储与注入）；M42 评图与参考图增强（A/B 对比 AI 差异分析、最佳 / 问题图标记与按建议重跑、右侧栏 AI 评图、多参考图批量理解、素材库重新提取）；M41 体验与智能辅助（主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 共享设置逻辑；参考图 AI 理解持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；生成后自动评图、批量评图队列与汇总、Agent `image_review(historyIds)`）；M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -214,6 +214,8 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 | `POST /api/image-workbench/history/:id/retry/preview` | 历史重试预览；传入 `prompt` 可用 AI 建议提示词覆盖并绑定到确认令牌 |
 | `POST /api/image-workbench/reference/analyze` | 单张参考图 AI 理解（支持缓存与 `force`） |
 | `POST /api/image-workbench/reference/analyze/batch` | 最多 8 张参考图批量 AI 理解并汇总（逐张复用缓存、失败隔离） |
+| `POST /api/image-workbench/context/undo` | 撤销最近一次 Agent 草稿修改并返回更新后的上下文与差异 |
+| `GET/PUT /api/image-workbench/preferences` | 读取 / 保存全局长期创作偏好 |
 | `GET /api/image-workbench/backup/export` | 导出角色库 + 素材库 + 项目 / 模板 + 脱敏配置 ZIP；`full=1` 含 outputs / history / tasks |
 | `POST /api/image-workbench/backup/import` | 导入备份 ZIP（预校验、冲突改名合并、失败回滚） |
 | `GET /api/image-workbench/state` | 初始状态、Provider 与本地概览 |
@@ -490,6 +492,16 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 素材重新提取：素材库详情「重新提取」调用参考图分析并可把名称 / 分类 / 标签 / 描述写回素材
 - 新增 `tests/batch5.test.mjs` 6 项回归测试（共 151 项）
 
+### M43：Agent 草稿精细编辑与全局偏好 — 已完成
+
+- 草稿 `refOps`：支持 `add` / `remove` / `replace` / `clear` / `set_main_role`，添加角色参考自动选择参考图，原图槽位限制一张，参考图上限 10 张
+- 差异与撤销：`updateWorkbenchDraft` 记录 `draftChange`（字段前后 / 参考图增删移动 / 冲突）与最多 8 份 `draftUndo`；`previewWorkbenchDraft` 只返回差异；`undoWorkbenchDraft` 与 `POST /context/undo` 支持连续撤销
+- 冲突提示：缺失必填 / 模式不支持槽位 / 原图多张 / 参考图超限 / 多主角 / 换装默认服饰风险
+- 前端：主工作台显示 Agent 草稿通知 banner、差异弹窗、冲突提示与一键撤销；会话加载时可从上下文恢复参考图
+- 全局偏好：`lib/preferences.js` 持久化 `defaultStyle / avoid / lighting / color / negativeFeedback`，`GET/PUT /preferences` 与 `/state` 暴露，损坏保留 `.corrupt-*`；提示词优化、灵感问答与 `workbench_context` 自动注入；默认画风用于新会话与右侧栏
+- UI：PromptPanel「记住偏好」、模型设置弹窗「全局创作偏好」、DSH 设置页「全局创作偏好」卡片与弹窗；偏好可编辑、清空
+- 新增 `tests/batch6.test.mjs` 4 项回归测试（共 155 项）
+
 ### Mask / 局部蒙版方案评估 — 暂不实施
 
 - 官方确认：Seedream 5.5 图片生成 API 当前没有独立 `mask` 参数；官方「交互编辑」采用带手绘标记/框选/箭头的图片 + 提示词，5.5 支持多轮编辑一致性、原生 RGBA 与图层拆分
@@ -499,7 +511,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 151 项）。
+- 以下测试均已包含在 `npm test` 中（当前共 155 项）。
 
 ### 单元 / 接口测试
 
@@ -575,7 +587,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ## 九、后续可选工作
 
-完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M42`）。摘要：
+完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.28.0 / M43`）。摘要：
 
 ### 已部分完成，待继续
 

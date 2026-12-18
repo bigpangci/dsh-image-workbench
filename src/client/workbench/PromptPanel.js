@@ -468,6 +468,14 @@ function PromptPanel(props) {
               h(Icon, { key: 'i', name: 'chat', size: 12 }),
               '灵感问答',
             ]),
+            h('button', {
+              key: 'pref', type: 'button', className: 'iwb-assist-trigger iwb-pref-trigger',
+              title: '记住这次调整 / 编辑全局创作偏好（默认画风、避免元素、光线、色彩、负面反馈）',
+              onClick: function () { if (props.onOpenPreferences) props.onOpenPreferences() },
+            }, [
+              h(Icon, { key: 'i', name: 'gear', size: 12 }),
+              '记住偏好',
+            ]),
           ]),
         ]),
         h('textarea', {

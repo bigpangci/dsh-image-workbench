@@ -2,9 +2,10 @@
 import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, removeRoleItemsFromSlots, roleRefToSlotItem, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
 import { FALLBACK_MODES, SLOT_ORDER } from '../shared/constants.js'
 import { activeRefsOf } from '../shared/slots.js'
+import { draftChangeTouchesRefs, draftChangeTouchesRoles, slotsFromContextRefs } from './AgentDraftRefs.js'
 
 export function createWorkbenchRoleSlots(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, resolutions, rolePlansRef, roles, setAspect, setCount, setDrafts, setEditKind, setMode, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, showToast, slots, slotsRef, targetSlot } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, showToast, slots, slotsRef, targetSlot } = ctx
   function restoreRolePlan(modeId, opts) {
     const o = opts || {}
     const targetMode = modeId || effectiveMode
@@ -80,8 +81,10 @@ export function createWorkbenchRoleSlots(ctx) {
     commitRoleSlots(function () { return next }, targetMode)
   }
 
-  function applyAgentDraft(ctx) {
+  function applyAgentDraft(ctx, opts) {
     if (!ctx || typeof ctx !== 'object') return
+    const o = opts || {}
+    const change = ctx.draftChange && typeof ctx.draftChange === 'object' ? ctx.draftChange : null
     const nextMode = ctx.mode && FALLBACK_MODES[ctx.mode] ? ctx.mode : effectiveMode
     if (nextMode !== effectiveMode) {
       setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
@@ -98,8 +101,34 @@ export function createWorkbenchRoleSlots(ctx) {
     if (Number(ctx.count) > 0) setCount(Math.max(1, Math.min(4, Number(ctx.count))))
     if (typeof ctx.transparent === 'boolean') setTransparent(ctx.transparent)
     if (typeof ctx.projectId === 'string') setProjectId(ctx.projectId)
-    if (Array.isArray(ctx.selectedRoleIds)) applySelectedRoleIds(ctx.selectedRoleIds, nextMode)
-    showToast('DSH Agent 已更新工作台草稿，请确认后生成', 'info')
+    const refsChanged = draftChangeTouchesRefs(change)
+    if (refsChanged && Array.isArray(ctx.refs)) {
+      const def = findModeDef(modes, nextMode)
+      const prevSlots = slotsRef.current || slots
+      const nextSlots = slotsFromContextRefs(ctx.refs, {
+        roles: roles,
+        currentSlots: prevSlots,
+        modeDef: def,
+        maxRefs: maxRefs,
+      })
+      slotsRef.current = nextSlots
+      setSlots(nextSlots)
+      saveRolePlanForMode(nextMode, nextSlots)
+    }
+    const rolesChanged = draftChangeTouchesRoles(change)
+    if (Array.isArray(ctx.selectedRoleIds) && !refsChanged) {
+      const currentSlots = slotsRef.current || slots
+      const hasRole = SLOT_ORDER.some(function (s) {
+        return (currentSlots[s] || []).some(function (x) { return x && x.type === 'role' })
+      })
+      if (rolesChanged || !hasRole) applySelectedRoleIds(ctx.selectedRoleIds, nextMode)
+    }
+    if (change && typeof setDraftChange === 'function') setDraftChange(change)
+    if (!o.silent) {
+      const summary = change && change.summary ? change.summary : '草稿已更新'
+      const conflictCount = change && Array.isArray(change.conflicts) ? change.conflicts.length : 0
+      showToast('DSH Agent 已更新工作台草稿：' + summary + (conflictCount ? '（' + conflictCount + ' 条冲突提示）' : ''), conflictCount ? 'info' : 'info')
+    }
   }
 
   function prepareRoleSlotsForMode(modeId, def, prevSlots) {

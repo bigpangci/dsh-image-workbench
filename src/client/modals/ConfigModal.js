@@ -3,9 +3,10 @@ import { cx } from '../shared/api.js'
 import { PROVIDER_FIELD_HINTS, PROVIDER_FIELD_LABELS, formatBytes, storageSourceLabel } from '../shared/config-model.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
-import { h, useRef } from '../shared/react.js'
+import { React, h, useRef, useState } from '../shared/react.js'
 import { Field, Icon, useDialogA11y } from '../shared/ui.js'
 import { useWorkbenchSettings } from '../workbench/useWorkbenchSettings.js'
+import { PreferencesModal } from './PreferencesModal.js'
 
 function ConfigModal(props) {
   const open = props.open
@@ -13,6 +14,7 @@ function ConfigModal(props) {
   const toast = props.toast
   const dialogRef = useRef(null)
   const backupInputRef = useRef(null)
+  const [showPreferences, setShowPreferences] = useState(false)
   const ws = useWorkbenchSettings({
     active: open,
     toast: toast,
@@ -295,24 +297,31 @@ function ConfigModal(props) {
       result ? h('div', { key: 'res', className: cx('iwb-result-banner', result.ok ? 'ok' : 'bad') }, result.message || (result.ok ? '通过' : '未通过')) : null,
     ])
 
-  return h('div', { className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget) onClose() } },
-    h('div', { className: 'iwb-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-config-title' },
-      h('div', { className: 'iwb-modal-head' }, [
-        h('div', { key: 't' }, [h('div', { key: 'a', id: 'iwb-config-title', className: 'iwb-modal-title' }, '模型设置'), h('div', { key: 'b', className: 'iwb-modal-sub' }, '配置仅保存在本机；API Key 不会返回给页面')]),
-        h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', onClick: onClose, title: '关闭', 'aria-label': '关闭模型设置' }, h(Icon, { name: 'x', size: 18 })),
-      ]),
-      body,
-      h('div', { className: 'iwb-modal-foot' }, [
-        h('div', { key: 'left', className: 'iwb-foot-note' }, (currentProvider.label || '当前 Provider') + ' 最多 ' + (cap.maxRefs || 10) + ' 张参考图' + (cap.supportsTransparent === false ? '；不支持透明背景' : '；透明背景必须 PNG')),
-        h('div', { key: 'actions', className: 'iwb-row' }, [
-          h('button', { key: 'test', type: 'button', className: 'iwb-btn', disabled: !draft || testing, onClick: function () { validate(!!(draft && draft.probe)) } },
-            testing ? '测试中…' : (draft && draft.probe ? '真实测试连接' : '校验配置')),
-          h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !draft || saving, onClick: save },
-            saving ? '保存中…' : '保存配置'),
+  return h(React.Fragment, null, [
+    h('div', { key: 'modal', className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget) onClose() } },
+      h('div', { className: 'iwb-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-config-title' },
+        h('div', { className: 'iwb-modal-head' }, [
+          h('div', { key: 't' }, [h('div', { key: 'a', id: 'iwb-config-title', className: 'iwb-modal-title' }, '模型设置'), h('div', { key: 'b', className: 'iwb-modal-sub' }, '配置仅保存在本机；API Key 不会返回给页面')]),
+          h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', onClick: onClose, title: '关闭', 'aria-label': '关闭模型设置' }, h(Icon, { name: 'x', size: 18 })),
         ]),
-      ]),
+        body,
+        h('div', { className: 'iwb-modal-foot' }, [
+          h('div', { key: 'left', className: 'iwb-foot-note' }, (currentProvider.label || '当前 Provider') + ' 最多 ' + (cap.maxRefs || 10) + ' 张参考图' + (cap.supportsTransparent === false ? '；不支持透明背景' : '；透明背景必须 PNG')),
+          h('div', { key: 'actions', className: 'iwb-row' }, [
+            h('button', { key: 'pref', type: 'button', className: 'iwb-btn', onClick: function () { setShowPreferences(true) } }, '全局创作偏好'),
+            h('button', { key: 'test', type: 'button', className: 'iwb-btn', disabled: !draft || testing, onClick: function () { validate(!!(draft && draft.probe)) } },
+              testing ? '测试中…' : (draft && draft.probe ? '真实测试连接' : '校验配置')),
+            h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !draft || saving, onClick: save },
+              saving ? '保存中…' : '保存配置'),
+          ]),
+        ]),
+      ),
     ),
-  )
+    showPreferences ? h(PreferencesModal, {
+      key: 'preferences', open: true, toast: toast,
+      onClose: function () { setShowPreferences(false) },
+    }) : null,
+  ])
 }
 
 export { ConfigModal }

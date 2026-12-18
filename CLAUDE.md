@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-npm test                                   # node --test tests/*.test.mjs（28 个文件 / 151 个用例）
+npm test                                   # node --test tests/*.test.mjs（29 个文件 / 155 个用例）
 node --test tests/engine.test.mjs          # 只跑一个测试文件
 node --test --test-name-pattern="confirm" tests/generation-confirm.test.mjs   # 只跑匹配的用例
 npm run build:client                       # 由 src/client 重新打包 lib/client.js + .map
@@ -101,12 +101,12 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 - `tests/helpers.mjs` 提供：`makeTempRoot()`（会设置 `__setRootForTest`、重置配置缓存）、`configureMockProvider(baseUrl)`、`startMockArk(handler)`、`waitForJob(getJob, id)`、`PNG_1X1`。
 - 断言错误用 `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`。
 - 需要改内部状态时用模块导出的 `__test` 对象或 `__*ForTest` 重置函数（`__setRootForTest`、`__resetConfigCacheForTest`、`invalidateLibrary`、`resetCredentialBinding` 等）。
-- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 151 项）。
+- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 155 项）。
 - 纯客户端逻辑（槽位、格式化、项目/配置草稿转换、角色模型与槽位计划）由 `tests/client-logic.test.mjs` 直接导入 `src/client/**` 覆盖；组件渲染依赖浏览器冒烟。
 
 ## 文档
 
 - `README.md` — 功能全景、安装、配置、存储位置、真实冒烟、测试覆盖清单（用户向，条目很细）。
-- `docs/implementation-plan.md` — 架构、API 表、M0–M42 里程碑、关键决策与风险。
+- `docs/implementation-plan.md` — 架构、API 表、M0–M43 里程碑、关键决策与风险。
 - `docs/roadmap.md` — 未完成能力（导演模式、检索、预算保护等）与验收标准；新功能先看这里是否已有规划。
 - `docs/image-workbench-preview.html` — 静态交互原型，不是运行时。

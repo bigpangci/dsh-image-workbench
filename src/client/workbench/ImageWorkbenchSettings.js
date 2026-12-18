@@ -2,8 +2,9 @@
 import { cx } from '../shared/api.js'
 import { formatBytes, storageSourceLabel } from '../shared/config-model.js'
 import { ASPECTS, RESOLUTIONS } from '../shared/constants.js'
-import { h, useRef } from '../shared/react.js'
+import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
+import { PreferencesModal } from '../modals/PreferencesModal.js'
 import { useWorkbenchSettings } from './useWorkbenchSettings.js'
 
 function ImageWorkbenchSettings() {
@@ -17,6 +18,7 @@ function ImageWorkbenchSettings() {
     saveModel, testModel, updateStorage, saveStorage, runRetentionCleanup,
   } = ws
   const backupRef = useRef(null)
+  const [showPreferences, setShowPreferences] = useState(false)
   const result = storageResult || modelResult
   const load = ws.load
   const exportBackup = function () { return ws.exportBackup(true) }
@@ -40,6 +42,18 @@ function ImageWorkbenchSettings() {
   return h('div', { className: 'iwb-settings-page' }, [
     configWarning ? h('div', { key: 'config-warning', className: 'iwb-error-banner' }, configWarning) : null,
     dataWarnings && dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
+    h('section', { key: 'preferences', className: 'iwb-settings-card' }, [
+      h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
+        h('div', { key: 't', className: 'iwb-settings-card-title' }, [h(Icon, { key: 'i', name: 'gear', size: 15 }), '全局创作偏好']),
+        h('span', { key: 's', className: 'iwb-settings-card-sub' }, '跨项目 / 跨会话'),
+      ]),
+      h('div', { key: 'body', className: 'iwb-settings-card-body' }, [
+        h('div', { key: 'hint', className: 'iwb-settings-hint' }, '默认画风、避免元素、光线 / 色彩偏好与负面反馈会进入提示词优化、灵感问答和 Agent 上下文；不会写入项目 Style Bible。'),
+        h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
+          h('button', { key: 'open', type: 'button', className: 'iwb-btn small', onClick: function () { setShowPreferences(true) } }, '编辑全局创作偏好'),
+        ]),
+      ]),
+    ]),
     result ? h('div', { key: 'result', className: cx('iwb-settings-msg', result.ok ? 'ok' : 'bad') }, result.message) : null,
     h('section', { key: 'model', className: 'iwb-settings-card' }, [
       h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
@@ -165,6 +179,10 @@ function ImageWorkbenchSettings() {
         storage && !storage.current.controllable ? h('div', { key: 'ro', className: 'iwb-settings-hint' }, '当前存储位置由环境变量或测试模式固定，无法在界面修改。') : null,
       ]),
     ]),
+    showPreferences ? h(PreferencesModal, {
+      key: 'preferences', open: true,
+      onClose: function () { setShowPreferences(false) },
+    }) : null,
   ])
 }
 

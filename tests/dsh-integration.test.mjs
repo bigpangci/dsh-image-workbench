@@ -41,17 +41,20 @@ test('stale frontend context sync cannot overwrite Agent draft', () => {
   const dir = makeTempRoot()
   try {
     setWorkbenchContext({ workspace: 'create', mode: 'free', prompt: '旧提示词', aspect: '3:4' }, 'session-race')
-    updateWorkbenchDraft({ prompt: 'Agent 新提示词', mode: 'wardrobe', selectedRoleIds: ['role-x'] }, 'session-race')
+    updateWorkbenchDraft({
+      prompt: 'Agent 新提示词', mode: 'wardrobe', selectedRoleIds: ['role-x'],
+      refs: [{ type: 'upload', role: 'base', label: 'Agent 参考图' }],
+    }, 'session-race')
     const stale = setWorkbenchContext({
       workspace: 'create', mode: 'free', prompt: '迟到的旧同步', aspect: '1:1',
-      refs: [{ type: 'upload', label: '参考图' }],
+      refs: [{ type: 'upload', label: '迟到的旧参考图' }],
       baseDraftRevision: 0,
     }, 'session-race')
     assert.equal(stale.prompt, 'Agent 新提示词')
     assert.equal(stale.mode, 'wardrobe')
     assert.deepEqual(stale.selectedRoleIds, ['role-x'])
     assert.equal(stale.aspect, '3:4')
-    assert.equal(stale.refs[0].label, '参考图')
+    assert.equal(stale.refs[0].label, 'Agent 参考图')
 
     const fresh = setWorkbenchContext({
       workspace: 'create', mode: 'wardrobe', prompt: '用户确认后的编辑', aspect: '3:4',

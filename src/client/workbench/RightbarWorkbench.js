@@ -95,8 +95,9 @@ function RightbarWorkbench(props) {
         if (hostCtx && sid) sessionContextStore.set(sid, hostCtx)
         const stored = hostCtx || (sid ? sessionContextStore.get(sid) : null)
         const d = (st && st.config && st.config.defaults) || {}
+        const prefStyle = (st && st.preferences && st.preferences.defaultStyle) || ''
         setPrompt(stored && typeof stored.prompt === 'string' ? stored.prompt : '')
-        setStyle(stored && typeof stored.style === 'string' ? stored.style : '')
+        setStyle(stored && typeof stored.style === 'string' ? stored.style : prefStyle)
         setAspect((stored && stored.aspect) || d.aspect || '3:4')
         setResolution((stored && stored.resolution) || d.resolution || '1K')
         setCount(stored && Number(stored.count) > 0 ? Math.max(1, Math.min(4, Number(stored.count))) : 1)
