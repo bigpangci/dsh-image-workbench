@@ -10,6 +10,7 @@ import {
   applyRolePlanToSlots,
   captureRolePlanFromSlots,
   normalizeLocksClient,
+  roleLifecycleOf,
   roleRefTypeOfClient,
   roleToDraft,
   sanitizeRolePlans,
@@ -140,6 +141,38 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(patch.baseUrl, 'https://x')
   assert.equal(patch.apiKey, 'secret')
   assert.equal(formatBytes(1024 * 1024), '1.0 MB')
+})
+
+test('role lifecycle derives read-only progress from refs, consistency and manual status', () => {
+  const draft = roleLifecycleOf({ status: '草稿', refs: [] })
+  assert.equal(draft.stageKey, 'draft')
+  assert.equal(draft.nextKey, 'refs-basic')
+  assert.equal(draft.steps[0].done, true)
+  assert.equal(draft.steps[1].done, false)
+
+  const basic = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }] })
+  assert.equal(basic.stageKey, 'refs-basic')
+  assert.equal(basic.hasPortrait, true)
+  assert.equal(basic.refsComplete, false)
+
+  const complete = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 's', refRole: '转面板' }] })
+  assert.equal(complete.stageKey, 'refs-complete')
+  assert.equal(complete.nextKey, 'consistency')
+
+  const failed = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'failed', results: [{ historyId: 'h1' }] } })
+  assert.equal(failed.stageKey, 'refs-complete')
+  assert.equal(failed.nextKey, 'consistency_retry')
+
+  const verified = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed' } })
+  assert.equal(verified.stageKey, 'verified')
+  assert.equal(verified.nextKey, 'use_or_lock')
+
+  const locked = roleLifecycleOf({ status: '已锁定', refs: [{ id: 'p', refRole: '头像' }] })
+  assert.equal(locked.stageKey, 'locked')
+  assert.equal(locked.nextKey, 'unlock')
+  const archived = roleLifecycleOf({ status: '归档', refs: [] })
+  assert.equal(archived.stageKey, 'archived')
+  assert.equal(archived.nextKey, 'restore')
 })
 
 test('role reference sorting and smart selection prefer primary portrait + full-body and skip sheets', () => {

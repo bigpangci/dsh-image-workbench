@@ -1,6 +1,6 @@
 // 角色库主渲染视图：从 RoleWorkspace 拆出的纯渲染片段。
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
-import { CONSISTENCY_PROBLEM_TAGS, emptyRoleDraft, rolePrimaryRefOf } from '../roles/role-model.js'
+import { CONSISTENCY_PROBLEM_TAGS, emptyRoleDraft, roleLifecycleOf, rolePrimaryRefOf } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
 import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
@@ -207,6 +207,87 @@ function renderDangerNode(v) {
       deleteArmed ? h('button', { key: 'cancel', type: 'button', className: 'iwb-btn small', disabled: saving, onClick: function () { setDeleteArmed(false) } }, '取消') : null,
       h('span', { key: 'hint', className: 'iwb-foot-hint' }, '删除后会移入回收站，可在左侧「回收站」恢复'),
     ]) : null
+}
+
+function renderRoleLifecycle(v) {
+  const { actionBusy, generateFullBody, generatePortrait, generateThreeView, refFileRef, rerunFailedOrLow, runConsistency, selectedRole } = v
+  if (!selectedRole) return null
+  const lc = roleLifecycleOf(selectedRole)
+  const locked = selectedRole.status === '已锁定'
+  const busy = !!actionBusy
+  let hint = ''
+  if (lc.stageKey === 'draft') hint = '下一步：上传参考图，或先生成头像 / 转面板作为基础参考。'
+  else if (lc.stageKey === 'refs-basic') hint = !lc.hasPortrait
+    ? '下一步：生成头像补齐脸部参考。'
+    : '下一步：生成全身图或转面板补齐全身参考。'
+  else if (lc.stageKey === 'refs-complete') hint = lc.consistencyStatus === 'failed'
+    ? '一致性测试评分未通过：查看下方「一致性测试」建议并重跑低分场景，或调整角色设定。'
+    : (lc.hasConsistencyResults
+      ? '测试图待评分或部分完成，可在下方「一致性测试」继续评分或重跑。'
+      : '参考图已基本完整，下一步运行一致性测试验证跨场景稳定性。')
+  else if (lc.stageKey === 'verified') hint = '一致性测试已通过；可在「管理信息」把状态改为「已锁定」，或直接用于角色出演。'
+  else if (lc.stageKey === 'locked') hint = '角色已锁定；需要修改时到「管理信息」把状态改回「可用」或「草稿」。'
+  else if (lc.stageKey === 'archived') hint = '角色已归档；可在「管理信息」把状态改回「可用」或「草稿」后继续使用。'
+  const actions = []
+  if (!locked && !lc.archived && lc.stageKey === 'draft') {
+    actions.push(h('button', {
+      key: 'upload', type: 'button', className: 'iwb-btn small primary', disabled: busy,
+      onClick: function () { if (refFileRef && refFileRef.current) refFileRef.current.click() },
+    }, '上传参考图'))
+    actions.push(h('button', {
+      key: 'portrait', type: 'button', className: 'iwb-btn small', disabled: busy,
+      onClick: generatePortrait,
+    }, actionBusy === 'portrait' ? '头像生成中…' : '生成头像'))
+    actions.push(h('button', {
+      key: 'sheet', type: 'button', className: 'iwb-btn small', disabled: busy,
+      onClick: generateThreeView,
+    }, actionBusy === 'threeView' ? '转面板生成中…' : '生成转面板'))
+  } else if (!locked && !lc.archived && lc.stageKey === 'refs-basic') {
+    actions.push(h('button', {
+      key: 'primary', type: 'button', className: 'iwb-btn small primary', disabled: busy,
+      onClick: lc.hasPortrait ? generateFullBody : generatePortrait,
+    }, lc.hasPortrait ? (actionBusy === 'fullBody' ? '全身图生成中…' : '生成全身图') : (actionBusy === 'portrait' ? '头像生成中…' : '生成头像')))
+    actions.push(h('button', {
+      key: 'sheet', type: 'button', className: 'iwb-btn small', disabled: busy,
+      onClick: generateThreeView,
+    }, actionBusy === 'threeView' ? '转面板生成中…' : '生成转面板'))
+  } else if (!locked && !lc.archived && lc.stageKey === 'refs-complete') {
+    if (lc.consistencyStatus === 'failed' && lc.hasConsistencyResults) {
+      actions.push(h('button', {
+        key: 'retry', type: 'button', className: 'iwb-btn small primary', disabled: busy,
+        onClick: rerunFailedOrLow,
+      }, '重跑失败 / 低分'))
+    } else {
+      actions.push(h('button', {
+        key: 'run', type: 'button', className: 'iwb-btn small primary', disabled: busy,
+        onClick: runConsistency,
+      }, actionBusy === 'consistency' ? '一致性测试生成中…' : '运行一致性测试'))
+    }
+  }
+  const pillClass = lc.stageKey === 'verified' ? 'ok' : (lc.consistencyStatus === 'failed' ? 'lock' : '')
+  return h('section', { key: 'lifecycle', className: 'iwb-role-section iwb-role-lifecycle' }, [
+    h('div', { key: 'h', className: 'iwb-section-head' }, [
+      h('div', { key: 'l', className: 'iwb-section-head-left' }, [
+        roleSectionTitle('角色进度', 'lifecycle'),
+        h('span', { key: 'stage', className: cx('iwb-pill', pillClass) }, lc.stageLabel),
+      ]),
+    ]),
+    h('ol', { key: 'steps', className: 'iwb-role-steps' }, lc.steps.map(function (step, i) {
+      const current = step.key === lc.stageKey
+      return h('li', {
+        key: step.key,
+        className: cx('iwb-role-step', step.done && 'done', current && 'current'),
+        'aria-current': current ? 'step' : undefined,
+      }, [
+        h('span', { key: 'dot', className: 'iwb-role-step-dot' }, step.done ? h(Icon, { name: 'check', size: 10 }) : String(i + 1)),
+        h('span', { key: 'label', className: 'iwb-role-step-label' }, step.label),
+      ])
+    })),
+    h('div', { key: 'next', className: 'iwb-role-lifecycle-next' }, [
+      h('div', { key: 'hint', className: 'iwb-foot-hint' }, hint),
+      actions.length ? h('div', { key: 'acts', className: 'iwb-role-lifecycle-actions' }, actions) : null,
+    ]),
+  ])
 }
 
 function renderRoleWorkspace(v) {
@@ -448,6 +529,7 @@ function renderRoleWorkspace(v) {
               selectedRole && selectedRole.status === '已锁定'
                 ? h('div', { key: 'locked', className: 'iwb-validation iwb-locked-hint' }, '该角色已锁定：编辑、参考图变更、生成和回滚都会被拒绝。需要修改时，在下方「管理信息」把状态改为「可用」或「草稿」再保存。')
                 : null,
+              renderRoleLifecycle(v),
               h('div', { key: 'identity', className: 'iwb-role-identity' }, [
                 h('div', { key: 'av', className: 'iwb-role-avatar' },
                   primaryRef

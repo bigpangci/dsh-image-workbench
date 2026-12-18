@@ -227,6 +227,15 @@
     .iwb-role-ref-meta { padding: 7px 8px; display: flex; flex-direction: column; gap: 3px; }
     .iwb-role-ref-type-select { width: auto; min-width: 68px; height: 24px; padding: 0 6px; font-size: var(--iwb-text-2xs); border-radius: var(--iwb-radius-xs); }
     .iwb-role-ref-actions { min-height: 20px; }
+    .iwb-role-steps { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
+    .iwb-role-step { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-pill); background: var(--iwb-surface); color: var(--iwb-faint); font-size: var(--iwb-text-xs); line-height: 1.4; }
+    .iwb-role-step.done { color: var(--iwb-text); border-color: var(--iwb-line-2); }
+    .iwb-role-step.current { color: var(--iwb-text); border-color: var(--iwb-accent); background: var(--iwb-accent-soft); }
+    .iwb-role-step-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--iwb-surface-2); font-size: 9px; flex-shrink: 0; }
+    .iwb-role-step.done .iwb-role-step-dot { background: var(--iwb-accent); color: var(--iwb-bg); }
+    .iwb-role-lifecycle-next { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+    .iwb-role-lifecycle-next .iwb-foot-hint { flex: 1; min-width: 180px; }
+    .iwb-role-lifecycle-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
     @media (hover: hover) and (pointer: fine) {
       .iwb-role-ref-actions .iwb-btn { opacity: 0; pointer-events: none; transition: opacity .15s; }
       .iwb-role-ref:hover .iwb-role-ref-actions .iwb-btn, .iwb-role-ref:focus-within .iwb-role-ref-actions .iwb-btn { opacity: 1; pointer-events: auto; }

@@ -369,6 +369,68 @@ function applyRolePlanToSlots(prevSlots, plan, roles, modeDef, maxRefs) {
   return normalizeRoleMainInSlots(next)
 }
 
+/** 只读角色进度推导：不修改持久化状态，也不自动锁定。 */
+function roleLifecycleOf(role) {
+  const r = role && typeof role === 'object' ? role : {}
+  const refs = Array.isArray(r.refs) ? r.refs : []
+  const kinds = refs.map(roleRefTypeOfClient)
+  const hasPortrait = kinds.indexOf('portrait') >= 0
+  const hasFullBody = kinds.indexOf('fullBody') >= 0
+  const hasSheet = kinds.indexOf('sheet') >= 0
+  const hasAnyRefs = refs.length > 0
+  const refsComplete = hasPortrait && (hasFullBody || hasSheet)
+  const c = r.consistency && typeof r.consistency === 'object' ? r.consistency : {}
+  const consistencyStatus = c.status === 'passed' || c.status === 'failed' ? c.status : 'pending'
+  const consistencyResults = Array.isArray(c.results) ? c.results : []
+  const consistencyPassed = consistencyStatus === 'passed'
+  const locked = r.status === '已锁定'
+  const archived = r.status === '归档'
+  let stageKey = 'draft'
+  if (archived) stageKey = 'archived'
+  else if (locked) stageKey = 'locked'
+  else if (consistencyPassed) stageKey = 'verified'
+  else if (refsComplete) stageKey = 'refs-complete'
+  else if (hasAnyRefs) stageKey = 'refs-basic'
+  const stageLabels = {
+    draft: '草稿',
+    'refs-basic': '基础参考',
+    'refs-complete': '完整参考',
+    verified: '一致性通过',
+    locked: '已锁定',
+    archived: '已归档',
+  }
+  let nextKey = stageKey
+  if (stageKey === 'refs-complete') nextKey = consistencyStatus === 'failed' ? 'consistency_retry' : 'consistency'
+  else if (stageKey === 'draft') nextKey = 'refs-basic'
+  else if (stageKey === 'refs-basic') nextKey = 'refs-complete'
+  else if (stageKey === 'verified') nextKey = 'use_or_lock'
+  else if (stageKey === 'locked') nextKey = 'unlock'
+  else if (stageKey === 'archived') nextKey = 'restore'
+  const steps = [
+    { key: 'draft', label: '草稿', done: true },
+    { key: 'refs-basic', label: '基础参考', done: hasAnyRefs },
+    { key: 'refs-complete', label: '完整参考', done: refsComplete },
+    { key: 'verified', label: '一致性通过', done: consistencyPassed },
+    { key: 'locked', label: '已锁定', done: locked },
+  ]
+  return {
+    stageKey,
+    stageLabel: stageLabels[stageKey],
+    nextKey,
+    steps,
+    hasPortrait,
+    hasFullBody,
+    hasSheet,
+    hasAnyRefs,
+    refsComplete,
+    consistencyStatus,
+    hasConsistencyResults: consistencyResults.length > 0,
+    consistencyPassed,
+    locked,
+    archived,
+  }
+}
+
 function roleSummaryOf(role) {
   if (!role) return null
   const primary = rolePrimaryRefOf(role)
@@ -404,4 +466,4 @@ function roleSummaryOf(role) {
   }
 }
 
-export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, normalizeLocksClient, emptyRoleDraft, roleToDraft, rolePrimaryRefOf, roleRefTypeOfClient, roleRefIsSheetClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleSummaryOf }
+export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, normalizeLocksClient, emptyRoleDraft, roleToDraft, rolePrimaryRefOf, roleRefTypeOfClient, roleRefIsSheetClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleLifecycleOf, roleSummaryOf }
