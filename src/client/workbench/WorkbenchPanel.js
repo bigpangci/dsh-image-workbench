@@ -20,6 +20,7 @@ import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../
 import { activeRefsOf, emptySlots, refPayload } from '../shared/slots.js'
 import { Icon, useDialogA11y, useGenerateConfirm, useStableCallback } from '../shared/ui.js'
 import { AssetLibraryWorkspace } from './AssetLibraryWorkspace.js'
+import { ProjectWorkspace } from './ProjectWorkspace.js'
 import { CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
 import { PromptPanel } from './PromptPanel.js'
 import { ResultsPanel } from './ResultsPanel.js'
@@ -674,11 +675,19 @@ function WorkbenchPanel(props) {
         refreshBudget()
         const f = historyFilterRef.current || {}
         if (f.query || f.favorite) refreshRecentHistory()
-        if (j.status === 'done' && activeShotId && projectId) {
-          const hit = Array.isArray(j.items) ? j.items.find(function (it) { return it && it.historyId }) : null
-          const hid = hit && hit.historyId ? String(hit.historyId) : ''
-          if (hid) {
-            apiPut('/projects/' + encodeURIComponent(projectId) + '/shots/' + encodeURIComponent(activeShotId), { historyId: hid, status: 'done' })
+        if (j.status === 'done') {
+          const targetProjectId = String(j.projectId || projectId || '')
+          const targetShotId = String(j.shotId || activeShotId || '')
+          const historyIds = Array.isArray(j.items)
+            ? j.items.map(function (it) { return it && it.historyId ? String(it.historyId) : '' }).filter(Boolean)
+            : []
+          const hid = historyIds[0] || ''
+          if (hid && targetShotId && targetProjectId) {
+            apiPut('/projects/' + encodeURIComponent(targetProjectId) + '/shots/' + encodeURIComponent(targetShotId), {
+              historyId: hid,
+              candidateHistoryIds: historyIds,
+              status: 'done',
+            })
               .then(function (r) {
                 if (r && r.project) {
                   setProjects(function (prev) { return prev.map(function (p) { return p.id === r.project.id ? r.project : p }) })
@@ -686,7 +695,7 @@ function WorkbenchPanel(props) {
                 }
               }).catch(function () { /* 回填失败不影响生成结果 */ })
           }
-          setActiveShotId('')
+          if (targetShotId && targetShotId === activeShotId) setActiveShotId('')
         }
         if (j.status === 'done') {
           const failedCount = Number(j.failed) || 0
@@ -716,7 +725,7 @@ function WorkbenchPanel(props) {
   const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
 
-  const projectActions = createWorkbenchProjects({ aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode })
+  const projectActions = createWorkbenchProjects({ applySelectedRoleIds, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode })
   const { selectProject, handleProjectsChanged, handleProjectDeleted, applyProjectShot } = projectActions
 
   const miscActions = createWorkbenchMiscActions({ applyRoleMutation, baselineBusyRef, compareA, countRefsInSlots, drafts, effectiveMode, findModeDef, loadAll, maxRefs, mode, modes, prompt, refreshLibrary, roleAssociated, roleRefsForSlots, saveRolePlanForMode, setCompareA, setCompareB, setDrafts, setEditKind, setMode, setPrompt, setRoleRefTarget, setSlots, setState, setStyle, setTargetSlot, setWorkspace, showToast, slots, slotsRef })
@@ -938,7 +947,21 @@ function WorkbenchPanel(props) {
       }, draftUndoBusy ? '撤销中…' : (draftChange.kind === 'undo' ? '继续撤销' : '撤销')) : null,
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭草稿变更提示', onClick: function () { setDraftChange(null) } }, h(Icon, { name: 'x', size: 12 })),
     ]) : null,
-    workspace === 'create' ? renderCreateWorkspace({ MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'assets' ? h(React.Fragment, { key: 'asset-workspace' }, [
+    workspace === 'create' ? renderCreateWorkspace({ MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'project' ? h(ProjectWorkspace, {
+      key: 'project-workspace',
+      projects: projects,
+      roles: roles,
+      activeId: projectId,
+      onSelectProject: stableSelectProject,
+      onProjectsChanged: handleProjectsChanged,
+      onProjectDeleted: handleProjectDeleted,
+      onApplyShot: stableApplyProjectShot,
+      onRefreshProjects: refreshProjects,
+      onOpenImage: stableOnOpenImage,
+      onDownloadHistory: stableDownloadHistory,
+      sessionId: activeSessionId,
+      showToast: showToast,
+    }) : workspace === 'assets' ? h(React.Fragment, { key: 'asset-workspace' }, [
       error ? h('div', { key: 'error', className: 'iwb-error-banner' }, [
         h('span', { key: 't' }, '加载失败：' + error),
         h('button', { key: 'b', type: 'button', className: 'iwb-btn small', onClick: loadAll }, '重试'),

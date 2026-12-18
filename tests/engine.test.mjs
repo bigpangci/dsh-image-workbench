@@ -12,6 +12,7 @@ import { saveTempRef } from '../lib/refs.js'
 import { addRoleRef, createRole } from '../lib/roles.js'
 import { getConfig, updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
+import { addShots, createProject } from '../lib/projects.js'
 
 async function withMock(fn) {
   const dir = makeTempRoot()
@@ -25,6 +26,21 @@ async function withMock(fn) {
     cleanupRoot(dir)
   }
 }
+
+test('startJob carries project and shot ids into job and history records', async () => {
+  await withMock(async () => {
+    const project = createProject({ name: '分镜关联项目' })
+    const shot = addShots(project.id, [{ title: '镜头 A', prompt: '一只猫', mode: 'free' }]).shots[0]
+    const jobId = startJob({ mode: 'free', prompt: '一只猫', projectId: project.id, shotId: shot.id, aspect: '1:1', resolution: '1K', count: 1 })
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(job.projectId, project.id)
+    assert.equal(job.shotId, shot.id)
+    const rec = readHistory(10).find((r) => r.id === job.items[0].historyId)
+    assert.equal(rec.projectId, project.id)
+    assert.equal(rec.shotId, shot.id)
+  })
+})
 
 test('startJob: generates and saves output + history', async () => {
   await withMock(async ({ mock }) => {

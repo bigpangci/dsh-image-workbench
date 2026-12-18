@@ -26,6 +26,11 @@ function renderWorkbenchTopbar(v) {
             onClick: function () { setWorkspace('create') },
           }, [h(Icon, { key: 'i', name: 'image', size: 14 }), '图片创作']),
           h('button', {
+            key: 'project', type: 'button', className: cx('iwb-ws-btn', workspace === 'project' && 'active'),
+            'aria-pressed': workspace === 'project',
+            onClick: function () { setWorkspace('project') },
+          }, [h(Icon, { key: 'i', name: 'folder', size: 14 }), '项目']),
+          h('button', {
             key: 'assets', type: 'button', className: cx('iwb-ws-btn', workspace === 'assets' && 'active'),
             'aria-pressed': workspace === 'assets',
             onClick: function () { setWorkspace('assets') },

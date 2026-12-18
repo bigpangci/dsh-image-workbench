@@ -2,7 +2,7 @@
 import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 
 export function createWorkbenchProjects(ctx) {
-  const { aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
+  const { applySelectedRoleIds, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
   function selectProject(id) {
     setProjectId(id || '')
   }
@@ -27,13 +27,19 @@ export function createWorkbenchProjects(ctx) {
     setPrompt(shot.prompt || shot.description || shot.title || '')
     const targetRequirement = legacySheet
       ? (shot.requirement || (FALLBACK_MODES.sheet.requirement || ''))
-      : shot.requirement
-    if (targetRequirement !== undefined) {
-      setRequirementEdits(function (prev) { return Object.assign({}, prev, { [targetMode]: targetRequirement || '' }) })
-    }
+      : (shot.requirement || '')
+    setRequirementEdits(function (prev) {
+      const next = Object.assign({}, prev)
+      if (targetRequirement) next[targetMode] = targetRequirement
+      else delete next[targetMode]
+      return next
+    })
     if (shot.aspect && aspects.indexOf(shot.aspect) >= 0) setAspect(shot.aspect)
     if (shot.resolution && resolutions.indexOf(shot.resolution) >= 0) setResolution(shot.resolution)
     setStyle(shot.style || '')
+    if (targetMode === 'character' && Array.isArray(project.characterIds) && project.characterIds.length && typeof applySelectedRoleIds === 'function') {
+      applySelectedRoleIds(project.characterIds, targetMode)
+    }
     setProjectId(project.id)
     setActiveShotId(shot.id)
     setWorkspace('create')

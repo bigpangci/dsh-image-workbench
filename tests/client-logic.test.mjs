@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PRESETS, isSelectableMode } from '../src/client/shared/constants.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
-import { emptyProjectDraft, projectDraftOf, projectPayloadOf } from '../src/client/shared/project-model.js'
+import { emptyProjectDraft, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotStageOf } from '../src/client/shared/project-model.js'
 import { formatBytes, providerConfigPatch, providerDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
 import {
@@ -107,6 +107,16 @@ test('project helpers keep only known draft fields and serialize string values',
   assert.equal(draft.palette, '青蓝')
   assert.equal(Object.hasOwn(draft, 'extra'), false)
   assert.deepEqual(projectPayloadOf({ name: '雨夜侦探', notes: 3, brief: '分镜' }), { name: '雨夜侦探', brief: '分镜' })
+})
+
+test('shot stage derives from status and finalHistoryId, candidate ids keep final and latest', () => {
+  assert.equal(shotStageOf({ status: 'planned' }).label, '待生成')
+  assert.equal(shotStageOf({ status: 'running' }).label, '生成中')
+  assert.equal(shotStageOf({ status: 'failed' }).label, '需重跑')
+  assert.equal(shotStageOf({ status: 'skipped' }).label, '已跳过')
+  assert.equal(shotStageOf({ status: 'done' }).label, '待审片')
+  assert.equal(shotStageOf({ status: 'done', finalHistoryId: 'h1' }).label, '已定稿')
+  assert.deepEqual(shotCandidateIdsOf({ historyId: 'h2', candidateHistoryIds: ['h2', 'h1'], finalHistoryId: 'h1' }), ['h1', 'h2'])
 })
 
 test('config helpers normalize provider defaults and coerce editable numeric fields', () => {

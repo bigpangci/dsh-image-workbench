@@ -85,6 +85,10 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
     assert.match(plan.fullPrompt, /电影感、雨夜霓虹/)
     assert.match(plan.fullPrompt, /不要文字/)
     assert.equal(plan.projectId, project.id)
+    const shotPlan = planGeneration({ prompt: '雨夜街角', projectId: project.id, shotId: shot.id, refs: [], mode: 'free' })
+    assert.equal(shotPlan.shotId, shot.id)
+    assert.throws(() => planGeneration({ prompt: 'x', projectId: project.id, shotId: 'missing-shot', refs: [], mode: 'free' }), (e) => e.status === 400)
+    assert.throws(() => planGeneration({ prompt: 'x', shotId: shot.id, refs: [], mode: 'free' }), (e) => e.status === 400)
 
     const tool = projectManageTool({ action: 'get', projectId: project.id }, 'sess-1')
     assert.match(tool.summary, /雨夜侦探/)
@@ -146,6 +150,25 @@ test('Agent workbench draft updates keep revision and frontend sync does not clo
     assert.throws(() => workbenchDraftUpdateTool({ mode: 'bad-mode' }, 'sess-ctx'), (e) => e.status === 400)
     assert.throws(() => workbenchDraftUpdateTool({ mode: 'sheet' }, 'sess-ctx'), (e) => e.status === 400)
     assert.throws(() => workbenchDraftUpdateTool({ count: 9 }, 'sess-ctx'), (e) => e.status === 400)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project shots keep candidate history ids and allow choosing only a known final result', () => {
+  const dir = makeTempRoot()
+  try {
+    const project = createProject({ name: '候选结果项目' })
+    const shot = addShots(project.id, [{ title: '镜头 1', prompt: '第一版', mode: 'free' }]).shots[0]
+    const first = updateShot(project.id, shot.id, { historyId: 'img-1', status: 'done' }).shot
+    assert.deepEqual(first.candidateHistoryIds, ['img-1'])
+    assert.equal(first.finalHistoryId, '')
+    const second = updateShot(project.id, shot.id, { historyId: 'img-2', status: 'done' }).shot
+    assert.equal(second.historyId, 'img-2')
+    assert.deepEqual(second.candidateHistoryIds, ['img-2', 'img-1'])
+    const final = updateShot(project.id, shot.id, { finalHistoryId: 'img-1' }).shot
+    assert.equal(final.finalHistoryId, 'img-1')
+    assert.throws(() => updateShot(project.id, shot.id, { finalHistoryId: 'img-unknown' }), (e) => e.status === 400 && /候选结果/.test(e.message))
+    const cleared = updateShot(project.id, shot.id, { finalHistoryId: '' }).shot
+    assert.equal(cleared.finalHistoryId, '')
   } finally { cleanupRoot(dir) }
 })
 

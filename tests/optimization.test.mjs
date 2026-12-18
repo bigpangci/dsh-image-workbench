@@ -13,6 +13,8 @@ import { cleanupMaintenance, storageStats } from '../lib/maintenance.js'
 import { tmpRoot, outputsRoot, studioRoot, workbenchRoot } from '../lib/paths.js'
 import { MAX_TOTAL_REF_BYTES, estimateDataUrlBytes, resolveRef, resolveRefMeta, saveTempRef } from '../lib/refs.js'
 import { createRole, getRole, roleLibraryText } from '../lib/roles.js'
+import { addRoleRef } from '../lib/roles.js'
+import { addShots, createProject, getProject } from '../lib/projects.js'
 import { saveEntry } from '../lib/library.js'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk,
@@ -260,6 +262,10 @@ test('history retry requeues stored requests and rejects legacy refs without sou
         aspect: '1:1', resolution: '1K', outputFormat: 'png', background: 'opaque',
         watermark: false, refs: [], requestRefs: [], files: [], error: 'old fail',
       })
+      const idsLookup = await fetch(`${base}/api/image-workbench/history?ids=retry-ok,missing`).then((r) => r.json())
+      assert.equal(idsLookup.ok, true)
+      assert.equal(idsLookup.items.length, 1)
+      assert.equal(idsLookup.items[0].id, 'retry-ok')
       const preview = await fetch(`${base}/api/image-workbench/history/retry-ok/retry/preview`, { method: 'POST' }).then((r) => r.json())
       assert.equal(preview.ok, true)
       assert.ok(preview.confirmToken)
@@ -317,6 +323,68 @@ test('history retry requeues stored requests and rejects legacy refs without sou
       assert.equal(legacy.status, 409)
       const legacyBody = await legacy.json()
       assert.match(legacyBody.error, /参考图来源/)
+    })
+  } finally {
+    await mock.close()
+  }
+})
+
+test('project batch generate previews shots, maps project cast refs, rejects invalid shots and consumes confirm token', async () => {
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  try {
+    await withServer(async ({ base }) => {
+      configureMockProvider(mock.baseUrl)
+      const role = createRole({ name: '项目主角', appearance: '银发少女' })
+      addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl: PNG_DATA_URL, primary: true })
+      const project = createProject({ name: '批量生成项目', styleKeywords: '雨夜霓虹', characterIds: [role.id] })
+      const shots = addShots(project.id, [
+        { title: '待生成一', prompt: '雨夜街角', mode: 'free', aspect: '1:1', resolution: '1K' },
+        { title: '角色镜头', prompt: '角色站在天台', mode: 'character', aspect: '1:1', resolution: '1K' },
+        { title: '缺参考', prompt: '换装', mode: 'wardrobe', aspect: '1:1', resolution: '1K' },
+      ]).shots
+      const preview = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate/preview`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ shotIds: shots.map((s) => s.id), sessionId: 'batch-sess' }),
+      }).then((r) => r.json())
+      assert.equal(preview.ok, true)
+      assert.equal(preview.total, 3)
+      assert.equal(preview.count, 2)
+      assert.equal(preview.items.filter((x) => x.ok).length, 2)
+      assert.equal(preview.items.find((x) => x.title === '缺参考').ok, false)
+      assert.ok(preview.confirmToken)
+      assert.equal(preview.budget.known !== undefined, true)
+
+      const noToken = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+      })
+      assert.equal(noToken.status, 409)
+
+      const confirm = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmToken: preview.confirmToken, sessionId: 'batch-sess' }),
+      }).then((r) => r.json())
+      assert.equal(confirm.ok, true)
+      assert.ok(confirm.jobId)
+      assert.deepEqual(confirm.shotIds, [shots[0].id, shots[1].id])
+
+      let job = null
+      for (let i = 0; i < 100; i++) {
+        job = await fetch(`${base}/api/image-workbench/job?id=${encodeURIComponent(confirm.jobId)}`).then((r) => r.json())
+        if (job.status !== 'running') break
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      assert.equal(job.status, 'done')
+      assert.equal(job.kind, 'batch-generate')
+      assert.equal(job.projectId, project.id)
+      assert.equal(job.items.filter((it) => it.status === 'done').length, 2)
+      assert.equal(job.items[0].historyId && job.items[1].historyId ? 1 : 0, 1)
+
+      const reused = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmToken: preview.confirmToken, sessionId: 'batch-sess' }),
+      })
+      assert.equal(reused.status, 409)
+      assert.equal(getProject(project.id).shots.length, 3)
     })
   } finally {
     await mock.close()
