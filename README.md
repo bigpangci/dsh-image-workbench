@@ -175,7 +175,7 @@ npm test                  # node:test，含 mock Ark HTTP 服务
 npm run check             # node --check lib/client.js
 ```
 
-单元/集成测试覆盖（共 125 项）：
+单元/集成测试覆盖（共 126 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
