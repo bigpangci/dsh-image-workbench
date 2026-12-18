@@ -24,6 +24,9 @@ function ConfigModal(props) {
   const [storageResult, setStorageResult] = useState(null)
   const [cleanupBusy, setCleanupBusy] = useState('')
   const [cleanupArmed, setCleanupArmed] = useState(false)
+  const [historyDays, setHistoryDays] = useState('')
+  const [tasksDays, setTasksDays] = useState('')
+  const [retentionArmed, setRetentionArmed] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
   const dialogRef = useRef(null)
@@ -187,23 +190,50 @@ function ConfigModal(props) {
     } finally { setStorageSaving(false) }
   }
 
-  async function runCleanup(mode) {
+  async function runCleanup(mode, extra) {
     if (cleanupBusy) return
     setCleanupBusy(mode)
     setStorageResult(null)
     try {
-      const r = await apiPost('/maintenance/cleanup', { mode: mode })
+      const r = await apiPost('/maintenance/cleanup', Object.assign({ mode: mode }, extra || {}))
       setStorageDraft(function (prev) { return prev ? Object.assign({}, prev, { stats: (r && r.stats) || prev.stats }) : prev })
       const removed = (r && r.removedEntries) || 0
       const freed = (r && r.freedBytes) || 0
+      const retention = (r && r.retention) || {}
+      const historyPruned = retention.history && retention.history.pruned ? retention.history.pruned : 0
+      const taskPruned = retention.tasks && retention.tasks.pruned ? retention.tasks.pruned : 0
+      const retentionNote = (historyPruned || taskPruned)
+        ? '；旧历史 ' + historyPruned + ' 条，旧任务 ' + taskPruned + ' 条'
+        : ''
       setStorageResult({
         ok: true,
-        message: (mode === 'all' ? '已清空回收站' : '已清理过期文件') + '：移除 ' + removed + ' 项，释放 ' + formatBytes(freed),
+        message: (mode === 'all' ? '已清空回收站' : '已清理过期文件') + '：移除 ' + removed + ' 项，释放 ' + formatBytes(freed) + retentionNote,
       })
       toast(mode === 'all' ? '回收站已清空' : '过期文件已清理', 'success')
     } catch (e) {
       setStorageResult({ ok: false, message: '清理失败：' + String(e.message || e) })
     } finally { setCleanupBusy('') }
+  }
+
+  function runRetentionCleanup() {
+    if (cleanupBusy) return
+    const hd = Number(historyDays)
+    const td = Number(tasksDays)
+    const hasHistory = Number.isFinite(hd) && hd > 0
+    const hasTasks = Number.isFinite(td) && td > 0
+    if (!hasHistory && !hasTasks) {
+      setStorageResult({ ok: false, message: '请至少填写一个大于 0 的保留天数' })
+      return
+    }
+    if (!retentionArmed) {
+      setRetentionArmed(true)
+      return
+    }
+    setRetentionArmed(false)
+    runCleanup('expired', {
+      historyDays: hasHistory ? hd : undefined,
+      tasksDays: hasTasks ? td : undefined,
+    })
   }
 
   async function importBackupFile(file) {
@@ -491,7 +521,29 @@ function ConfigModal(props) {
               },
             }, cleanupArmed ? '确认清空回收站' : '清空回收站'),
           ]),
-          h('div', { key: 'maint-hint', className: 'iwb-storage-hint' }, '标准备份包含角色库、素材库与脱敏配置；完整备份额外包含生成图片（outputs）与历史记录（history.jsonl）；两者均不含 API Key。导入时冲突的角色/素材会自动改名合并，已有 API Key 不会被覆盖。清理会删除 24 小时前的临时参考图与 30 天前的回收站条目，清空回收站会彻底删除所有回收站内容。'),
+          h('div', { key: 'retention', className: 'iwb-row', style: { flexWrap: 'wrap', alignItems: 'flex-end' } }, [
+            h('label', { key: 'h', style: { display: 'flex', flexDirection: 'column', gap: 4 } }, [
+              h('span', { key: 'l' }, '历史保留天数'),
+              h('input', {
+                key: 'i', type: 'number', min: 1, max: 3650, className: 'iwb-input', style: { width: 110 },
+                value: historyDays, placeholder: '不清理',
+                onChange: function (e) { setHistoryDays(e.target.value); setRetentionArmed(false) },
+              }),
+            ]),
+            h('label', { key: 't', style: { display: 'flex', flexDirection: 'column', gap: 4 } }, [
+              h('span', { key: 'l' }, '任务保留天数'),
+              h('input', {
+                key: 'i', type: 'number', min: 1, max: 3650, className: 'iwb-input', style: { width: 110 },
+                value: tasksDays, placeholder: '不清理',
+                onChange: function (e) { setTasksDays(e.target.value); setRetentionArmed(false) },
+              }),
+            ]),
+            h('button', {
+              key: 'go', type: 'button', className: cx('iwb-btn small', retentionArmed && 'danger confirm'), disabled: !!cleanupBusy,
+              onClick: runRetentionCleanup,
+            }, retentionArmed ? '确认清理旧历史/任务' : '清理旧历史/任务'),
+          ]),
+          h('div', { key: 'maint-hint', className: 'iwb-storage-hint' }, '标准备份包含角色库、素材库、项目 / 模板与脱敏配置；完整备份额外包含生成图片（outputs）与历史记录（history.jsonl）；两者均不含 API Key。导入时冲突的角色/素材会自动改名合并，已有 API Key 不会被覆盖。清理会删除 24 小时前的临时参考图与 30 天前的回收站条目，清空回收站会彻底删除所有回收站内容。旧历史/任务清理默认保留收藏与运行中的记录。'),
           storageResult ? h('div', { key: 'sres', className: cx('iwb-result-banner', storageResult.ok ? 'ok' : 'bad') }, storageResult.message) : null,
         ]),
       ]) : null,

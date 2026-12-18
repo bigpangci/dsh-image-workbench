@@ -22,6 +22,9 @@ function ImageWorkbenchSettings() {
   const [configWarning, setConfigWarning] = useState('')
   const [busy, setBusy] = useState('')
   const [result, setResult] = useState(null)
+  const [historyDays, setHistoryDays] = useState('')
+  const [tasksDays, setTasksDays] = useState('')
+  const [retentionArmed, setRetentionArmed] = useState(false)
   const backupRef = useRef(null)
 
   const applyConfig = useCallback(function (r, keepId) {
@@ -168,6 +171,42 @@ function ImageWorkbenchSettings() {
     } finally { setBusy('') }
   }
 
+  async function runRetentionCleanup() {
+    if (busy) return
+    const hd = Number(historyDays)
+    const td = Number(tasksDays)
+    const hasHistory = Number.isFinite(hd) && hd > 0
+    const hasTasks = Number.isFinite(td) && td > 0
+    if (!hasHistory && !hasTasks) {
+      setResult({ ok: false, message: '请至少填写一个大于 0 的保留天数' })
+      return
+    }
+    if (!retentionArmed) {
+      setRetentionArmed(true)
+      return
+    }
+    setRetentionArmed(false)
+    setBusy('retention')
+    setResult(null)
+    try {
+      const r = await apiPost('/maintenance/cleanup', {
+        mode: 'expired',
+        historyDays: hasHistory ? hd : undefined,
+        tasksDays: hasTasks ? td : undefined,
+      })
+      if (r && r.stats) setStats(r.stats)
+      const retention = (r && r.retention) || {}
+      const historyPruned = retention.history && retention.history.pruned ? retention.history.pruned : 0
+      const taskPruned = retention.tasks && retention.tasks.pruned ? retention.tasks.pruned : 0
+      setResult({
+        ok: true,
+        message: '旧历史清理 ' + historyPruned + ' 条，旧任务清理 ' + taskPruned + ' 条（收藏与运行中的记录保留）',
+      })
+    } catch (e) {
+      setResult({ ok: false, message: '清理旧记录失败：' + String((e && e.message) || e) })
+    } finally { setBusy('') }
+  }
+
   async function importBackup(file) {
     if (!file || busy) return
     setBusy('import')
@@ -291,6 +330,28 @@ function ImageWorkbenchSettings() {
             key: 'file', ref: backupRef, type: 'file', accept: '.zip,application/zip', style: { display: 'none' },
             onChange: function (e) { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) importBackup(file) },
           }),
+        ]),
+        h('div', { key: 'retention', className: 'iwb-settings-actions' }, [
+          h('label', { key: 'h', className: 'iwb-settings-check' }, [
+            h('span', { key: 'l' }, '历史保留天数'),
+            h('input', {
+              key: 'i', type: 'number', min: 1, max: 3650, className: 'iwb-input', style: { width: 100 },
+              value: historyDays, placeholder: '不清理',
+              onChange: function (e) { setHistoryDays(e.target.value); setRetentionArmed(false) },
+            }),
+          ]),
+          h('label', { key: 't', className: 'iwb-settings-check' }, [
+            h('span', { key: 'l' }, '任务保留天数'),
+            h('input', {
+              key: 'i', type: 'number', min: 1, max: 3650, className: 'iwb-input', style: { width: 100 },
+              value: tasksDays, placeholder: '不清理',
+              onChange: function (e) { setTasksDays(e.target.value); setRetentionArmed(false) },
+            }),
+          ]),
+          h('button', {
+            key: 'go', type: 'button', className: cx('iwb-btn small', retentionArmed && 'danger confirm'), disabled: !!busy,
+            onClick: runRetentionCleanup,
+          }, busy === 'retention' ? '清理中…' : (retentionArmed ? '确认清理旧历史/任务' : '清理旧历史/任务')),
         ]),
         storage && !storage.current.controllable ? h('div', { key: 'ro', className: 'iwb-settings-hint' }, '当前存储位置由环境变量或测试模式固定，无法在界面修改。') : null,
       ]),
