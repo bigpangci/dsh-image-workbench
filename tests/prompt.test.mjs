@@ -75,3 +75,29 @@ test('buildPrompts accepts flat refs and reports empty prompt', () => {
   const flat = flattenRefs([{ role: 'pose', label: 'p' }])
   assert.equal(flat[0].role, 'pose')
 })
+
+test('buildPrompts supports custom requirement override and empty requirement', () => {
+  const custom = buildPrompts({
+    mode: 'free',
+    prompt: '窗边的少女',
+    requirement: '严格保持人物五官不变，不要添加文字',
+    maxChars: 300,
+  })
+  assert.equal(custom.validation.ok, true)
+  assert.ok(custom.fullPrompt.includes('要求：严格保持人物五官不变，不要添加文字'))
+  assert.equal(custom.fullPrompt.includes('主体清晰、构图完整'), false)
+
+  const compact = buildPrompts({
+    mode: 'free',
+    prompt: '窗边的少女，午后阳光从窗帘缝隙照进来，画面温暖柔和',
+    requirement: '严格保持人物五官不变，不要添加文字，避免多余装饰和复杂背景，保持光线自然，比例协调，画面干净，细节清晰，避免任何水印或标记',
+    maxChars: 100,
+  })
+  assert.ok(compact.apiPrompt.length <= 100)
+  assert.equal(compact.compacted, true)
+  assert.ok(compact.apiPrompt.includes('严格保持人物五官不变'))
+
+  const cleared = buildPrompts({ mode: 'free', prompt: '窗边的少女', requirement: '', maxChars: 300 })
+  assert.equal(cleared.fullPrompt.includes('要求：'), false)
+  assert.equal(cleared.apiPrompt.includes('主体清晰、构图完整'), false)
+})

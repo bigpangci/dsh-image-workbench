@@ -104,6 +104,12 @@ test('role reference generation uses appearance params without existing refs', a
     // 参考图说明要区分头像（锁脸）与全身图（锁服装）
     assert.ok(mock.requests[3].body.prompt.includes('角色头像'))
     assert.ok(mock.requests[3].body.prompt.includes('角色全身照'))
+
+    const extra = await generateRoleImage(role.id, { kind: 'portrait', promptExtra: '背景偏暖白，外套改短款' })
+    assert.equal(extra.kind, 'portrait')
+    const extraBody = mock.requests[mock.requests.length - 1].body
+    assert.ok(extraBody.prompt.includes('补充要求：背景偏暖白，外套改短款'))
+    assert.ok(extraBody.prompt.includes('角色资产·头像'))
   } finally {
     await mock.close()
     cleanupRoot(dir)

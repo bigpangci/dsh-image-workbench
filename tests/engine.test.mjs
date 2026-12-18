@@ -93,12 +93,14 @@ test('planGeneration validates required slots and refs max', async () => {
     assert.throws(() => planGeneration({ mode: 'wardrobe', prompt: '换衣服', refs: [] }), /原图/)
     const tmp = saveTempRef({ name: 'a.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })
     const plan = planGeneration({
-      mode: 'edit', prompt: '把背景换成海边',
+      mode: 'edit', prompt: '把背景换成海边', requirement: '保持人物红色外套不变',
       refs: [{ type: 'upload', tmpId: tmp.id, role: 'base', label: '原图' }],
     })
     assert.equal(plan.refs.length, 1)
     assert.match(plan.providerRefs[0].dataUri, /^data:image\/png;base64,/)
     assert.ok(plan.fullPrompt.includes('图1'))
+    assert.equal(plan.requirement, '保持人物红色外套不变')
+    assert.ok(plan.fullPrompt.includes('要求：保持人物红色外套不变'))
   })
 })
 
@@ -159,6 +161,8 @@ test('http handler: state, config, upload-ref, compose, file endpoints', async (
       assert.equal(state.options.modes.length, 6)
       assert.equal(state.options.modes.some((m) => m.id === 'style'), false)
       assert.equal(state.options.modes.some((m) => m.id === 'edit'), true)
+      assert.ok(state.options.rolePrompts.assets.portrait.prompt.includes('角色资产·头像'))
+      assert.equal(state.options.rolePrompts.consistency.length, 2)
 
       const cfg = await fetch(`${base}/api/image-workbench/config`).then((r) => r.json())
       assert.equal(cfg.config.providers['ark-seedream'].model, 'ep-test')
