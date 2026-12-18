@@ -55,21 +55,21 @@ function WorkbenchToolRow(props) {
   if (phase !== 'result') return null
   if (meta.pending || meta.requiresConfirmation) {
     const prompts = Array.isArray(meta.prompts) ? meta.prompts : []
-    return h('div', { className: 'iwb-toolcard' }, [
+    return h('div', { className: 'iwb-toolcard pending' }, [
       h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), '等待确认 · ' + toolTitle]),
       prompt ? h('div', { key: 'p', className: 'iwb-tool-prompt' }, prompt) : null,
       prompts.length ? h('div', { key: 'ps', className: 'iwb-tool-prompts' }, prompts.map(function (item, i) {
         return h('div', { key: i, className: 'iwb-tool-prompt' }, (i + 1) + '. ' + (item.apiPrompt || item.fullPrompt || item.prompt || ''))
       })) : null,
-      h('div', { key: 'm', className: 'iwb-tool-msg' }, meta.message || '请在对话中确认后继续执行'),
+      h('div', { key: 'm', className: 'iwb-tool-msg warn' }, meta.message || '请在对话中确认后继续执行'),
       meta.model ? h('div', { key: 'f', className: 'iwb-tool-foot' }, meta.model) : null,
     ])
   }
   if (meta.ok === false) {
     const message = meta.error || meta.jobError || meta.message || (block && block.isError ? String(block.error || '操作失败') : '操作失败')
-    return h('div', { className: 'iwb-toolcard' }, [
+    return h('div', { className: 'iwb-toolcard error' }, [
       h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'x', size: 14 }), toolTitle + '未完成']),
-      h('div', { key: 'm', className: 'iwb-tool-msg' }, message),
+      h('div', { key: 'm', className: 'iwb-tool-msg error' }, message),
     ])
   }
   const images = Array.isArray(meta.images) ? meta.images : []
@@ -121,18 +121,18 @@ function ImageGenRow(props) {
   if (phase === 'result') {
     if (meta.requiresConfirmation || meta.pending) {
       const pendingPrompt = meta.apiPrompt || meta.fullPrompt || prompt
-      return h('div', { className: 'iwb-toolcard' }, [
+      return h('div', { className: 'iwb-toolcard pending' }, [
         h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), '等待确认提示词']),
         pendingPrompt ? h('div', { key: 'p', className: 'iwb-tool-prompt' }, pendingPrompt) : null,
-        h('div', { key: 'm', className: 'iwb-tool-msg' }, meta.message || '请在对话中确认提示词后继续生成'),
+        h('div', { key: 'm', className: 'iwb-tool-msg warn' }, meta.message || '请在对话中确认提示词后继续生成'),
         meta.model ? h('div', { key: 'f', className: 'iwb-tool-foot' }, meta.model) : null,
       ])
     }
     if (!ok) {
       const message = meta.message || (block && block.isError ? String(block.error || '生成失败') : '没有生成图片')
-      return h('div', { className: 'iwb-toolcard' }, [
+      return h('div', { className: 'iwb-toolcard error' }, [
         h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'x', size: 14 }), '图片未生成']),
-        h('div', { key: 'm', className: 'iwb-tool-msg' }, message),
+        h('div', { key: 'm', className: 'iwb-tool-msg error' }, message),
       ])
     }
     return h('div', { className: 'iwb-toolcard' }, [
