@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 
-import { promptAssistStatus, refinePrompt, __test as promptAssistTest } from '../lib/prompt-assist.js'
+import { creativeChat, promptAssistStatus, refinePrompt, __test as promptAssistTest } from '../lib/prompt-assist.js'
 import { createHandler } from '../lib/http.js'
 import { cleanupRoot, makeTempRoot } from './helpers.mjs'
 
@@ -50,6 +50,7 @@ test('prompt assist exposes availability and calls the DSH default model with mo
     style: 'photo',
     aspect: '3:4',
     resolution: '2K',
+    goal: '更有电影感',
     refs: [{ role: 'outfit', name: '雾蓝针织套装', description: '蓝色开衫与半身裙' }],
   })
   assert.equal(result.ok, true)
@@ -64,6 +65,46 @@ test('prompt assist exposes availability and calls the DSH default model with mo
   assert.match(userText, /创作模式：换装/)
   assert.match(userText, /雾蓝针织套装/)
   assert.match(userText, /保持人物长相不变/)
+  assert.match(userText, /优化目标：更有电影感/)
+  assert.equal(result.goal, '更有电影感')
+})
+
+test('creative chat sends conversation and workbench context through the DSH default model', async () => {
+  const { ctx, calls } = mockContext('方向一：雨夜街头\n方向二：天台逆光')
+  const result = await creativeChat(ctx, {
+    mode: 'character',
+    prompt: '银发少女在雨夜街道',
+    style: 'film',
+    aspect: '3:4',
+    recentResult: '旧的雨夜肖像',
+    refs: [{ role: 'character', name: '霜蓝 · 头像', description: '银发红瞳少女' }],
+    messages: [{ role: 'user', content: '给我三个画面方向' }],
+  })
+  assert.equal(result.ok, true)
+  assert.match(result.reply, /方向一/)
+  assert.equal(result.model, 'deepseek-flash')
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].system, /可用画风预设/)
+  assert.match(calls[0].system, /film：电影感剧照/)
+  assert.match(calls[0].system, /创作模式：角色出演/)
+  assert.match(calls[0].system, /霜蓝 · 头像/)
+  assert.match(calls[0].system, /最近生成：旧的雨夜肖像/)
+  assert.equal(calls[0].messages[0].role, 'user')
+  assert.match(calls[0].messages[0].content[0].text, /给我三个画面方向/)
+
+  const multi = mockContext('继续回答')
+  await creativeChat(multi.ctx, {
+    messages: [
+      { role: 'user', content: '第一问' },
+      { role: 'assistant', content: '第一答' },
+      { role: 'user', content: '第二问' },
+    ],
+  })
+  assert.equal(multi.calls[0].messages.length, 3)
+  assert.equal(multi.calls[0].messages[1].role, 'assistant')
+
+  await assert.rejects(creativeChat(ctx, { messages: [] }), (e) => e.status === 400)
+  await assert.rejects(creativeChat({}, { messages: [{ role: 'user', content: '测试' }] }), (e) => e.status === 503)
 })
 
 test('prompt assist handles empty prompt drafting, fenced JSON, retries and model failures', async () => {
@@ -105,6 +146,8 @@ test('HTTP state reports prompt assist and /prompt/assist returns the suggestion
     const state = await fetch(`${base}/api/image-workbench/state`).then((r) => r.json())
     assert.equal(state.options.promptAssist.available, true)
     assert.equal(state.options.promptAssist.model, 'deepseek-account/deepseek-flash')
+    assert.ok(state.options.styles.some((s) => s.value === 'film' && s.group === 'photo'))
+    assert.equal(state.options.styleGroups.illustration, '插画')
 
     const res = await fetch(`${base}/api/image-workbench/prompt/assist`, {
       method: 'POST',
@@ -121,6 +164,21 @@ test('HTTP state reports prompt assist and /prompt/assist returns the suggestion
     assert.equal(data.ok, true)
     assert.equal(data.prompt, '优化后的提示词')
     assert.equal(data.notes, '更具体')
+
+    const chatRes = await fetch(`${base}/api/image-workbench/creative/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'free',
+        prompt: '床上的少女',
+        style: 'watercolor',
+        messages: [{ role: 'user', content: '推荐画风和方案' }],
+      }),
+    })
+    assert.equal(chatRes.status, 200)
+    const chat = await chatRes.json()
+    assert.equal(chat.ok, true)
+    assert.ok(chat.reply)
   } finally {
     server.closeAllConnections?.()
     await new Promise((resolve) => server.close(resolve))
