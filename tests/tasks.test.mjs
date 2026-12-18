@@ -33,15 +33,29 @@ test('persistent task log saves snapshots, recovers interrupted jobs, and serves
       fullPrompt: '完整提示词', apiPrompt: '实际提示词', prompts: [{ index: 0, prompt: '历史任务提示词', fullPrompt: '完整提示词', apiPrompt: '实际提示词' }],
     })
     saveTask({ id: 'task-running', kind: 'generate', mode: 'free', status: 'running', stage: '生成中', createdAt: now, prompts: [] })
+    saveTask({
+      id: 'task-partial', kind: 'generate', mode: 'free', status: 'running', stage: '生成中', createdAt: now, count: 3, prompts: [],
+      items: [
+        { index: 0, status: 'done', historyId: 'img-1', filePath: '/f', error: '' },
+        { index: 1, status: 'running', historyId: '', filePath: '', error: '' },
+        { index: 2, status: 'queued', historyId: '', filePath: '', error: '' },
+      ],
+    })
 
-    assert.equal(listTasks(10).length, 2)
+    assert.equal(listTasks(10).length, 3)
     assert.equal(getTask('task-done').apiPrompt, '实际提示词')
     const recovery = recoverInterruptedTasks('测试重启中断')
-    assert.equal(recovery.recovered, 1)
+    assert.equal(recovery.recovered, 2)
     const interrupted = getTask('task-running')
     assert.equal(interrupted.status, 'failed')
     assert.equal(interrupted.stage, '已中断')
     assert.equal(interrupted.error, '测试重启中断')
+    // 中断任务的计数必须与条目状态一致：完成 1 张、取消 2 张、失败 0 张。
+    const partial = getTask('task-partial')
+    assert.equal(partial.completed, 1)
+    assert.equal(partial.failed, 0)
+    assert.equal(partial.cancelled, 2)
+    assert.equal(partial.items.filter((it) => it.status === 'cancelled').length, 2)
 
     const handler = createHandler()
     const server = createServer((req, res) => { handler(req, res) })

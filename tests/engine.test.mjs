@@ -206,6 +206,35 @@ test('cancelJob aborts an in-flight job', async () => {
   }
 })
 
+test('cancelJob counts cancelled items separately from failed ones', async () => {
+  const dir = makeTempRoot()
+  // 第一张立刻成功，剩余请求挂起，等取消生效。
+  let served = 0
+  const mock = await startMockArk(() => {
+    served += 1
+    if (served === 1) return { data: [{ b64_json: PNG_1X1.toString('base64') }] }
+    return new Promise(() => {})
+  })
+  configureMockProvider(mock.baseUrl, { concurrency: 1 })
+  try {
+    const jobId = startJob({ mode: 'free', prompt: 'partial', count: 3 })
+    // 等第一张跑完、第二张开始后再取消。
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(cancelJob(jobId), true)
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.completed, 1)
+    assert.equal(job.cancelled, 2)
+    // 用户主动取消不应被算成失败。
+    assert.equal(job.failed, 0)
+    assert.match(job.stage, /已取消/)
+    assert.doesNotMatch(job.stage, /失败/)
+  } finally {
+    abortAllJobs()
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
 test('http handler: state, config, upload-ref, compose, file endpoints', async () => {
   const dir = makeTempRoot()
   updateConfig({ providers: { 'ark-seedream': { baseUrl: 'https://example.test/api/v3', model: 'ep-test', apiKey: 'secret-9876' } } })
