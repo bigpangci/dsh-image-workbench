@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.21.0`：完成 M0–M30（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定）。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.22.0`：完成 M0–M31（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作）。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -35,7 +35,8 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **Agent 生图二次确认**：设置 → 默认生成参数可开启「Agent 生图二次确认」；开启后 `image_generate`、`role_manage`（generate / consistency）、`asset_manage`（extract）与 `image_batch_generate` 首次调用只返回实际提示词、参数与一次性 `confirmToken`，不调用模型；用户确认后再次调用并传入 `confirmToken` 才会执行；所有工具生成写入历史与持久任务记录，出图卡片展示实际发送提示词。默认关闭，保持 Agent 直接生成
 - **Agent 写操作工具**：新增 `role_manage`（角色列表 / 详情 / 创建 / 更新 / 收藏 / 生成头像·全身·表情·转面板 / 一致性测试 / 历史结果设为参考图 / 回滚）、`asset_manage`（从历史结果或上传源 AI 提取素材 / 保存历史记录到素材库 / 标记素材使用）、`image_batch_generate`（1–8 项批量生图，返回 jobId 由任务中心追踪）与 `workbench_context`（读取当前工作台上下文）；角色生成与一致性测试默认等待完成并返回结果，可传 `wait:false` 只返回 jobId
 - **工作台上下文同步与 DSH 原生输入桥**：创作台/素材库/角色库会把当前模式、提示词、参考图摘要、选中角色与最近结果同步到 `/context`，供 Agent 读取；M30 起右侧栏通过 session-scoped slot 直接绑定真实 `sessionId`，主工作台通过活动会话订阅同步，并用 `conversation.composer.dock` 的会话桥在会话挂载时恢复该会话上下文；「带入对话」优先使用 DSH 正式的 `uiWorkspace` / `sessions` / `conversation.input` 草案接口（`setDraft`、`createDrafts` + `addAttachments`，或在无当前会话时用 `startSession` 初始化草稿），不可用时才回退到原有 DOM 填充桥
-- **右侧栏图片工作台**：通过 DSH `sidebarRightTabs` 注册「图片工作台」tab（含右侧栏引导入口），会话级展示快速创作（提示词、画幅、分辨率、张数、透明背景）、生成确认、任务进度与取消、最近生成历史、带入对话和图片预览；「完整」按钮可随时打开全屏工作台，主工作台顶栏新增「右侧栏」入口切回对话并打开右侧栏
+- **右侧栏图片工作台**：通过 DSH `sidebarRightTabs` 注册「图片工作台」tab（含右侧栏引导入口），会话级展示快速创作（提示词、画幅、分辨率、张数、透明背景、提示词模板与 AI 优化）、生成确认、任务进度与取消、最近生成历史、带入对话、结果详情操作和图片预览；「完整」按钮可随时打开全屏工作台，主工作台顶栏新增「右侧栏」入口切回对话并打开右侧栏
+- **M31 平台深度融合**：会话上下文落盘到 `workbench/session-context` 并在刷新/重启后恢复；任务记录携带 `sessionId`，按会话使用独立活跃任务键，并桥接 DSH Jobs（任务面板可见、可取消、通过 `jobs.wait` 抑制空闲会话唤醒）；Agent 确认优先走 DSH 原生审批并保留 `confirmToken` 回退；新增 DSH 设置页「图片工作台」（模型、存储迁移、完整备份导入导出、Agent 确认）；注册 `/image` 命令与工作流 guidance；注册 `dsh-resource://image-workbench/...` 图片资源协议；`role_manage` / `asset_manage` / `image_batch_generate` 聊天工具卡片统一展示；右侧栏结果详情支持复用参数、继续修改、生成变体、带入对话、存素材、设为角色参考、收藏、复制资源地址、打开完整工作台和删除，并支持 AI 优化/帮写与提示词模板
 - **角色一致性工作流**：支持自定义测试场景（每行一个，最多 3 个）、单张测试图独立评分 / 问题标签 / 备注、根据标签给出修正建议、测试结果绑定角色版本、以及「重跑本场景」「重跑失败/低分」合并保留其他场景结果；总体分为已评分场景的平均分
 - **完整备份包含任务记录**：完整版 ZIP 导出/导入包含 `tasks.jsonl`，导入时按任务 id 合并并保护已有较新任务；`/jobs` 与 `/job` 重启后仍可查询
 - **AI 辅助提示词**：创作台提示词右上角「AI 优化 / AI 帮写」调用 DSH 当前默认对话模型（`ctx.llm` + `agentDefaultModel`，不需要额外配置文本模型 Key），结合创作模式、自动要求、画风、画幅与参考图说明生成建议；支持替换、追加、换一版，用户描述为空时直接起草首版提示词；模型不可用或超时会在面板内给出明确提示
@@ -167,7 +168,7 @@ npm test                  # node:test，含 mock Ark HTTP 服务
 npm run check             # node --check lib/client.js
 ```
 
-单元/集成测试覆盖（共 99 项）：
+单元/集成测试覆盖（共 104 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -220,6 +221,7 @@ npm run check             # node --check lib/client.js
 - M28：Agent 写操作与一致性工作流——新增 `role_manage` / `asset_manage` / `image_batch_generate` / `workbench_context` 与工作台上下文同步；「带入对话」优先走 DSH 原生草案与附件接口；角色一致性支持自定义场景、逐张评分/问题标签/建议、版本记录与合并重跑；完整备份包含任务记录；新增 5 项测试（共 98 项）
 - M29：工作台上下文按会话隔离——HTTP `/context` 读写支持 `sessionId`，`workbench_context` 按当前 Agent 会话读取上下文；前端同步附带当前会话 ID 并在切换会话时刷新；新增 1 项测试（共 99 项）
 - M30：右侧栏工作台与会话级上下文绑定——注册 DSH 右侧栏 tab 与引导入口，提供快速创作 / 任务进度 / 最近生成 / 带入对话；右侧栏使用 session-scoped slot 的真实 `sessionId` 同步上下文，主工作台订阅活动会话，`conversation.composer.dock` 注册会话桥；新增主工作台「右侧栏」入口与右侧栏「完整」入口
+- M31：平台深度融合——会话上下文落盘与刷新恢复、任务会话归属与 DSH Jobs 桥接（含抑制空闲会话唤醒）、DSH 原生审批与 `confirmToken` 回退、DSH 设置页「图片工作台」、`/image` 命令与工作流 guidance、`dsh-resource://image-workbench` 图片资源协议、统一工具卡片、右侧栏结果详情操作与 AI 提示词辅助；新增 5 项测试（共 104 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权
