@@ -21,6 +21,7 @@ lib/http.js  createHandler(ctx)  — hand-rolled prefix router
   ├─ /config, /state ──► config.js ──► credentials.js (optional ctx.credentials)
   ├─ /upload-ref ──────► refs.js (workbench/tmp)
   ├─ /compose ─────────► engine.composePreview ──► prompt.buildPrompts
+  ├─ /prompt/assist ───► prompt-assist.refinePrompt ──► ctx.llm.stream (DSH default model)
   ├─ /workbench/generate ► engine.startJob ─┐
   ├─ /roles/*/generate ─► role-actions.js ──┼─► engine.startTaskJob ─► FIFO queue
   └─ /job, /jobs, /job/cancel ◄─ engine.getJob/listJobs/cancelJob
@@ -95,6 +96,7 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 | `lib/providers/ark-seedream.js` | Seedream 5.5 adapter: `validateConfig`, `buildRequestBody`, `generate` (429/5xx retry, b64/URL download, magic-byte sniff, `ApiError`). |
 | `lib/config.js` | Config schema/normalize/validate, key resolution and masking, atomic write. |
 | `lib/prompt.js` | `SLOT_DEFS`, `SLOT_ORDER`, `MODE_DEFS`, `MODE_ORDER`, `STYLE_PRESETS`, `validateMode`, `flattenRefs`, `buildPrompts`. |
+| `lib/prompt-assist.js` | One-shot prompt help over DSH `ctx.llm.stream` with `ctx.agentDefaultModel.currentSelection()`; no extra text-model key. Returns `{prompt, notes, model}`; 45s timeout mapped to HTTP 504; unavailable model maps to 503. |
 | `lib/history.js` | Append-only JSONL merge index, query/count, soft-delete to `.trash/history`, `compactHistory`, `recoverRunningHistory`, `outputAbs`. |
 | `lib/refs.js` | Ref limits (`MAX_REFS=10`, 30MB each, 48MB total), `resolveRef`/`resolveRefMeta`, temp refs, 24h cleanup. |
 | `lib/roles.js`, `lib/role-actions.js` | Role CRUD/versions/rollback/import, generation kinds (`portrait` 头像, `fullBody` 全身图, `expression` 表情, `threeView` 转面板; aliases `turnaround`/`avatar`) and consistency jobs. Role asset generation skips sheet refs (转面板/表情) when clean refs exist; client 关联角色 adds all role refs (primary first, ≤ maxRefs). |
@@ -115,7 +117,7 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 
 ## Testing & QA
 
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 17 test files + `helpers.mjs` (81 cases). No coverage config or thresholds.
+- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 18 test files + `helpers.mjs` (85 cases). No coverage config or thresholds.
 - **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
 - **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
 - **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.
