@@ -54,6 +54,7 @@ function RightbarWorkbench(props) {
   const [assetTarget, setAssetTarget] = useState(null)
   const [roleRefTarget, setRoleRefTarget] = useState(null)
   const [roleOptions, setRoleOptions] = useState([])
+  const [reviewBusy, setReviewBusy] = useState('')
   const genConfirm = useGenerateConfirm()
   const loadedSessionRef = useRef('')
   const hydratedRef = useRef(false)
@@ -356,6 +357,67 @@ function RightbarWorkbench(props) {
     showToast('已复用提示词与参数', 'success')
   }
 
+  async function runRecordReview(record) {
+    if (!record || reviewBusy) return
+    setReviewBusy(record.id)
+    try {
+      const res = await apiPost('/history/' + encodeURIComponent(record.id) + '/review', { force: true })
+      const review = res && res.review ? res.review : null
+      if (review) {
+        setHistory(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, { review: review }) : x }) })
+        setDetail(function (prev) { return prev && prev.id === record.id ? Object.assign({}, prev, { review: review }) : prev })
+      }
+      showToast('AI 评图完成', 'success')
+    } catch (e) {
+      showToast('AI 评图失败：' + String((e && e.message) || e), 'error')
+    } finally { setReviewBusy('') }
+  }
+
+  async function rerunWithSuggestion(record, promptOverride) {
+    if (!record || busy || noKey) return
+    const override = String(promptOverride || (record.review && record.review.suggestedPrompt) || '').trim()
+    const sid = sessionId || resolveActiveSessionId()
+    setDetail(null)
+    setJob({ id: '', status: 'submitting', stage: override ? '准备按建议重跑…' : '准备重试提示词…', items: [], count: 1 })
+    try {
+      const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', {
+        sessionId: sid,
+        ...(override ? { prompt: override } : {}),
+      })
+      if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
+      setJob(null)
+      genConfirm.open({
+        title: override ? '确认按建议重跑' : '确认重试任务',
+        subtitle: override ? '将使用 AI 评图建议的提示词重新生成 1 张图片，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成 1 张图片，请核对本次执行的提示词',
+        preview: previewRes.preview,
+        confirmToken: previewRes.confirmToken,
+        confirmLabel: override ? '确认按建议重跑' : '确认重试',
+        note: '重试会重新调用模型生成 1 张图片，可能产生费用。',
+        onCancel: function () { setJob(null); taskStore.set('create', null) },
+        onConfirm: async function (token) {
+          setJob({ id: '', status: 'submitting', stage: '提交重试任务…', items: [], count: 1 })
+          try {
+            const r = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry', { confirmToken: token, sessionId: sid })
+            if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
+            writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, sid), { jobId: r.jobId, count: 1, savedAt: Date.now() })
+            const next = { id: r.jobId, status: 'running', stage: override ? '按建议重跑中…' : '重试中…', items: [], count: 1, sessionId: sid }
+            setJob(next)
+            taskStore.set('create', { id: r.jobId, status: 'running', stage: next.stage, count: 1, sessionId: sid })
+            showToast(override ? '已提交按建议重跑任务' : '已提交重试任务', 'info')
+          } catch (e) {
+            setJob(null)
+            taskStore.set('create', null)
+            throw e
+          }
+        },
+      })
+    } catch (e) {
+      setJob(null)
+      taskStore.set('create', null)
+      showToast('重试准备失败：' + String((e && e.message) || e), 'error')
+    }
+  }
+
   async function generateVariant(record) {
     if (!record) return
     setDetail(null)
@@ -460,9 +522,25 @@ function RightbarWorkbench(props) {
       detail.aspect || '',
     ].filter(Boolean).join(' · ')),
     roleUsageText(detail) ? h('div', { key: 'roles', className: 'iwb-result-roles iwb-rb-detail-roles', title: roleUsageText(detail) }, roleUsageText(detail)) : null,
+    detail.review ? h('div', { key: 'review', className: 'iwb-rb-review' }, [
+      h('div', { key: 'top', className: 'iwb-row' }, [
+        h('span', { key: 's', className: cx('iwb-result-review', Number(detail.review.overall) >= 85 ? 'good' : Number(detail.review.overall) >= 70 ? 'warn' : 'bad') }, 'AI 评图 ' + (detail.review.overall ?? '-') + ' 分'),
+        detail.review.suggestedPrompt ? h('button', {
+          key: 'retry', type: 'button', className: 'iwb-btn tiny primary', disabled: busy || noKey,
+          title: '使用 AI 建议提示词重新生成 1 张图片（会先弹出确认）',
+          onClick: function () { rerunWithSuggestion(detail) },
+        }, '按建议重跑') : null,
+      ]),
+      detail.review.issues && detail.review.issues.length ? h('div', { key: 'issues', className: 'iwb-rb-note' }, '问题：' + detail.review.issues.join('；')) : null,
+      detail.review.suggestedPrompt ? h('pre', { key: 'sp', className: 'iwb-role-preview-text iwb-rb-review-prompt' }, detail.review.suggestedPrompt) : null,
+    ]) : null,
     h('div', { key: 'actions', className: 'iwb-rb-detail-actions' }, [
       h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { applyRecordParams(detail, true) } }, '复用参数'),
       h('button', { key: 'modify', type: 'button', className: 'iwb-btn tiny', title: '在完整工作台打开为局部修改', onClick: function () { openFullWorkbench(detail, 'modify') } }, '继续修改'),
+      h('button', {
+        key: 'review', type: 'button', className: 'iwb-btn tiny', disabled: reviewBusy === detail.id || busy,
+        title: '用 DSH 视觉模型评审这张图', onClick: function () { runRecordReview(detail) },
+      }, reviewBusy === detail.id ? '评图中…' : (detail.review ? '重新评图' : 'AI 评图')),
       h('button', { key: 'variant', type: 'button', className: 'iwb-btn tiny', disabled: busy || noKey, onClick: function () { generateVariant(detail) } }, '生成变体'),
       h('button', { key: 'chat', type: 'button', className: 'iwb-btn tiny', onClick: function () { fillRecordToChat(detail) } }, [h(Icon, { key: 'i', name: 'send', size: 11 }), '带入对话']),
       h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', onClick: function () { setAssetTarget(detail) } }, '存素材'),

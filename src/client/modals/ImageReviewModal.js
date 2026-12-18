@@ -83,10 +83,15 @@ function ImageReviewModal(props) {
                 result.notes ? h('div', { key: 'notes', className: 'iwb-review-notes' }, result.notes) : null,
                 h('div', { key: 'acts', className: 'iwb-review-actions' }, [
                   result.suggestedPrompt && props.onApplyPrompt ? h('button', {
-                    key: 'apply', type: 'button', className: 'iwb-btn primary',
+                    key: 'apply', type: 'button', className: 'iwb-btn',
                     title: '把建议提示词填入工作台提示词（不会立即生成）',
                     onClick: function () { props.onApplyPrompt(result.suggestedPrompt) },
                   }, '采用建议提示词') : null,
+                  result.suggestedPrompt && props.onRetrySuggestion ? h('button', {
+                    key: 'retry-suggestion', type: 'button', className: 'iwb-btn primary',
+                    title: '使用建议提示词重新生成 1 张图片（会先弹出确认）',
+                    onClick: function () { props.onRetrySuggestion(result.suggestedPrompt) },
+                  }, '按建议重跑') : null,
                   h('button', { key: 'again', type: 'button', className: 'iwb-btn', disabled: busy, onClick: function () { if (props.onRun) props.onRun() } }, '重新评图'),
                 ]),
               ])

@@ -1,10 +1,11 @@
 // 本地素材库管理工作区。
-import { apiDelete, apiGet, apiPut, cx, hasFileDrop, isImageFile, readDroppedFiles } from '../shared/api.js'
+import { apiDelete, apiGet, apiPost, apiPut, cx, hasFileDrop, isImageFile, readDroppedFiles } from '../shared/api.js'
 import { CATS, CAT_LABELS, LIB_ASSET_TYPES, LIB_PAGE_SIZE, LIB_SORT_OPTIONS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
 import { libraryFilePath, libraryKey, libraryPath } from '../shared/paths.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
+import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { AssetWorkspace } from './AssetWorkspace.js'
 import { AddMaterialModal, AssetEditModal } from './HistoryModals.js'
 
@@ -40,6 +41,7 @@ function AssetLibraryWorkspace(props) {
   const [editEntry, setEditEntry] = useState(null)
   const [addModal, setAddModal] = useState(null)
   const [extractOpen, setExtractOpen] = useState(false)
+  const [reextractState, setReextractState] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const querySeq = useRef(0)
   const detailSeq = useRef(0)
@@ -196,6 +198,57 @@ function AssetLibraryWorkspace(props) {
     await loadPage(0, false)
     await notifyChanged()
     if (toast) toast('素材已更新', 'success')
+  }
+
+  async function openReextract(entry, file) {
+    if (!entry) return
+    const relFile = file || entry.cover || (entry.images && entry.images[0] && entry.images[0].file) || ''
+    const ref = { type: 'library', category: entry.category, id: entry.id, file: relFile, name: entry.name, path: libraryFilePath(entry, relFile) }
+    setReextractState({ ref: ref, busy: true, result: null, error: '', saving: false })
+    try {
+      const r = await apiPost('/reference/analyze', {
+        source: { category: entry.category, id: entry.id, file: relFile, name: entry.name },
+        name: entry.name,
+        mode: 'free',
+        focus: '从素材管理角度重新提取：判断最合适的素材分类、简洁名称、3-8 个标签和便于搜索的素材描述；只描述图中真实可见内容。',
+        force: true,
+      })
+      setReextractState(function (prev) {
+        if (!prev || prev.ref !== ref) return prev
+        return Object.assign({}, prev, { busy: false, result: r && r.analysis ? r.analysis : null, error: '' })
+      })
+    } catch (e) {
+      setReextractState(function (prev) {
+        if (!prev || prev.ref !== ref) return prev
+        return Object.assign({}, prev, { busy: false, error: String((e && e.message) || e) })
+      })
+    }
+  }
+
+  async function applyReextract(analysis) {
+    if (!detail || !analysis) return
+    const saveAs = analysis.saveAs && typeof analysis.saveAs === 'object' ? analysis.saveAs : {}
+    const patch = {
+      description: saveAs.description || analysis.summary || detail.description || '',
+      tags: Array.isArray(analysis.tags) && analysis.tags.length ? analysis.tags : detail.tags,
+    }
+    if (saveAs.name) patch.name = saveAs.name
+    if (saveAs.category && CATS.indexOf(saveAs.category) >= 0 && saveAs.category !== detail.category) patch.category = saveAs.category
+    setReextractState(function (prev) { return prev ? Object.assign({}, prev, { saving: true, error: '' }) : prev })
+    try {
+      const oldKey = libraryKey(detail)
+      const r = await apiPut('/library/' + encodeURIComponent(detail.category) + '/' + encodeURIComponent(detail.id), patch)
+      const updated = r && r.entry
+      if (!updated) throw new Error('接口没有返回素材')
+      syncDetailAfterUpdate(oldKey, updated)
+      await loadPage(0, false)
+      await notifyChanged()
+      setReextractState(null)
+      if (toast) toast('已根据 AI 重新提取结果更新素材信息', 'success')
+    } catch (e) {
+      setReextractState(function (prev) { return prev ? Object.assign({}, prev, { saving: false, error: String((e && e.message) || e) }) : prev })
+      if (toast) toast('更新素材信息失败：' + String((e && e.message) || e), 'error')
+    }
   }
 
   async function moveDetail() {
@@ -471,6 +524,14 @@ function AssetLibraryWorkspace(props) {
                 onAnalyzeReference({ type: 'library', category: detail.category, id: detail.id, file: file, name: detail.name, path: libraryFilePath(detail, file) })
               },
             }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), 'AI 理解']) : null,
+            h('button', {
+              key: 'reextract', type: 'button', className: 'iwb-btn', title: '用 DSH 视觉模型重新提取分类、名称、标签与描述',
+              disabled: !detail || detailLoading,
+              onClick: function () {
+                setReextractState(null)
+                openReextract(detail, activeDetailFile || detail.cover || (detailImages[0] && detailImages[0].file) || '')
+              },
+            }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), '重新提取']),
           ]),
           h('div', { key: 'row2', className: 'iwb-lib-foot-row' }, [
             h('select', { key: 'cat', className: 'iwb-input small', value: detailMoveCat, title: '移动到分类', onChange: function (e) { setDetailMoveCat(e.target.value) } },
@@ -606,6 +667,14 @@ function AssetLibraryWorkspace(props) {
     dragOver ? h('div', { key: 'dropmask', className: 'iwb-lib-dropmask' }, [h(Icon, { key: 'i', name: 'upload', size: 28 }), h('div', { key: 'a' }, '松开导入图片 / 文件夹到素材库')]) : null,
     editEntry ? h(AssetEditModal, { key: 'edit-' + libraryKey(editEntry), entry: editEntry, toast: toast, onClose: function () { setEditEntry(null) }, onSave: saveEdit }) : null,
     addModal ? h(AddMaterialModal, { key: 'add-modal', files: addModal.files, category: addModal.category, toast: toast, onClose: function () { setAddModal(null) }, onImported: handleImported }) : null,
+    reextractState ? h(ReferenceAnalyzeModal, {
+      key: 'reextract',
+      state: reextractState,
+      onClose: function () { setReextractState(null) },
+      onRetry: function () { if (detail) openReextract(detail, activeDetailFile || detail.cover || '') },
+      onUpdateEntry: applyReextract,
+      entryActionLabel: '更新素材信息',
+    }) : null,
     extractOpen ? h('div', { key: 'extract-modal', className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget) setExtractOpen(false) } },
       h('div', { className: 'iwb-modal iwb-extract-modal', ref: extractDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': 'AI 提取素材' }, [
         h('div', { key: 'head', className: 'iwb-modal-head' }, [

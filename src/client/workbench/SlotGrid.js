@@ -18,6 +18,7 @@ function SlotGrid(props) {
   const maxRefs = props.maxRefs || MAX_REFS
   const simple = !!props.simple
   const hasShelf = !!props.hasShelf
+  const onAnalyzeRefs = props.onAnalyzeRefs
   const required = modeDef.required || []
   const requiredAny = modeDef.requiredAny || []
   const allSlots = modeDef.slots || []
@@ -241,13 +242,26 @@ function SlotGrid(props) {
     ])
   }
 
+  const analyzableRefs = []
+  allSlots.forEach(function (s) {
+    (slots[s] || []).forEach(function (r) {
+      if (r && r.type !== 'role') analyzableRefs.push(r)
+    })
+  })
   return h('div', { className: 'iwb-slots-wrap' }, [
     h('div', { key: 'head', className: 'iwb-section-head' }, [
       h('div', { key: 'l' }, [
         h('span', { key: 'a', className: 'iwb-section-title' }, simple ? (requiredAny.length ? '主体参考' : '上传参考图') : '参考槽位'),
         h('span', { key: 'b', className: 'iwb-section-sub' }, headerSub),
       ]),
-      h('div', { key: 'r', className: 'iwb-target-hint' }, '当前添加：', h('b', null, slotLabel(targetSlot))),
+      h('div', { key: 'r', className: 'iwb-target-hint' }, [
+        analyzableRefs.length >= 2 && onAnalyzeRefs ? h('button', {
+          key: 'batch-ai', type: 'button', className: 'iwb-btn tiny', title: '一次理解当前所有非角色参考图并汇总（最多 8 张）',
+          onClick: function (ev) { ev.stopPropagation(); onAnalyzeRefs(analyzableRefs) },
+        }, [h(Icon, { key: 'i', name: 'sparkles', size: 11 }), '批量理解']) : null,
+        ' 当前添加：',
+        h('b', { key: 'b' }, slotLabel(targetSlot)),
+      ]),
     ]),
     rolePicker,
     h('div', { key: 'grid', className: cx('iwb-slot-grid', simple && primarySlots.length === 1 && 'single') }, primarySlots.map(renderSlot)),

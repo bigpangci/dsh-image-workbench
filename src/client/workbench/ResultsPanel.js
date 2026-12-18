@@ -21,8 +21,10 @@ function HistoryCard(props) {
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
+  const onRetrySuggestion = props.onRetrySuggestion
   const onAnalyzeReference = props.onAnalyzeReference
   const compareSelected = !!props.compareSelected
+  const isBest = !!props.isBest
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
   const moreRef = useRef(null)
@@ -34,6 +36,9 @@ function HistoryCard(props) {
   const roleGroups = roleUsageOfRecord(r)
   const roleUsage = roleUsageText(r)
   const review = r.review && typeof r.review === 'object' ? r.review : null
+  const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
+  const isProblem = overall !== null && overall < 70
+  const canRetrySuggestion = !!(review && review.suggestedPrompt && isProblem && onRetrySuggestion)
   function closeMore() { if (moreRef.current) moreRef.current.open = false }
   function handleDeleteClick() {
     if (!deleteArmed) { setDeleteArmed(true); return }
@@ -72,11 +77,20 @@ function HistoryCard(props) {
         key: 'review-line', type: 'button', className: cx('iwb-result-review', Number(review.overall) >= 85 ? 'good' : Number(review.overall) >= 70 ? 'warn' : 'bad'),
         title: '点击查看 AI 评图详情',
         onClick: function () { if (onReview) onReview(r) },
-      }, 'AI 评图 ' + (review.overall ?? '-') + ' 分' + (Array.isArray(review.issues) && review.issues.length ? ' · ' + review.issues.length + ' 个问题' : '')) : null,
+      }, [
+        isBest ? h('span', { key: 'best', className: 'iwb-pill ok iwb-result-badge' }, '最佳') : null,
+        isProblem ? h('span', { key: 'problem', className: 'iwb-pill lock iwb-result-badge' }, '问题图') : null,
+        'AI 评图 ' + (review.overall ?? '-') + ' 分' + (Array.isArray(review.issues) && review.issues.length ? ' · ' + review.issues.length + ' 个问题' : ''),
+      ]) : null,
       h('div', { key: 'actions', className: 'iwb-result-actions' }, done ? [
         h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '用于修改'),
         roleGroups.length && onSetBaseline ? h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { onSetBaseline(r) } }, '设为基准') : null,
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
+        canRetrySuggestion ? h('button', {
+          key: 'retry-suggest', type: 'button', className: 'iwb-btn tiny',
+          title: '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）',
+          onClick: function () { onRetrySuggestion(r, review.suggestedPrompt) },
+        }, '按建议重跑') : null,
         h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { if (onDownload) onDownload(r) } }, '下载'),
         h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
         h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } }, '大图'),
@@ -129,6 +143,7 @@ function ResultsPanel(props) {
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
+  const onRetrySuggestion = props.onRetrySuggestion
   const onBatchReview = props.onBatchReview
   const compareAId = props.compareAId || ''
   const busy = !!props.busy
@@ -144,6 +159,12 @@ function ResultsPanel(props) {
   const list = useMemo(function () {
     return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
   }, [history])
+  const bestId = useMemo(function () {
+    const reviewed = list.filter(function (r) { return r.review && Number.isFinite(Number(r.review.overall)) })
+    if (reviewed.length < 2) return ''
+    const best = reviewed.reduce(function (acc, r) { return Number(r.review.overall) > Number(acc.review.overall) ? r : acc }, reviewed[0])
+    return best ? best.id : ''
+  }, [list])
 
   return h('section', { className: 'iwb-results' }, [
     h('div', { key: 'bar', className: 'iwb-results-bar' }, [
@@ -198,7 +219,8 @@ function ResultsPanel(props) {
               onRetry: onRetry, busy: busy,
               onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
               onSetBaseline: onSetBaseline,
-              onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
+              onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
+              isBest: bestId === r.id,
             })
           }),
     ),

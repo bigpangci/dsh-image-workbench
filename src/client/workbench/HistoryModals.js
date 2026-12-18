@@ -5,7 +5,7 @@ import { ASSET_SAVE_CATEGORIES, CATS, CAT_LABELS, JOB_KIND_LABELS, ROLE_REF_ROLE
 import { baselineDefaultsForRecord, fileKeyOf, formatDurationMs, formatTime, resultUsageText } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
 import { PromptExecutionList } from '../shared/prompt-display.js'
-import { h, useRef, useState } from '../shared/react.js'
+import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { Field, Icon, Img, useDialogA11y } from '../shared/ui.js'
 
 function SaveHistoryAssetModal(props) {
@@ -152,9 +152,26 @@ function CompareModal(props) {
   const b = props.b
   const onClose = props.onClose
   const onAnalyzeReference = props.onAnalyzeReference
+  const onApplyPrompt = props.onApplyPrompt
   const dialogRef = useRef(null)
+  const [diff, setDiff] = useState({ busy: false, result: null, error: '' })
+  const aId = a && a.id ? a.id : ''
+  const bId = b && b.id ? b.id : ''
   useDialogA11y(!!(a && b), onClose, dialogRef)
+  useEffect(function () {
+    setDiff({ busy: false, result: null, error: '' })
+  }, [aId, bId])
   if (!a || !b) return null
+  async function runDiff() {
+    if (diff.busy) return
+    setDiff({ busy: true, result: null, error: '' })
+    try {
+      const r = await apiPost('/history/compare', { aId: a.id, bId: b.id })
+      setDiff({ busy: false, result: r && r.comparison ? r.comparison : null, error: '' })
+    } catch (e) {
+      setDiff({ busy: false, result: null, error: String((e && e.message) || e) })
+    }
+  }
   const card = function (record, label) {
     const path = historyImagePath(record.id, 0)
     return h('div', { key: label, className: 'iwb-compare-col' }, [
@@ -173,6 +190,51 @@ function CompareModal(props) {
       ]) : null,
     ])
   }
+  const cmp = diff.result
+  const dims = cmp && cmp.dimensions ? [
+    ['promptAdherence', '提示词符合'], ['composition', '构图'], ['lighting', '光线'],
+    ['characterConsistency', '角色一致'], ['artifacts', '画面瑕疵'], ['styleMatch', '风格匹配'],
+  ].filter(function (x) { return cmp.dimensions[x[0]] }) : []
+  const diffNode = h('div', { key: 'diff', className: 'iwb-compare-diff' }, [
+    h('div', { key: 'bar', className: 'iwb-row' }, [
+      h('div', { key: 't', className: 'iwb-section-title' }, 'AI 差异分析'),
+      h('button', {
+        key: 'run', type: 'button', className: 'iwb-btn tiny primary', disabled: diff.busy, onClick: runDiff,
+      }, diff.busy ? [h('span', { key: 's', className: 'iwb-spinner' }), '分析中…'] : (cmp ? '重新分析' : '开始 AI 差异分析')),
+    ]),
+    diff.error ? h('div', { key: 'err', className: 'iwb-validation' }, diff.error) : null,
+    cmp ? h('div', { key: 'res', className: 'iwb-compare-diff-body' }, [
+      cmp.summary ? h('div', { key: 'sum', className: 'iwb-compare-diff-summary' }, cmp.summary) : null,
+      h('div', { key: 'win', className: 'iwb-row' }, [
+        h('span', { key: 'a', className: 'iwb-pill' }, 'A ' + (cmp.scoreA ?? '-') + ' 分'),
+        h('span', { key: 'b', className: 'iwb-pill' }, 'B ' + (cmp.scoreB ?? '-') + ' 分'),
+        h('span', { key: 'w', className: cx('iwb-pill', cmp.winner === 'tie' ? '' : 'ok') }, cmp.winner === 'A' ? '推荐保留 A' : cmp.winner === 'B' ? '推荐保留 B' : '两者持平'),
+      ]),
+      dims.length ? h('div', { key: 'dims', className: 'iwb-compare-diff-dims' }, dims.map(function (x) {
+        const d = cmp.dimensions[x[0]]
+        return h('div', { key: x[0], className: 'iwb-compare-diff-dim' }, [
+          h('span', { key: 'l', className: 'iwb-review-score-label' }, x[1]),
+          h('span', { key: 's', className: 'iwb-foot-hint' }, 'A ' + d.a + ' · B ' + d.b + ' · ' + (d.winner === 'tie' ? '持平' : '胜 ' + d.winner)),
+          d.reason ? h('span', { key: 'r' }, d.reason) : null,
+        ])
+      })) : null,
+      cmp.differences && cmp.differences.length ? h('div', { key: 'diff-list', className: 'iwb-review-block' }, [
+        h('div', { key: 't', className: 'iwb-review-block-title' }, '关键差异'),
+        h('ul', { key: 'list' }, cmp.differences.map(function (x, i) { return h('li', { key: i }, x) })),
+      ]) : null,
+      cmp.recommendations && cmp.recommendations.length ? h('div', { key: 'rec', className: 'iwb-review-block' }, [
+        h('div', { key: 't', className: 'iwb-review-block-title' }, '建议'),
+        h('ul', { key: 'list' }, cmp.recommendations.map(function (x, i) { return h('li', { key: i }, x) })),
+      ]) : null,
+      cmp.suggestedPrompt ? h('div', { key: 'sp', className: 'iwb-review-block' }, [
+        h('div', { key: 't', className: 'iwb-review-block-title' }, '建议提示词'),
+        h('pre', { key: 'p', className: 'iwb-role-preview-text' }, cmp.suggestedPrompt),
+      ]) : null,
+      cmp.suggestedPrompt && onApplyPrompt ? h('div', { key: 'acts', className: 'iwb-row' }, [
+        h('button', { key: 'a', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onClose(); onApplyPrompt(cmp.suggestedPrompt) } }, '采用建议提示词'),
+      ]) : null,
+    ]) : null,
+  ])
   return h('div', {
     className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget) onClose() },
   }, h('div', { className: 'iwb-modal iwb-compare-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-compare-title' }, [
@@ -184,6 +246,7 @@ function CompareModal(props) {
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭 A/B 对比', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-compare-body' }, [card(a, 'A'), card(b, 'B')]),
+    diffNode,
   ]))
 }
 
@@ -233,17 +296,22 @@ function BatchReviewModal(props) {
                 result.alreadyReviewed ? h('span', { key: 'skip', className: 'iwb-pill' }, '跳过已有 ' + result.alreadyReviewed) : null,
                 result.failed ? h('span', { key: 'fail', className: 'iwb-pill lock' }, '失败 ' + result.failed) : null,
                 result.averageOverall != null ? h('span', { key: 'avg', className: 'iwb-pill ok' }, '平均 ' + result.averageOverall + ' 分') : null,
+                result.bestId ? h('span', { key: 'best', className: 'iwb-pill ok' }, '最佳 ' + result.bestId + ' · ' + (result.bestOverall ?? '-') + ' 分') : null,
                 result.lowCount ? h('span', { key: 'low', className: 'iwb-pill lock' }, '低分 ' + result.lowCount) : null,
               ]),
               h('div', { key: 'rows', className: 'iwb-task-list' }, rows.map(function (row, i) {
                 const status = row.status === 'failed' ? '失败' : row.status === 'cancelled' ? '已取消' : row.skipped ? '已有评图' : '已评图'
                 const score = row.overall == null ? '' : (row.overall + ' 分')
+                const isBestRow = !!(result.bestId && row.historyId === result.bestId)
+                const isProblemRow = !!(Array.isArray(result.problemIds) && result.problemIds.indexOf(row.historyId) >= 0)
                 return h('div', { key: (row.historyId || 'row') + ':' + i, className: 'iwb-task-row' }, [
                   h('div', { key: 'main', className: 'iwb-task-main' }, [
                     h('div', { key: 'top', className: 'iwb-row' }, [
                       h('span', { key: 'id', className: 'iwb-task-stage' }, row.historyId || '未命名结果'),
                       h('span', { key: 'st', className: cx('iwb-pill', row.status === 'done' && 'ok', row.status === 'failed' && 'lock') }, status),
                       score ? h('span', { key: 'sc', className: 'iwb-foot-hint' }, score) : null,
+                      isBestRow ? h('span', { key: 'best', className: 'iwb-pill ok' }, '最佳') : null,
+                      isProblemRow ? h('span', { key: 'prob', className: 'iwb-pill lock' }, '问题图 · 建议重跑') : null,
                     ]),
                     row.error ? h('div', { key: 'e', className: 'iwb-live-err' }, row.error) : null,
                   ]),

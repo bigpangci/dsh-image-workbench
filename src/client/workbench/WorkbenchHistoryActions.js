@@ -82,24 +82,28 @@ export function createWorkbenchHistoryActions(ctx) {
     showToast(record.refs && record.refs.length ? '已复用参数；参考图需要重新选择' : '已复用提示词与参数', 'success')
   }
 
-  async function retryHistoryRecord(record) {
+  async function retryHistoryRecord(record, overridePrompt) {
     if (!record) return
     if (job && (job.status === 'running' || job.status === 'submitting')) {
       showToast('已有生成任务进行中，请稍候', 'error')
       return
     }
-    setJob({ id: '', status: 'submitting', stage: '准备重试提示词…', items: [], count: 1 })
+    const promptOverride = typeof overridePrompt === 'string' && overridePrompt.trim() ? overridePrompt.trim().slice(0, 4000) : ''
+    setJob({ id: '', status: 'submitting', stage: promptOverride ? '准备按建议重跑…' : '准备重试提示词…', items: [], count: 1 })
     try {
-      const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', { sessionId: activeSessionId })
+      const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', {
+        sessionId: activeSessionId,
+        ...(promptOverride ? { prompt: promptOverride } : {}),
+      })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
       setJob(null)
       genConfirm.open({
-        title: '确认重试任务',
-        subtitle: '将使用保存的参数与提示词重新生成，请核对本次执行的提示词',
+        title: promptOverride ? '确认按建议重跑' : '确认重试任务',
+        subtitle: promptOverride ? '将使用 AI 评图建议的提示词重新生成，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成，请核对本次执行的提示词',
         preview: previewRes.preview,
         confirmToken: previewRes.confirmToken,
-        confirmLabel: '确认重试',
-        note: '重试会重新调用模型生成 1 张图片，可能产生费用。',
+        confirmLabel: promptOverride ? '确认按建议重跑' : '确认重试',
+        note: promptOverride ? '按建议重跑会重新调用模型生成 1 张图片，可能产生费用。' : '重试会重新调用模型生成 1 张图片，可能产生费用。',
         onCancel: function () { setJob(null); taskStore.set('create', null) },
         onConfirm: async function (token) {
           setJob({ id: '', status: 'submitting', stage: '提交重试任务…', items: [], count: 1 })

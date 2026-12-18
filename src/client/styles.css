@@ -514,6 +514,12 @@
     .iwb-compare-img { background: #090b10; border: 1px solid var(--iwb-line); border-radius: 10px; overflow: hidden; min-height: 180px; display: flex; align-items: center; justify-content: center; }
     .iwb-compare-img .iwb-img { width: 100%; max-height: 420px; object-fit: contain; display: block; }
     .iwb-compare-prompt { font-size: 11px; line-height: 1.5; color: var(--iwb-muted); max-height: 66px; overflow: auto; }
+    .iwb-compare-diff { margin: 0 16px 16px; padding: 12px; border: 1px solid var(--iwb-line); border-radius: 12px; background: var(--iwb-surface-2); display: flex; flex-direction: column; gap: 9px; }
+    .iwb-compare-diff-body { display: flex; flex-direction: column; gap: 9px; font-size: 11.5px; line-height: 1.55; }
+    .iwb-compare-diff-summary { color: var(--iwb-text); }
+    .iwb-compare-diff-dims { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+    .iwb-compare-diff-dim { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 4px 8px; padding: 7px 8px; border: 1px solid var(--iwb-line); border-radius: 9px; background: var(--iwb-panel); font-size: 10.5px; }
+    .iwb-compare-diff-dim > span:nth-child(3) { grid-column: 1 / -1; color: var(--iwb-muted); }
     .iwb-task-modal { width: min(720px, 100%); }
     .iwb-task-list { display: flex; flex-direction: column; gap: 8px; }
     .iwb-task-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid var(--iwb-line); border-radius: 10px; background: rgba(255,255,255,.025); }
@@ -1229,6 +1235,7 @@
     .iwb-result-review.warn { color: var(--iwb-warn); }
     .iwb-result-review.bad { color: var(--iwb-bad); }
     .iwb-result-review:hover { text-decoration: underline; text-underline-offset: 2px; }
+    .iwb-result-badge { display: inline-flex; align-items: center; margin-right: 5px; padding: 0 4px; font-size: 9px; line-height: 1.5; }
     .iwb-ref-ai { display: inline-flex; align-items: center; gap: 3px; margin-top: 3px; height: 20px; padding: 0 6px; border: 1px solid var(--iwb-line); border-radius: 6px; background: var(--iwb-surface); color: var(--iwb-accent); font-size: 9.5px; cursor: pointer; }
     .iwb-ref-ai:hover { border-color: var(--iwb-accent); background: var(--iwb-accent-soft); }
     .iwb-project-row { display: flex; align-items: center; gap: 6px; padding: 0 16px 9px; flex-shrink: 0; }
@@ -1275,6 +1282,13 @@
     .iwb-refanalyze-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 7px; }
     .iwb-refanalyze-item { display: flex; flex-direction: column; gap: 3px; padding: 7px 8px; border: 1px solid var(--iwb-line); border-radius: 9px; background: var(--iwb-surface-2); font-size: 10.5px; line-height: 1.5; color: var(--iwb-text); }
     .iwb-refanalyze-meta { display: flex; flex-wrap: wrap; gap: 5px; }
+    .iwb-modal.iwb-refbatch-modal { width: min(760px, 100%); }
+    .iwb-refbatch-body { overflow: auto; }
+    .iwb-refbatch-res { display: flex; flex-direction: column; gap: 10px; }
+    .iwb-refbatch-list { display: flex; flex-direction: column; gap: 8px; }
+    .iwb-refbatch-item { display: flex; flex-direction: column; gap: 5px; padding: 10px; border: 1px solid var(--iwb-line); border-radius: 10px; background: var(--iwb-surface-2); }
+    .iwb-refbatch-content { display: flex; flex-direction: column; gap: 5px; }
+    .iwb-refbatch-summary { font-size: 11px; line-height: 1.55; color: var(--iwb-text); }
     .iwb-project-body { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; overflow: auto; }
     .iwb-project-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .iwb-project-list-head { justify-content: space-between; align-items: center; margin-bottom: 4px; }
@@ -1458,6 +1472,8 @@
     .iwb-rb-detail-meta { color: var(--iwb-faint); font-size: 10px; }
     .iwb-rb-detail-actions { display: flex; flex-wrap: wrap; gap: 5px; }
     .iwb-rb-detail-actions .iwb-btn.tiny { height: 28px; padding: 0 8px; font-size: 11px; }
+    .iwb-rb-review { display: flex; flex-direction: column; gap: 6px; padding: 9px; border: 1px solid var(--iwb-line); border-radius: 10px; background: var(--iwb-surface-2); }
+    .iwb-rb-review-prompt { max-height: 120px; overflow: auto; margin: 0; }
     body:not([data-ds-dark-theme]) .iwb-rb-card { background: rgba(9,9,11,.025); }
     body:not([data-ds-dark-theme]) .iwb-rb-thumb { background: rgba(9,9,11,.05); }
     body:not([data-ds-dark-theme]) .iwb-rb-head { background: rgba(9,9,11,.025); }

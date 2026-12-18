@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.28.0`：完成 M0–M41（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.28.0`：完成 M0–M42（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -48,6 +48,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **备份范围**：标准版 ZIP 导出/导入角色库、素材库、项目（`projects.json`）、提示词模板（`prompt-templates.json`）与脱敏配置；完整版额外包含 `outputs/`、`history.jsonl` 与 `tasks.jsonl`，任务按 id 合并并保护已有较新任务；导入先完整校验，写入失败会清理新建文件并回滚项目 / 模板 / 历史 / 任务 / 配置；API Key 永不写入备份；仅在本次实际写入状态文件前才做快照，避免标准备份把大体积历史 / 任务读入内存
 - **AI 参考图理解**：主工作台槽位、素材库详情、历史结果（卡片 / 大图 / A/B 对比）与角色参考图都提供「AI 理解」入口；分析结果按图片内容与当前上下文缓存在 `workbench/reference-analysis-cache.json`，重复查看直接复用，点「重新分析」强制刷新
 - **AI 评图自动化**：设置中可开启「生成后自动 AI 评图」（默认关闭，使用 DSH 当前视觉模型，不调用生图模型）；历史结果支持「批量评图」并进入统一后台任务队列（任务中心可见、可取消），完成弹窗汇总新评 / 跳过 / 失败数量、平均分与低分项；Agent `image_review` 支持 `historyIds` 批量评审与 `force`
+- **评图与参考图增强（M42）**：A/B 对比弹窗支持「AI 差异分析」（各维度 A/B 评分、推荐保留项、差异与建议提示词，API `POST /history/compare`，Agent `image_compare`）；已评图结果自动标记「最佳 / 问题图」，低分结果与评图弹窗支持「按建议重跑」（仍走确认令牌与费用提示）；右侧栏结果详情支持「AI 评图」并展示评分与建议提示词；多张参考图支持「批量理解」与汇总（`POST /reference/analyze/batch`、`reference_analyze(items)`）；素材库详情「重新提取」可把 AI 提取的名称 / 分类 / 标签 / 描述写回素材
 - **设置页共享逻辑**：`useWorkbenchSettings` 统一模型配置、存储位置、备份导入导出与保留期清理逻辑，弹窗式「模型设置」和 DSH 设置页不再各自维护一套状态机；项目 / 模板损坏 warning 在主工作台、右侧栏、设置弹窗与设置页显示
 - **存储与性能细节**：旧历史按保留天数清理时直接删除输出文件并立即计入释放空间；素材库散图扫描使用 Set 判断 id 冲突，避免大库 O(n²)
 - **AI 辅助提示词**：创作台提示词右上角「AI 优化 / AI 帮写」调用 DSH 当前默认对话模型（`ctx.llm` + `agentDefaultModel`，不需要额外配置文本模型 Key），结合创作模式、自动要求、画风、画幅与参考图说明生成建议；支持替换、追加、换一版，用户描述为空时直接起草首版提示词；模型不可用或超时会在面板内给出明确提示
@@ -180,7 +181,7 @@ npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-单元/集成测试覆盖（共 145 项）：
+单元/集成测试覆盖（共 151 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -251,6 +252,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - M39（稳定性批次 1/2）：切会话完整重置工作台草稿与角色槽位；上下文同步携带 `baseDraftRevision`，过期同步不会覆盖 Agent 草稿；Agent 改 `mode + roleIds` 时按新选择角色；隐藏页面暂停前端轮询；`/image` 命令改为预览 + `confirm` 令牌两步；Agent 生图二次确认默认开启；`/config` 损坏时保留 `.corrupt-*` 副本并在界面提示；新增只读 `image_history` 工具并对齐 Skills；新增 3 项回归测试（共 136 项）
 - M40（稳定性批次 2/2）：标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时同步更新缓存；存储迁移覆盖历史回收站并提示旧插件按分类自定义目录；新增按保留天数清理历史 / 任务（收藏与运行中记录保留）及 UI 入口；旧素材目录配置、项目、模板按文件签名缓存，角色摘要缓存随变更失效；项目 / 模板损坏文件保留 `.corrupt-*` 副本并在 `/state` 返回 warning；新增 5 项回归测试（共 141 项）
 - M41（体验与智能辅助）：主工作台 / 右侧栏 / 设置页展示项目与模板损坏 warning；备份导入状态快照按需读取；旧历史清理直接删除文件并立即计入释放空间；素材库扫描消除 O(n²)；抽取 `useWorkbenchSettings` 合并两处设置逻辑；参考图 AI 理解增加持久化缓存与素材库 / 历史 / 大图 / 对比 / 角色参考入口；新增生成后自动评图、批量评图队列与汇总、`image_review(historyIds)`；新增 4 项回归测试（共 145 项）
+- M42（评图与参考图增强）：A/B 对比 AI 差异分析（`POST /history/compare`、`image_compare`）；最佳 / 问题图标记与低分「按建议重跑」（确认令牌不变）；右侧栏结果详情 AI 评图；多参考图批量理解与汇总（`POST /reference/analyze/batch`、`reference_analyze(items)`）；素材库「重新提取」写回素材信息；新增 6 项回归测试（共 151 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

@@ -4,7 +4,7 @@ import { FALLBACK_MODES, SLOT_ORDER } from '../shared/constants.js'
 import { roleUsageOfRecord } from '../shared/format.js'
 
 export function createWorkbenchReview(ctx) {
-  const { effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode } = ctx
+  const { effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode } = ctx
   function patchHistoryRecord(id, patch) {
     setHistoryView(function (prev) { return prev.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x }) })
     setHistory(function (prev) { return prev.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x }) })
@@ -135,6 +135,27 @@ export function createWorkbenchReview(ctx) {
     }
   }
 
+  async function runBatchReferenceAnalyze(refs) {
+    const list = (Array.isArray(refs) ? refs : []).map(function (ref) {
+      return { ref: ref, source: sourceOfRef(ref) }
+    }).filter(function (x) { return !!x.source })
+    if (!list.length) { showToast('没有可批量理解的参考图', 'info'); return }
+    if (setRefBatchState) setRefBatchState({ busy: true, refs: refs, result: null, error: '' })
+    try {
+      const r = await apiPost('/reference/analyze/batch', {
+        items: list.slice(0, 8).map(function (x) {
+          return { source: x.source, name: x.ref.name || x.ref.label || '' }
+        }),
+        prompt: prompt,
+        mode: effectiveMode,
+        projectId: projectId || '',
+      })
+      if (setRefBatchState) setRefBatchState({ busy: false, refs: refs, result: r, error: '' })
+    } catch (e) {
+      if (setRefBatchState) setRefBatchState({ busy: false, refs: refs, result: null, error: String((e && e.message) || e) })
+    }
+  }
+
   function applyRefAnalysisPrompt(analysis) {
     if (!analysis || !analysis.suggestedPrompt) return
     setPrompt(analysis.suggestedPrompt)
@@ -174,5 +195,5 @@ export function createWorkbenchReview(ctx) {
       showToast('保存素材失败：' + String((e && e.message) || e), 'error')
     }
   }
-  return { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset }
+  return { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset }
 }

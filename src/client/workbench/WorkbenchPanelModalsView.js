@@ -4,6 +4,7 @@ import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { ProjectManagerModal } from '../modals/ProjectManagerModal.js'
 import { PromptDetailModal } from '../modals/PromptDetailModal.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
+import { ReferenceBatchModal } from '../modals/ReferenceBatchModal.js'
 import { cx } from '../shared/api.js'
 import { ZoomableImage } from '../shared/gallery.js'
 import { h } from '../shared/react.js'
@@ -52,6 +53,7 @@ function renderWorkbenchModals(v) {
       b: compareB,
       onClose: closeCompare,
       onAnalyzeReference: v.stableAnalyzeReference,
+      onApplyPrompt: v.applyReviewPrompt,
     }),
     v.reviewBatchState ? h(BatchReviewModal, {
       key: 'batch-review',
@@ -88,6 +90,11 @@ function renderWorkbenchModals(v) {
       onClose: function () { setReviewState(null) },
       onRun: function () { runImageReview(reviewState.record, true) },
       onApplyPrompt: applyReviewPrompt,
+      onRetrySuggestion: function (prompt) {
+        const record = reviewState.record
+        setReviewState(null)
+        if (v.stableRetrySuggestion) v.stableRetrySuggestion(record, prompt)
+      },
     }) : null,
     refAnalyzeState && refAnalyzeState.ref ? h(ReferenceAnalyzeModal, {
       key: 'ref-analyze',
@@ -97,6 +104,16 @@ function renderWorkbenchModals(v) {
       onApplyPrompt: applyRefAnalysisPrompt,
       onApplySettings: applyRefAnalysisSettings,
       onSaveAsset: saveRefAnalysisAsset,
+    }) : null,
+    v.refBatchState ? h(ReferenceBatchModal, {
+      key: 'ref-batch',
+      state: v.refBatchState,
+      onClose: function () { if (v.setRefBatchState) v.setRefBatchState(null) },
+      onRetry: function () { if (v.stableAnalyzeRefs && v.refBatchState.refs) v.stableAnalyzeRefs(v.refBatchState.refs) },
+      onApplyPrompt: function (analysis) {
+        if (v.setRefBatchState) v.setRefBatchState(null)
+        applyRefAnalysisPrompt(analysis)
+      },
     }) : null,
     h(ProjectManagerModal, {
       key: 'project-manager',
