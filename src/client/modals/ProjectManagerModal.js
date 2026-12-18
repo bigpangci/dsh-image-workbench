@@ -1,9 +1,15 @@
 // 项目 / Style Bible / 分镜管理弹窗。
-import { apiDelete, apiPost, apiPut, cx } from '../shared/api.js'
+import { apiDelete, apiGet, apiPost, apiPut, cx } from '../shared/api.js'
 import { ASPECTS, FALLBACK_MODES, MODE_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
+import { OutfitControl } from '../shared/outfit-controls.js'
 import { emptyProjectDraft, projectDraftOf, projectPayloadOf } from '../shared/project-model.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
+import { ProjectAssistModal } from './ProjectAssistModal.js'
+
+function emptyProjectShotDraft() {
+  return { title: '', description: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '', outfitMode: 'inherit', outfit: '', outfitRef: null }
+}
 
 function ProjectManagerModal(props) {
   const open = !!props.open
@@ -18,7 +24,17 @@ function ProjectManagerModal(props) {
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [castIds, setCastIds] = useState([])
   const [roleToAdd, setRoleToAdd] = useState('')
-  const [shotDraft, setShotDraft] = useState({ title: '', description: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '' })
+  const [assistOpen, setAssistOpen] = useState(false)
+  const [shotDraft, setShotDraft] = useState(emptyProjectShotDraft())
+  const [outfitItems, setOutfitItems] = useState([])
+  useEffect(function () {
+    if (!open) return
+    let alive = true
+    apiGet('/library?summary=1&limit=200&offset=0&category=outfits').then(function (r) {
+      if (alive) setOutfitItems(r && Array.isArray(r.items) ? r.items : [])
+    }).catch(function () { /* 素材库读取失败时仍可使用文字或上传服装图 */ })
+    return function () { alive = false }
+  }, [open])
   const syncCast = function (project) {
     setCastIds(project && Array.isArray(project.characterIds) ? project.characterIds.slice() : [])
     setRoleToAdd('')
@@ -29,6 +45,7 @@ function ProjectManagerModal(props) {
     setError('')
     setDeleteArmed(false)
     setNewMode(false)
+    setAssistOpen(false)
     const target = projects.find(function (p) { return p.id === activeId }) || projects[0] || null
     if (target) {
       setSelectedId(target.id)
@@ -68,6 +85,40 @@ function ProjectManagerModal(props) {
       }
     } catch (e) { setError('保存失败：' + String(e.message || e)) } finally { setBusy('') }
   }
+  async function applyModalAssist(base, suggestion) {
+    const next = Object.assign({}, d, base || {}, (suggestion && suggestion.project) || {})
+    if (!String(next.name || '').trim()) throw new Error('项目名称不能为空')
+    const shotList = suggestion && Array.isArray(suggestion.shots) ? suggestion.shots : []
+    if (busy) throw new Error('当前有操作正在进行，请稍后再试')
+    setBusy('assist')
+    setError('')
+    try {
+      const body = Object.assign({}, projectPayloadOf(next), { characterIds: castIds.slice() })
+      const r = selectedId && !newMode
+        ? await apiPut('/projects/' + encodeURIComponent(selectedId), body)
+        : await apiPost('/projects', body)
+      const saved = r && r.project
+      if (!saved) throw new Error('接口没有返回项目信息')
+      const beforeShots = Array.isArray(saved.shots) ? saved.shots.length : 0
+      let finalProject = saved
+      if (shotList.length) {
+        const sres = await apiPost('/projects/' + encodeURIComponent(saved.id) + '/shots', { shots: shotList })
+        if (sres && sres.project) finalProject = sres.project
+      }
+      setSelectedId(finalProject.id)
+      setNewMode(false)
+      setDraft(projectDraftOf(finalProject))
+      syncCast(finalProject)
+      refresh(r.items || [], null)
+      const addedCount = Math.max(0, (Array.isArray(finalProject.shots) ? finalProject.shots.length : beforeShots) - beforeShots)
+      if (props.toast) props.toast('已应用 AI 建议：更新项目设定' + (addedCount ? '并添加 ' + addedCount + ' 个镜头' : ''), 'success')
+      return finalProject
+    } catch (e) {
+      setError('应用 AI 建议失败：' + String((e && e.message) || e))
+      throw e
+    } finally { setBusy('') }
+  }
+
   async function activateProject(project) {
     if (!project || !props.onSelect) return
     props.onSelect(project.id)
@@ -96,7 +147,7 @@ function ProjectManagerModal(props) {
       if (r && r.project) {
         setDraft(projectDraftOf(r.project))
         refresh(props.projects, r.project)
-        setShotDraft({ title: '', description: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '' })
+        setShotDraft(emptyProjectShotDraft())
         if (props.toast) props.toast('已添加镜头', 'success')
       }
     } catch (e) { setError('添加镜头失败：' + String(e.message || e)) } finally { setBusy('') }
@@ -115,7 +166,7 @@ function ProjectManagerModal(props) {
   }
   const field = function (key, label, opts) {
     const o = opts || {}
-    return h('label', { key: key, className: 'iwb-project-field' }, [
+    return h('label', { key: key, className: cx('iwb-project-field', o.wide && 'iwb-project-field-wide') }, [
       h('span', { key: 'l', className: 'iwb-field-label' }, label),
       o.multiline
         ? h('textarea', { className: 'iwb-textarea', rows: o.rows || 2, value: d[key] || '', placeholder: o.placeholder || '', onChange: function (e) { update(key, e.target.value) } })
@@ -124,7 +175,7 @@ function ProjectManagerModal(props) {
   }
   return h('div', {
     className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget && !busy && props.onClose) props.onClose() },
-  }, h('div', { className: 'iwb-modal iwb-project-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-project-title' }, [
+  }, [h('div', { key: 'dialog', className: 'iwb-modal iwb-project-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-project-title' }, [
     h('div', { key: 'head', className: 'iwb-modal-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', id: 'iwb-project-title', className: 'iwb-modal-title' }, '创作项目与 Style Bible'),
@@ -157,44 +208,73 @@ function ProjectManagerModal(props) {
       ]),
       h('div', { key: 'right', className: 'iwb-project-editor' }, [
         error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
-        h('div', { key: 'core', className: 'iwb-project-grid' }, [
+        h('div', { key: 'core', className: 'iwb-project-basic-grid' }, [
           field('name', '项目名称', { placeholder: '例如：雨夜侦探分镜' }),
-          field('brief', '项目目标 / 简介', { multiline: true, rows: 2, placeholder: '这组图要表达什么、使用场景、交付目标' }),
           field('styleKeywords', '风格关键词', { placeholder: '例如：电影感、暗调、雨夜霓虹、胶片颗粒' }),
-          field('palette', '配色', { placeholder: '例如：青蓝 + 暖橙点缀' }),
-          field('lighting', '光线', { placeholder: '例如：低调侧逆光、湿润地面反光' }),
-          field('camera', '镜头', { placeholder: '例如：35mm、浅景深、低机位' }),
-          field('composition', '构图', { placeholder: '例如：留白、中心对称、电影宽银幕' }),
-          field('avoid', '避免项', { placeholder: '例如：不要文字、不要卡通渲染、不要过曝' }),
-          field('notes', '备注 / 验收偏好', { multiline: true, rows: 2, placeholder: '角色、道具、场景连续性等长期要求' }),
+          field('brief', '项目目标 / 简介', { multiline: true, rows: 3, wide: true, placeholder: '这组图要表达什么、使用场景、交付目标；也是 AI 生成设定与分镜的主要依据' }),
+        ]),
+        h('details', { key: 'advanced', className: 'iwb-project-advanced' }, [
+          h('summary', { key: 'sum', className: 'iwb-project-advanced-summary' }, '更多风格与服装设定（可选 · 已填 ' + ['palette', 'lighting', 'camera', 'composition', 'avoid', 'outfit', 'notes'].filter(function (k) { return !!String(d[k] || '').trim() || (k === 'outfit' && d.outfitRef) }).length + ' / 7）'),
+          h('div', { key: 'grid', className: 'iwb-project-grid iwb-project-advanced-grid' }, [
+            field('palette', '配色', { placeholder: '例如：青蓝 + 暖橙点缀' }),
+            field('lighting', '光线', { placeholder: '例如：低调侧逆光、湿润地面反光' }),
+            field('camera', '镜头', { placeholder: '例如：35mm、浅景深、低机位' }),
+            field('composition', '构图', { placeholder: '例如：留白、中心对称、电影宽银幕' }),
+            field('avoid', '避免项', { placeholder: '例如：不要文字、不要卡通渲染、不要过曝' }),
+            h('div', { key: 'outfit', className: 'iwb-project-field iwb-project-field-wide' }, h(OutfitControl, {
+              value: { outfitMode: d.outfitMode || 'inherit', outfit: d.outfit || '', outfitRef: d.outfitRef || null },
+              items: outfitItems,
+              inheritLabel: '未指定（沿用角色默认 / 按描述）',
+              label: '项目服装（镜头可单独覆盖）',
+              hint: '项目统一服装；镜头可分别设置文字或参考图',
+              onChange: function (next) {
+                setDraft(function (prev) {
+                  return Object.assign({}, prev || emptyProjectDraft(), {
+                    outfitMode: next.outfitMode, outfit: next.outfit, outfitRef: next.outfitRef,
+                  })
+                })
+              },
+            })),
+            field('notes', '备注 / 验收偏好', { multiline: true, rows: 2, wide: true, placeholder: '角色、道具、场景连续性等长期要求' }),
+          ]),
         ]),
         (function () {
           const roleList = Array.isArray(props.roles) ? props.roles : []
           const addable = roleList.filter(function (r) { return r && r.id && castIds.indexOf(r.id) < 0 })
-          return h('div', { key: 'cast', className: 'iwb-row', style: { gap: '6px', flexWrap: 'wrap', marginBottom: '10px', alignItems: 'center' } }, [
-            h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色'),
-            castIds.length ? castIds.map(function (id) {
+          return h('div', { key: 'cast', className: 'iwb-project-cast' }, [
+            h('div', { key: 'head', className: 'iwb-row iwb-project-cast-head' }, [
+              h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色'),
+              h('span', { key: 'h', className: 'iwb-foot-hint' }, '选择即加入；点击角色可移除。保存后带入 AI 分镜策划与角色生成。'),
+            ]),
+            castIds.length ? h('div', { key: 'list', className: 'iwb-project-cast-list' }, castIds.map(function (id) {
               const role = roleList.find(function (r) { return r && r.id === id })
               return h('button', {
-                key: id, type: 'button', className: 'iwb-btn tiny', title: '点击移除关联角色',
+                key: id, type: 'button', className: 'iwb-project-cast-chip', title: '点击移除关联角色',
                 onClick: function () { setCastIds(function (prev) { return prev.filter(function (x) { return x !== id }) }) },
-              }, (role && role.name ? role.name : id) + ' ×')
-            }) : h('span', { key: 'none', className: 'iwb-foot-hint' }, '未关联角色'),
-            addable.length ? h('select', {
-              key: 'sel', className: 'iwb-input', style: { width: 'auto', minWidth: '140px' }, value: roleToAdd,
-              'aria-label': '选择要关联的角色', onChange: function (e) { setRoleToAdd(e.target.value) },
-            }, [h('option', { key: '', value: '' }, '选择角色…')].concat(addable.map(function (r) { return h('option', { key: r.id, value: r.id }, r.name || r.id) }))) : null,
-            addable.length ? h('button', {
-              key: 'add', type: 'button', className: 'iwb-btn tiny', disabled: !roleToAdd,
-              onClick: function () {
-                if (!roleToAdd) return
-                setCastIds(function (prev) { return prev.indexOf(roleToAdd) >= 0 ? prev : prev.concat([roleToAdd]) })
-                setRoleToAdd('')
-              },
-            }, '添加角色') : null,
+              }, [
+                h('span', { key: 'n', className: 'iwb-project-cast-name' }, role && role.name ? role.name : id),
+                h(Icon, { key: 'x', name: 'x', size: 11 }),
+              ])
+            })) : h('span', { key: 'none', className: 'iwb-foot-hint' }, '未关联角色'),
+            addable.length ? h('div', { key: 'add', className: 'iwb-row iwb-project-cast-add' }, [
+              h('select', {
+                key: 'sel', className: 'iwb-input small', value: roleToAdd,
+                'aria-label': '选择要关联的角色',
+                onChange: function (e) {
+                  const id = e.target.value
+                  if (!id) return
+                  setCastIds(function (prev) { return prev.indexOf(id) >= 0 ? prev : prev.concat([id]) })
+                  setRoleToAdd('')
+                },
+              }, [h('option', { key: '', value: '' }, '选择角色加入项目…')].concat(addable.map(function (r) { return h('option', { key: r.id, value: r.id }, r.name || r.id) }))),
+            ]) : null,
           ])
         })(),
         h('div', { key: 'actions', className: 'iwb-project-actions' }, [
+          h('button', {
+            key: 'ai', type: 'button', className: 'iwb-btn', disabled: !!busy || props.assistAvailable === false,
+            onClick: function () { setAssistOpen(true) },
+          }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 生成设定与分镜']),
           h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !!busy, onClick: saveProject }, busy === 'save' ? '保存中…' : (newMode ? '创建项目' : '保存项目')),
           current && !newMode ? h('button', {
             key: 'act', type: 'button', className: cx('iwb-btn', current.id === activeId && 'active'),
@@ -240,12 +320,40 @@ function ProjectManagerModal(props) {
               h('select', { key: 'aspect', className: 'iwb-input', value: shotDraft.aspect, onChange: function (e) { setShotDraft(function (p) { return Object.assign({}, p, { aspect: e.target.value }) }) } }, [h('option', { key: '', value: '' }, '默认画幅')].concat(ASPECTS.map(function (a) { return h('option', { key: a, value: a }, a) }))),
               h('select', { key: 'style', className: 'iwb-input', value: shotDraft.style, onChange: function (e) { setShotDraft(function (p) { return Object.assign({}, p, { style: e.target.value }) }) } }, styleOptionNodes(STYLE_PRESETS, STYLE_GROUP_LABELS)),
             ]),
+            h(OutfitControl, {
+              value: shotDraft,
+              items: outfitItems,
+              inheritLabel: '跟随项目服装',
+              label: '此镜头服装',
+              hint: '可为每个镜头设置不同服装',
+              onChange: function (next) {
+                setShotDraft(function (prev) {
+                  return Object.assign({}, prev || emptyProjectShotDraft(), {
+                    outfitMode: next.outfitMode, outfit: next.outfit, outfitRef: next.outfitRef,
+                  })
+                })
+              },
+            }),
             h('button', { key: 'add', type: 'button', className: 'iwb-btn tiny', disabled: !!busy, onClick: addShot }, busy === 'shot' ? '添加中…' : '＋ 添加镜头'),
           ]),
         ]) : null,
       ]),
     ]),
-  ]))
+  ]), h(ProjectAssistModal, {
+    key: 'assist',
+    open: open && assistOpen,
+    initial: { name: d.name || '', brief: d.brief || '', styleKeywords: d.styleKeywords || '' },
+    context: Object.assign({}, d, { characterIds: castIds.slice() }),
+    castNames: castIds.map(function (id) {
+      const role = (Array.isArray(props.roles) ? props.roles : []).find(function (r) { return r && r.id === id })
+      return role ? (role.name || '') : ''
+    }).filter(Boolean),
+    projectId: selectedId && !newMode ? selectedId : '',
+    assistAvailable: props.assistAvailable,
+    assistModel: props.assistModel,
+    onClose: function () { setAssistOpen(false) },
+    onApply: applyModalAssist,
+  })])
 }
 
 export { ProjectManagerModal }

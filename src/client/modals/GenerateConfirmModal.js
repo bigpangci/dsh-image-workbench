@@ -1,6 +1,6 @@
 // 生成前二次确认弹窗。
 import { cx } from '../shared/api.js'
-import { PromptExecutionList, PromptRefsList } from '../shared/prompt-display.js'
+import { PromptExecutionList, PromptRefsList, PromptWarnings } from '../shared/prompt-display.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, useDialogA11y } from '../shared/ui.js'
 
@@ -25,6 +25,20 @@ function GenerateConfirmModal(props) {
   const canConfirm = !busy && !budgetBlocked && (!budgetNeedsAck || budgetAck)
   const items = Array.isArray(preview.prompts) && preview.prompts.length ? preview.prompts : [preview]
   const refs = Array.isArray(preview.refs) ? preview.refs : (items[0] && Array.isArray(items[0].refs) ? items[0].refs : [])
+  const warnings = []
+  const warningKeys = new Set()
+  function collectWarnings(list) {
+    if (!Array.isArray(list)) return
+    for (const w of list) {
+      if (!w || !w.message) continue
+      const key = (w.code || '') + '|' + w.message
+      if (warningKeys.has(key)) continue
+      warningKeys.add(key)
+      warnings.push(w)
+    }
+  }
+  collectWarnings(preview.warnings)
+  for (const item of items) collectWarnings(item && item.warnings)
   const chips = []
   if (preview.provider || preview.model) chips.push((preview.provider || '生图模型') + (preview.model ? ' · ' + preview.model : ''))
   if (preview.aspect) chips.push('画幅 ' + preview.aspect)
@@ -54,6 +68,7 @@ function GenerateConfirmModal(props) {
       chips.length ? h('div', { key: 'meta', className: 'iwb-confirm-chips' }, chips.map(function (c, i) {
         return h('span', { key: i, className: 'iwb-confirm-chip' }, c)
       })) : null,
+      warnings.length ? h(PromptWarnings, { key: 'warnings', warnings: warnings, limit: 5 }) : null,
       h('div', { key: 'prompts', className: 'iwb-confirm-prompts' }, h(PromptExecutionList, {
         prompts: preview.prompts,
         prompt: preview.prompt,

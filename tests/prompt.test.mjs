@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { MODE_ORDER, buildPrompts, flattenRefs, isSelectableMode, validateMode } from '../lib/prompt.js'
+import { analyzePromptQuality, watermarkWarnings } from '../lib/prompt-quality.js'
 
 test('validateMode enforces required and requiredAny slots', () => {
   const edit = validateMode('edit', { base: [] })
@@ -79,6 +80,95 @@ test('buildPrompts accepts flat refs and reports empty prompt', () => {
   assert.ok(out.validation.errors.some((e) => e.includes('写一下')))
   const flat = flattenRefs([{ role: 'pose', label: 'p' }])
   assert.equal(flat[0].role, 'pose')
+})
+
+test('buildPrompts keeps shot description when project style is longer than the compact budget', () => {
+  const shotPrompt = '中景，idol 沿城市街道侧身行走，一只手提着纸袋，另一只手将鬓边碎发别到耳后，视线望向斜前方的店招；她穿白T恤配短牛仔裤；午后侧逆光勾出发丝与肩线，街面树影斑驳，氛围轻快明亮。'
+  const projectStyle = '风格关键词：青春写真、都市夏夜、街头随拍、派对照明、清爽诱惑、胶片质感；配色：以暖金阳光与白皙肤色为主，泳池蓝绿与夜晚霓虹紫粉作点缀，高光通透不过曝，暗部保留细节；光线：白天以自然侧逆光和硬质阳光投影勾出轮廓；夜晚以霓虹、串灯和闪光灯混合，在皮肤与水面形成湿润高光；镜头：35mm 与 85mm 定焦为主，中近景占比高，浅景深；构图：三分法并留白；避免：不画浓妆、不出现品牌标志、不重复站姿。'
+  const out = buildPrompts({
+    mode: 'character',
+    prompt: shotPrompt,
+    refs: [],
+    style: 'photo',
+    projectStyle,
+    aspect: '3:4',
+    compact: true,
+    maxChars: 300,
+  })
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 300)
+  assert.ok(out.apiPrompt.includes('白T恤配短牛仔裤'))
+  assert.ok(out.apiPrompt.includes('街面树影斑驳'))
+  assert.equal(out.apiPrompt.includes('中景，…'), false)
+  assert.ok(out.apiPrompt.includes('写实人像摄影'))
+  assert.ok(out.apiPrompt.includes('项目风格：'))
+  assert.ok(out.apiPrompt.includes('风格关键词：青春写真'))
+  assert.ok(out.apiPrompt.includes('保持角色特征一致'))
+})
+
+test('prompt quality flags style conflict, sign text risk and missing character hair anchor', () => {
+  const warnings = analyzePromptQuality({
+    mode: 'character',
+    prompt: '夜晚东京窄巷，主角走在斑马线旁，背后是清晰可读的霓虹招牌，镜头电影感浅景深，光斑明显，轮廓光打亮脸颊。',
+    styleText: '电影感剧照，浅景深，电影级打光',
+    projectStyle: '风格关键词：纪实街头抓拍、自然现场光；光线：现场混合光；避免：电影海报感、磨皮',
+  })
+  const codes = warnings.map((w) => w.code)
+  assert.ok(codes.includes('character_hair_missing'))
+  assert.ok(codes.includes('style_conflict'))
+  assert.ok(codes.includes('sign_text_risk'))
+  assert.equal(watermarkWarnings(true)[0].code, 'watermark_on')
+  assert.deepEqual(watermarkWarnings(false), [])
+
+  const safe = analyzePromptQuality({
+    mode: 'character',
+    prompt: '清晨浅草街口，idol 中分黑发低发髻，手里拿着地图，远处店招虚化且文字不可辨。',
+    styleText: '纪实摄影抓拍感，自然环境光，真实瞬间，轻微颗粒',
+    projectStyle: '风格关键词：纪实街头抓拍、自然现场光；避免：塑料皮肤、电影海报感',
+  })
+  assert.deepEqual(safe, [])
+})
+
+test('buildPrompts emits truncation warnings when compacting drops content', () => {
+  const longPrompt = '窗边的少女，'.repeat(40)
+  const out = buildPrompts({
+    mode: 'character',
+    prompt: longPrompt,
+    outfit: '服装：白色针织开衫',
+    style: 'film',
+    projectStyle: '风格关键词：纪实抓拍；配色：低饱和',
+    compact: true,
+    maxChars: 120,
+  })
+  const codes = out.warnings.map((w) => w.code)
+  assert.ok(codes.includes('prompt_truncated'))
+  assert.ok(codes.includes('project_style_truncated'))
+  assert.equal(codes.includes('outfit_truncated'), false)
+})
+
+test('buildPrompts keeps outfit text and shot description when compacting', () => {
+  const shotPrompt = '同一位中分黑发低发髻、鹅蛋脸白净、深棕杏眼略上挑的东亚年轻女性，耳上仍戴银白镶钻月牙与深蓝蓝宝石耳坠；她盘腿坐在客厅地毯上，背轻靠沙发，低头翻开一本厚相册，一只手的指尖点在纸页照片上，另一只手撑在膝侧，唇角有克制的小幅笑意；周围散着粉色抱枕、毛绒拖鞋和一杯温水，午后窗光在木地板上投出窗框影子；低机位近景，人物位于画面右下三分线，前景虚化的抱枕边角，暖调柔光，安静回忆的氛围。'
+  const outfit = '服装：雾灰蓝宽松粗针织毛衣，下身米白棉质短裤，光脚，发髻略松不佩戴发饰'
+  const projectStyle = '风格关键词：韩式公寓居家、柔和粉色系、温馨日常、自然窗光、真实肤质、生活感抓拍；配色：奶油白与浅粉为主调，辅以雾灰、原木色和少量深棕作点缀，整体低饱和、柔和通透；光线：以大面积柔和的自然窗光侧向进入为主，暖白低对比；镜头：以35mm与50mm生活感平视为主，中景到近景，浅景深；构图：采用三分法与留白；避免：避免过度磨皮与虚假塑料肤质。'
+  const out = buildPrompts({
+    mode: 'character',
+    prompt: shotPrompt,
+    outfit,
+    refs: [],
+    style: 'film',
+    projectStyle,
+    aspect: '3:4',
+    compact: true,
+    maxChars: 300,
+  })
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 300, `apiPrompt length ${out.apiPrompt.length} > 300`)
+  assert.ok(out.apiPrompt.includes(outfit))
+  assert.ok(out.apiPrompt.includes('盘腿坐在客厅地毯上'))
+  assert.ok(out.apiPrompt.includes('安静回忆的氛围'))
+  assert.ok(out.apiPrompt.includes('保持角色特征一致'))
+  assert.ok(out.apiPrompt.includes('项目风格：韩式公寓居家'))
+  assert.equal(out.fullPrompt.includes(outfit), true)
 })
 
 test('buildPrompts supports custom requirement override and empty requirement', () => {

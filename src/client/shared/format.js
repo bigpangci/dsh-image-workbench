@@ -140,4 +140,14 @@ function fileKeyOf(file) {
   return String(file.name || '') + ':' + String(file.size || 0) + ':' + String(file.lastModified || 0)
 }
 
-export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf }
+function outfitSummaryOf(mode, outfit, ref, inheritLabel) {
+  if (mode === 'role') return '角色默认服装'
+  if (mode === 'text') return outfit ? '文字：' + String(outfit).trim() : '文字（未填）'
+  if (mode === 'reference') {
+    if (!ref) return '参考图（未选）'
+    return '参考图：' + (ref.name || ref.label || '服饰素材')
+  }
+  return inheritLabel || '跟随项目'
+}
+
+export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf }

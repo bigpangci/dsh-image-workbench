@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
-import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
+import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, outfitSummaryOf, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { emptyProjectDraft, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotStageOf } from '../src/client/shared/project-model.js'
 import { formatBytes, providerConfigPatch, providerDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
@@ -103,13 +103,19 @@ test('format helpers group library items, compute aspect shape and describe role
 test('project helpers keep only known draft fields and serialize string values', () => {
   assert.deepEqual(emptyProjectDraft(), {
     name: '', brief: '', styleKeywords: '', palette: '', lighting: '',
-    camera: '', composition: '', avoid: '', notes: '',
+    camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '',
   })
   const draft = projectDraftOf({ name: '雨夜侦探', palette: '青蓝', extra: '忽略' })
   assert.equal(draft.name, '雨夜侦探')
   assert.equal(draft.palette, '青蓝')
   assert.equal(Object.hasOwn(draft, 'extra'), false)
   assert.deepEqual(projectPayloadOf({ name: '雨夜侦探', notes: 3, brief: '分镜' }), { name: '雨夜侦探', brief: '分镜' })
+  const withOutfit = projectPayloadOf({ name: '雨夜侦探', outfitMode: 'reference', outfit: '白色连衣裙', outfitRef: { type: 'library', category: 'outfits', id: 'o1', name: '白裙' } })
+  assert.equal(withOutfit.outfitMode, 'reference')
+  assert.equal(withOutfit.outfitRef.id, 'o1')
+  assert.equal(outfitSummaryOf('text', '白 T 恤', null, '跟随项目'), '文字：白 T 恤')
+  assert.equal(outfitSummaryOf('reference', '', { name: '泳装' }, '跟随项目'), '参考图：泳装')
+  assert.equal(outfitSummaryOf('inherit', '', null, '跟随项目'), '跟随项目')
 })
 
 test('shot stage derives from status and finalHistoryId, candidate ids keep final and latest', () => {

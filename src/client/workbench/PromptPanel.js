@@ -3,6 +3,7 @@ import { cx } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
+import { PromptWarnings } from '../shared/prompt-display.js'
 import { Icon, styleOptionNodes } from '../shared/ui.js'
 
 function PromptPanel(props) {
@@ -174,6 +175,7 @@ function PromptPanel(props) {
   const validation = composition && composition.validation
   const errors = (validation && validation.errors) || []
   const ok = !!(validation && validation.ok)
+  const qualityWarnings = composition && Array.isArray(composition.warnings) ? composition.warnings : []
   const providerCap = props.providerCapabilities || {}
   const perRequest = Math.max(1, Math.round(Number(providerCap.maxImagesPerRequest) || 1))
   const simple = !!props.simple
@@ -284,6 +286,7 @@ function PromptPanel(props) {
   ])
   const ASSIST_GOALS = [
     ['更具体', '更具体，补足主体、动作、场景、光线与材质细节'],
+    ['去 AI 味', '减少电影感、精修感和空泛大片词，改成真实抓拍、自然皮肤纹理、现场混合光与生活化细节，保留原设定'],
     ['更有电影感', '更有电影感与镜头语言，保持原意'],
     ['更简洁', '更简洁，去掉冗余形容词，保留关键设定'],
     ['补全细节', '补全缺失的画面细节，使描述可直接用于生成'],
@@ -292,6 +295,7 @@ function PromptPanel(props) {
     ['3 个画面方向', '请结合当前创作上下文，给我 3 个有明显差异的画面方案；每个写清主体与场景、动作构图、光线氛围，以及适合当前模式的原因。'],
     ['推荐画风', '根据当前画面描述和参考图，从可用画风预设里推荐 2–3 个最合适的，并说明差异和对应的 style 值。'],
     ['诊断提示词', '请检查我当前的提示词，指出缺少的关键画面信息，并给出一版补全后的提示词。'],
+    ['去 AI 味', '检查当前提示词里的 AI 味/大片感词汇，改成更真实的纪实抓拍描述，保留原设定；必要时补充发型锚点与招牌文字虚化说明。'],
     ['镜头与构图', '针对当前画面，给我 2–3 个更有画面感的镜头景别、机位和构图建议。'],
   ]
   const assistNode = assistState ? h('div', { key: 'assist', className: cx('iwb-assist-panel', assistState.error && 'error') }, [
@@ -409,7 +413,7 @@ function PromptPanel(props) {
   const previewNode = composition && composition.fullPrompt ? h('details', { key: 'preview', className: 'iwb-preview-box' }, [
     h('summary', { key: 's' }, [
       '完整提示词预览',
-      h('span', { key: 'len', className: 'iwb-preview-len' }, (composition.promptChars || 0) + ' / ' + (composition.maxChars || 300) + ' 字' + (composition.compacted ? ' · 已压缩' : '')),
+      h('span', { key: 'len', className: 'iwb-preview-len' }, (composition.promptChars || 0) + ' / ' + (composition.maxChars || 600) + ' 字' + (composition.compacted ? ' · 已压缩' : '') + (qualityWarnings.length ? ' · ' + qualityWarnings.length + ' 项检查提示' : '')),
     ]),
     h('pre', { key: 'p', className: 'iwb-prompt-pre' }, composition.fullPrompt),
     composition.compacted ? h('div', { key: 'api', className: 'iwb-preview-sub' }, '实际发送（精简）：') : null,
@@ -557,6 +561,7 @@ function PromptPanel(props) {
       ]),
     ]),
     assistantNode ? null : h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
+      qualityWarnings.length ? h(PromptWarnings, { key: 'warnings', warnings: qualityWarnings, limit: 4 }) : null,
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,
       composeError ? h('div', { key: 'cerr', className: 'iwb-validation' }, composeError) : null,
       h('div', { key: 'actions', className: 'iwb-gen-actions' }, [

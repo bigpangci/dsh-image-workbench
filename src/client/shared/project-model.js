@@ -3,12 +3,14 @@ function projectDraftOf(project) {
   const p = project || {}
   return {
     name: p.name || '', brief: p.brief || '', styleKeywords: p.styleKeywords || '', palette: p.palette || '',
-    lighting: p.lighting || '', camera: p.camera || '', composition: p.composition || '', avoid: p.avoid || '', notes: p.notes || '',
+    lighting: p.lighting || '', camera: p.camera || '', composition: p.composition || '', avoid: p.avoid || '',
+    outfitMode: p.outfitMode || 'inherit', outfit: p.outfit || '', outfitRef: p.outfitRef || null,
+    notes: p.notes || '',
   }
 }
 
 function emptyProjectDraft() {
-  return { name: '', brief: '', styleKeywords: '', palette: '', lighting: '', camera: '', composition: '', avoid: '', notes: '' }
+  return { name: '', brief: '', styleKeywords: '', palette: '', lighting: '', camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '' }
 }
 
 /** 分镜镜头阶段：由现有 status + finalHistoryId 推导，不改变持久化状态枚举。 */
@@ -42,9 +44,10 @@ function shotCandidateIdsOf(shot) {
 function projectPayloadOf(draft) {
   const d = draft || {}
   const out = {}
-  ;['name', 'brief', 'styleKeywords', 'palette', 'lighting', 'camera', 'composition', 'avoid', 'notes'].forEach(function (k) {
+  ;['name', 'brief', 'styleKeywords', 'palette', 'lighting', 'camera', 'composition', 'avoid', 'outfitMode', 'outfit', 'notes'].forEach(function (k) {
     if (typeof d[k] === 'string') out[k] = d[k]
   })
+  if (d.outfitRef !== undefined) out.outfitRef = d.outfitRef || null
   return out
 }
 

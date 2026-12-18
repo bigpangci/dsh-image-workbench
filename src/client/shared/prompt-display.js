@@ -30,6 +30,25 @@ function PromptExecutionList(props) {
   }))
 }
 
+function PromptWarnings(props) {
+  const warnings = Array.isArray(props.warnings) ? props.warnings.filter(function (w) { return w && w.message }) : []
+  if (!warnings.length) return null
+  const limit = Number.isFinite(Number(props.limit)) && Number(props.limit) > 0 ? Number(props.limit) : warnings.length
+  const shown = warnings.slice(0, limit)
+  return h('div', { className: 'iwb-prompt-warnings' + (props.className ? ' ' + props.className : ''), role: 'status' }, [
+    h('div', { key: 'h', className: 'iwb-prompt-warnings-head' }, [
+      h('span', { key: 'i', className: 'iwb-prompt-warnings-icon', 'aria-hidden': 'true' }, '!'),
+      h('span', { key: 't' }, '生成前检查：' + warnings.length + ' 项提示'),
+    ]),
+    h('div', { key: 'list', className: 'iwb-prompt-warnings-list' }, shown.map(function (w, i) {
+      return h('div', { key: i, className: 'iwb-prompt-warning' + (w.severity === 'info' ? ' is-info' : '') }, w.message)
+    })),
+    warnings.length > shown.length
+      ? h('div', { key: 'more', className: 'iwb-prompt-warnings-more' }, '还有 ' + (warnings.length - shown.length) + ' 项提示')
+      : null,
+  ])
+}
+
 function PromptRefsList(props) {
   const refs = Array.isArray(props.refs) ? props.refs : []
   if (!refs.length) return null
@@ -46,4 +65,4 @@ function PromptRefsList(props) {
   ])
 }
 
-export { PromptExecutionList, PromptRefsList }
+export { PromptExecutionList, PromptRefsList, PromptWarnings }

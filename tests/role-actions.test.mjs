@@ -77,6 +77,9 @@ test('role reference generation uses appearance params without existing refs', a
     assert.equal(firstBody.prompt.includes('角色资产·头像'), true)
     assert.ok(firstBody.prompt.includes('要求：'))
     assert.ok(firstBody.prompt.includes('不要分割'))
+    assert.ok(firstBody.prompt.includes('标准角色档案照'))
+    assert.ok(firstBody.prompt.includes('不要复刻参考图里的姿势、动作'))
+    assert.ok(firstBody.prompt.includes('不要抬手'))
 
     const three = await generateRoleImage(role.id, { kind: 'threeView' })
     assert.equal(three.role.refs.length, 2)
@@ -93,6 +96,9 @@ test('role reference generation uses appearance params without existing refs', a
     assert.equal(full.role.refs[2].refRole, '全身')
     assert.ok(mock.requests[2].body.image)
     assert.ok(mock.requests[2].body.prompt.includes('全身'))
+    assert.ok(mock.requests[2].body.prompt.includes('双臂自然下垂'))
+    assert.ok(mock.requests[2].body.prompt.includes('不要叉腰'))
+    assert.ok(mock.requests[2].body.prompt.includes('不要复刻参考图里的姿势、动作'))
 
     const expression = await generateRoleImage(role.id, { kind: 'expression' })
     assert.equal(expression.role.refs.length, 4)

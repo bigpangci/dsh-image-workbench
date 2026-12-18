@@ -16,6 +16,8 @@ import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
 import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects } from '../lib/projects.js'
 import { planGeneration } from '../lib/engine.js'
 import { refinePrompt } from '../lib/prompt-assist.js'
+import { assistProject } from '../lib/project-assist.js'
+import { createRole } from '../lib/roles.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { outputsRoot } from '../lib/paths.js'
 import { registerCreativeSkills, CREATIVE_SKILLS } from '../lib/skills.js'
@@ -135,6 +137,141 @@ test('prompt assist includes project style bible when projectId is active', asyn
     assert.match(userText, /雨夜侦探/)
     assert.match(userText, /电影感、雨夜霓虹/)
     assert.match(userText, /不要文字/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project AI assist fills style bible fields and normalizes storyboard shots', async () => {
+  const mock = mockContext(JSON.stringify({
+    project: {
+      styleKeywords: '电影感、雨夜霓虹、冷青蓝',
+      palette: '冷青蓝 + 暖橙点缀',
+      lighting: '低调侧逆光与湿润地面反光',
+      camera: '35mm 浅景深',
+      composition: '中心构图 + 大面积留白',
+      avoid: '不要文字、不要卡通渲染',
+      notes: '主角全程撑黑伞，保持雨夜连续性',
+    },
+    shots: [
+      { title: '街角相遇', prompt: '雨夜街角，侦探撑黑伞回头，霓虹倒影与薄雾', mode: 'character', aspect: '16:9', resolution: '2K', style: 'film' },
+      { title: '天台对峙', prompt: '天台边缘两人对峙，城市灯光在背后铺开', mode: 'sheet', aspect: '99:9', resolution: '8K', style: 'unknown' },
+      { title: '空镜头', prompt: '', mode: 'free' },
+    ],
+    notes: '已按悬疑氛围补全',
+  }))
+  const res = await assistProject(mock.ctx, {
+    name: '雨夜侦探',
+    brief: '一套悬疑短剧分镜，主角在雨夜城市追查线索',
+    styleKeywords: '雨夜霓虹',
+    shotCount: 3,
+  })
+  assert.equal(res.ok, true)
+  assert.equal(res.suggestion.project.styleKeywords, '电影感、雨夜霓虹、冷青蓝')
+  assert.equal(res.suggestion.project.palette, '冷青蓝 + 暖橙点缀')
+  assert.equal(res.suggestion.shots.length, 2)
+  assert.equal(res.suggestion.shots[0].mode, 'character')
+  assert.equal(res.suggestion.shots[0].aspect, '16:9')
+  assert.equal(res.suggestion.shots[1].mode, 'free')
+  assert.equal(res.suggestion.shots[1].aspect, '')
+  assert.equal(res.suggestion.shots[1].resolution, '')
+  assert.equal(res.suggestion.shots[1].style, '')
+  assert.equal(res.suggestion.notes, '已按悬疑氛围补全')
+  const userText = mock.calls[0].messages[0].content[0].text
+  assert.match(userText, /雨夜侦探/)
+  assert.match(userText, /雨夜霓虹/)
+  assert.match(userText, /3 个分镜镜头/)
+})
+
+test('project AI assist includes associated character identity and action diversity rules', async () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '宁宁', appearance: '黑色长发、红瞳', persona: '冷静敏锐的侦探' })
+    const mock = mockContext(JSON.stringify({
+      project: { styleKeywords: '电影感' },
+      shots: [{ title: '巷口发现', prompt: '宁宁蹲在巷口查看地上的线索，雨水打湿衣角', mode: 'character', aspect: '16:9', resolution: '1K' }],
+      notes: '已结合角色',
+    }))
+    const res = await assistProject(mock.ctx, {
+      name: '雨夜侦探',
+      brief: '悬疑短剧分镜',
+      characterIds: [role.id],
+      shotCount: 2,
+    })
+    assert.equal(res.ok, true)
+    assert.deepEqual(res.characters, ['宁宁'])
+    assert.match(mock.calls[0].system, /【关联角色】/)
+    assert.match(mock.calls[0].system, /禁止多个镜头复用同一站姿/)
+    assert.match(mock.calls[0].system, /去 AI 味|避免堆砌空泛大片词/)
+    assert.match(mock.calls[0].system, /写着招牌文字虚化不可辨|招牌文字虚化不可辨/)
+    assert.equal(Array.isArray(res.suggestion.shots[0].warnings), true)
+    assert.ok(res.suggestion.shots[0].warnings.some((w) => w.code === 'character_hair_missing'))
+    const userText = mock.calls[0].messages[0].content[0].text
+    assert.match(userText, /【关联角色】/)
+    assert.match(userText, /名字：宁宁/)
+    assert.match(userText, /黑色长发、红瞳/)
+    assert.match(userText, /冷静敏锐的侦探/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project AI assist asks for per-shot outfits and keeps role default outfit optional', async () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '宁宁', appearance: '黑色长发、红瞳', defaultOutfit: '银白色珠饰礼服' })
+    const mock = mockContext(JSON.stringify({
+      project: { styleKeywords: '电影感', outfit: '' },
+      shots: [
+        { title: '街角', prompt: '宁宁在街角侧身行走', mode: 'character', outfit: '白 T 恤 + 短牛仔裤' },
+        { title: '泳池', prompt: '宁宁在泳池边坐下拨水', mode: 'character', outfit: '浅蓝泳衣外搭白衬衫' },
+      ],
+    }))
+    const res = await assistProject(mock.ctx, {
+      name: '夏日写真', brief: '城市与泳池的夏日分镜', characterIds: [role.id], shotCount: 2,
+    })
+    assert.equal(res.ok, true)
+    assert.equal(res.suggestion.shots[0].outfit, '白 T 恤 + 短牛仔裤')
+    assert.equal(res.suggestion.shots[0].outfitMode, 'text')
+    assert.equal(res.suggestion.shots[1].outfit, '浅蓝泳衣外搭白衬衫')
+    assert.equal(res.suggestion.shots[1].outfitMode, 'text')
+    assert.equal(res.suggestion.project.outfit || '', '')
+    assert.equal(res.suggestion.project.outfitMode, undefined)
+    assert.match(mock.calls[0].system, /每个镜头必须填写 outfit/)
+    assert.match(mock.calls[0].system, /不能所有镜头默认同一套服装/)
+    assert.match(mock.calls[0].system, /不能直接照搬角色默认服装/)
+    const userText = mock.calls[0].messages[0].content[0].text
+    assert.match(userText, /默认服装（仅作设定参考，不要在每个镜头照搬）：银白色珠饰礼服/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project assist HTTP endpoint returns normalized suggestion and rejects empty input', async () => {
+  const dir = makeTempRoot()
+  try {
+    const mock = mockContext(JSON.stringify({
+      project: { styleKeywords: '电影感', palette: '青蓝' },
+      shots: [{ title: '镜头一', prompt: '雨夜街头，主角撑伞前行', mode: 'free', aspect: '4:3', resolution: '1K' }],
+      notes: '已补全',
+    }))
+    const handler = createHandler(mock.ctx)
+    const server = createServer((req, res) => { handler(req, res) })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${server.address().port}`
+    try {
+      const emptyRes = await fetch(`${base}/api/image-workbench/projects/assist`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}),
+      })
+      assert.equal(emptyRes.status, 400)
+      const res = await fetch(`${base}/api/image-workbench/projects/assist`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: '雨夜侦探', brief: '悬疑短剧分镜', shotCount: 2 }),
+      })
+      assert.equal(res.status, 200)
+      const data = await res.json()
+      assert.equal(data.ok, true)
+      assert.equal(data.suggestion.project.styleKeywords, '电影感')
+      assert.equal(data.suggestion.shots.length, 1)
+      assert.equal(data.suggestion.shots[0].title, '镜头一')
+    } finally {
+      server.closeAllConnections?.()
+      await new Promise((resolve) => server.close(resolve))
+    }
   } finally { cleanupRoot(dir) }
 })
 

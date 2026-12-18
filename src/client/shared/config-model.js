@@ -66,7 +66,7 @@ function providerDraftConfig(cfg, providerId, desc) {
     outputFormat: background === 'transparent' && formats.indexOf('png') >= 0 ? 'png' : outputFormat,
     background: background,
     watermark: d.watermark !== false,
-    promptMaxChars: d.promptMaxChars || 300,
+    promptMaxChars: d.promptMaxChars || 600,
     compactPrompt: d.compactPrompt !== false,
     agentConfirmBeforeGenerate: d.agentConfirmBeforeGenerate === true,
     autoReviewAfterGenerate: d.autoReviewAfterGenerate === true,

@@ -2,8 +2,9 @@
 import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 
 export function createWorkbenchProjects(ctx) {
-  const { applySelectedRoleIds, applyShotRefs, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
+  const { activeShotId, applySelectedRoleIds, applyShotRefs, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
   function selectProject(id) {
+    if ((id || '') !== projectId) setActiveShotId('')
     setProjectId(id || '')
   }
 
@@ -11,7 +12,17 @@ export function createWorkbenchProjects(ctx) {
     const list = Array.isArray(items) ? items : []
     setProjects(list)
     if (focus) setProjectId(focus.id)
-    if (projectId && !list.some(function (p) { return p.id === projectId })) setProjectId('')
+    if (projectId && !list.some(function (p) { return p.id === projectId })) {
+      setProjectId('')
+      setActiveShotId('')
+      return
+    }
+    if (activeShotId) {
+      const current = list.find(function (p) { return p.id === (focus ? focus.id : projectId) })
+      if (!current || !(Array.isArray(current.shots) ? current.shots : []).some(function (shot) { return shot.id === activeShotId })) {
+        setActiveShotId('')
+      }
+    }
   }
 
   function handleProjectDeleted(id) {

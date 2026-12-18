@@ -7,7 +7,7 @@ import { historyImagePath, libraryPath } from '../shared/paths.js'
 import { refPayload } from '../shared/slots.js'
 
 export function createWorkbenchCreateActions(ctx) {
-  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
+  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, shotId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
   function pickHistoryEntry(record, index) {
     if (!record || !record.files || !record.files[index]) {
       showToast('这条生成结果没有可用图片', 'error')
@@ -161,6 +161,7 @@ export function createWorkbenchCreateActions(ctx) {
       requirement: requirement,
       style: style,
       projectId: projectId,
+      shotId: shotId || '',
       aspect: aspect,
       resolution: resolution,
       count: count,

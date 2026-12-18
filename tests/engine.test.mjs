@@ -12,7 +12,8 @@ import { saveTempRef } from '../lib/refs.js'
 import { addRoleRef, createRole } from '../lib/roles.js'
 import { getConfig, updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
-import { addShots, createProject } from '../lib/projects.js'
+import { addShots, createProject, getProject } from '../lib/projects.js'
+import { previewProjectBatch } from '../lib/project-batch.js'
 
 async function withMock(fn) {
   const dir = makeTempRoot()
@@ -140,6 +141,135 @@ test('planGeneration expands role references with smart refs and typed prompt hi
     assert.ok(plan.fullPrompt.includes('严格保持脸型'))
     assert.ok(plan.fullPrompt.includes('角色·全身'))
     assert.equal(plan.fullPrompt.includes('九宫格'), false)
+  })
+})
+
+test('outfit layering: per-shot text/reference overrides role outfit, inherit/role keeps role default', async () => {
+  await withMock(async () => {
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const role = createRole({ name: '宁宁', appearance: '黑色长发少女', defaultOutfit: '银白色珠饰礼服', locks: ['face', 'hair', 'eyes', 'body', 'signature', 'outfit'] })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(role.id, { label: '全身', refRole: '全身', dataUrl })
+    const temp = saveTempRef({ name: '皮衣.png', dataUrl })
+    const project = createProject({ name: '服装分层', styleKeywords: '都市夜景', outfitMode: 'text', outfit: '统一白衬衫', characterIds: [role.id] })
+    assert.equal(getProject(project.id).outfit, '统一白衬衫')
+    const shots = addShots(project.id, [
+      { title: '街角', prompt: '街角侧身行走', mode: 'character', outfitMode: 'inherit' },
+      { title: '泳池', prompt: '泳池边拨水', mode: 'character', outfitMode: 'text', outfit: '蓝色泳衣外搭白衬衫' },
+      { title: '夜街', prompt: '夜街回望', mode: 'character', outfitMode: 'reference', outfit: '亮片细节', outfitRef: { type: 'upload', tmpId: temp.id, role: 'outfit', name: '黑色皮衣' } },
+      { title: '舞台', prompt: '舞台中央表演', mode: 'character', outfitMode: 'role' },
+    ]).shots
+    assert.equal(shots[1].outfitMode, 'text')
+    assert.equal(shots[2].outfitRef.type, 'upload')
+    assert.equal(shots[3].outfitMode, 'role')
+
+    const base = { projectId: project.id, mode: 'character', refs: [{ type: 'role', roleId: role.id, role: 'character' }] }
+    const inherited = planGeneration({ ...base, shotId: shots[0].id, prompt: shots[0].prompt })
+    assert.equal(inherited.outfit.source, 'project')
+    assert.equal(inherited.outfit.mode, 'text')
+    assert.equal(inherited.refs.length, 1)
+    assert.equal(inherited.refs[0].label, '头像')
+    assert.ok(inherited.fullPrompt.includes('服装：统一白衬衫'))
+    assert.equal(inherited.fullPrompt.includes('银白色珠饰礼服'), false)
+    assert.ok(inherited.apiPrompt.includes('统一白衬衫'))
+
+    const overridden = planGeneration({ ...base, shotId: shots[1].id, prompt: shots[1].prompt })
+    assert.equal(overridden.outfit.source, 'shot')
+    assert.equal(overridden.outfit.mode, 'text')
+    assert.equal(overridden.refs.length, 1)
+    assert.ok(overridden.fullPrompt.includes('服装：蓝色泳衣外搭白衬衫'))
+    assert.equal(overridden.fullPrompt.includes('统一白衬衫'), false)
+    assert.equal(overridden.fullPrompt.includes('银白色珠饰礼服'), false)
+
+    const referenced = planGeneration({ ...base, shotId: shots[2].id, prompt: shots[2].prompt })
+    assert.equal(referenced.outfit.mode, 'reference')
+    assert.equal(referenced.outfit.hasRef, true)
+    assert.equal(referenced.refs.length, 2)
+    assert.equal(referenced.refs[0].label, '头像')
+    assert.equal(referenced.refs[1].role, 'outfit')
+    assert.ok(referenced.fullPrompt.includes('服装以服饰参考图为准（亮片细节）'))
+    assert.ok(referenced.requestRefs.some((r) => r.role === 'outfit' && r.tmpId === temp.id && r.auto === true))
+    assert.equal(referenced.fullPrompt.includes('银白色珠饰礼服'), false)
+
+    const roleDefault = planGeneration({ ...base, shotId: shots[3].id, prompt: shots[3].prompt })
+    assert.equal(roleDefault.outfit.source, 'shot')
+    assert.equal(roleDefault.outfit.mode, 'role')
+    assert.equal(roleDefault.refs.length, 2)
+    assert.deepEqual(roleDefault.refs.map((r) => r.label), ['头像', '全身'])
+    assert.ok(roleDefault.fullPrompt.includes('银白色珠饰礼服'))
+
+    const preview = previewProjectBatch(project.id, shots.map((s) => s.id))
+    assert.equal(preview.items.every((it) => it.ok), true)
+    assert.equal(preview.items[0].outfit.mode, 'text')
+    assert.ok(preview.items[0].apiPrompt.includes('统一白衬衫'))
+    assert.equal(preview.items[1].outfit.text, '蓝色泳衣外搭白衬衫')
+    assert.ok(preview.items[1].apiPrompt.includes('蓝色泳衣外搭白衬衫'))
+    assert.equal(preview.items[2].outfit.mode, 'reference')
+    assert.equal(preview.items[2].refsCount, 2)
+    assert.equal(preview.items[3].outfit.mode, 'role')
+    assert.equal(preview.items[3].refsCount, 2)
+  })
+})
+
+test('project shot custom outfit survives prompt compaction end to end', async () => {
+  await withMock(async () => {
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const role = createRole({ name: 'idol', appearance: '黑色低发髻、鹅蛋脸', defaultOutfit: '银白色珠饰礼服' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(role.id, { label: '全身', refRole: '全身', dataUrl })
+    const project = createProject({
+      name: '生活居家',
+      styleKeywords: '韩式公寓居家、柔和粉色系、温馨日常、自然窗光、真实肤质、生活感抓拍',
+      palette: '奶油白与浅粉为主调，辅以雾灰、原木色和少量深棕作点缀，整体低饱和、柔和通透',
+      lighting: '以大面积柔和的自然窗光侧向进入为主，暖白低对比',
+      camera: '以35mm与50mm生活感平视为主，中景到近景，浅景深',
+      composition: '采用三分法与留白，保留沙发与绿植等居住空间细节',
+      avoid: '避免过度磨皮与虚假塑料肤质、夸张大眼和网红滤镜',
+      characterIds: [role.id],
+    })
+    const shotPrompt = '同一位中分黑发低发髻、鹅蛋脸白净、深棕杏眼略上挑的东亚年轻女性，耳上仍戴银白镶钻月牙与深蓝蓝宝石耳坠；她盘腿坐在客厅地毯上，背轻靠沙发，低头翻开一本厚相册，一只手的指尖点在纸页照片上，另一只手撑在膝侧，唇角有克制的小幅笑意；周围散着粉色抱枕、毛绒拖鞋和一杯温水，午后窗光在木地板上投出窗框影子；低机位近景，人物位于画面右下三分线，前景虚化的抱枕边角，暖调柔光，安静回忆的氛围。'
+    const outfit = '雾灰蓝宽松粗针织毛衣，下身米白棉质短裤，光脚，发髻略松不佩戴发饰'
+    const shot = addShots(project.id, [{
+      title: '沙发翻看旧相册', prompt: shotPrompt, mode: 'character', aspect: '3:4', resolution: '1.5K', style: 'film',
+      outfitMode: 'text', outfit,
+    }]).shots[0]
+    const plan = planGeneration({
+      mode: 'character',
+      prompt: shotPrompt,
+      projectId: project.id,
+      shotId: shot.id,
+      aspect: '3:4',
+      style: 'film',
+      refs: [{ type: 'role', roleId: role.id, role: 'character' }],
+    })
+    assert.equal(plan.refs.length, 1)
+    assert.equal(plan.outfit.mode, 'text')
+    assert.ok(plan.apiPrompt.length <= 300)
+    assert.ok(plan.apiPrompt.includes(`服装：${outfit}`))
+    assert.ok(plan.apiPrompt.includes('盘腿坐在客厅地毯上'))
+    assert.ok(plan.apiPrompt.includes('安静回忆的氛围'))
+    assert.ok(plan.apiPrompt.includes('保持角色特征一致'))
+    assert.equal(plan.fullPrompt.includes(`服装：${outfit}`), true)
+  })
+})
+
+test('planGeneration exposes prompt quality warnings and watermark reminder', async () => {
+  await withMock(async () => {
+    updateConfig({ defaults: { watermark: true } })
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const role = createRole({ name: 'idol' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    const plan = planGeneration({
+      mode: 'character',
+      prompt: '夜晚街口，主角站在灯笼和招牌下，镜头电影感浅景深，光斑明显。',
+      style: 'film',
+      refs: [{ type: 'role', roleId: role.id, role: 'character' }],
+    })
+    const codes = plan.warnings.map((w) => w.code)
+    assert.ok(codes.includes('character_hair_missing'))
+    assert.ok(codes.includes('sign_text_risk'))
+    assert.ok(codes.includes('watermark_on'))
+    assert.equal(codes.includes('style_conflict'), false) // 未设定纪实项目风格时不误报冲突
   })
 })
 
