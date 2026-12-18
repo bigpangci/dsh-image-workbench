@@ -183,7 +183,7 @@ export function createRoleWorkspaceCoreActions(ctx) {
     setRoleAssistNote('')
     setRolePreview(null)
     setDeleteArmed(false)
-    if (Array.isArray(role.refs)) {
+    if (Array.isArray(role.refs) && Array.isArray(role.versions)) {
       setSelectedRole(role)
       setDraft(roleToDraft(role))
     } else if (!(selectedRole && selectedRole.id === role.id)) {

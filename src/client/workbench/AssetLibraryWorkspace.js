@@ -472,7 +472,7 @@ function AssetLibraryWorkspace(props) {
         h('div', { key: 'b', className: 'iwb-empty-sub' }, '支持编辑名称、标签、描述、封面、部件，移动分类或批量管理'),
       ])
       : h(React.Fragment, null, [
-        h('div', { key: 'head', className: 'iwb-section-head' }, [
+        h('div', { key: 'head', className: 'iwb-section-head iwb-lib-detail-head' }, [
           h('div', { key: 'l', style: { minWidth: 0 } }, [
             h('div', { key: 'a', className: 'iwb-section-title', style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, detail.name),
             h('div', { key: 'b', className: 'iwb-section-sub' }, (CAT_LABELS[detail.category] || detail.category) + (LIB_ASSET_TYPES[detail.assetType] && LIB_ASSET_TYPES[detail.assetType] !== (CAT_LABELS[detail.category] || detail.category) ? ' · ' + LIB_ASSET_TYPES[detail.assetType] : '') + ' · ' + (detail.kind === 'file' ? '散图' : '文件夹素材')),
@@ -556,7 +556,7 @@ function AssetLibraryWorkspace(props) {
           h('div', { key: 'b', className: 'iwb-side-sub' }, '统一管理本地素材'),
         ]),
       ]),
-      h('div', { key: 'actions', className: 'iwb-lib-side-actions' }, [
+      h('div', { key: 'actions', className: 'iwb-lib-side-actions', role: 'toolbar', 'aria-label': '素材库操作' }, [
         h('button', { key: 'add', type: 'button', className: 'iwb-btn small', onClick: function () { openAdd([]) } }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '添加素材']),
         h('button', { key: 'ext', type: 'button', className: 'iwb-btn small primary', onClick: function () { setExtractOpen(true) } }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 提取']),
       ]),
@@ -587,7 +587,7 @@ function AssetLibraryWorkspace(props) {
       ]),
     ]),
     h('main', { key: 'main', className: 'iwb-canvas iwb-lib-main' }, [
-      h('div', { key: 'toolbar', className: 'iwb-lib-toolbar' }, [
+      h('div', { key: 'toolbar', className: 'iwb-lib-toolbar', role: 'toolbar', 'aria-label': '素材库工具栏' }, [
         h(SearchInput, {
           key: 'q', className: 'iwb-lib-search', value: query, placeholder: '搜索名称、标签、描述',
           onChange: function (e) { setQuery(e.target.value) },
@@ -605,7 +605,7 @@ function AssetLibraryWorkspace(props) {
         ]),
         h('span', { key: 'cnt', className: 'iwb-lib-count-text' }, total + ' 个素材'),
       ]),
-      selectedItems.length ? h('div', { key: 'batch', className: 'iwb-lib-batchbar' }, [
+      selectedItems.length ? h('div', { key: 'batch', className: 'iwb-lib-batchbar', role: 'toolbar', 'aria-label': '素材库批量操作' }, [
         h('span', { key: 'n', className: 'iwb-lib-batch-count' }, '已选 ' + selectedItems.length + ' 项'),
         h('select', { key: 'cat', className: 'iwb-input small', value: batchCat, disabled: batchBusy, onChange: function (e) { setBatchCat(e.target.value) } },
           CATS.map(function (c) { return h('option', { key: c, value: c }, CAT_LABELS[c] || c) })),

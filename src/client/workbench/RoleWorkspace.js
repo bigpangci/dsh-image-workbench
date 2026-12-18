@@ -160,7 +160,7 @@ function RoleWorkspace(props) {
 
   useEffect(function () {
     if (creating || !selectedId) return undefined
-    if (selectedRole && selectedRole.id === selectedId && Array.isArray(selectedRole.refs)) return undefined
+    if (selectedRole && selectedRole.id === selectedId && Array.isArray(selectedRole.refs) && Array.isArray(selectedRole.versions)) return undefined
     let alive = true
     const token = ++detailReqRef.current
     setDetailBusy(true)
