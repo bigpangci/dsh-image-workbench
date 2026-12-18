@@ -152,6 +152,7 @@ test('planGeneration supports multiple roles, main/supporting labels and explici
     assert.ok(plan.fullPrompt.includes('配角「配角乙」'))
     assert.ok(plan.refs.some((r) => r.roleName === '主角甲' && r.roleMain === true))
     assert.ok(plan.refs.some((r) => r.roleName === '配角乙' && r.roleMain === false))
+    assert.ok(plan.refs.every((r) => r.roleId && r.refId && /^v\d+$/.test(r.roleVersion)))
 
     const explicit = planGeneration({
       mode: 'character', prompt: '只参考指定图',

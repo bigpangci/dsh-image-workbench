@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
   addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleSummaries, listRoleTrash, listRoles, pickRoleRefsForMode, removeRoleRef,
-  restoreRole, roleLibraryText, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole,
+  restoreRole, roleLibraryText, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole, updateRoleRef, updateRoleRefs,
 } from '../lib/roles.js'
 import { saveEntry } from '../lib/library.js'
 import { resolveRef } from '../lib/refs.js'
@@ -237,6 +237,42 @@ test('role smart selection picks primary plus complementary clean refs and exclu
     setPrimaryRef(role.id, full.refs.find((r) => r.label === '全身').id)
     const bodyFirst = pickRoleRefsForMode(getRole(role.id), 'character')
     assert.deepEqual(bodyFirst.map((r) => r.label), ['全身', '主参考'])
+  } finally { cleanupRoot(dir) }
+})
+
+test('role reference types can be edited in batch and baseline metadata follows primary', () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '基准角色', appearance: '银发少女' })
+    const first = addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    const firstId = first.refs[0].id
+    const second = addRoleRef(role.id, { label: '全身', refRole: '全身', dataUrl })
+    const secondId = second.refs[1].id
+    const before = getRole(role.id)
+    assert.equal(before.baseline.refId, firstId)
+    assert.equal(before.baseline.source, 'manual')
+
+    const changed = updateRoleRef(role.id, secondId, { refRole: '服装', label: '服装参考' })
+    assert.equal(changed.refs.find((r) => r.id === secondId).refRole, '服装')
+    assert.equal(changed.refs.find((r) => r.id === secondId).label, '服装参考')
+    assert.equal(changed.versions.length, before.versions.length + 1)
+    assert.match(changed.versions[changed.versions.length - 1].note, /修改参考图类型/)
+
+    const batch = updateRoleRefs(role.id, [
+      { refId: firstId, refRole: '脸部' },
+      { refId: secondId, refRole: '姿势' },
+    ], '批量整理类型')
+    assert.equal(batch.refs.find((r) => r.id === firstId).refRole, '脸部')
+    assert.equal(batch.refs.find((r) => r.id === secondId).refRole, '姿势')
+    assert.equal(batch.versions[batch.versions.length - 1].note, '批量整理类型')
+
+    const primary = setPrimaryRef(role.id, secondId)
+    assert.equal(primary.refs.find((r) => r.primary).id, secondId)
+    assert.equal(primary.baseline.refId, secondId)
+    assert.equal(primary.baseline.source, 'manual')
+    assert.throws(() => updateRoleRef(role.id, 'ref-missing', { refRole: '头像' }), /参考图不存在/)
+    const locked = updateRole(role.id, { status: '已锁定' })
+    assert.throws(() => updateRoleRef(locked.id, secondId, { refRole: '头像' }), /已锁定/)
   } finally { cleanupRoot(dir) }
 })
 

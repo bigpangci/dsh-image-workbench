@@ -116,6 +116,31 @@ test('normalizeToolArgs preserves multi-role refIds, roleMain and description', 
   assert.equal(normalized.refs[1].type, 'library')
 })
 
+test('role reference type updates work over HTTP', async () => {
+  const dir = makeTempRoot()
+  try {
+    await withServer(async ({ base }) => {
+      const role = createRole({ name: '类型更新角色', appearance: '银发少女' })
+      const withRef = addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+      const refId = withRef.refs[0].id
+      const single = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/refs/${encodeURIComponent(refId)}`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refRole: '服装' }),
+      })
+      assert.equal(single.status, 200)
+      const one = await single.json()
+      assert.equal(one.role.refs[0].refRole, '服装')
+      const batch = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/refs`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ updates: [{ refId, refRole: '姿势' }] }),
+      })
+      assert.equal(batch.status, 200)
+      const many = await batch.json()
+      assert.equal(many.role.refs[0].refRole, '姿势')
+    })
+  } finally { cleanupRoot(dir) }
+})
+
 test('workbench context is isolated per DSH session', async () => {
   await withServer(async ({ base }) => {
     const post = (sessionId, prompt) => fetch(`${base}/api/image-workbench/context`, {
