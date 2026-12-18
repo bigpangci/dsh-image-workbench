@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs'
 
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
-  addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleSummaries, listRoleTrash, listRoles, removeRoleRef,
-  restoreRole, roleRefDescription, roleRefFile, rollbackRole, setFavorite, setPrimaryRef, updateRole,
+  addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleSummaries, listRoleTrash, listRoles, pickRoleRefsForMode, removeRoleRef,
+  restoreRole, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole,
 } from '../lib/roles.js'
 import { saveEntry } from '../lib/library.js'
 import { resolveRef } from '../lib/refs.js'
@@ -200,6 +200,25 @@ test('role summaries: lightweight fields, query/favorite filters, pagination and
     assert.equal(updated.total, 1)
     assert.equal(updated.roles[0].id, c.id)
     assert.equal(listRoleSummaries({ query: '旧名字' }).total, 0)
+  } finally { cleanupRoot(dir) }
+})
+
+test('role smart selection picks primary plus complementary clean refs and excludes sheet assets', () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '选图测试' })
+    addRoleRef(role.id, { label: '主参考', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(role.id, { label: '全身', refRole: '全身', dataUrl })
+    addRoleRef(role.id, { label: '表情', refRole: '表情', dataUrl })
+    addRoleRef(role.id, { label: '转面板', refRole: '转面板', dataUrl })
+    const full = getRole(role.id)
+    const scene = pickRoleRefsForMode(full, 'character')
+    assert.deepEqual(scene.map((r) => r.label), ['主参考', '全身'])
+    assert.match(roleRefUseHint(scene[0]).description, /脸型/)
+    assert.equal(pickRoleRefsForMode(full, 'edit').length, 1)
+    setPrimaryRef(role.id, full.refs.find((r) => r.label === '全身').id)
+    const bodyFirst = pickRoleRefsForMode(getRole(role.id), 'character')
+    assert.deepEqual(bodyFirst.map((r) => r.label), ['全身', '主参考'])
   } finally { cleanupRoot(dir) }
 })
 

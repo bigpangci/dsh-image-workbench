@@ -9,6 +9,7 @@ import { getJob, planGeneration, startJob, runToolGeneration, cancelJob, abortAl
 import { readHistory } from '../lib/history.js'
 import { outputAbs } from '../lib/history.js'
 import { saveTempRef } from '../lib/refs.js'
+import { addRoleRef, createRole } from '../lib/roles.js'
 import { getConfig, updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
 
@@ -101,6 +102,28 @@ test('planGeneration validates required slots and refs max', async () => {
     assert.ok(plan.fullPrompt.includes('图1'))
     assert.equal(plan.requirement, '保持人物红色外套不变')
     assert.ok(plan.fullPrompt.includes('要求：保持人物红色外套不变'))
+  })
+})
+
+test('planGeneration expands role references with smart refs and typed prompt hints', async () => {
+  await withMock(async () => {
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const role = createRole({ name: '四图角色', appearance: '银发少女' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(role.id, { label: '全身', refRole: '全身', dataUrl })
+    addRoleRef(role.id, { label: '表情', refRole: '表情', dataUrl })
+    addRoleRef(role.id, { label: '转面板', refRole: '转面板', dataUrl })
+    const plan = planGeneration({
+      mode: 'character', prompt: '站在雨夜街头',
+      refs: [{ type: 'role', roleId: role.id, role: 'character' }],
+    })
+    assert.equal(plan.refs.length, 2)
+    assert.deepEqual(plan.refs.map((r) => r.label), ['头像', '全身'])
+    assert.equal(plan.requestRefs.length, 2)
+    assert.ok(plan.fullPrompt.includes('角色·头像'))
+    assert.ok(plan.fullPrompt.includes('严格保持脸型'))
+    assert.ok(plan.fullPrompt.includes('角色·全身'))
+    assert.equal(plan.fullPrompt.includes('九宫格'), false)
   })
 })
 
