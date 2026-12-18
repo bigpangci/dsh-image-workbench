@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.28.0`：完成 M0–M37（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.28.0`：完成 M0–M38（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离；M30 新增右侧栏图片工作台与 Session 级上下文绑定；M31 完成上下文落盘恢复、任务会话归属与 DSH Jobs、DSH 原生审批、设置页、`/image` 命令、图片资源协议、统一工具卡片与右侧栏结果操作；M32 重构角色引用为「角色绑定卡 + 智能选图」；M33 支持多角色同框、Agent 精确参考图选择、上传类型标注与按模式角色参考方案；M34 完成角色基准滚动校准；M35 强化 DSH 创作助手能力；M36 简化角色设定并新增角色 AI 助手；M37 完成 DSH 创作导演能力——AI 评图、Agent 反向修改工作台草稿、8 个内置 DSH 创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填、Agent 工具 `image_review` / `workbench_draft_update` / `reference_analyze` / `reference_save_asset` / `project_manage` / `storyboard_manage`）。`0.22.1` 修复提示词 AI 优化读取状态路径；`0.22.2` 重排「新建角色」表单；`0.22.3` 角色摘要补充参考图元数据。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -172,10 +172,11 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 ```powershell
 cd E:/github/dsh-image-workbench
 npm test                  # node:test，含 mock Ark HTTP 服务
-npm run check             # node --check lib/client.js
+npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
+npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-单元/集成测试覆盖（共 126 项）：
+单元/集成测试覆盖（共 133 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -198,6 +199,7 @@ npm run check             # node --check lib/client.js
 - 提示词透明化与 AI 辅助：自动要求覆盖 / 清空 / 恢复默认、角色补充要求、角色自动提示词查看与 HTTP 状态；提示词 AI 辅助的状态检测、上下文组装、JSON / 代码块解析、空描述起草、换一版、模型失败与 HTTP 接口
 - 生成前二次确认：workbench / 角色参考图 / 角色一致性 / 素材提取 / 历史重试的预览提示词、确认令牌一次性与类型校验、未确认拒绝、任务记录保留完整与实际提示词、历史记录保留提示词与重试自定义要求；确认令牌仅保存引用不保存 base64、角色/模型变化后拒绝旧确认
 - 持久任务与 Agent 确认：`tasks.jsonl` 快照保存与中断恢复、`/jobs` / `/job` 历史任务补齐、工具生图任务记录、`agentConfirmBeforeGenerate` 两阶段确认与一次性令牌
+- 客户端纯逻辑：参考槽位展开与 payload、素材分组与角色使用摘要、画幅形状、项目 / 配置草稿转换、角色参考排序与槽位计划应用、路径编码
 - Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 
@@ -238,6 +240,7 @@ npm run check             # node --check lib/client.js
 - M35（0.26.0）：DSH 创作助手升级——新增 `/creative/chat` 多轮灵感问答（注入当前模式、提示词、自动要求、画风、参考图、角色信息与最近生成，支持 3 个画面方向 / 推荐画风 / 诊断提示词 / 镜头构图快捷提问，并可将回复填入提示词）；提示词优化增加「优化目标」与最近生成上下文；画风预设扩展到 16 个并分类展示，同步主工作台与右侧栏；Agent workflow guidance 增加灵感 / 风格建议与画风清单；新增 1 项测试（共 112 项）
 - M36（0.27.0）：角色设定简化与 AI 助手——新增 `/roles/assist`（extract 结合参考图提取外观与视觉锚点，refine 纯文本帮写 / 润色，一致性测试问题聚焦修复）与 `/roles/prompt-preview`（显示实际角色固定设定、字数与截断警告）；新建 / 详情页改为「名称 + 外观 + AI 助手」，视觉锚点、锁定项、默认服饰、人设归入角色细节，状态 / 标签 / 别名归入管理信息；固定特征改为锁定项，发型变体 / 情境穿搭不再进入生图提示词，旧版字段可一键清除；换装 / 局部修改及存在服饰参考时自动跳过默认服饰；上传参考图限制到 DSH 视觉附件安全范围；新增 6 项测试（共 118 项）
 - M37（0.28.0）：DSH 创作导演能力——AI 评图闭环、Agent 反向修改工作台草稿、8 个内置创作 Skills、全工作台参考图 AI 理解、项目级 Style Bible 与分镜镜头清单 / 结果回填；新增 7 项测试（共 125 项）
+- M38（客户端拆分）：将单文件 `lib/client.js`（约 13.4k 行）拆为 `src/client/` 下的 ESM 模块与 `styles.css`（shared 基础 / 模型 / UI / gallery、modals、workbench、roles、session、entry），新增 `scripts/build-client.mjs` 用 esbuild 打回 DSH 要求的单文件 `lib/client.js` + sourcemap；`npm run check` 校验产物与源码一致；抽离纯逻辑并新增 `tests/client-logic.test.mjs`（7 项，共 133 项）；不改变界面与功能
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

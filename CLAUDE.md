@@ -9,16 +9,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-npm test                                   # node --test tests/*.test.mjs（24 个文件 / 126 个用例）
+npm test                                   # node --test tests/*.test.mjs（25 个文件 / 133 个用例）
 node --test tests/engine.test.mjs          # 只跑一个测试文件
 node --test --test-name-pattern="confirm" tests/generation-confirm.test.mjs   # 只跑匹配的用例
-npm run check                              # node --check lib/client.js（唯一的静态检查）
+npm run build:client                       # 由 src/client 重新打包 lib/client.js + .map
+npm run check                              # node --check lib/client.js + 校验产物与 src/client 一致
 npm run smoke                              # 本地配置校验；无 Key 时打印 SKIP 并 exit 0
 npm run smoke -- --require-key             # 无 Key 时 exit 2
 npm run smoke -- --probe                   # 真实调用 Seedream 出 1K 图（计费）
 ```
 
-没有构建步骤、没有 lint / typecheck / CI、没有运行时依赖、没有 lockfile。改完跑 `npm test` + `npm run check` 即可。
+没有 lint / typecheck / CI、没有运行时依赖；唯一的 devDependency 是 esbuild，用于把 `src/client` 打包成 DSH 需要的单个 `lib/client.js`。改完跑 `npm test` + `npm run check`；改客户端源码后先 `npm run build:client`（或 `npm run check` 会校验产物是否最新）。
 
 本地安装到 DSH：`dsh plugin --profile desktop add link:E:/github/dsh-image-workbench`，然后重启 DSH 桌面端。
 
@@ -27,7 +28,7 @@ npm run smoke -- --probe                   # 真实调用 Seedream 出 1K 图（
 一个包，两个半边，**Host 与 Browser 只通过同源 `fetch('/api/image-workbench/*')` 通信**：
 
 ```
-lib/client.js (13k 行手写浏览器 bundle, React.createElement, 无 JSX)
+lib/client.js (由 src/client 模块经 esbuild 打包的单文件浏览器 bundle, React.createElement, 无 JSX)
    │  fetch
    ▼
 lib/http.js  createHandler(ctx)   手写前缀路由，ctx.webServer.register({ kind:'prefix', path:'/api/image-workbench' })
@@ -72,16 +73,18 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 
 **角色库**：`已锁定` 角色拒绝一切参考图/生成/一致性/回滚操作（409）；删除参考图不删图，只产生版本快照供回滚；`role.persona` 不进入生图提示词，只给对话模型看。角色参考图分头像 / 全身 / 表情 / 转面板四种类型，转面板与表情图不能混入其它生成的参考组。
 
-**客户端 bundle 约束**（`lib/client.js`）：
-- 必须保留 `window.__ModuleLoader__.load({ id: 'dsh-image-workbench', factory })` 外壳与 `{ name: 'image-workbench', inject: ['slots', 'sidebarRightTabs', 'sidebarRight'], apply(ctx) }` 形状；用 `require('react')` + `React.createElement`，**不写 JSX**；CSS 注入到 `<style id="dsh-image-workbench-styles">`。
-- 客户端的 `FALLBACK_MODES` 是 `lib/prompt.js` 里 `MODE_DEFS` 的副本，改模式必须两处同步（服务端也会通过 `/state` 下发 options）。
+**客户端 bundle 约束**（源码 `src/client/` → 生成产物 `lib/client.js`）：
+- 只改 `src/client/**`；运行 `npm run build:client` 生成 `lib/client.js` 与 `lib/client.js.map`，不要手改产物。
+- 源码是 ESM 模块（`import/export` 带 `.js` 后缀）；DSH 只接受单文件 bundle，`scripts/build-client.mjs` 负责打包并保留 `window.__ModuleLoader__.load` 外壳。
+- 生成的 `lib/client.js` 必须保留 `window.__ModuleLoader__.load({ id: 'dsh-image-workbench', factory })` 外壳与 `{ name: 'image-workbench', inject: ['slots', 'sidebarRightTabs', 'sidebarRight'], apply(ctx) }` 形状；React 保持 external（`require('react')`），组件用 `React.createElement`，**不写 JSX**；CSS 源在 `src/client/styles.css`，由 text loader 注入到 `<style id="dsh-image-workbench-styles">`。
+- 客户端的 `FALLBACK_MODES`（位于 `src/client/shared/constants.js`）是 `lib/prompt.js` 里 `MODE_DEFS` 的副本，改模式必须两处同步（服务端也会通过 `/state` 下发 options）。
 - 注册的 slot：`sidebar.panellist`、`main`、`sidebar.right.pane.tab`、`conversation.composer.dock`、`settings.section`、`tool.call.toolview`（每个工具一张卡片）。注册失败要 try/catch 吞掉，不能让面板白屏。
 
 **DSH 宿主能力全部按"可能不存在"处理**：通过 `ctx.get(name, false)` / `ctx.reflect.get` 取服务（`llm`、`agentDefaultModel`、`attachments`、`credentials`、`approval`、`jobs`、`commands`、`skills`、`systemPrompt`），取不到就降级而不是抛错。所有 AI 辅助能力（提示词优化、AI 评图、参考图理解、角色 AI 助手）都走 DSH 当前对话模型，**不要引入第二套模型 Key**；图片经 DSH attachments 转成持久引用，不把 base64 写进会话日志。
 
 ## 代码约定
 
-- Host 是 Node ESM，宿主文件相对导入必须带 `.js` 后缀；浏览器 bundle 是 CJS 风格工厂，不含 `import/export`。
+- Host 与 `src/client` 都是 ESM，相对导入必须带 `.js` 后缀；生成的 `lib/client.js` 是 CJS 风格工厂，不含 `import/export`。
 - 只依赖 `node:` 内置模块和同目录文件，**不 import 宿主的 `@deepseek-ai/*`**（link 安装时才能免依赖解析）。
 - 每个模块开头有中文 JSDoc 说明布局与不变量；用户可见文案与错误串一律中文。
 - 错误用 `Object.assign(new Error(msg), { status: 400 })`，或模块内的 `fail()` / `bad()`；`http.js` 把 `error.status` 映射成 HTTP 状态并返回 `{ error, validation? }`。
@@ -97,7 +100,8 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 - `tests/helpers.mjs` 提供：`makeTempRoot()`（会设置 `__setRootForTest`、重置配置缓存）、`configureMockProvider(baseUrl)`、`startMockArk(handler)`、`waitForJob(getJob, id)`、`PNG_1X1`。
 - 断言错误用 `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`。
 - 需要改内部状态时用模块导出的 `__test` 对象或 `__*ForTest` 重置函数（`__setRootForTest`、`__resetConfigCacheForTest`、`invalidateLibrary`、`resetCredentialBinding` 等）。
-- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 126 项）。
+- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 133 项）。
+- 纯客户端逻辑（槽位、格式化、项目/配置草稿转换、角色模型与槽位计划）由 `tests/client-logic.test.mjs` 直接导入 `src/client/**` 覆盖；组件渲染依赖浏览器冒烟。
 
 ## 文档
 

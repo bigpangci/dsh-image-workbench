@@ -6,7 +6,7 @@
 
 Two halves in one package:
 - **Host half** (`lib/*.js`, Node ESM): HTTP API, chat tools, in-process job queue, provider adapter, disk stores.
-- **Browser half** (`lib/client.js`): single-file React panel bundle loaded by DSH's module loader, three workspaces (图片创作 / 素材库 / 角色库).
+- **Browser half** (`src/client/*.js` → built `lib/client.js`): modular React source bundled by esbuild into the single-file panel bundle DSH's module loader requires, three workspaces (图片创作 / 素材库 / 角色库).
 
 Version `0.28.0`, MIT.
 
@@ -53,14 +53,15 @@ Key invariants:
 - **Secrets**: API key resolution order: local `config.json` → DSH credentials service → env (`apiKeyEnv`, default `ARK_API_KEY`). Never returned by `/config` or `/state` (masked `••••<last4>`, `hasKey/keyHint/keySource`). Backup never includes keys; excludes `outputs/`.
 - **Path safety**: every user-supplied path segment validated by `safeSegment` + `isInside` before filesystem access.
 - **Roles**: locked (`已锁定`) roles reject ref/generation/consistency ops; deleting a ref never deletes the image file (version rollback); `role.persona` excluded from image prompts.
-- **Client bundle**: `lib/client.js` must keep `window.__ModuleLoader__.load({ id: 'dsh-image-workbench', factory })` envelope and `{ name: 'image-workbench', inject: ['slots', 'sidebarRightTabs', 'sidebarRight'], apply(ctx) }` shape; uses `require('react')`, `React.createElement` (no JSX), CSS injected via `<style id="dsh-image-workbench-styles">`. Client `FALLBACK_MODES` duplicates `MODE_DEFS` in `lib/prompt.js`; keep both in sync (server also serves options via `/state`).
+- **Client bundle**: source lives in `src/client/**` as ESM modules; `scripts/build-client.mjs` bundles it with esbuild into `lib/client.js` (single DSH loader artifact). The built bundle must keep `window.__ModuleLoader__.load({ id: 'dsh-image-workbench', factory })` envelope and `{ name: 'image-workbench', inject: ['slots', 'sidebarRightTabs', 'sidebarRight'], apply(ctx) }` shape; `react` stays external (`require('react')`), components use `React.createElement` (no JSX), CSS comes from `src/client/styles.css` via esbuild text loader and is injected via `<style id="dsh-image-workbench-styles">`. Client `FALLBACK_MODES` in `src/client/shared/constants.js` duplicates `MODE_DEFS` in `lib/prompt.js`; keep both in sync (server also serves options via `/state`).
 
 ## Key Directories
 
-- `lib/` — host source (ESM) + browser bundle (`client.js`).
+- `lib/` — host source (ESM) + generated browser bundle (`client.js` / `client.js.map`).
+- `src/client/` — browser source modules (`shared/`, `modals/`, `workbench/`, `roles/`, `index.js`, `styles.css`).
 - `lib/providers/` — provider registry and adapters (`ark-seedream.js`).
 - `tests/` — Node built-in test runner suites (`*.test.mjs`) + `helpers.mjs`.
-- `scripts/` — `smoke-seedream.mjs` smoke/validation CLI.
+- `scripts/` — `build-client.mjs` browser bundle build/check; `smoke-seedream.mjs` smoke/validation CLI.
 - `locale/` — `en.json`, `zh.json` metadata only (UI strings are hardcoded Chinese).
 - `docs/` — `implementation-plan.md` (architecture, API table, milestones), `image-workbench-preview.html` (static design prototype, not runtime).
 
@@ -68,7 +69,8 @@ Key invariants:
 
 ```bash
 npm test                 # node --test tests/*.test.mjs
-npm run check            # node --check lib/client.js (only static check)
+npm run build:client     # rebuild lib/client.js + .map from src/client
+npm run check            # node --check lib/client.js + verify bundle matches src/client
 npm run smoke            # local config validation; exits 0 (SKIP) without API key
 npm run smoke -- --probe # real billed Seedream 1K image probe
 npm run smoke -- --require-key  # exit 2 instead of skipping when no key
@@ -79,11 +81,11 @@ Install for local dev (from README):
 dsh plugin --profile desktop add link:E:/github/dsh-image-workbench
 # or: dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 ```
-Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI.
+Restart DSH desktop after installing. Client edits require `npm run build:client` before loading; no lint/typecheck/CI.
 
 ## Code Conventions & Common Patterns
 
-- **Style**: modern JS, no semicolons, 2-space indent, single quotes, no TypeScript. Host files are ESM with explicit `.js` extensions in relative imports; browser bundle is a CJS-style factory (no `import`/`export`).
+- **Style**: modern JS, no semicolons, 2-space indent, single quotes, no TypeScript. Host and `src/client` files are ESM with explicit `.js` extensions in relative imports; the generated `lib/client.js` is a CJS-style factory bundle (do not hand-edit it, edit `src/client` and rebuild).
 - **File headers**: each module starts with a Chinese JSDoc block describing layout/invariants. User-facing messages and error strings are Chinese.
 - **Errors**: plain `Error` with ad-hoc fields (`Object.assign(new Error(msg), { status: 400 })` or local `fail()`/`bad()` helpers), sometimes `aborted`, `retryable`, `validation`, `historyId`, `downloadFailed`. `http.js` maps `error.status` to HTTP and returns `{ error, validation? }`. Side-effect cleanup uses `catch { /* ignore */ }` — best-effort never blocks plugin load.
 - **Validation**: per-module `normalizeX(raw)` using `text(v,max)`, `str`, `int`, `oneOf`, `isObj`, `clone`; never trust disk/HTTP input.
@@ -97,7 +99,7 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 
 | Path | Role |
 |---|---|
-| `package.json` | Exports, `dsh` manifest, scripts, `engines` (`node >=22`, `dsh ^0.3.0-rc.3`). `files` ships sources directly (no build output). |
+| `package.json` | Exports, `dsh` manifest, scripts (`build:client`, `check`), `engines` (`node >=22`, `dsh ^0.3.0-rc.3`), devDependency `esbuild`. `files` ships `lib` (including the built client bundle). |
 | `cordis.patch.yml` | Bundle patch inserting plugin id/name `image-workbench` / `dsh-image-workbench`. |
 | `lib/index.js` | Host entry: `name`, `inject`, `apply(ctx)`, tool registration, HTTP prefix registration, startup cleanup/recovery, `normalizeToolArgs`, `__test`. |
 | `lib/http.js` | `API_PREFIX = '/api/image-workbench'`, `createHandler(ctx)` routes (config, storage, backup, library, file, compose, generate, jobs, history, roles, maintenance, state). |
@@ -117,22 +119,23 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 | `lib/library.js` | Legacy-compatible asset library scan (15s TTL cache) and `saveEntry/updateEntry/deleteEntry/queryLibrary`. |
 | `lib/storage.js`, `lib/maintenance.js`, `lib/backup.js`, `lib/templates.js` | Storage migration, stats/cleanup, dependency-free ZIP backup/import (64MB/entry, 256MB total, 20000 entries), prompt templates. |
 | `lib/paths.js`, `lib/credentials.js` | Directory resolution/precedence and credential seam. |
-| `lib/client.js` | ~13400-line browser panel (sidebars/main/toolview slots, CSS injection, same-origin fetch). Only file checked by `npm run check`. Largest components: `WorkbenchPanel` (~2275 lines), `RoleWorkspace` (~1790), `RightbarWorkbench` (~650), `AssetLibraryWorkspace` (~610). No test coverage — changes here are only guarded by `node --check`. |
+| `src/client/` | Modular browser source: `shared/` (react, constants, api, paths, format, slots, project/config models, ui, gallery, prompt display), `modals/`, `workbench/` (WorkbenchPanel, Shelf, SlotGrid, PromptPanel, ResultsPanel, Asset/Role workspaces, HistoryModals, Rightbar, settings, tools), `roles/role-model.js`, `session.js`, `styles.css`, `index.js`. Build with `npm run build:client`. |
+| `lib/client.js` | Generated single-file DSH client bundle from `src/client/` (do not hand-edit); `lib/client.js.map` is served as source map. Pure helper logic lives in `src/client/shared/*` and `src/client/roles/role-model.js`, covered by `tests/client-logic.test.mjs`. |
 | `tests/helpers.mjs` | Temp-root setup/cleanup, mock Ark HTTP server, `configureMockProvider`, `waitForJob`, `PNG_1X1`. |
 
 ## Runtime/Tooling Preferences
 
 - **Runtime**: Node `>=22` (global `fetch`, `AbortSignal`), DSH `^0.3.0-rc.3` (`^0.3.x`). No Bun.
-- **Package manager**: npm (scripts only; no lockfile). No runtime/dev dependencies at all — keep it that way.
-- **No build/transpile**: sources are shipped directly. `lib/client.js` is a hand-written browser bundle.
+- **Package manager**: npm; `package-lock.json` is committed. Only devDependency is `esbuild` for `scripts/build-client.mjs`; no runtime dependencies — keep it that way.
+- **Build step (client only)**: `src/client/**` is ESM source bundled to `lib/client.js` by esbuild; run `npm run build:client` after client changes. Host `lib/*.js` is shipped directly without transpilation.
 - **No lint/typecheck/CI**: verification surface is `npm test`, `npm run check`, and optionally `npm run smoke`.
 - **Platform**: works cross-platform (Windows-safe chmod fallbacks, `EXDEV` copy fallback); UI/server strings are Chinese.
 
 ## Testing & QA
 
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 24 test files + `helpers.mjs` (126 cases). No coverage config or thresholds.
+- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 25 test files + `helpers.mjs` (133 cases). No coverage config or thresholds.
 - **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
 - **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
 - **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.
 - **Smoke**: `npm run smoke` validates config locally (auto-SKIP exit 0 without key; `--require-key` exits 2; `--probe` calls the paid API). Never logs full keys.
-- **Expectations for changes**: run `npm test` and `npm run check` after edits; update/add tests for behavior changes under `tests/<area>.test.mjs`; keep README's test count/coverage checklist in sync where touched. Tool schemas/registrations live in `lib/index.js` (`__test` exports schemas); all model-calling tools must enforce `agentConfirmBeforeGenerate` and record jobs.
+- **Expectations for changes**: run `npm test` and `npm run check` after edits; edit `src/client/**` and run `npm run build:client` for client changes (never hand-edit `lib/client.js`); update/add tests for behavior changes under `tests/<area>.test.mjs`; keep README's test count/coverage checklist in sync where touched. Tool schemas/registrations live in `lib/index.js` (`__test` exports schemas); all model-calling tools must enforce `agentConfirmBeforeGenerate` and record jobs.
