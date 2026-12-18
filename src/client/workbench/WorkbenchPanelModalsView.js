@@ -127,6 +127,7 @@ function renderWorkbenchModals(v) {
       onSelect: function (id) { selectProject(id) },
       onDelete: handleProjectDeleted,
       onApplyShot: stableApplyProjectShot,
+      roles: roles,
       toast: showToast,
     }),
     toast ? h('div', { key: 'toast', className: cx('iwb-toast', toast.kind) }, toast.message) : null,

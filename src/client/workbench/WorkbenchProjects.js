@@ -2,7 +2,7 @@
 import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 
 export function createWorkbenchProjects(ctx) {
-  const { applySelectedRoleIds, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
+  const { applySelectedRoleIds, applyShotRefs, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
   function selectProject(id) {
     setProjectId(id || '')
   }
@@ -37,7 +37,9 @@ export function createWorkbenchProjects(ctx) {
     if (shot.aspect && aspects.indexOf(shot.aspect) >= 0) setAspect(shot.aspect)
     if (shot.resolution && resolutions.indexOf(shot.resolution) >= 0) setResolution(shot.resolution)
     setStyle(shot.style || '')
-    if (targetMode === 'character' && Array.isArray(project.characterIds) && project.characterIds.length && typeof applySelectedRoleIds === 'function') {
+    const shotRefs = Array.isArray(shot.refs) ? shot.refs : []
+    const restoredRefs = shotRefs.length && typeof applyShotRefs === 'function' ? applyShotRefs(targetMode, shotRefs) : false
+    if (!restoredRefs && targetMode === 'character' && Array.isArray(project.characterIds) && project.characterIds.length && typeof applySelectedRoleIds === 'function') {
       applySelectedRoleIds(project.characterIds, targetMode)
     }
     setProjectId(project.id)
@@ -46,7 +48,7 @@ export function createWorkbenchProjects(ctx) {
     showToast(
       legacySheet
         ? '旧版设定图模式已下线，已按自由创作载入镜头「' + (shot.title || '未命名镜头') + '」并保留原提示词与要求；角色三视图请到角色库生成转面板'
-        : '已载入镜头「' + (shot.title || '未命名镜头') + '」，生成后会回填到分镜',
+        : '已载入镜头「' + (shot.title || '未命名镜头') + '」' + (restoredRefs ? '并恢复 ' + shotRefs.length + ' 张参考图' : '') + '，生成后会回填到分镜',
       legacySheet ? 'info' : 'success',
     )
   }

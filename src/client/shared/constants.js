@@ -36,6 +36,18 @@ function isSelectableMode(id) {
   return id === 'style' || MODE_ORDER.indexOf(id) >= 0
 }
 
+const ASSET_USE_TARGETS = {
+  outfits: { mode: 'wardrobe', slot: 'outfit' },
+  poses: { mode: 'pose', slot: 'pose' },
+  scenes: { mode: 'free', slot: 'scene' },
+  props: { mode: 'free', slot: 'prop' },
+  hairs: { mode: 'character', slot: 'character' },
+}
+
+function assetUseTargetOf(category) {
+  return Object.prototype.hasOwnProperty.call(ASSET_USE_TARGETS, category) ? { mode: ASSET_USE_TARGETS[category].mode, slot: ASSET_USE_TARGETS[category].slot } : null
+}
+
 const ASPECTS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9']
 
 const ASPECT_LABELS = { '1:1': '方形', '3:4': '竖幅', '4:3': '横幅', '2:3': '长竖幅', '3:2': '长横幅', '9:16': '手机竖屏', '16:9': '宽屏' }
@@ -89,4 +101,4 @@ const ROLE_REF_ROLE_OPTIONS = ['封面', '脸部', '头像', '全身', '三视�
 
 const JOB_KIND_LABELS = { generate: '图片生成', 'tool-generate': '对话生图', 'batch-generate': '批量生成', 'role-generate': '角色参考图', 'role-consistency': '角色一致性测试', 'asset-extract': '素材提取', 'image-review': 'AI 批量评图', task: '后台任务' }
 
-export { API, MAX_REFS, IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND, SLOT_DEFS, SLOT_ORDER, FALLBACK_MODES, MODE_ORDER, isSelectableMode, ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS, CATS, CAT_LABELS, ASSET_TYPES, LIB_ASSET_TYPES, LIB_SORT_OPTIONS, LIB_PAGE_SIZE, ASSET_SAVE_CATEGORIES, ROLE_REF_ROLE_OPTIONS, JOB_KIND_LABELS }
+export { API, MAX_REFS, IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND, SLOT_DEFS, SLOT_ORDER, FALLBACK_MODES, MODE_ORDER, isSelectableMode, assetUseTargetOf, ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS, CATS, CAT_LABELS, ASSET_TYPES, LIB_ASSET_TYPES, LIB_SORT_OPTIONS, LIB_PAGE_SIZE, ASSET_SAVE_CATEGORIES, ROLE_REF_ROLE_OPTIONS, JOB_KIND_LABELS }

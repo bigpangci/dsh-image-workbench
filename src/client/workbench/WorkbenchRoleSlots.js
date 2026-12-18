@@ -217,6 +217,42 @@ export function createWorkbenchRoleSlots(ctx) {
     setStyle('')
   }
 
+  function applyShotRefs(modeId, refs) {
+    const list = Array.isArray(refs) ? refs : []
+    if (!list.length) return false
+    const targetMode = typeof modeId === 'string' && modeId ? modeId : effectiveMode
+    const def = findModeDef(modes, targetMode)
+    const next = slotsFromContextRefs(list, { modeDef: def, maxRefs: maxRefs, roles: roles })
+    slotsRef.current = next
+    setSlots(next)
+    saveRolePlanForMode(targetMode, next)
+    const allowed = def.slots || []
+    const required = def.required || []
+    const firstFilled = allowed.find(function (s) { return Array.isArray(next[s]) && next[s].length })
+    const missing = required.find(function (s) { return !(next[s] && next[s].length) })
+    setTargetSlot(missing || firstFilled || (def.requiredAny || [])[0] || allowed[0] || 'extra')
+    return true
+  }
+
+  function applyAssetEntry(modeId, slot, ref) {
+    if (!ref) return targetSlot
+    const targetMode = typeof modeId === 'string' && modeId ? modeId : effectiveMode
+    if (targetMode !== mode) switchMode(targetMode)
+    const def = findModeDef(modes, targetMode)
+    const allowed = def.slots || []
+    const safeSlot = allowed.indexOf(slot) >= 0 ? slot : (allowed[0] || 'extra')
+    const prev = slotsRef.current || slots
+    const next = Object.assign({}, prev)
+    const list = Array.isArray(next[safeSlot]) ? next[safeSlot].slice() : []
+    if (!list.some(function (x) { return x && x.uid === ref.uid })) list.push(Object.assign({}, ref, { role: safeSlot }))
+    next[safeSlot] = list
+    slotsRef.current = next
+    setSlots(next)
+    saveRolePlanForMode(targetMode, next)
+    setTargetSlot(safeSlot)
+    return safeSlot
+  }
+
   function addRef(slot, ref) {
     const def = modeDef
     const list = def.slots || []
@@ -400,5 +436,5 @@ export function createWorkbenchRoleSlots(ctx) {
     setTargetSlot(roleSlot)
     showToast('已关联角色「' + role.name + '」，默认启用 ' + items.length + ' / ' + totalCount + ' 张' + (truncated ? '（受参考图上限限制）' : '') + '；可在角色卡中切换或继续添加角色', 'success')
   }
-  return { restoreRolePlan, saveRolePlanForMode, commitRoleSlots, applySelectedRoleIds, applyAgentDraft, prepareRoleSlotsForMode, switchMode, switchEditKind, addRef, removeRef, roleRefsForSlots, roleSlotOf, roleAssociated, countRefsInSlots, toggleRoleRef, applyRoleSelection, setPrimaryRole, removeRole, selectRoleForMode }
+  return { restoreRolePlan, saveRolePlanForMode, commitRoleSlots, applySelectedRoleIds, applyAgentDraft, applyAssetEntry, applyShotRefs, prepareRoleSlotsForMode, switchMode, switchEditKind, addRef, removeRef, roleRefsForSlots, roleSlotOf, roleAssociated, countRefsInSlots, toggleRoleRef, applyRoleSelection, setPrimaryRole, removeRole, selectRoleForMode }
 }

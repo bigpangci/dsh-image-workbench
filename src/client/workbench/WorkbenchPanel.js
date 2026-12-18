@@ -12,7 +12,7 @@ import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, readStoredRolePlans, removeRoleItemsFromSlots, roleRefToSlotItem, roleSummaryOf, slotsHaveRoleRefs, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
 import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, requestFillChat, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, appBlobCache, cx, galleryBlobCache, isAbortError, prepareReferenceDataUrl, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
-import { ASPECTS, ASPECT_LABELS, CATS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS, isSelectableMode } from '../shared/constants.js'
+import { ASPECTS, ASPECT_LABELS, CATS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
 import { baselineDefaultsForRecord, groupLibraryItems, resultFileExt, roleUsageOfRecord, slotLabel } from '../shared/format.js'
 import { ZoomableImage, galRefDescription } from '../shared/gallery.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
@@ -191,6 +191,34 @@ function WorkbenchPanel(props) {
     ? requirementEdits[effectiveMode]
     : (modeDef.requirement || '')
   const activeRefs = useMemo(function () { return activeRefsOf(slots, modeDef) }, [slots, modeDef])
+  const activeRefsPayload = useMemo(function () { return activeRefs.map(refPayload) }, [activeRefs])
+  const activeRefsSig = useMemo(function () { return JSON.stringify(activeRefsPayload) }, [activeRefsPayload])
+  const shotRefsSyncRef = useRef({ shotId: '', sig: '' })
+
+  // 镜头载入工作台后，槽位参考图变化时自动写回镜头，供项目批量生成复用。
+  useEffect(function () {
+    if (!activeShotId || !projectId || workspace !== 'create') {
+      shotRefsSyncRef.current = { shotId: '', sig: '' }
+      return
+    }
+    const state = shotRefsSyncRef.current
+    if (state.shotId !== activeShotId) {
+      shotRefsSyncRef.current = { shotId: activeShotId, sig: activeRefsSig }
+      return
+    }
+    if (state.sig === activeRefsSig) return
+    const timer = setTimeout(function () {
+      shotRefsSyncRef.current = { shotId: activeShotId, sig: activeRefsSig }
+      apiPut('/projects/' + encodeURIComponent(projectId) + '/shots/' + encodeURIComponent(activeShotId), { refs: activeRefsPayload })
+        .then(function (r) {
+          if (r && r.project) {
+            setProjects(function (prev) { return prev.map(function (p) { return p.id === r.project.id ? r.project : p }) })
+          }
+        })
+        .catch(function () { /* 镜头已删除或网络异常时忽略自动同步 */ })
+    }, 500)
+    return function () { clearTimeout(timer) }
+  }, [activeShotId, projectId, workspace, activeRefsSig])
   const refCount = activeRefs.length
   const config = state && state.config
   const providerId = (state && state.providerId) || 'ark-seedream'
@@ -590,7 +618,7 @@ function WorkbenchPanel(props) {
   })
 
   const roleSlots = createWorkbenchRoleSlots({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, showToast, slots, slotsRef, targetSlot })
-  const { restoreRolePlan, saveRolePlanForMode, commitRoleSlots, applySelectedRoleIds, applyAgentDraft, prepareRoleSlotsForMode, switchMode, switchEditKind, addRef, removeRef, roleRefsForSlots, roleSlotOf, roleAssociated, countRefsInSlots, toggleRoleRef, applyRoleSelection, setPrimaryRole, removeRole, selectRoleForMode } = roleSlots
+  const { restoreRolePlan, saveRolePlanForMode, commitRoleSlots, applySelectedRoleIds, applyAgentDraft, applyAssetEntry, applyShotRefs, prepareRoleSlotsForMode, switchMode, switchEditKind, addRef, removeRef, roleRefsForSlots, roleSlotOf, roleAssociated, countRefsInSlots, toggleRoleRef, applyRoleSelection, setPrimaryRole, removeRole, selectRoleForMode } = roleSlots
 
   async function undoAgentDraft() {
     if (!activeSessionId || draftUndoBusy) return
@@ -611,6 +639,31 @@ function WorkbenchPanel(props) {
 
   const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
   const { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, uploadFiles, generate, cancel } = createActions
+
+  function useLibraryEntryInCreate(entry) {
+    if (!entry) return
+    const target = assetUseTargetOf(entry.category)
+    if (!target || typeof applyAssetEntry !== 'function') {
+      useLibraryEntry(entry)
+      return
+    }
+    const ref = {
+      uid: 'library:' + entry.category + ':' + entry.id,
+      type: 'library',
+      category: entry.category,
+      id: entry.id,
+      file: entry.cover || (entry.images && entry.images[0] && entry.images[0].file) || '',
+      name: entry.name,
+      label: entry.name,
+      description: entry.description || '',
+      path: libraryPath(entry),
+    }
+    const safeSlot = applyAssetEntry(target.mode, target.slot, ref)
+    markLibraryUsed(entry.category, entry.id)
+    setWorkspace('create')
+    const modeLabel = (FALLBACK_MODES[target.mode] && FALLBACK_MODES[target.mode].label) || target.mode
+    showToast('已切换到「' + modeLabel + '」并加入「' + slotLabel(safeSlot) + '」槽位', 'success')
+  }
 
   // 恢复上次未完成的任务（刷新页面 / 关闭面板后重新打开）
   useEffect(function () {
@@ -725,7 +778,7 @@ function WorkbenchPanel(props) {
   const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
 
-  const projectActions = createWorkbenchProjects({ applySelectedRoleIds, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode })
+  const projectActions = createWorkbenchProjects({ applySelectedRoleIds, applyShotRefs, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode })
   const { selectProject, handleProjectsChanged, handleProjectDeleted, applyProjectShot } = projectActions
 
   const miscActions = createWorkbenchMiscActions({ applyRoleMutation, baselineBusyRef, compareA, countRefsInSlots, drafts, effectiveMode, findModeDef, loadAll, maxRefs, mode, modes, prompt, refreshLibrary, roleAssociated, roleRefsForSlots, saveRolePlanForMode, setCompareA, setCompareB, setDrafts, setEditKind, setMode, setPrompt, setRoleRefTarget, setSlots, setState, setStyle, setTargetSlot, setWorkspace, showToast, slots, slotsRef })
@@ -787,7 +840,7 @@ function WorkbenchPanel(props) {
   const stableDeleteTemplate = useStableCallback(deleteTemplate)
   const stableCancelTaskJob = useStableCallback(cancelTaskJob)
   const stablePickEntry = useStableCallback(pickEntry)
-  const stableUseLibraryEntry = useStableCallback(useLibraryEntry)
+  const stableUseLibraryEntry = useStableCallback(useLibraryEntryInCreate)
   const stableManageLibrary = useStableCallback(function () { setWorkspace('assets') })
   const stableSelectRoleForMode = useStableCallback(selectRoleForMode)
   const stableToggleRoleRef = useStableCallback(toggleRoleRef)
@@ -818,7 +871,7 @@ function WorkbenchPanel(props) {
     setWorkspace('create')
   })
   const stableSearchPickEntry = useStableCallback(function (entry) {
-    useLibraryEntry(entry)
+    useLibraryEntryInCreate(entry)
   })
   const stableSearchUseRole = useStableCallback(function (role) {
     useRoleInCreate(role)
@@ -959,6 +1012,8 @@ function WorkbenchPanel(props) {
       onRefreshProjects: refreshProjects,
       onOpenImage: stableOnOpenImage,
       onDownloadHistory: stableDownloadHistory,
+      onApplyReviewPrompt: applyReviewPrompt,
+      onRetryReviewSuggestion: stableRetrySuggestion,
       sessionId: activeSessionId,
       showToast: showToast,
     }) : workspace === 'assets' ? h(React.Fragment, { key: 'asset-workspace' }, [

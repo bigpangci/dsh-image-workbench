@@ -16,7 +16,13 @@ function ProjectManagerModal(props) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [deleteArmed, setDeleteArmed] = useState(false)
+  const [castIds, setCastIds] = useState([])
+  const [roleToAdd, setRoleToAdd] = useState('')
   const [shotDraft, setShotDraft] = useState({ title: '', description: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '' })
+  const syncCast = function (project) {
+    setCastIds(project && Array.isArray(project.characterIds) ? project.characterIds.slice() : [])
+    setRoleToAdd('')
+  }
   useDialogA11y(open, function () { if (!busy) props.onClose && props.onClose() }, dialogRef)
   useEffect(function () {
     if (!open) return
@@ -27,9 +33,11 @@ function ProjectManagerModal(props) {
     if (target) {
       setSelectedId(target.id)
       setDraft(projectDraftOf(target))
+      syncCast(target)
     } else {
       setSelectedId('')
       setDraft(emptyProjectDraft())
+      syncCast(null)
       setNewMode(true)
     }
   }, [open])
@@ -45,7 +53,7 @@ function ProjectManagerModal(props) {
     if (!String(d.name || '').trim()) { setError('项目名称不能为空'); return }
     setBusy('save'); setError('')
     try {
-      const body = projectPayloadOf(d)
+      const body = Object.assign({}, projectPayloadOf(d), { characterIds: castIds.slice() })
       const r = selectedId && !newMode
         ? await apiPut('/projects/' + encodeURIComponent(selectedId), body)
         : await apiPost('/projects', body)
@@ -54,6 +62,7 @@ function ProjectManagerModal(props) {
         setSelectedId(saved.id)
         setNewMode(false)
         setDraft(projectDraftOf(saved))
+        syncCast(saved)
         refresh(r.items || [], null)
         if (props.toast) props.toast('已保存项目「' + saved.name + '」', 'success')
       }
@@ -73,8 +82,8 @@ function ProjectManagerModal(props) {
       if (props.onDelete) props.onDelete(current.id)
       refresh(r.items || [], null)
       const next = (r.items || [])[0] || null
-      if (next) { setSelectedId(next.id); setDraft(projectDraftOf(next)); setNewMode(false) }
-      else { setSelectedId(''); setDraft(emptyProjectDraft()); setNewMode(true) }
+      if (next) { setSelectedId(next.id); setDraft(projectDraftOf(next)); syncCast(next); setNewMode(false) }
+      else { setSelectedId(''); setDraft(emptyProjectDraft()); syncCast(null); setNewMode(true) }
       if (props.toast) props.toast('已删除项目「' + current.name + '」', 'info')
     } catch (e) { setError('删除失败：' + String(e.message || e)) } finally { setBusy('') }
   }
@@ -129,7 +138,7 @@ function ProjectManagerModal(props) {
           h('span', { key: 't', className: 'iwb-field-label' }, '项目'),
           h('button', {
             key: 'new', type: 'button', className: 'iwb-btn tiny',
-            onClick: function () { setNewMode(true); setSelectedId(''); setDraft(emptyProjectDraft()); setDeleteArmed(false); setError('') },
+            onClick: function () { setNewMode(true); setSelectedId(''); setDraft(emptyProjectDraft()); syncCast(null); setDeleteArmed(false); setError('') },
           }, '＋ 新建'),
         ]),
         projects.length === 0 ? h('div', { key: 'empty', className: 'iwb-foot-hint' }, '还没有项目，新建一个保存风格圣经。') : null,
@@ -138,7 +147,7 @@ function ProjectManagerModal(props) {
             key: p.id, type: 'button',
             className: cx('iwb-project-item', p.id === selectedId && !newMode && 'active'),
             onClick: function () {
-              setNewMode(false); setSelectedId(p.id); setDraft(projectDraftOf(p)); setDeleteArmed(false); setError('')
+              setNewMode(false); setSelectedId(p.id); setDraft(projectDraftOf(p)); syncCast(p); setDeleteArmed(false); setError('')
             },
           }, [
             h('span', { key: 'n', className: 'iwb-project-item-name' }, p.name || '未命名项目'),
@@ -159,6 +168,32 @@ function ProjectManagerModal(props) {
           field('avoid', '避免项', { placeholder: '例如：不要文字、不要卡通渲染、不要过曝' }),
           field('notes', '备注 / 验收偏好', { multiline: true, rows: 2, placeholder: '角色、道具、场景连续性等长期要求' }),
         ]),
+        (function () {
+          const roleList = Array.isArray(props.roles) ? props.roles : []
+          const addable = roleList.filter(function (r) { return r && r.id && castIds.indexOf(r.id) < 0 })
+          return h('div', { key: 'cast', className: 'iwb-row', style: { gap: '6px', flexWrap: 'wrap', marginBottom: '10px', alignItems: 'center' } }, [
+            h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色'),
+            castIds.length ? castIds.map(function (id) {
+              const role = roleList.find(function (r) { return r && r.id === id })
+              return h('button', {
+                key: id, type: 'button', className: 'iwb-btn tiny', title: '点击移除关联角色',
+                onClick: function () { setCastIds(function (prev) { return prev.filter(function (x) { return x !== id }) }) },
+              }, (role && role.name ? role.name : id) + ' ×')
+            }) : h('span', { key: 'none', className: 'iwb-foot-hint' }, '未关联角色'),
+            addable.length ? h('select', {
+              key: 'sel', className: 'iwb-input', style: { width: 'auto', minWidth: '140px' }, value: roleToAdd,
+              'aria-label': '选择要关联的角色', onChange: function (e) { setRoleToAdd(e.target.value) },
+            }, [h('option', { key: '', value: '' }, '选择角色…')].concat(addable.map(function (r) { return h('option', { key: r.id, value: r.id }, r.name || r.id) }))) : null,
+            addable.length ? h('button', {
+              key: 'add', type: 'button', className: 'iwb-btn tiny', disabled: !roleToAdd,
+              onClick: function () {
+                if (!roleToAdd) return
+                setCastIds(function (prev) { return prev.indexOf(roleToAdd) >= 0 ? prev : prev.concat([roleToAdd]) })
+                setRoleToAdd('')
+              },
+            }, '添加角色') : null,
+          ])
+        })(),
         h('div', { key: 'actions', className: 'iwb-project-actions' }, [
           h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !!busy, onClick: saveProject }, busy === 'save' ? '保存中…' : (newMode ? '创建项目' : '保存项目')),
           current && !newMode ? h('button', {

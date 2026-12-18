@@ -336,21 +336,33 @@ test('project batch generate previews shots, maps project cast refs, rejects inv
       configureMockProvider(mock.baseUrl)
       const role = createRole({ name: '项目主角', appearance: '银发少女' })
       addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl: PNG_DATA_URL, primary: true })
+      const baseEntry = saveEntry({ category: 'outfits', name: '换装原图', images: [{ dataUrl: PNG_DATA_URL }] })
+      const outfitEntry = saveEntry({ category: 'outfits', name: '换装服饰', images: [{ dataUrl: PNG_DATA_URL }] })
       const project = createProject({ name: '批量生成项目', styleKeywords: '雨夜霓虹', characterIds: [role.id] })
       const shots = addShots(project.id, [
         { title: '待生成一', prompt: '雨夜街角', mode: 'free', aspect: '1:1', resolution: '1K' },
         { title: '角色镜头', prompt: '角色站在天台', mode: 'character', aspect: '1:1', resolution: '1K' },
         { title: '缺参考', prompt: '换装', mode: 'wardrobe', aspect: '1:1', resolution: '1K' },
+        {
+          title: '换装镜头', prompt: '换成参考服饰', mode: 'wardrobe', aspect: '1:1', resolution: '1K',
+          refs: [
+            { type: 'library', category: baseEntry.category, id: baseEntry.id, file: baseEntry.cover, role: 'base', label: baseEntry.name },
+            { type: 'library', category: outfitEntry.category, id: outfitEntry.id, file: outfitEntry.cover, role: 'outfit', label: outfitEntry.name },
+          ],
+        },
       ]).shots
       const preview = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate/preview`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ shotIds: shots.map((s) => s.id), sessionId: 'batch-sess' }),
       }).then((r) => r.json())
       assert.equal(preview.ok, true)
-      assert.equal(preview.total, 3)
-      assert.equal(preview.count, 2)
-      assert.equal(preview.items.filter((x) => x.ok).length, 2)
+      assert.equal(preview.total, 4)
+      assert.equal(preview.count, 3)
+      assert.equal(preview.items.filter((x) => x.ok).length, 3)
       assert.equal(preview.items.find((x) => x.title === '缺参考').ok, false)
+      const wardrobePreview = preview.items.find((x) => x.title === '换装镜头')
+      assert.equal(wardrobePreview.ok, true)
+      assert.equal(wardrobePreview.refsCount, 2)
       assert.ok(preview.confirmToken)
       assert.equal(preview.budget.known !== undefined, true)
 
@@ -365,7 +377,7 @@ test('project batch generate previews shots, maps project cast refs, rejects inv
       }).then((r) => r.json())
       assert.equal(confirm.ok, true)
       assert.ok(confirm.jobId)
-      assert.deepEqual(confirm.shotIds, [shots[0].id, shots[1].id])
+      assert.deepEqual(confirm.shotIds, [shots[0].id, shots[1].id, shots[3].id])
 
       let job = null
       for (let i = 0; i < 100; i++) {
@@ -376,15 +388,31 @@ test('project batch generate previews shots, maps project cast refs, rejects inv
       assert.equal(job.status, 'done')
       assert.equal(job.kind, 'batch-generate')
       assert.equal(job.projectId, project.id)
-      assert.equal(job.items.filter((it) => it.status === 'done').length, 2)
-      assert.equal(job.items[0].historyId && job.items[1].historyId ? 1 : 0, 1)
+      assert.equal(job.items.filter((it) => it.status === 'done').length, 3)
+      assert.equal(job.items.filter((it) => it.historyId).length, 3)
 
       const reused = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ confirmToken: preview.confirmToken, sessionId: 'batch-sess' }),
       })
       assert.equal(reused.status, 409)
-      assert.equal(getProject(project.id).shots.length, 3)
+      assert.equal(getProject(project.id).shots.length, 4)
+
+      const draftProject = createProject({ name: '预览保存参考' })
+      const draftShot = addShots(draftProject.id, [{ title: '参考同步', prompt: '街角', mode: 'free' }]).shots[0]
+      const syncRes = await fetch(`${base}/api/image-workbench/workbench/generate/preview`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          projectId: draftProject.id, shotId: draftShot.id, mode: 'free', prompt: '街角',
+          refs: [{ type: 'library', category: baseEntry.category, id: baseEntry.id, file: baseEntry.cover, role: 'scene', label: baseEntry.name }],
+        }),
+      })
+      assert.equal(syncRes.status, 200)
+      const syncedShot = getProject(draftProject.id).shots[0]
+      assert.equal(syncedShot.refs.length, 1)
+      assert.equal(syncedShot.refs[0].type, 'library')
+      assert.equal(syncedShot.refs[0].category, 'outfits')
+      assert.equal(syncedShot.refs[0].role, 'scene')
     })
   } finally {
     await mock.close()

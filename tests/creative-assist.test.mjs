@@ -79,6 +79,21 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
     const put = updateShot(project.id, shot.id, { historyId: 'img-1', status: 'done' })
     assert.equal(put.shot.historyId, 'img-1')
     assert.equal(put.shot.status, 'done')
+    const refsPut = updateShot(project.id, shot.id, {
+      refs: [
+        { type: 'library', category: 'outfits', id: 'look-1', file: '01.png', role: 'outfit', label: '外套' },
+        { type: 'history', historyId: 'img-2', index: 1, role: 'base' },
+        { type: 'role', roleId: 'role-1', refId: 'ref-1', role: 'character', roleMain: true, name: '主角' },
+        { type: 'upload', tmpId: 'ref-tmp-1', role: 'pose' },
+        { type: 'bogus', id: 'ignored' },
+      ],
+    })
+    assert.equal(refsPut.shot.refs.length, 4)
+    assert.equal(refsPut.shot.refs[0].category, 'outfits')
+    assert.equal(refsPut.shot.refs[1].index, 1)
+    assert.equal(refsPut.shot.refs[2].roleMain, true)
+    assert.equal(refsPut.shot.refs[3].tmpId, 'ref-tmp-1')
+    assert.equal(updateShot(project.id, shot.id, { refs: [{ type: 'library', role: 'outfit' }] }).shot.refs.length, 0)
 
     const plan = planGeneration({ prompt: '雨夜街角', projectId: project.id, refs: [], mode: 'free' })
     assert.match(plan.fullPrompt, /【项目风格】/)

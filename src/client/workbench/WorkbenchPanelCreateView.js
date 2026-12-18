@@ -6,29 +6,48 @@ import { Icon } from '../shared/ui.js'
 
 function renderCreateWorkspace(v) {
   const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const modeIdOf = function (m) { return m && typeof m === 'object' ? (m.id || '') : String(m || '') }
+  const createGroupIds = ['free', 'character', 'pose']
+  const editGroupIds = ['edit', 'wardrobe']
+  const knownGroupIds = createGroupIds.concat(editGroupIds)
+  const modeGroups = [
+    { key: 'create', label: '画新图', modes: modes.filter(function (m) { return createGroupIds.indexOf(modeIdOf(m)) >= 0 }) },
+    { key: 'edit', label: '改现有图', modes: modes.filter(function (m) { return editGroupIds.indexOf(modeIdOf(m)) >= 0 }) },
+  ]
+  const extraModes = modes.filter(function (m) { return knownGroupIds.indexOf(modeIdOf(m)) < 0 })
+  if (extraModes.length) modeGroups[0].modes = modeGroups[0].modes.concat(extraModes)
+  const orderedModes = modeGroups.reduce(function (acc, group) { return acc.concat(group.modes) }, [])
   return h(React.Fragment, { key: 'create-workspace' }, [
         h('div', { key: 'modes', className: 'iwb-modebar' }, [
-          h('div', { key: 'tabs', className: 'iwb-mode-tabs', role: 'tablist', 'aria-label': '创作模式' }, modes.map(function (m, index) {
-            const mid = m.id || m
-            const active = mode === mid
-            return h('button', {
-              key: mid, type: 'button', role: 'tab',
-              'aria-selected': active,
-              tabIndex: active ? 0 : -1,
-              className: cx('iwb-mode-tab', active && 'active'),
-              title: m.goal || m.label || '',
-              onClick: function () { switchMode(mid) },
-              onKeyDown: function (ev) {
-                if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return
-                ev.preventDefault()
-                const ids = modes.map(function (x) { return x.id || x })
-                const nextIndex = (index + (ev.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length
-                switchMode(ids[nextIndex])
-                const tabs = ev.currentTarget.parentNode ? ev.currentTarget.parentNode.querySelectorAll('[role="tab"]') : []
-                if (tabs[nextIndex] && typeof tabs[nextIndex].focus === 'function') tabs[nextIndex].focus()
-              },
-            }, [h(Icon, { key: 'i', name: m.icon || 'sparkles', size: 14 }), h('span', { key: 't' }, m.label || mid)])
-          })),
+          h('div', { key: 'tabs', className: 'iwb-mode-tabs', role: 'tablist', 'aria-label': '创作模式' }, modeGroups.reduce(function (nodes, group, groupIndex) {
+            if (!group.modes.length) return nodes
+            if (groupIndex > 0 || nodes.length > 0) nodes.push(h('span', { key: 'sep-' + group.key, className: 'iwb-mode-group-sep', 'aria-hidden': true }))
+            nodes.push(h('span', { key: 'label-' + group.key, className: 'iwb-mode-group-label' }, group.label))
+            group.modes.forEach(function (m) {
+              const mid = modeIdOf(m)
+              const active = mode === mid
+              const index = orderedModes.findIndex(function (x) { return modeIdOf(x) === mid })
+              nodes.push(h('button', {
+                key: mid, type: 'button', role: 'tab',
+                'aria-selected': active,
+                tabIndex: active ? 0 : -1,
+                className: cx('iwb-mode-tab', active && 'active'),
+                title: m.goal || m.label || '',
+                onClick: function () { switchMode(mid) },
+                onKeyDown: function (ev) {
+                  if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return
+                  ev.preventDefault()
+                  const ids = orderedModes.map(modeIdOf)
+                  const nextIndex = (index + (ev.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length
+                  switchMode(ids[nextIndex])
+                  const tablist = ev.currentTarget.closest('.iwb-mode-tabs')
+                  const tabs = tablist ? tablist.querySelectorAll('[role="tab"]') : []
+                  if (tabs[nextIndex] && typeof tabs[nextIndex].focus === 'function') tabs[nextIndex].focus()
+                },
+              }, [h(Icon, { key: 'i', name: m.icon || 'sparkles', size: 14 }), h('span', { key: 't' }, m.label || mid)]))
+            })
+            return nodes
+          }, [])),
           h('div', { key: 'goal', className: 'iwb-mode-goal', title: modeDef.goal || '' }, modeDef.goal || ''),
         ]),
         error ? h('div', { key: 'error', className: 'iwb-error-banner' }, [

@@ -1,4 +1,5 @@
 // 项目 / 分镜工作区：项目设定（Style Bible）、镜头清单、候选结果与定稿。
+import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { apiDelete, apiGet, apiPost, apiPut, cx } from '../shared/api.js'
 import { ASPECTS, FALLBACK_MODES, MODE_ORDER, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
@@ -6,6 +7,7 @@ import { historyImagePath } from '../shared/paths.js'
 import { emptyProjectDraft, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotStageOf } from '../shared/project-model.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, Img, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
+import { CompareModal } from './HistoryModals.js'
 
 function emptyShotDraft() {
   return { title: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '' }
@@ -32,6 +34,10 @@ function ProjectWorkspace(props) {
   const [batchError, setBatchError] = useState('')
   const [batchBudgetAccepted, setBatchBudgetAccepted] = useState(false)
   const [batchProgress, setBatchProgress] = useState('')
+  const [batchRunningIds, setBatchRunningIds] = useState([])
+  const [reviewModal, setReviewModal] = useState(null)
+  const [compareA, setCompareA] = useState(null)
+  const [compareB, setCompareB] = useState(null)
   const [castIds, setCastIds] = useState([])
   const [roleToAdd, setRoleToAdd] = useState('')
   const [editingShotId, setEditingShotId] = useState('')
@@ -42,6 +48,10 @@ function ProjectWorkspace(props) {
 
   const selected = projects.find(function (p) { return p.id === selectedId }) || null
   const shots = selected && Array.isArray(selected.shots) ? selected.shots : []
+  const stageOfShot = function (shot) {
+    if (shot && batchRunningIds.indexOf(shot.id) >= 0) return { key: 'running', label: '生成中', tone: 'info', finalized: false }
+    return shotStageOf(shot)
+  }
   const candidateIds = []
   shots.forEach(function (shot) {
     shotCandidateIdsOf(shot).forEach(function (id) { if (candidateIds.indexOf(id) < 0) candidateIds.push(id) })
@@ -50,12 +60,12 @@ function ProjectWorkspace(props) {
   const batchTargets = shots.filter(function (shot) { return shot.status === 'planned' || shot.status === 'failed' })
   const stageCounts = { planned: 0, running: 0, review: 0, failed: 0, final: 0, skipped: 0 }
   shots.forEach(function (shot) {
-    const key = shotStageOf(shot).key
+    const key = stageOfShot(shot).key
     if (Object.prototype.hasOwnProperty.call(stageCounts, key)) stageCounts[key]++
   })
   const filteredShots = shotFilter === 'all'
     ? shots
-    : shots.filter(function (shot) { return shotStageOf(shot).key === shotFilter })
+    : shots.filter(function (shot) { return stageOfShot(shot).key === shotFilter })
   const roles = Array.isArray(props.roles) ? props.roles : []
   const addableRoles = roles.filter(function (role) { return role && role.id && castIds.indexOf(role.id) < 0 })
 
@@ -84,6 +94,11 @@ function ProjectWorkspace(props) {
     setDeleteArmed(false)
     setArmedShotId('')
   }, [selected, draftProjectId, newMode])
+
+  useEffect(function () {
+    setCompareA(null)
+    setCompareB(null)
+  }, [selectedId])
 
   useEffect(function () {
     let alive = true
@@ -399,9 +414,11 @@ function ProjectWorkspace(props) {
       })
       const jobId = r && r.jobId
       if (!jobId) throw new Error('接口没有返回任务 ID')
-      const shotIds = Array.isArray(r.shotIds) ? r.shotIds : []
+      const previewShotIds = (batchPreview.items || []).filter(function (it) { return it && it.ok && it.shotId }).map(function (it) { return it.shotId })
+      const shotIds = Array.isArray(r.shotIds) && r.shotIds.length ? r.shotIds : previewShotIds
       setBatchPreview(null)
       setBatchBudgetAccepted(false)
+      setBatchRunningIds(shotIds.slice())
       setBatchBusy('running')
       setBatchProgress('排队中…')
       let job = null
@@ -446,8 +463,29 @@ function ProjectWorkspace(props) {
       setBatchError(message)
       toast('批量生成失败：' + message, 'error')
     } finally {
+      setBatchRunningIds([])
       setBatchBusy('')
       setBatchProgress('')
+    }
+  }
+
+  async function openShotReview(record, force) {
+    if (!record || !record.id) return
+    if (!force && record.review && typeof record.review === 'object') {
+      setReviewModal({ record: record, busy: false, result: record.review, error: '' })
+      return
+    }
+    const base = Object.assign({}, record, { id: record.id, files: record.files && record.files.length ? record.files : [''], prompt: record.prompt || '' })
+    setReviewModal({ record: base, busy: true, result: base.review || null, error: '' })
+    try {
+      const r = await apiPost('/history/' + encodeURIComponent(base.id) + '/review', { projectId: selected ? selected.id : '' })
+      const review = r && r.review
+      const updated = review ? Object.assign({}, base, { review: review }) : base
+      if (review) setRecords(function (prev) { return Object.assign({}, prev, { [base.id]: Object.assign({}, prev[base.id] || base, { review: review }) }) })
+      setReviewModal({ record: updated, busy: false, result: review || null, error: '' })
+      if (review) toast('AI 评图完成', 'success')
+    } catch (e) {
+      setReviewModal({ record: base, busy: false, result: null, error: String((e && e.message) || e) })
     }
   }
 
@@ -475,9 +513,10 @@ function ProjectWorkspace(props) {
   }
 
   const shotCard = function (shot, index) {
-    const stage = shotStageOf(shot)
+    const running = batchRunningIds.indexOf(shot.id) >= 0
+    const stage = stageOfShot(shot)
     const candidates = shotCandidateIdsOf(shot)
-    const shotBusy = busy === 'shot:' + shot.id
+    const shotBusy = busy === 'shot:' + shot.id || running
     const editing = editingShotId === shot.id
     const primaryResultId = shot.finalHistoryId || shot.historyId || ''
     const primaryResult = primaryResultId ? records[primaryResultId] || null : null
@@ -516,6 +555,7 @@ function ProjectWorkspace(props) {
         }, styleOptionNodes(STYLE_PRESETS, STYLE_GROUP_LABELS)),
       ]),
       editField('requirement', '自定义自动要求（可选；留空使用模式默认要求）'),
+      h('div', { key: 'refhint', className: 'iwb-foot-hint' }, '参考图：载入工作台后可在槽位调整，修改会自动同步回此镜头；批量生成会复用这些参考图。'),
       h('div', { key: 'acts', className: 'iwb-row iwb-project-shot-edit-actions' }, [
         h('button', { type: 'button', className: 'iwb-btn small primary', disabled: shotBusy, onClick: function () { saveShotEdit(shot) } }, shotBusy ? '保存中…' : '保存修改'),
         h('button', { type: 'button', className: 'iwb-btn small', disabled: shotBusy, onClick: function () { setEditingShotId('') } }, '取消'),
@@ -531,6 +571,7 @@ function ProjectWorkspace(props) {
         editing ? null : h('div', { key: 'acts', className: 'iwb-project-shot-actions' }, [
           h('button', {
             key: 'apply', type: 'button', className: 'iwb-btn tiny primary',
+            disabled: shotBusy,
             title: '把镜头参数载入图片创作工作台，生成后自动回填到此镜头',
             onClick: function () { if (props.onApplyShot) props.onApplyShot(selected, shot) },
           }, '载入工作台'),
@@ -545,6 +586,13 @@ function ProjectWorkspace(props) {
             disabled: shotBusy,
             onClick: function () { startEditShot(shot) },
           }, '编辑'),
+          primaryResultId ? h('button', {
+            key: 'review', type: 'button', className: 'iwb-btn tiny', disabled: shotBusy,
+            title: '查看或运行当前结果的 AI 评图',
+            onClick: function () {
+              openShotReview(primaryResult || { id: primaryResultId, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' })
+            },
+          }, '评图') : null,
           primaryResultId && props.onOpenImage ? h('button', {
             key: 'view', type: 'button', className: 'iwb-btn tiny',
             title: '查看当前定稿 / 最近结果大图',
@@ -570,10 +618,11 @@ function ProjectWorkspace(props) {
           shot.aspect || '',
           shot.resolution || '',
           shot.style || '',
+          shot.refs && shot.refs.length ? '参考 ' + shot.refs.length + ' 张' : '',
           shot.updatedAt ? formatTime(shot.updatedAt) : '',
         ].filter(Boolean).join(' · ')),
         candidates.length ? h('div', { key: 'candidates', className: 'iwb-shot-candidates' }, [
-          h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, '候选结果'),
+          h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, candidates.length > 1 ? '候选结果 · 点右上角「比」选 A/B' : '候选结果'),
         ].concat(candidates.map(function (hid) {
           const isFinal = shot.finalHistoryId === hid
           const rec = records[hid] || null
@@ -581,17 +630,40 @@ function ProjectWorkspace(props) {
           const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
           const tone = overall === null ? '' : (overall >= 85 ? 'good' : overall >= 70 ? 'warn' : 'bad')
           const title = (isFinal ? '当前定稿；点击取消定稿' : '点击设为该镜头定稿') + (overall !== null ? ' · AI 评图 ' + overall + ' 分' : '')
-          return h('button', {
-            key: hid, type: 'button',
-            className: cx('iwb-shot-candidate', isFinal && 'is-final'),
-            'aria-pressed': isFinal,
-            disabled: shotBusy,
-            title: title,
-            onClick: function () { toggleFinal(shot, hid) },
-          }, [
-            h(Img, { key: 'im', path: historyImagePath(hid, 0), alt: '候选结果' }),
-            overall !== null ? h('span', { key: 'score', className: cx('iwb-shot-candidate-score', tone) }, String(overall)) : null,
-            isFinal ? h('span', { key: 'b', className: 'iwb-shot-candidate-badge' }, '定稿') : null,
+          const compareRec = rec || { id: hid, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' }
+          const compareRole = compareA && compareA.id === hid ? 'A' : (compareB && compareB.id === hid ? 'B' : '')
+          return h('div', { key: hid, className: 'iwb-shot-candidate-cell' }, [
+            h('button', {
+              key: 'pick', type: 'button',
+              className: cx('iwb-shot-candidate', isFinal && 'is-final'),
+              'aria-pressed': isFinal,
+              disabled: shotBusy,
+              title: title,
+              onClick: function () { toggleFinal(shot, hid) },
+            }, [
+              h(Img, { key: 'im', path: historyImagePath(hid, 0), alt: '候选结果' }),
+              overall !== null ? h('span', { key: 'score', className: cx('iwb-shot-candidate-score', tone) }, String(overall)) : null,
+              isFinal ? h('span', { key: 'b', className: 'iwb-shot-candidate-badge' }, '定稿') : null,
+            ]),
+            h('button', {
+              key: 'cmp', type: 'button',
+              className: cx('iwb-shot-candidate-compare', compareRole === 'A' && 'is-a', compareRole === 'B' && 'is-b'),
+              disabled: shotBusy,
+              'aria-pressed': !!compareRole,
+              title: compareRole ? '点击取消对比选择' : '加入 A/B 对比',
+              onClick: function (e) {
+                e.stopPropagation()
+                if (compareRole) {
+                  if (compareRole === 'A') setCompareA(null)
+                  else setCompareB(null)
+                  return
+                }
+                if (!compareA) { setCompareA(compareRec); return }
+                if (!compareB) { setCompareB(compareRec); return }
+                setCompareA(compareRec)
+                setCompareB(null)
+              },
+            }, compareRole || '比'),
           ])
         }))) : h('div', { key: 'nocand', className: 'iwb-foot-hint iwb-shot-empty' }, '还没有生成结果；点「载入工作台」或「生成」后会自动回填到这里。'),
       ]),
@@ -611,7 +683,7 @@ function ProjectWorkspace(props) {
         ? h('div', { key: 'empty', className: 'iwb-empty' }, [h('div', { key: 'a' }, '还没有项目'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击「新建」建立项目设定与分镜')])
         : projects.map(function (p) {
           const list = Array.isArray(p.shots) ? p.shots : []
-          const finalCount = list.filter(function (shot) { return shotStageOf(shot).key === 'final' }).length
+          const finalCount = list.filter(function (shot) { return stageOfShot(shot).key === 'final' }).length
           return h('button', {
             key: p.id, type: 'button',
             className: cx('iwb-project-ws-item', p.id === selectedId && !newMode && 'active'),
@@ -808,7 +880,7 @@ function ProjectWorkspace(props) {
             h('span', { key: 's', className: cx('iwb-shot-status', item.ok ? 'tone-info' : 'tone-bad') }, item.ok ? '可生成' : '跳过'),
           ]),
           item.ok
-            ? h('div', { key: 'meta', className: 'iwb-batch-item-meta' }, [modeLabelOf(item.mode), item.aspect || '', item.resolution || '', item.model || ''].filter(Boolean).join(' · '))
+            ? h('div', { key: 'meta', className: 'iwb-batch-item-meta' }, [modeLabelOf(item.mode), item.aspect || '', item.resolution || '', item.refsCount ? '参考 ' + item.refsCount + ' 张' : '', item.model || ''].filter(Boolean).join(' · '))
             : h('div', { key: 'err', className: 'iwb-validation' }, item.error || '无法生成'),
           item.ok ? h('pre', { key: 'p', className: 'iwb-batch-item-prompt' }, item.apiPrompt || item.prompt || '') : null,
         ])
@@ -839,6 +911,28 @@ function ProjectWorkspace(props) {
     listNode,
     h('main', { key: 'main', className: 'iwb-canvas iwb-project-ws-main' }, mainContent),
     batchModal,
+    reviewModal ? h(ImageReviewModal, {
+      key: 'project-review',
+      state: reviewModal,
+      onClose: function () { setReviewModal(null) },
+      onRun: function () { const rec = reviewModal.record; setReviewModal(null); openShotReview(rec, true) },
+      onApplyPrompt: function (prompt) {
+        setReviewModal(null)
+        if (props.onApplyReviewPrompt) props.onApplyReviewPrompt(prompt)
+      },
+      onRetrySuggestion: function (prompt) {
+        const rec = reviewModal.record
+        setReviewModal(null)
+        if (props.onRetryReviewSuggestion) props.onRetryReviewSuggestion(rec, prompt)
+      },
+    }) : null,
+    compareA && compareB ? h(CompareModal, {
+      key: 'project-compare',
+      a: compareA,
+      b: compareB,
+      onClose: function () { setCompareA(null); setCompareB(null) },
+      onApplyPrompt: props.onApplyReviewPrompt,
+    }) : null,
   ])
 }
 
