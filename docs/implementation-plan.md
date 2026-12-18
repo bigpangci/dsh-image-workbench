@@ -4,15 +4,15 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.19.0`
+- 当前版本： `0.20.0`
 - 最后更新： `2026-12-18`
 
 ## 当前状态快览
 
-- 已落地三个工作区：图片创作 / 素材创作 / 角色库
-- 已完成里程碑：M0–M23
-- 自动化测试：78 项全部通过（`npm test`）
-- 最新一轮：M23 完成素材 AI 提取、LibTV 风格角色资产、列表刷新与图片缩放
+- 已落地三个工作区：图片创作 / 素材库 / 角色库
+- 已完成里程碑：M0–M24
+- 自动化测试：81 项全部通过（`npm test`）
+- 最新一轮：M24 完成素材库独立工作区、网格 / 详情 / 批量管理、服务端搜索排序、收藏与最近使用、拖拽导入
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -21,7 +21,7 @@
 目标：把预览中的三个工作区真正落地成 DeepSeek Harness 插件：
 
 ```text
-图片创作 | 素材创作 | 角色库
+图片创作 | 素材库 | 角色库
 ```
 
 - 新建独立插件项目：`dsh-image-workbench`
@@ -52,7 +52,7 @@ dsh-image-workbench/
 
 ```mermaid
 flowchart LR
-  UI[创作台 / 素材创作 / 角色库] --> API[/api/image-workbench/*]
+  UI[创作台 / 素材库 / 角色库] --> API[/api/image-workbench/*]
   UI --> Gallery[在线参考图库 CDN]
   Gallery -->|临时参考图| API
   API --> Config[Provider 配置 / 凭据]
@@ -78,7 +78,7 @@ flowchart LR
 
 ### Client 侧职责
 
-- 一个 DSH 面板承载三个内部工作区：图片创作 / 素材创作 / 角色库
+- 一个 DSH 面板承载三个内部工作区：图片创作 / 素材库 / 角色库
 - 保留聊天里 `image_generate` 的结果卡片
 - 在线图库按运行时拉取，不打包图片
 - 「填入对话」通过 DSH 0.3 的 Lexical `contenteditable` + 隐藏 file input 适配，隔离在客户端模块中
@@ -206,10 +206,12 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 | `GET /api/image-workbench/backup/export` | 导出角色库 + 素材库 + 脱敏配置 ZIP |
 | `POST /api/image-workbench/backup/import` | 导入备份 ZIP（预校验、冲突改名合并、失败回滚） |
 | `GET /api/image-workbench/state` | 初始状态、Provider 与本地概览 |
-| `GET /api/image-workbench/library` | 本地素材列表 |
+| `GET /api/image-workbench/library` | 本地素材列表 / 摘要分页（`summary / query / category / tag / favorite / sort / limit / offset`） |
 | `POST /api/image-workbench/library/save` | 保存素材条目 |
 | `POST /api/image-workbench/library/extract` | 调用当前 Provider AI 提取素材图并写入本地素材库（后台任务 `asset-extract`） |
-| `PUT/DELETE /api/image-workbench/library/:category/:id` | 编辑 / 移入回收站删除素材 |
+| `GET /api/image-workbench/library/:category/:id` | 读取素材完整详情（图片、部件、元数据、收藏 / 使用记录） |
+| `PUT/DELETE /api/image-workbench/library/:category/:id` | 编辑（含散图转文件夹 / 封面 / 收藏 / 跨分类移动）/ 移入回收站删除素材 |
+| `POST /api/image-workbench/library/:category/:id/use` | 记录素材用于创作的时间和次数 |
 | `GET /api/image-workbench/file` | 流式提供本地素材 / 输出 / 角色参考图（ETag） |
 | `POST /api/image-workbench/upload-ref` | 接收临时参考图 |
 | `POST /api/image-workbench/compose` | 组装提示词与参考图元信息 |
@@ -440,6 +442,16 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 完整版备份：`GET /backup/export?full=1` 在标准备份基础上增加 `outputs/` 生成图片与 `history.jsonl` 有效历史；`importBackupZip` 支持校验并恢复输出图片与历史（已存在 id / 文件跳过，配置最后应用）；设置页提供「导出标准备份」与「导出完整备份（含图片 / 历史）」两个入口
 - 新增 `tests/p2.test.mjs` 覆盖模板 CRUD / 收藏、历史转素材 / 角色参考、任务列表与取消、完整备份导出与恢复；测试总额 74 项全部通过
 
+### M24：素材库独立工作区与管理能力 — 已完成
+
+- 工作区重构：顶栏由「图片创作 / 素材创作 / 角色库」调整为「图片创作 / 素材库 / 角色库」；原素材创作改为素材库内「AI 提取」弹窗，上传 / 提取 / 保存统一从素材库发起
+- 管理界面：左侧分类导航（数量）、收藏与标签筛选；中间工具栏（服务端搜索、排序、刷新、全选）+ 网格卡片（3:4 封面、类型 / 图片数量 / 标签、收藏）；右侧详情面板（多图画廊、描述、部件、创建 / 更新 / 最近使用、用于创作 / 编辑 / 移动 / 两步删除）
+- 批量与导入：多选批量移动 / 收藏 / 两步删除；点击或拖拽图片 / 文件夹到素材库，统一分类与标签后导入
+- 数据层：`lib/library.js` 支持散图首次管理操作自动转为标准文件夹素材、封面校验与更换、部件编辑、收藏、使用次数 / 最近使用记录、跨分类移动与重名冲突后缀；`queryLibrary` 支持标签 / 收藏筛选、排序、分类计数与标签 facets；摘要返回收藏 / 时间字段
+- 接口：新增 `GET /library/:category/:id`、`POST /library/:category/:id/use`；`PUT /library/:category/:id` 支持封面 / 收藏 / 移动；`GET /library` 支持 `tag / favorite / sort`
+- 创作页侧栏简化为「快速选材」，移除侧栏内编辑 / 删除操作，新增「管理」跳转；上传文案改为「上传参考」，明确不会保存到素材库
+- 新增 `tests/library-manage.test.mjs` 与 `tests/library.test.mjs` 管理用例；测试总额 81 项全部通过
+
 ### Mask / 局部蒙版方案评估 — 暂不实施
 
 - 官方确认：Seedream 5.5 图片生成 API 当前没有独立 `mask` 参数；官方「交互编辑」采用带手绘标记/框选/箭头的图片 + 提示词，5.5 支持多轮编辑一致性、原生 RGBA 与图层拆分
@@ -449,7 +461,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 74 项）。
+- 以下测试均已包含在 `npm test` 中（当前共 81 项）。
 
 ### 单元 / 接口测试
 
@@ -468,6 +480,8 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
  - P0：ZIP 解压限制（单文件/总量/谎报头部）、备份导入预校验事务性、空目标目录存储迁移、新旧路径交叉拒绝、回收站删除时间戳与跨盘删除兜底
 - P1：Provider 能力/默认值/校验、聊天工具 active provider 凭据刷新、历史单次查询与孤儿 running 回收、旧角色导入标记短路、素材库摘要分页、卸载取消队列任务
 - P2：提示词模板 CRUD/收藏、历史转本地素材与角色参考、`/jobs` 任务列表与取消、完整版备份导出与恢复
+- M23：素材 AI 提取后台任务、透明 / 纯色背景、结果写入素材库与缺失 Key 校验
+- M24：散图转文件夹、封面 / 收藏 / 使用记录 / 移动、标签 / 收藏 / 排序 / 分页 / facets、HTTP 素材管理接口
 - mock HTTP 服务覆盖 `b64_json`、URL 下载、401/429/5xx、超时、取消、多张排队
 
 ### UI 验证
@@ -475,7 +489,9 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 三个工作区切换
 - 配置页保存后创作台控件同步
 - 比例形状选择器、分辨率、张数
-- 素材创作上传、自动框选、透明抠图、保存、编辑、删除
+- 素材库工作区：分类 / 标签 / 收藏筛选、搜索排序、网格卡片、详情画廊、编辑封面 / 部件 / 分类、批量操作、拖拽导入
+- 素材库 AI 提取：上传 / 选择生成结果、自动框选、透明背景、提取保存与自动选中
+- 创作页快速选材：本地 / 角色 / 生成 / 在线、上传参考、管理跳转
 - 角色编辑、版本对比、回滚、锁定、删除与回收站恢复
 - 「填入对话」将文字和参考图写入 DSH 0.3 Lexical 输入框
 
@@ -496,8 +512,8 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
    - 像素级局部重绘需另接支持 mask 的 Provider 或单独的 inpainting 流程
 
 2. **复杂背景素材分割**
-   - 当前内置 Canvas 抠图适用于纯色背景
-   - 复杂背景可从手动框选裁切开始；外部分割 / 抠图 Provider 按相同输出协议扩展
+   - 当前素材提取由生图 Provider 完成（AI 提取），浏览器端仅保留自动框选主体与框选裁切
+   - 模型级复杂背景分割 / 透明抠图可按相同输出协议接入支持 mask 的 Provider
 
 3. **Seedream 提示词长度**
    - 完整预览版和实际调用版分离，默认压缩到约 300 字内
