@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-npm test                                   # node --test tests/*.test.mjs（24 个文件 / 125 个用例）
+npm test                                   # node --test tests/*.test.mjs（24 个文件 / 126 个用例）
 node --test tests/engine.test.mjs          # 只跑一个测试文件
 node --test --test-name-pattern="confirm" tests/generation-confirm.test.mjs   # 只跑匹配的用例
 npm run check                              # node --check lib/client.js（唯一的静态检查）
@@ -97,7 +97,7 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 - `tests/helpers.mjs` 提供：`makeTempRoot()`（会设置 `__setRootForTest`、重置配置缓存）、`configureMockProvider(baseUrl)`、`startMockArk(handler)`、`waitForJob(getJob, id)`、`PNG_1X1`。
 - 断言错误用 `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`。
 - 需要改内部状态时用模块导出的 `__test` 对象或 `__*ForTest` 重置函数（`__setRootForTest`、`__resetConfigCacheForTest`、`invalidateLibrary`、`resetCredentialBinding` 等）。
-- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 125 项）。
+- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到 README 的测试清单时同步更新计数（当前 126 项）。
 
 ## 文档
 
