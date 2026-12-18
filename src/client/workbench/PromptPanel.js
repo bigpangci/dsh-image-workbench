@@ -439,6 +439,7 @@ function PromptPanel(props) {
     projectRow,
     assistantNode || h('div', { key: 'form', className: 'iwb-prompt-form' }, [
       editKindControl,
+      h('section', { key: 'content', className: 'iwb-prompt-section iwb-prompt-content' }, [
       h('div', { key: 'pl', className: 'iwb-field iwb-prompt-field' }, [
         h('div', { key: 'head', className: 'iwb-field-head' }, [
           h('label', { key: 'l', className: 'iwb-field-label', htmlFor: 'iwb-prompt-textarea' }, modeDef.promptLabel || '画面描述'),
@@ -517,6 +518,14 @@ function PromptPanel(props) {
         ]),
       ]),
       templateNode,
+      ]),
+      h('section', { key: 'settings', className: 'iwb-prompt-section iwb-prompt-settings' }, [
+      h('div', { key: 'head', className: 'iwb-prompt-section-head' }, [
+        h('span', { key: 't', className: 'iwb-prompt-section-title' }, '生成设置'),
+        h('span', { key: 's', className: 'iwb-prompt-section-hint' }, simple
+          ? resolution + ' · ' + count + ' 张' + (transparent ? ' · 透明背景' : '')
+          : '画风 / 画幅 / 分辨率 / 张数'),
+      ]),
       (!simple || modeId === 'style') ? styleControl : null,
       h('div', { key: 'aspect', className: 'iwb-field' }, [
         h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
@@ -545,6 +554,7 @@ function PromptPanel(props) {
           ]),
         ])
         : [optionsNode, previewNode],
+      ]),
     ]),
     assistantNode ? null : h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,

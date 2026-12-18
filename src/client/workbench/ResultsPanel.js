@@ -84,16 +84,8 @@ function HistoryCard(props) {
       ]) : null,
       h('div', { key: 'actions', className: 'iwb-result-actions' }, done ? [
         h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '用于修改'),
-        roleGroups.length && onSetBaseline ? h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { onSetBaseline(r) } }, '设为基准') : null,
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
-        canRetrySuggestion ? h('button', {
-          key: 'retry-suggest', type: 'button', className: 'iwb-btn tiny',
-          title: '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）',
-          onClick: function () { onRetrySuggestion(r, review.suggestedPrompt) },
-        }, '按建议重跑') : null,
-        h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { if (onDownload) onDownload(r) } }, '下载'),
-        h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
-        h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } }, '大图'),
+        h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', title: '查看大图', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } }, '大图'),
       ] : [
         h('button', {
           key: 'retry', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
@@ -108,7 +100,12 @@ function HistoryCard(props) {
         h('div', { key: 'menu', className: 'iwb-result-more-menu' }, [
           h('button', { key: 'fill', type: 'button', className: 'iwb-btn tiny', title: '把结果图与提示词带入对话输入框', onClick: function () { closeMore(); onFillChat(r) } }, '带入对话'),
           h('button', { key: 'role-ref', type: 'button', className: 'iwb-btn tiny', title: '设为角色库中某个角色的参考图', onClick: function () { closeMore(); if (onUseAsRoleRef) onUseAsRoleRef(r) } }, '角色参考'),
-          h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { closeMore(); if (onReview) onReview(r) } }, 'AI 评图'),
+          roleGroups.length && onSetBaseline ? h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { closeMore(); onSetBaseline(r) } }, '设为基准') : null,
+          canRetrySuggestion ? h('button', {
+            key: 'retry-suggest', type: 'button', className: 'iwb-btn tiny',
+            title: '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）',
+            onClick: function () { closeMore(); onRetrySuggestion(r, review.suggestedPrompt) },
+          }, '按建议重跑') : null,
           onAnalyzeReference ? h('button', { key: 'analyze', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图', onClick: function () { closeMore(); onAnalyzeReference(analyzeRef) } }, 'AI 理解') : null,
           h('button', {
             key: 'compare', type: 'button',
@@ -117,6 +114,8 @@ function HistoryCard(props) {
             onClick: function () { closeMore(); if (onCompare) onCompare(r) },
           }, compareSelected ? '已选 A' : '对比'),
           h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { closeMore(); if (onReuseParams) onReuseParams(r) } }, '复用参数'),
+          h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { closeMore(); if (onDownload) onDownload(r) } }, '下载'),
+          h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { closeMore(); if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
           h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
         ]),
       ]) : null,

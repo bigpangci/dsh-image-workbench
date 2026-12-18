@@ -37,53 +37,60 @@ function renderWorkbenchTopbar(v) {
           }, [h(Icon, { key: 'i', name: 'user', size: 14 }), '角色库']),
         ]),
         h('div', { key: 'right', className: 'iwb-top-actions' }, [
-          onOpenSearch ? h('button', {
-            key: 'search', type: 'button', className: 'iwb-btn iwb-search-open',
-            title: '自然语言搜索历史 / 素材 / 角色版本 / 分镜（Ctrl+K）',
-            'aria-label': '全局搜索',
-            onClick: onOpenSearch,
-          }, [h(Icon, { key: 'i', name: 'search', size: 14 }), h('span', { key: 't', className: 'iwb-search-open-label' }, '搜索')]) : null,
-          onOpenBudget ? h('button', {
-            key: 'budget', type: 'button', className: 'iwb-btn iwb-budget-open',
-            title: '预算与消费（会话 / 项目消费统计与预算上限）',
-            onClick: onOpenBudget,
-          }, [h(Icon, { key: 'i', name: 'tasks', size: 14 }), h('span', { key: 't', className: 'iwb-budget-open-label' }, budgetLabel)]) : null,
-          h('button', {
-            key: 'rightbar', type: 'button', className: 'iwb-btn iwb-rb-open',
-            title: '在右侧栏打开图片工作台，边聊边看',
-            onClick: function () {
-              openRightbarWorkbenchFromMain(function (e) {
-                showToast('无法打开右侧栏：' + String((e && e.message) || e), 'error')
-              })
-            },
-          }, [h(Icon, { key: 'i', name: 'expand', size: 14 }), '右侧栏']),
-          h('button', {
-            key: 'tasks', type: 'button',
-            className: cx('iwb-btn iwb-task-entry', (visibleCreateTask || activeTasks.role) && 'active'),
-            title: '全局任务中心',
-            onClick: function () { setShowTasks(true) },
-          }, [
-            (visibleCreateTask || activeTasks.role)
-              ? h('span', { key: 's', className: 'iwb-spinner' })
-              : h(Icon, { key: 'i', name: 'tasks', size: 14 }),
-            h('span', { key: 't', className: 'iwb-task-label' }, (visibleCreateTask && visibleCreateTask.stage) || (activeTasks.role && activeTasks.role.stage) || '任务'),
-            runningJobCount > 0 ? h('span', { key: 'b', className: 'iwb-task-count' }, String(runningJobCount)) : null,
+          h('div', { key: 'tools', className: 'iwb-top-tools' }, [
+            onOpenSearch ? h('button', {
+              key: 'search', type: 'button', className: 'iwb-btn iwb-search-open',
+              title: '自然语言搜索历史 / 素材 / 角色版本 / 分镜（Ctrl+K）',
+              'aria-label': '全局搜索',
+              onClick: onOpenSearch,
+            }, [h(Icon, { key: 'i', name: 'search', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-search-open-label' }, '搜索')]) : null,
+            onOpenBudget ? h('button', {
+              key: 'budget', type: 'button', className: 'iwb-btn iwb-budget-open',
+              title: '预算与消费（会话 / 项目消费统计与预算上限）',
+              'aria-label': '预算与消费',
+              onClick: onOpenBudget,
+            }, [h(Icon, { key: 'i', name: 'tasks', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-budget-open-label' }, budgetLabel)]) : null,
+            h('button', {
+              key: 'rightbar', type: 'button', className: 'iwb-btn iwb-rb-open',
+              title: '在右侧栏打开图片工作台，边聊边看',
+              'aria-label': '右侧栏',
+              onClick: function () {
+                openRightbarWorkbenchFromMain(function (e) {
+                  showToast('无法打开右侧栏：' + String((e && e.message) || e), 'error')
+                })
+              },
+            }, [h(Icon, { key: 'i', name: 'expand', size: 14 }), h('span', { key: 't', className: 'iwb-top-label' }, '右侧栏')]),
           ]),
-          h('span', { key: 'div', className: 'iwb-top-divider', 'aria-hidden': true }),
-          h('button', {
-            key: 'status', type: 'button',
-            className: cx('iwb-status-pill', !hasKey && 'warn'),
-            title: hasKey ? ('模型设置 · Key ' + (providerCfg.keyHint || '已保存')) : '还没有填写 API Key，点击配置模型',
-            'aria-label': '模型设置',
-            onClick: function () { setShowConfig(true) },
-          }, [
-            h('span', { key: 'dot', className: cx('iwb-status-dot', hasKey ? 'ok' : 'bad') }),
-            h('span', { key: 't', className: 'iwb-status-provider' }, providerLabel),
-            h('span', { key: 'k', className: hasKey ? 'iwb-key-ok' : 'iwb-key-bad' }, hasKey ? '已连接' : '未配置'),
-            h('span', { key: 'g', className: 'iwb-status-gear' }, h(Icon, { name: 'gear', size: 13 })),
+          h('div', { key: 'status', className: 'iwb-top-status' }, [
+            h('button', {
+              key: 'tasks', type: 'button',
+              className: cx('iwb-btn iwb-task-entry', (visibleCreateTask || activeTasks.role) && 'active'),
+              title: '全局任务中心',
+              'aria-label': '全局任务中心',
+              onClick: function () { setShowTasks(true) },
+            }, [
+              (visibleCreateTask || activeTasks.role)
+                ? h('span', { key: 's', className: 'iwb-spinner' })
+                : h(Icon, { key: 'i', name: 'tasks', size: 14 }),
+              h('span', { key: 't', className: 'iwb-task-label' }, (visibleCreateTask && visibleCreateTask.stage) || (activeTasks.role && activeTasks.role.stage) || '任务'),
+              runningJobCount > 0 ? h('span', { key: 'b', className: 'iwb-task-count' }, String(runningJobCount)) : null,
+            ]),
+            h('span', { key: 'div', className: 'iwb-top-divider', 'aria-hidden': true }),
+            h('button', {
+              key: 'status', type: 'button',
+              className: cx('iwb-status-pill', !hasKey && 'warn'),
+              title: hasKey ? ('模型设置 · Key ' + (providerCfg.keyHint || '已保存')) : '还没有填写 API Key，点击配置模型',
+              'aria-label': '模型设置',
+              onClick: function () { setShowConfig(true) },
+            }, [
+              h('span', { key: 'dot', className: cx('iwb-status-dot', hasKey ? 'ok' : 'bad') }),
+              h('span', { key: 't', className: 'iwb-status-provider' }, providerLabel),
+              h('span', { key: 'k', className: hasKey ? 'iwb-key-ok' : 'iwb-key-bad' }, hasKey ? '已连接' : '未配置'),
+              h('span', { key: 'g', className: 'iwb-status-gear' }, h(Icon, { name: 'gear', size: 13 })),
+            ]),
+            h('button', { key: 'refresh', type: 'button', className: 'iwb-icon-btn', title: '刷新数据', 'aria-label': '刷新数据', onClick: function () { loadAll() } },
+              h(Icon, { name: 'refresh', size: 16 })),
           ]),
-          h('button', { key: 'refresh', type: 'button', className: 'iwb-icon-btn', title: '刷新数据', 'aria-label': '刷新数据', onClick: function () { loadAll() } },
-            h(Icon, { name: 'refresh', size: 16 })),
         ]),
       ])
 }
