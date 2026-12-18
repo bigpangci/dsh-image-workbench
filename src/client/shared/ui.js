@@ -125,12 +125,15 @@ function useDialogA11y(active, onClose, ref) {
     function focusables() {
       if (!node) return []
       return Array.from(node.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
-        .filter(function (el) { return !el.disabled && el.getAttribute('aria-hidden') !== 'true' && el.offsetParent !== null })
+        .filter(function (el) {
+          return !el.disabled && el.getAttribute('aria-hidden') !== 'true' && el.getClientRects().length > 0
+        })
     }
     const list = focusables()
     if (list.length) list[0].focus()
     else if (node && typeof node.focus === 'function') node.focus()
     function onKeyDown(ev) {
+      if (ev.isComposing) return
       if (ev.key === 'Escape') {
         ev.preventDefault()
         if (typeof closeRef.current === 'function') closeRef.current()
@@ -138,11 +141,17 @@ function useDialogA11y(active, onClose, ref) {
       }
       if (ev.key !== 'Tab') return
       const items = focusables()
-      if (!items.length) { ev.preventDefault(); return }
+      if (!items.length) { ev.preventDefault(); if (node && typeof node.focus === 'function') node.focus(); return }
+      const current = document.activeElement
+      if (!node || !node.contains(current)) {
+        ev.preventDefault()
+        ;(ev.shiftKey ? items[items.length - 1] : items[0]).focus()
+        return
+      }
       const first = items[0]
       const last = items[items.length - 1]
-      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus() }
-      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus() }
+      if (ev.shiftKey && current === first) { ev.preventDefault(); last.focus() }
+      else if (!ev.shiftKey && current === last) { ev.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKeyDown)
     return function () {
