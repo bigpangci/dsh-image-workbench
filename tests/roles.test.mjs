@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
   addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleSummaries, listRoleTrash, listRoles, pickRoleRefsForMode, removeRoleRef,
-  restoreRole, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole,
+  restoreRole, roleLibraryText, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole,
 } from '../lib/roles.js'
 import { saveEntry } from '../lib/library.js'
 import { resolveRef } from '../lib/refs.js'
@@ -200,6 +200,24 @@ test('role summaries: lightweight fields, query/favorite filters, pagination and
     assert.equal(updated.total, 1)
     assert.equal(updated.roles[0].id, c.id)
     assert.equal(listRoleSummaries({ query: '旧名字' }).total, 0)
+  } finally { cleanupRoot(dir) }
+})
+
+test('role reference types accept pose and role_library exposes ref ids and types', () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '姿势角色', appearance: '银发少女' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(role.id, { label: '战斗姿势', refRole: '姿势', dataUrl })
+    const chars = getRole(role.id).refs
+    assert.equal(chars[1].refRole, '姿势')
+    assert.match(roleRefUseHint(chars[1]).description, /动作与体态/)
+    const detail = roleLibraryText({ id: role.id })
+    assert.match(detail, new RegExp(`\\[refId: ${chars[0].id}\\] 头像 · 类型：头像 · 主参考`))
+    assert.match(detail, new RegExp(`\\[refId: ${chars[1].id}\\] 战斗姿势 · 类型：姿势`))
+    const list = roleLibraryText({ query: '姿势角色' })
+    assert.ok(list.includes(`refId:${chars[0].id}`))
+    assert.ok(list.includes(`refId:${chars[1].id}`))
   } finally { cleanupRoot(dir) }
 })
 

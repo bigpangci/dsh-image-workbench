@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
-import { apply } from '../lib/index.js'
+import { apply, __test } from '../lib/index.js'
 import { createHandler } from '../lib/http.js'
 import { updateConfig } from '../lib/config.js'
 import { getJob } from '../lib/engine.js'
@@ -98,6 +98,24 @@ test('workbench context syncs through HTTP and workbench_context tool', async ()
   }
 })
 
+test('normalizeToolArgs preserves multi-role refIds, roleMain and description', () => {
+  const normalized = __test.normalizeToolArgs({
+    prompt: '双人同框',
+    mode: 'character',
+    references: [
+      { type: 'role', roleId: 'role-a', refIds: ['ref-1', 'ref-2'], roleMain: true, description: '保持银发', role: 'character' },
+      { category: 'outfits', id: 'outfit-1', role: 'outfit' },
+    ],
+  })
+  assert.equal(normalized.refs.length, 2)
+  assert.equal(normalized.refs[0].type, 'role')
+  assert.deepEqual(normalized.refs[0].refIds, ['ref-1', 'ref-2'])
+  assert.equal(normalized.refs[0].roleMain, true)
+  assert.equal(normalized.refs[0].description, '保持银发')
+  assert.equal(normalized.refs[0].role, 'character')
+  assert.equal(normalized.refs[1].type, 'library')
+})
+
 test('workbench context is isolated per DSH session', async () => {
   await withServer(async ({ base }) => {
     const post = (sessionId, prompt) => fetch(`${base}/api/image-workbench/context`, {
@@ -163,6 +181,11 @@ test('agent role, asset, and batch tools operate end to end', async () => {
   })
   assert.equal(refAdded.ok, true)
   assert.equal(refAdded.role.refs.length, 2)
+  const roleLibrary = tool('role_library')
+  const roleDetail = await roleLibrary.execute({ id: roleId }, {})
+  assert.match(roleDetail, /\[refId: /)
+  assert.match(roleDetail, /类型：脸部/)
+  assert.match(roleDetail, /refIds/)
 
   const extracted = await execJson(assetManage, {
     action: 'extract', historyId, type: 'outfit', name: '工具提取服饰', background: 'transparent',

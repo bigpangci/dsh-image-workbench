@@ -127,6 +127,45 @@ test('planGeneration expands role references with smart refs and typed prompt hi
   })
 })
 
+test('planGeneration supports multiple roles, main/supporting labels and explicit refIds', async () => {
+  await withMock(async () => {
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const mainRole = createRole({ name: '主角甲', appearance: '银发少女' })
+    const mainRefs = [
+      addRoleRef(mainRole.id, { label: '头像', refRole: '头像', dataUrl, primary: true }).refs[0],
+      addRoleRef(mainRole.id, { label: '全身', refRole: '全身', dataUrl }).refs[1],
+      addRoleRef(mainRole.id, { label: '表情', refRole: '表情', dataUrl }).refs[2],
+    ]
+    const subRole = createRole({ name: '配角乙', appearance: '黑发少年' })
+    addRoleRef(subRole.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(subRole.id, { label: '全身', refRole: '全身', dataUrl })
+
+    const plan = planGeneration({
+      mode: 'character', prompt: '两人在咖啡店聊天',
+      refs: [
+        { type: 'role', roleId: subRole.id, role: 'character', roleMain: false },
+        { type: 'role', roleId: mainRole.id, role: 'character', roleMain: true },
+      ],
+    })
+    assert.equal(plan.refs.length, 4)
+    assert.ok(plan.fullPrompt.includes('主角「主角甲」'))
+    assert.ok(plan.fullPrompt.includes('配角「配角乙」'))
+    assert.ok(plan.refs.some((r) => r.roleName === '主角甲' && r.roleMain === true))
+    assert.ok(plan.refs.some((r) => r.roleName === '配角乙' && r.roleMain === false))
+
+    const explicit = planGeneration({
+      mode: 'character', prompt: '只参考指定图',
+      refs: [{
+        type: 'role', role: 'character', roleId: mainRole.id, roleMain: true,
+        refIds: [mainRefs[0].id, mainRefs[2].id],
+      }],
+    })
+    assert.equal(explicit.refs.length, 2)
+    assert.deepEqual(explicit.refs.map((r) => r.label), ['头像', '表情'])
+    assert.ok(explicit.fullPrompt.includes('主角「主角甲」'))
+  })
+})
+
 test('runToolGeneration works with upload ref and cancellation rejects', async () => {
   await withMock(async ({ mock }) => {
     const tmp = saveTempRef({ name: 'base.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })

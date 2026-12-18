@@ -8,7 +8,7 @@ Two halves in one package:
 - **Host half** (`lib/*.js`, Node ESM): HTTP API, chat tools, in-process job queue, provider adapter, disk stores.
 - **Browser half** (`lib/client.js`): single-file React panel bundle loaded by DSH's module loader, three workspaces (图片创作 / 素材库 / 角色库).
 
-Version `0.23.0`, MIT.
+Version `0.24.0`, MIT.
 
 ## Architecture & Data Flow
 
