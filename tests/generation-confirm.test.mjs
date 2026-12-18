@@ -6,9 +6,11 @@ import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
 import { createHandler } from '../lib/http.js'
+import { __peekConfirmation } from '../lib/confirmations.js'
 import { getJob } from '../lib/engine.js'
 import { readHistory } from '../lib/history.js'
-import { addRoleRef, createRole, getRole } from '../lib/roles.js'
+import { addRoleRef, createRole, getRole, updateRole } from '../lib/roles.js'
+import { saveTempRef } from '../lib/refs.js'
 
 const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
 
@@ -120,6 +122,55 @@ test('role consistency preview lists every prompt and results retain full prompt
     assert.equal(updated.consistency.results.every((r) => r.fullPrompt && r.apiPrompt), true)
     assert.equal(updated.consistency.results[0].apiPrompt, preview.preview.prompts[0].apiPrompt)
     assert.equal(updated.consistency.results[1].apiPrompt, preview.preview.prompts[1].apiPrompt)
+  })
+})
+
+test('confirmation tokens store reference ids instead of base64 plans', async () => {
+  await withMock(async ({ mock, base }) => {
+    const tmp = saveTempRef({ name: 'ref.png', dataUrl })
+    const body = {
+      mode: 'edit',
+      prompt: '把背景换成海边',
+      refs: [{ type: 'upload', tmpId: tmp.id, role: 'base', label: '原图' }],
+      aspect: '1:1',
+      resolution: '1K',
+    }
+    const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, body).then((r) => r.json())
+    assert.equal(preview.ok, true)
+    const peek = __peekConfirmation(preview.confirmToken)
+    assert.ok(peek)
+    const stored = JSON.stringify(peek.payload)
+    assert.equal(stored.includes('data:image/'), false)
+    assert.ok(stored.includes(tmp.id))
+    assert.equal(mock.requests.length, 0)
+
+    const started = await postJson(`${base}/api/image-workbench/workbench/generate`, { confirmToken: preview.confirmToken }).then((r) => r.json())
+    assert.equal(started.ok, true)
+    const job = await waitForJob(getJob, started.jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(mock.requests.length, 1)
+    assert.ok(mock.requests[0].body.image.startsWith('data:image/png;base64,'))
+    assert.equal(job.apiPrompt, preview.preview.apiPrompt)
+  })
+})
+
+test('confirmation rejects stale role prompt when role changes before confirm', async () => {
+  await withMock(async ({ mock, base }) => {
+    const role = createRole({ name: '变化角色', appearance: '银发少女' })
+    const preview = await postJson(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate/preview`, {
+      kind: 'portrait',
+    }).then((r) => r.json())
+    assert.equal(preview.ok, true)
+    assert.ok(preview.preview.apiPrompt.includes('银发少女'))
+
+    updateRole(role.id, { appearance: '黑发少女' }, '测试修改')
+    const stale = await postJson(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate`, {
+      kind: 'portrait', confirmToken: preview.confirmToken,
+    })
+    assert.equal(stale.status, 409)
+    const body = await stale.json()
+    assert.match(body.error, /已变化/)
+    assert.equal(mock.requests.length, 0)
   })
 })
 
