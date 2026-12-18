@@ -22,7 +22,10 @@ lib/http.js  createHandler(ctx)  — hand-rolled prefix router
   ├─ /upload-ref ──────► refs.js (workbench/tmp)
   ├─ /compose ─────────► engine.composePreview ──► prompt.buildPrompts
   ├─ /prompt/assist ───► prompt-assist.refinePrompt ──► ctx.llm.stream (DSH default model)
-  ├─ /workbench/generate ► engine.startJob ─┐
+  ├─ /workbench/generate/preview ─► planGeneration ─► confirmations.createConfirmation
+  ├─ /workbench/generate ► confirmations.consumeConfirmation ─► engine.startPlannedJob ─┐
+  ├─ /roles/*/generate/preview, /roles/*/consistency/preview, /history/*/retry/preview, /library/extract/preview
+  │                         ► build plan ─► confirmations.createConfirmation
   ├─ /roles/*/generate ─► role-actions.js ──┼─► engine.startTaskJob ─► FIFO queue
   └─ /job, /jobs, /job/cancel ◄─ engine.getJob/listJobs/cancelJob
                               │
@@ -39,6 +42,8 @@ Key invariants:
 - **Plugins via Cordis**: `lib/index.js` exports `name = 'image-workbench'`, `inject = ['tools', 'webServer']`, `apply(ctx)`. Every registration goes through `ctx.effect(disposer, label)`; duplicate tool registration is tolerated.
 - **Provider contract**: `{ id, label, description, capabilities, configDefaults, configLimits, validateConfig, generate({prompt, refs, options, signal, onEvent}) }`. Capabilities drive allowed resolutions/aspects/formats/backgrounds/maxRefs.
 - **Prompt assembly**: `engine.planGeneration` resolves refs to data URIs, builds `fullPrompt` (display/record) and `apiPrompt` (compact, truncated to `promptMaxChars`, default 300, aspect embedded as `【画幅：x:y】`), validates config, then queues.
+- **Confirm before paid generation**: every generation endpoint has a `*/preview` route that returns the exact `apiPrompt/fullPrompt` and a one-time `confirmToken`; the non-preview endpoint requires that token and executes the stored plan (`startPlannedJob` / prepared role/consistency/extract objects) so preview and execution cannot drift. Tokens are TTL 10 min, kind-scoped and single-use; missing/reused/expired tokens return 409/400.
+- **Task prompt records**: `engine` jobs expose `prompt/requirement/fullPrompt/apiPrompt/model/aspect/resolution/prompts[]`; `publicJob` returns them and the client task center renders them. `history` records retain `prompt/fullPrompt/apiPrompt/requirement/requestRefs`; retry rebuilds from stored fields (including custom `requirement`). Role consistency results store `fullPrompt/apiPrompt` per scene.
 - **History is source of truth for outputs**: `GET /file?h=<historyId>&i=<idx>` streams via `findHistory` → `outputAbs`; retry reuses stored `requestRefs`. History is append-only JSONL patches (`{id, deleted: true}` tombstones); never rewrite rows in place.
 - **Storage**: default root `<DSH_HOME>/image-studio/` (legacy compatible); precedence: test override > `DSH_IMAGE_WORKBENCH_DATA_DIR` > pointer file `<DSH_HOME>/image-workbench-storage.json` > default. Layout: `library/<category>/`, `outputs/YYYY-MM/`, `workbench/{config.json,history.jsonl,roles/,tmp/,prompt-templates.json}`, `.trash/`. Migration in `storage.js` is transactional (stage → verify → rename → switch pointer → rollback on failure).
 - **Secrets**: API key resolution order: local `config.json` → DSH credentials service → env (`apiKeyEnv`, default `ARK_API_KEY`). Never returned by `/config` or `/state` (masked `••••<last4>`, `hasKey/keyHint/keySource`). Backup never includes keys; excludes `outputs/`.
@@ -92,7 +97,8 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 | `cordis.patch.yml` | Bundle patch inserting plugin id/name `image-workbench` / `dsh-image-workbench`. |
 | `lib/index.js` | Host entry: `name`, `inject`, `apply(ctx)`, tool registration, HTTP prefix registration, startup cleanup/recovery, `normalizeToolArgs`, `__test`. |
 | `lib/http.js` | `API_PREFIX = '/api/image-workbench'`, `createHandler(ctx)` routes (config, storage, backup, library, file, compose, generate, jobs, history, roles, maintenance, state). |
-| `lib/engine.js` | Orchestrator: `planGeneration`, `composePreview`, `runOne`, `startJob`, `startTaskJob`, `getJob`, `listJobs`, `cancelJob`, `abortAllJobs`, `runToolGeneration`, `cleanupJobs`. Concurrency 1–8 (default 2) per provider; `count` 1–4 split into N calls. |
+| `lib/engine.js` | Orchestrator: `planGeneration`, `publicPlanPreview`, `promptSummaryOfPlan`, `composePreview`, `runOne`, `startJob`, `startPlannedJob`, `startTaskJob`, `getJob`, `listJobs`, `cancelJob`, `abortAllJobs`, `runToolGeneration`, `cleanupJobs`. Jobs carry prompt metadata (`prompt/fullPrompt/apiPrompt/prompts[]`). Concurrency 1–8 (default 2) per provider; `count` 1–4 split into N calls. |
+| `lib/confirmations.js` | In-memory one-time confirmation tokens: `createConfirmation(kind, payload)` (TTL 10 min, max 24), `consumeConfirmation(token, kind)` (single-use; missing/expired 409, kind mismatch 400), `__clearConfirmations`. |
 | `lib/providers/ark-seedream.js` | Seedream 5.5 adapter: `validateConfig`, `buildRequestBody`, `generate` (429/5xx retry, b64/URL download, magic-byte sniff, `ApiError`). |
 | `lib/config.js` | Config schema/normalize/validate, key resolution and masking, atomic write. |
 | `lib/prompt.js` | `SLOT_DEFS`, `SLOT_ORDER`, `MODE_DEFS`, `MODE_ORDER`, `STYLE_PRESETS`, `validateMode`, `flattenRefs`, `buildPrompts`. |
@@ -100,11 +106,11 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 | `lib/history.js` | Append-only JSONL merge index, query/count, soft-delete to `.trash/history`, `compactHistory`, `recoverRunningHistory`, `outputAbs`. |
 | `lib/refs.js` | Ref limits (`MAX_REFS=10`, 30MB each, 48MB total), `resolveRef`/`resolveRefMeta`, temp refs, 24h cleanup. |
 | `lib/roles.js`, `lib/role-actions.js` | Role CRUD/versions/rollback/import, generation kinds (`portrait` 头像, `fullBody` 全身图, `expression` 表情, `threeView` 转面板; aliases `turnaround`/`avatar`) and consistency jobs. Role asset generation skips sheet refs (转面板/表情) when clean refs exist; client 关联角色 adds all role refs (primary first, ≤ maxRefs). |
-| `lib/asset-actions.js` | AI asset extraction (`POST /library/extract` → `startAssetExtractJob`): extracts outfit/hair/pose/scene/prop from a source image via `planGeneration` (1K, no watermark, optional transparent PNG) and saves the result to the local library as background job kind `asset-extract`. |
+| `lib/asset-actions.js` | AI asset extraction (`POST /library/extract/preview` → `previewAssetExtract`, `POST /library/extract` → `startAssetExtractJob(options, { prepared })`): extracts outfit/hair/pose/scene/prop from a source image via `planGeneration` (1K, no watermark, optional transparent PNG) and saves the result to the local library as background job kind `asset-extract`. |
 | `lib/library.js` | Legacy-compatible asset library scan (15s TTL cache) and `saveEntry/updateEntry/deleteEntry/queryLibrary`. |
 | `lib/storage.js`, `lib/maintenance.js`, `lib/backup.js`, `lib/templates.js` | Storage migration, stats/cleanup, dependency-free ZIP backup/import (64MB/entry, 256MB total, 20000 entries), prompt templates. |
 | `lib/paths.js`, `lib/credentials.js` | Directory resolution/precedence and credential seam. |
-| `lib/client.js` | ~6900-line browser panel (sidebars/main/toolview slots, CSS injection, same-origin fetch). Only file checked by `npm run check`. |
+| `lib/client.js` | ~9200-line browser panel (sidebars/main/toolview slots, CSS injection, same-origin fetch). Only file checked by `npm run check`. |
 | `tests/helpers.mjs` | Temp-root setup/cleanup, mock Ark HTTP server, `configureMockProvider`, `waitForJob`, `PNG_1X1`. |
 
 ## Runtime/Tooling Preferences
@@ -117,7 +123,7 @@ Restart DSH desktop after installing. No build step exists; no lint/typecheck/CI
 
 ## Testing & QA
 
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 18 test files + `helpers.mjs` (85 cases). No coverage config or thresholds.
+- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 19 test files + `helpers.mjs` (88 cases). No coverage config or thresholds.
 - **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
 - **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
 - **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.

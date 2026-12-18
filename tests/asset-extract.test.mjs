@@ -44,6 +44,9 @@ test('startAssetExtractJob: calls provider, saves generated image into library',
     const job = await waitForJob(getJob, started.jobId)
     assert.equal(job.status, 'done')
     assert.equal(job.kind, 'asset-extract')
+    assert.ok(job.prompt.includes('提取'))
+    assert.equal(job.apiPrompt, job.prompts[0].apiPrompt)
+    assert.equal(job.fullPrompt, job.prompts[0].fullPrompt)
     assert.ok(job.result.entryId)
     assert.equal(job.result.name, '水手服')
     assert.equal(job.result.category, 'outfits')
@@ -71,17 +74,36 @@ test('startAssetExtractJob: calls provider, saves generated image into library',
   })
 })
 
-test('POST /library/extract: starts job and unknown type is rejected', async () => {
-  await withMock(async () => {
+test('POST /library/extract: preview must be confirmed before starting job', async () => {
+  await withMock(async ({ mock }) => {
     const handler = createHandler()
     const server = createServer((req, res) => { handler(req, res) })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     const base = `http://127.0.0.1:${server.address().port}`
     try {
-      const res = await fetch(`${base}/api/image-workbench/library/extract`, {
+      const preview = await fetch(`${base}/api/image-workbench/library/extract/preview`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ dataUrl, assetType: 'hair', name: '齐肩短发', background: 'opaque' }),
+      }).then((r) => r.json())
+      assert.equal(preview.ok, true)
+      assert.ok(preview.confirmToken)
+      assert.equal(preview.preview.kind, 'asset-extract')
+      assert.equal(preview.preview.category, 'hairs')
+      assert.ok(preview.preview.apiPrompt.includes('提取'))
+      assert.equal(mock.requests.length, 0)
+
+      const unconfirmed = await fetch(`${base}/api/image-workbench/library/extract`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dataUrl, assetType: 'hair' }),
+      })
+      assert.equal(unconfirmed.status, 409)
+
+      const res = await fetch(`${base}/api/image-workbench/library/extract`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmToken: preview.confirmToken }),
       }).then((r) => r.json())
       assert.equal(res.ok, true)
       assert.ok(res.jobId)
@@ -90,9 +112,18 @@ test('POST /library/extract: starts job and unknown type is rejected', async () 
       const job = await waitForJob(getJob, res.jobId)
       assert.equal(job.status, 'done')
       assert.equal(job.result.transparent, false)
+      assert.equal(job.apiPrompt, preview.preview.apiPrompt)
+      assert.ok(job.prompts.length === 1)
       assert.ok(getEntry('hairs', job.result.entryId))
 
-      const bad = await fetch(`${base}/api/image-workbench/library/extract`, {
+      const reuse = await fetch(`${base}/api/image-workbench/library/extract`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmToken: preview.confirmToken }),
+      })
+      assert.equal(reuse.status, 409)
+
+      const bad = await fetch(`${base}/api/image-workbench/library/extract/preview`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ dataUrl, assetType: 'unknown' }),

@@ -122,10 +122,17 @@ test('DSH credentials key is used for generation requests', async () => {
     const service = createMockService({ ARK_API_KEY: 'dsh-gen-4321' })
     const handler = createHandler({ credentials: service })
     await withServer(handler, async (base) => {
-      const gen = await fetch(`${base}/api/image-workbench/workbench/generate`, {
+      const preview = await fetch(`${base}/api/image-workbench/workbench/generate/preview`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'free', prompt: 'credentials smoke', count: 1 }),
       }).then((r) => r.json())
+      assert.equal(preview.ok, true)
+      assert.ok(preview.confirmToken)
+      assert.ok(preview.preview.apiPrompt.includes('credentials smoke'))
+      const gen = await fetch(`${base}/api/image-workbench/workbench/generate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmToken: preview.confirmToken }),
+      }).then((r) => r.json())
       assert.equal(gen.ok, true)
+      assert.equal(gen.prompt, preview.preview.apiPrompt)
       const job = await waitForJob(getJob, gen.jobId)
       assert.equal(job.status, 'done')
       assert.equal(mock.requests.at(-1).headers.authorization, 'Bearer dsh-gen-4321')

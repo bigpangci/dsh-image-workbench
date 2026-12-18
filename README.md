@@ -29,6 +29,8 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - **带入对话**：在「提示词与生成」或生成结果卡片点击「带入对话」，自动切到对话面板，把提示词与参考图 / 结果图写入 DSH 0.3 Lexical 输入框（隐藏 file input + drop/paste 兜底，失败时提示手动拖入）
 - **生成参数**：画幅（形状选择器）、分辨率（1K / 1.5K / 2K）、张数（1–4，拆成独立请求）、透明背景（PNG RGBA）
 - **提示词引擎**：完整提示词预览 + 自动压缩的精简提示词（默认 300 字内发送）；每个模式的自动附加要求可在「自动要求」中查看、修改、清空或恢复默认，并进入组装预览、生成请求与复用参数
+- **生成前二次确认**：创作台生成、历史重试、角色参考图、角色一致性测试、素材 AI 提取在点击后都会先展示本次实际发送给模型的提示词与参数（精简提示词 + 可展开完整提示词 + 参考图），确认后才提交任务；服务端用一次性确认令牌绑定预览计划，取消、关闭或令牌过期都不会调用模型
+- **任务提示词留存**：后台任务记录保存 `prompt / fullPrompt / apiPrompt / prompts`（一致性测试含每个场景的完整提示词），任务中心可展开查看；历史记录点击提示词可查看本次执行提示词；重试会保留原记录的自定义自动要求
 - **AI 辅助提示词**：创作台提示词右上角「AI 优化 / AI 帮写」调用 DSH 当前默认对话模型（`ctx.llm` + `agentDefaultModel`，不需要额外配置文本模型 Key），结合创作模式、自动要求、画风、画幅与参考图说明生成建议；支持替换、追加、换一版，用户描述为空时直接起草首版提示词；模型不可用或超时会在面板内给出明确提示
 - **多 Provider 配置抽象**：Provider 通过 registry 注册并声明 `configDefaults` / `configLimits` / `capabilities` / `description`；配置以 `activeProvider` + 每个 Provider 独立配置保存；`/config` 返回 Provider 列表，设置页按列表动态渲染 Provider 选择器与字段；其他 Provider 可共用统一生成队列、历史、预算与存储体系
 - **Seedream 5.5 Provider**
@@ -38,7 +40,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
   - 429 / 5xx 可配置重试；并发队列；取消任务
   - 透明背景必须 PNG 校验
 - **界面与无障碍**：创作台子列表与历史卡片使用 `React.memo`，事件回调使用稳定引用，避免输入提示词时重复渲染素材/历史列表；弹窗支持角色语义、`aria-modal`、标题关联、焦点陷阱、Esc 关闭和关闭后焦点恢复；支持 `:focus-visible` 与 `prefers-reduced-motion`；按 DSH 主题状态自动切换浅色 / 深色配色
-- **历史记录**：结果保存到 `~/.dsh/image-studio/outputs/YYYY-MM/<id>.png`，支持「用于修改」把结果放回原图槽位、复用参数（提示词/模式/画幅/分辨率）、搜索、收藏、删除（图片移入 `.trash/history`）、失败/取消记录一键重试；生成请求会把参考图来源写入 `requestRefs` 供重试复用；历史使用内存索引按文件签名失效，并在追加墓碑/旧 patch 过多时自动压缩 JSONL
+- **历史记录**：结果保存到 `~/.dsh/image-studio/outputs/YYYY-MM/<id>.png`，支持「用于修改」把结果放回原图槽位、复用参数（提示词/模式/画幅/分辨率）、搜索、收藏、删除（图片移入 `.trash/history`）、失败/取消记录一键重试；生成请求会把参考图来源与完整/实际提示词写入历史，重试保留自定义自动要求；历史使用内存索引按文件签名失效，并在追加墓碑/旧 patch 过多时自动压缩 JSONL
 - **角色生成任务**：角色头像 / 全身图 / 表情 / 转面板 / 一致性测试都通过统一后台队列执行，返回 `jobId`，前端轮询显示阶段并支持取消；一致性测试两张图受并发队列限制，全部完成后再写回角色版本
 - **聊天工具**：`image_generate`（支持 `mode / aspect / resolution / style / references / extra_images`，references 支持本地素材与角色库 `{ type: 'role', roleId, refId? }`）+ `image_library`（服饰/发型/姿势/场景/道具及旧人物分类）+ `role_library`；聊天里注册 `image_generate` 出图卡片
 
@@ -158,7 +160,7 @@ npm test                  # node:test，含 mock Ark HTTP 服务
 npm run check             # node --check lib/client.js
 ```
 
-单元/集成测试覆盖（共 85 项）：
+单元/集成测试覆盖（共 88 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -179,6 +181,7 @@ npm run check             # node --check lib/client.js
 - 素材 AI 提取：`/library/extract` 后台任务调用 Provider（透明背景 / 纯色背景、无水印）、结果写入本地素材库、未知类型与缺少 Key 校验
  - 素材库管理：散图自动转文件夹、封面 / 收藏 / 使用记录、跨分类移动与冲突改名、标签 / 收藏 / 排序 / 分页 / facets、HTTP 详情 / 更新 / 使用 / 移动接口
 - 提示词透明化与 AI 辅助：自动要求覆盖 / 清空 / 恢复默认、角色补充要求、角色自动提示词查看与 HTTP 状态；提示词 AI 辅助的状态检测、上下文组装、JSON / 代码块解析、空描述起草、换一版、模型失败与 HTTP 接口
+- 生成前二次确认：workbench / 角色参考图 / 角色一致性 / 素材提取 / 历史重试的预览提示词、确认令牌一次性与类型校验、未确认拒绝、任务记录保留完整与实际提示词、历史记录保留提示词与重试自定义要求
 
 ## 阶段记录
 
@@ -202,6 +205,7 @@ npm run check             # node --check lib/client.js
 - M23：素材创作 AI 提取——新增 `lib/asset-actions.js` 与 `POST /api/image-workbench/library/extract`，后台任务调用当前 Provider 把参考图中的服饰 / 发型 / 姿势 / 场景 / 道具提取为干净素材图（1K、`watermark: false`，可选透明背景 PNG），结果自动写入本地素材库；前端支持整图或框选合并裁切、轮询任务阶段，全局任务中心识别 `asset-extract` 并可跳转素材创作；移除浏览器端本地抠图；新增测试（共 78 项）
  - M24：素材库重构——新增独立「素材库」工作区与网格 / 详情 / 批量操作；`lib/library.js` 扩展散图自动转文件夹、跨分类移动、封面 / 部件编辑、收藏、使用记录与最近使用排序；`queryLibrary` 支持标签 / 收藏筛选、排序、分类计数与标签 facets；新增素材详情 / 收藏更新 / 使用记录 HTTP 接口；支持拖拽图片 / 文件夹导入与点击多选导入；创作页侧栏简化为快速选材；新增 3 项测试（共 81 项）
 - M25：提示词透明化与 AI 辅助——自动要求支持查看 / 修改 / 清空 / 恢复默认；角色生成支持补充要求与查看默认提示词；新增 `lib/prompt-assist.js` 与 `POST /api/image-workbench/prompt/assist`，通过 DSH 默认对话模型生成提示词建议（替换 / 追加 / 换一版 / 空描述起草）；新增 4 项测试（共 85 项）
+- M26：生成前二次确认与任务提示词留存——新增 `lib/confirmations.js` 一次性确认令牌与 `/workbench/generate/preview`、`/roles/:id/generate/preview`、`/roles/:id/consistency/preview`、`/library/extract/preview`、`/history/:id/retry/preview`；所有生成入口先展示实际发送提示词 / 参数 / 参考图，确认后才启动任务；任务中心与历史记录可查看执行提示词，角色一致性结果与重试保留完整提示词；新增 3 项测试（共 88 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

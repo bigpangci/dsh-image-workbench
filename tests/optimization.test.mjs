@@ -178,13 +178,32 @@ test('HTTP role generation returns a queued jobId and completes asynchronously',
     await withServer(async ({ base }) => {
       configureMockProvider(mock.baseUrl)
       const role = createRole({ name: 'HTTP角色', appearance: '银发少女' })
-      const started = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate`, {
+      const preview = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate/preview`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'expression', promptExtra: '背景偏暖白' }),
+      }).then((r) => r.json())
+      assert.equal(preview.ok, true)
+      assert.ok(preview.confirmToken)
+      assert.equal(preview.preview.kind, 'expression')
+      assert.equal(preview.preview.label, '表情')
+      assert.ok(preview.preview.apiPrompt.includes('九宫格'))
+      assert.ok(preview.preview.apiPrompt.includes('角色固定设定'))
+      assert.ok(preview.preview.apiPrompt.includes('补充要求：背景偏暖白'))
+
+      const unconfirmed = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind: 'expression' }),
+      })
+      assert.equal(unconfirmed.status, 409)
+
+      const started = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'expression', promptExtra: '背景偏暖白', confirmToken: preview.confirmToken }),
       }).then((r) => r.json())
       assert.equal(started.ok, true)
       assert.ok(started.jobId)
       assert.equal(started.kind, 'expression')
+      assert.equal(started.prompt, preview.preview.apiPrompt)
       let job = null
       for (let i = 0; i < 100; i++) {
         job = await fetch(`${base}/api/image-workbench/job?id=${encodeURIComponent(started.jobId)}`).then((r) => r.json())
@@ -193,6 +212,9 @@ test('HTTP role generation returns a queued jobId and completes asynchronously',
       }
       assert.equal(job.status, 'done')
       assert.equal(job.kind, 'role-generate')
+      assert.equal(job.apiPrompt, preview.preview.apiPrompt)
+      assert.equal(job.prompts.length, 1)
+      assert.equal(job.prompts[0].fullPrompt, preview.preview.fullPrompt)
       const updated = getRole(role.id)
       assert.equal(updated.refs.length, 1)
       assert.equal(updated.refs[0].label, '表情')
@@ -234,12 +256,27 @@ test('history retry requeues stored requests and rejects legacy refs without sou
       configureMockProvider(mock.baseUrl)
       appendHistory({
         id: 'retry-ok', status: 'failed', mode: 'free', prompt: '重试的猫',
+        requirement: '保留红色外套',
         aspect: '1:1', resolution: '1K', outputFormat: 'png', background: 'opaque',
         watermark: false, refs: [], requestRefs: [], files: [], error: 'old fail',
       })
-      const started = await fetch(`${base}/api/image-workbench/history/retry-ok/retry`, { method: 'POST' }).then((r) => r.json())
+      const preview = await fetch(`${base}/api/image-workbench/history/retry-ok/retry/preview`, { method: 'POST' }).then((r) => r.json())
+      assert.equal(preview.ok, true)
+      assert.ok(preview.confirmToken)
+      assert.equal(preview.sourceId, 'retry-ok')
+      assert.ok(preview.preview.apiPrompt.includes('重试的猫'))
+      assert.ok(preview.preview.apiPrompt.includes('保留红色外套'))
+
+      const unconfirmed = await fetch(`${base}/api/image-workbench/history/retry-ok/retry`, { method: 'POST' })
+      assert.equal(unconfirmed.status, 409)
+
+      const started = await fetch(`${base}/api/image-workbench/history/retry-ok/retry`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmToken: preview.confirmToken }),
+      }).then((r) => r.json())
       assert.equal(started.ok, true)
       assert.ok(started.jobId)
+      assert.equal(started.prompt, preview.preview.apiPrompt)
       let job = null
       for (let i = 0; i < 100; i++) {
         job = await fetch(`${base}/api/image-workbench/job?id=${encodeURIComponent(started.jobId)}`).then((r) => r.json())
@@ -247,8 +284,12 @@ test('history retry requeues stored requests and rejects legacy refs without sou
         await new Promise((resolve) => setTimeout(resolve, 20))
       }
       assert.equal(job.status, 'done')
+      assert.equal(job.apiPrompt, preview.preview.apiPrompt)
+      assert.ok(job.prompts.length === 1)
       const done = readHistory(20).filter((r) => r.prompt === '重试的猫' && r.status === 'done')
       assert.equal(done.length, 1)
+      assert.equal(done[0].requirement, '保留红色外套')
+      assert.equal(done[0].fullPrompt.includes('保留红色外套'), true)
       assert.equal(mock.requests.at(-1).body.prompt.includes('重试的猫'), true)
 
       appendHistory({
@@ -256,7 +297,7 @@ test('history retry requeues stored requests and rejects legacy refs without sou
         refs: [{ index: 0, role: 'base', label: '原图', description: '' }],
         files: [], error: 'fail',
       })
-      const legacy = await fetch(`${base}/api/image-workbench/history/retry-legacy/retry`, { method: 'POST' })
+      const legacy = await fetch(`${base}/api/image-workbench/history/retry-legacy/retry/preview`, { method: 'POST' })
       assert.equal(legacy.status, 409)
       const legacyBody = await legacy.json()
       assert.match(legacyBody.error, /参考图来源/)
