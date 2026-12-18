@@ -100,6 +100,10 @@ function ProjectManagerModal(props) {
       if (r && r.project) { setDraft(projectDraftOf(r.project)); refresh(props.projects, r.project) }
     } catch (e) { setError('删除镜头失败：' + String(e.message || e)) } finally { setBusy('') }
   }
+  const modeLabel = function (id) {
+    const m = FALLBACK_MODES[id]
+    return m ? m.label : (id || 'free')
+  }
   const field = function (key, label, opts) {
     const o = opts || {}
     return h('label', { key: key, className: 'iwb-project-field' }, [
@@ -177,7 +181,7 @@ function ProjectManagerModal(props) {
               h('div', { key: 'main', className: 'iwb-project-shot-main' }, [
                 h('div', { key: 't', className: 'iwb-project-shot-title' }, (i + 1) + '. ' + (shot.title || '未命名镜头')),
                 h('div', { key: 'p', className: 'iwb-project-shot-prompt' }, shot.prompt || shot.description || '（无提示词）'),
-                h('div', { key: 'm', className: 'iwb-project-item-meta' }, [shot.mode || 'free', shot.style || '', shot.aspect || '', shot.status || 'planned', shot.historyId ? '结果 ' + String(shot.historyId).slice(-8) : ''].filter(Boolean).join(' · ')),
+                h('div', { key: 'm', className: 'iwb-project-item-meta' }, [modeLabel(shot.mode || 'free'), shot.style || '', shot.aspect || '', shot.status || 'planned', shot.historyId ? '结果 ' + String(shot.historyId).slice(-8) : ''].filter(Boolean).join(' · ')),
               ]),
               h('div', { key: 'acts', className: 'iwb-project-shot-actions' }, [
                 h('button', {

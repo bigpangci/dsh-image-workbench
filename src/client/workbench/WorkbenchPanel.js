@@ -12,7 +12,7 @@ import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, readStoredRolePlans, removeRoleItemsFromSlots, roleRefToSlotItem, roleSummaryOf, slotsHaveRoleRefs, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
 import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, requestFillChat, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, appBlobCache, cx, galleryBlobCache, isAbortError, prepareReferenceDataUrl, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
-import { ASPECTS, ASPECT_LABELS, CATS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
+import { ASPECTS, ASPECT_LABELS, CATS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS, isSelectableMode } from '../shared/constants.js'
 import { baselineDefaultsForRecord, groupLibraryItems, resultFileExt, roleUsageOfRecord, slotLabel } from '../shared/format.js'
 import { ZoomableImage, galRefDescription } from '../shared/gallery.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
@@ -353,7 +353,9 @@ function WorkbenchPanel(props) {
       const stPrefs = (state && state.preferences) || {}
       const availableAspects = Array.isArray(stOptions.aspects) && stOptions.aspects.length ? stOptions.aspects : ASPECTS
       const availableResolutions = Array.isArray(stOptions.resolutions) && stOptions.resolutions.length ? stOptions.resolutions : RESOLUTIONS
-      const nextMode = hasCtx && typeof ctx.mode === 'string' && FALLBACK_MODES[ctx.mode] ? ctx.mode : 'free'
+      const rawMode = hasCtx && typeof ctx.mode === 'string' ? ctx.mode : ''
+      const legacySheet = rawMode === 'sheet'
+      const nextMode = legacySheet ? 'free' : (hasCtx && isSelectableMode(rawMode) ? rawMode : 'free')
       const def = findModeDef(modes, nextMode)
       const nextPrompt = hasCtx && typeof ctx.prompt === 'string' ? ctx.prompt : (def.prompt || '')
       const nextStyle = hasCtx && typeof ctx.style === 'string' ? ctx.style : (stPrefs.defaultStyle || '')
@@ -366,7 +368,9 @@ function WorkbenchPanel(props) {
       const nextCount = hasCtx && Number(ctx.count) > 0 ? Math.max(1, Math.min(4, Number(ctx.count))) : 1
       const nextTransparent = hasCtx ? ctx.transparent === true : false
       const nextProjectId = hasCtx && typeof ctx.projectId === 'string' ? ctx.projectId : ''
-      const nextRequirement = hasCtx && typeof ctx.requirement === 'string' ? ctx.requirement : ''
+      const nextRequirement = hasCtx && typeof ctx.requirement === 'string' && ctx.requirement
+        ? ctx.requirement
+        : (legacySheet ? (FALLBACK_MODES.sheet.requirement || '') : '')
       const nextRoleIds = hasCtx && Array.isArray(ctx.selectedRoleIds) ? ctx.selectedRoleIds.slice() : []
       const empty = emptySlots()
       const nextSlots = hasCtx && Array.isArray(ctx.refs) && ctx.refs.length
@@ -388,6 +392,9 @@ function WorkbenchPanel(props) {
       setActiveShotId('')
       pendingRoleIdsRef.current = nextRoleIds.length ? nextRoleIds : null
       contextDraftRevRef.current = hasCtx ? Number(ctx.draftRevision) || 0 : 0
+      if (legacySheet) {
+        showToast('旧版「设定图 / 三视图」模式已下线，已切换为自由创作并保留原提示词；角色三视图请到角色库生成转面板', 'info')
+      }
     }
     if (!activeSessionId) {
       apply(null)
@@ -414,7 +421,7 @@ function WorkbenchPanel(props) {
       if (alive) setContextReady(true)
     })
     return function () { alive = false }
-  }, [activeSessionId, state, modes])
+  }, [activeSessionId, state, modes, showToast])
 
   // Agent 通过 workbench_draft_update 修改草稿后，前端轮询当前会话上下文并实时应用。
   useEffect(function () {

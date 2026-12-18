@@ -33,6 +33,12 @@ function HistoryCard(props) {
   const ok = done && path
   const analyzeRef = { type: 'history', historyId: r.id, index: 0, name: r.prompt || r.id, path: path }
   const usageLine = resultUsageText(r)
+  const metaLine = [
+    formatTime(r.updatedAt || r.createdAt),
+    r.model ? ' · ' + r.model : '',
+    r.resolution ? ' · ' + r.resolution : '',
+    r.aspect ? ' · ' + r.aspect : '',
+  ].join('')
   const roleGroups = roleUsageOfRecord(r)
   const roleUsage = roleUsageText(r)
   const review = r.review && typeof r.review === 'object' ? r.review : null
@@ -64,13 +70,8 @@ function HistoryCard(props) {
           onClick: function () { if (onFavorite) onFavorite(r) },
         }, r.favorite ? '★' : '☆'),
       ]),
-      r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error' }, r.error) : null,
-      h('div', { key: 'meta', className: 'iwb-result-meta' }, [
-        formatTime(r.updatedAt || r.createdAt),
-        r.model ? ' · ' + r.model : '',
-        r.resolution ? ' · ' + r.resolution : '',
-        r.aspect ? ' · ' + r.aspect : '',
-      ].join('')),
+      r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error', title: r.error }, r.error) : null,
+      h('div', { key: 'meta', className: 'iwb-result-meta', title: metaLine }, metaLine),
       usageLine ? h('div', { key: 'usage', className: 'iwb-result-usage', title: JSON.stringify(r.meta || {}).slice(0, 500) }, usageLine) : null,
       roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
       review ? h('button', {

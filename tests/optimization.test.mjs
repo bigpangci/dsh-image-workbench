@@ -292,6 +292,22 @@ test('history retry requeues stored requests and rejects legacy refs without sou
       assert.equal(done[0].fullPrompt.includes('保留红色外套'), true)
       assert.equal(mock.requests.at(-1).body.prompt.includes('重试的猫'), true)
 
+      // 旧版 sheet 历史记录仍可预览重试，不被静默改成自由创作。
+      const sheetTmp = saveTempRef({ name: '旧版服装.png', dataUrl: PNG_DATA_URL })
+      appendHistory({
+        id: 'retry-sheet-old', status: 'failed', mode: 'sheet', prompt: '旧版设定图记录',
+        requirement: '正面、侧面、背面，纯色背景',
+        aspect: '2:3', resolution: '1K', outputFormat: 'png', background: 'opaque',
+        watermark: false, refs: [{ index: 0, role: 'outfit', label: '旧版服装', description: '' }],
+        requestRefs: [{ type: 'upload', role: 'outfit', label: '旧版服装', tmpId: sheetTmp.id }],
+        files: [], error: 'old sheet fail',
+      })
+      const sheetPreview = await fetch(`${base}/api/image-workbench/history/retry-sheet-old/retry/preview`, { method: 'POST' }).then((r) => r.json())
+      assert.equal(sheetPreview.ok, true)
+      assert.equal(sheetPreview.preview.mode, 'sheet')
+      assert.ok(sheetPreview.preview.apiPrompt.includes('旧版设定图记录'))
+      assert.ok(sheetPreview.preview.apiPrompt.includes('正面、侧面、背面'))
+
       appendHistory({
         id: 'retry-legacy', status: 'failed', mode: 'edit', prompt: '旧图',
         refs: [{ index: 0, role: 'base', label: '原图', description: '' }],

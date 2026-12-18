@@ -647,7 +647,7 @@ function AddMaterialModal(props) {
       h('input', { key: 'f', ref: inputRef, type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' }, onChange: onPick }),
       files.length ? h('div', { key: 'files', className: 'iwb-lib-add-files' }, files.map(function (file, index) {
         return h('div', { key: fileKeyOf(file) + ':' + index, className: 'iwb-lib-add-file' }, [
-          h('span', { key: 'n', className: 'iwb-asset-name' }, file.name),
+          h('span', { key: 'n', className: 'iwb-asset-name', title: file.name }, file.name),
           h('span', { key: 's', className: 'iwb-asset-tag' }, formatBytes(file.size)),
           h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', disabled: busy, title: '移除文件', onClick: function () { setFiles(function (prev) { return prev.filter(function (_, i) { return i !== index }) }) } }, h(Icon, { name: 'x', size: 12 })),
         ])

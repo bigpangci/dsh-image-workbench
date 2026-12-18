@@ -440,7 +440,7 @@ function AssetWorkspace(props) {
           ? h('div', { key: 'cur', className: 'iwb-source-card' }, [
             h('img', { key: 'im', src: source.dataUrl, alt: source.name || '源图' }),
             h('div', { key: 'm', className: 'iwb-row' }, [
-              h('span', { key: 'n', className: 'iwb-asset-name', style: { flex: 1 } }, source.name || '源图'),
+              h('span', { key: 'n', className: 'iwb-asset-name', style: { flex: 1 }, title: source.name || '源图' }, source.name || '源图'),
               h('button', { key: 'x', type: 'button', className: 'iwb-btn tiny', onClick: function () { resetSource(null, '') } }, '清除'),
             ]),
           ])
@@ -466,7 +466,7 @@ function AssetWorkspace(props) {
             }, [
               h('div', { key: 'th', className: 'iwb-asset-thumb' }, h(Img, { path: historyImagePath(r.id, 0), alt: r.prompt || '' })),
               h('div', { key: 'm', className: 'iwb-asset-meta' }, [
-                h('div', { key: 'n', className: 'iwb-asset-name' }, r.prompt || '生成结果'),
+                h('div', { key: 'n', className: 'iwb-asset-name', title: r.prompt || '生成结果' }, r.prompt || '生成结果'),
                 h('div', { key: 't', className: 'iwb-asset-tag' }, formatTime(r.updatedAt || r.createdAt)),
               ]),
             ])

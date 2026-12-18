@@ -84,7 +84,7 @@ function renderWorkbenchTopbar(v) {
               onClick: function () { setShowConfig(true) },
             }, [
               h('span', { key: 'dot', className: cx('iwb-status-dot', hasKey ? 'ok' : 'bad') }),
-              h('span', { key: 't', className: 'iwb-status-provider' }, providerLabel),
+              h('span', { key: 't', className: 'iwb-status-provider', title: providerLabel }, providerLabel),
               h('span', { key: 'k', className: hasKey ? 'iwb-key-ok' : 'iwb-key-bad' }, hasKey ? '已连接' : '未配置'),
               h('span', { key: 'g', className: 'iwb-status-gear' }, h(Icon, { name: 'gear', size: 13 })),
             ]),

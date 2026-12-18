@@ -1,6 +1,6 @@
 // 工作台 AI 评图与参考图理解控制器：从 WorkbenchPanel 拆出的闭包工厂。
 import { apiGet, apiPost } from '../shared/api.js'
-import { FALLBACK_MODES, SLOT_ORDER } from '../shared/constants.js'
+import { SLOT_ORDER, isSelectableMode } from '../shared/constants.js'
 import { roleUsageOfRecord } from '../shared/format.js'
 
 export function createWorkbenchReview(ctx) {
@@ -166,11 +166,17 @@ export function createWorkbenchReview(ctx) {
 
   function applyRefAnalysisSettings(analysis) {
     if (!analysis) return
-    if (analysis.suggestedMode && FALLBACK_MODES[analysis.suggestedMode]) switchMode(analysis.suggestedMode)
+    const legacySheet = analysis.suggestedMode === 'sheet'
+    if (analysis.suggestedMode && !legacySheet && isSelectableMode(analysis.suggestedMode)) switchMode(analysis.suggestedMode)
     if (analysis.suggestedStyle) setStyle(analysis.suggestedStyle)
     if (analysis.suggestedSlot && SLOT_ORDER.indexOf(analysis.suggestedSlot) >= 0) setTargetSlot(analysis.suggestedSlot)
     setRefAnalyzeState(null)
-    showToast('已应用参考图建议的模式 / 画风 / 槽位', 'success')
+    showToast(
+      legacySheet
+        ? '旧版设定图模式已下线，已应用画风 / 槽位建议；角色三视图请到角色库生成转面板'
+        : '已应用参考图建议的模式 / 画风 / 槽位',
+      'success',
+    )
   }
 
   async function saveRefAnalysisAsset(saveAs) {

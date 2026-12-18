@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CATS, SLOT_ORDER } from '../src/client/shared/constants.js'
+import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PRESETS, isSelectableMode } from '../src/client/shared/constants.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { emptyProjectDraft, projectDraftOf, projectPayloadOf } from '../src/client/shared/project-model.js'
@@ -16,6 +16,15 @@ import {
   smartRoleRefsClient,
   sortedRoleRefsClient,
 } from '../src/client/roles/role-model.js'
+
+test('client mode order hides legacy sheet mode and renames the white-background style preset', () => {
+  assert.deepEqual(MODE_ORDER, ['free', 'edit', 'wardrobe', 'character', 'pose'])
+  assert.equal(isSelectableMode('sheet'), false)
+  assert.equal(isSelectableMode('free'), true)
+  assert.equal(isSelectableMode('style'), true)
+  const preset = STYLE_PRESETS.find((x) => x.value === 'sheet')
+  assert.equal(preset.label, '白底全身展示')
+})
 
 test('slot helpers create independent slots, flatten active mode refs and normalize payload fields', () => {
   const empty = emptySlots()

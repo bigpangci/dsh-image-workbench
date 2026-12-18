@@ -13,7 +13,7 @@ import {
 } from '../lib/creative-tools.js'
 import { analyzeReference, saveReferenceAsAsset, __test as referenceTest } from '../lib/reference-assist.js'
 import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
-import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot } from '../lib/projects.js'
+import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects } from '../lib/projects.js'
 import { planGeneration } from '../lib/engine.js'
 import { refinePrompt } from '../lib/prompt-assist.js'
 import { appendHistory, findHistory } from '../lib/history.js'
@@ -144,7 +144,30 @@ test('Agent workbench draft updates keep revision and frontend sync does not clo
     const second = updateWorkbenchDraft({ prompt: 'Agent 再改一次' }, 'sess-ctx')
     assert.equal(second.draftRevision, after.draftRevision + 1)
     assert.throws(() => workbenchDraftUpdateTool({ mode: 'bad-mode' }, 'sess-ctx'), (e) => e.status === 400)
+    assert.throws(() => workbenchDraftUpdateTool({ mode: 'sheet' }, 'sess-ctx'), (e) => e.status === 400)
     assert.throws(() => workbenchDraftUpdateTool({ count: 9 }, 'sess-ctx'), (e) => e.status === 400)
+  } finally { cleanupRoot(dir) }
+})
+
+test('legacy sheet project shots remain readable and map to free on apply; new sheet shots are rejected', () => {
+  const dir = makeTempRoot()
+  try {
+    __resetContextForTest()
+    importProjects([{
+      id: 'proj-legacy-sheet', name: '旧版项目',
+      shots: [{ id: 'shot-sheet', title: '旧三视图', prompt: '旧版三视图提示词', mode: 'sheet' }],
+    }])
+    const project = getProject('proj-legacy-sheet')
+    assert.equal(project.shots[0].mode, 'sheet')
+    const applied = storyboardManageTool({ action: 'apply_shot', projectId: project.id, shotId: 'shot-sheet' }, 'sess-legacy-sheet')
+    assert.equal(applied.ok, true)
+    assert.equal(applied.legacyModeMapped, true)
+    assert.equal(applied.draft.draft.mode, 'free')
+    assert.match(applied.draft.draft.requirement, /三视图/)
+    assert.throws(() => addShots(project.id, [{ title: '新镜头', prompt: 'x', mode: 'sheet' }]), (e) => e.status === 400 && /已下线/.test(e.message))
+    const attached = updateShot(project.id, 'shot-sheet', { historyId: 'h1', status: 'done' })
+    assert.equal(attached.shot.mode, 'sheet')
+    assert.throws(() => updateShot(project.id, 'shot-sheet', { mode: 'sheet' }), (e) => e.status === 400 && /已下线/.test(e.message))
   } finally { cleanupRoot(dir) }
 })
 
@@ -208,6 +231,8 @@ test('reference analysis and direct save to library work for uploaded / data URL
 
     const bad = referenceTest.normalizeReferenceAnalysis({ suggestedMode: 'nope', suggestedStyle: 'nope', suggestedSlot: 'nope', saveAs: { category: 'unknown' } })
     assert.equal(bad.suggestedMode, 'free')
+    const legacySheet = referenceTest.normalizeReferenceAnalysis({ suggestedMode: 'sheet' })
+    assert.equal(legacySheet.suggestedMode, 'free')
     assert.equal(bad.suggestedStyle, '')
     assert.equal(bad.suggestedSlot, 'extra')
     assert.equal(bad.saveAs, null)

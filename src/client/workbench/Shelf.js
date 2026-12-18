@@ -233,7 +233,7 @@ function Shelf(props) {
             ? h(Img, { path: thumbPath, alt: e.name })
             : h('span', { key: 'init' }, String(e.name || '角').slice(0, 1))),
           h('div', { key: 'meta', className: 'iwb-asset-meta' }, [
-            h('div', { key: 'n', className: 'iwb-asset-name' }, e.name),
+            h('div', { key: 'n', className: 'iwb-asset-name', title: e.name }, e.name),
             h('div', { key: 't', className: 'iwb-asset-tag' }, kindLabel + (e.tags && e.tags.length ? ' · ' + e.tags.slice(0, 2).join(' / ') : '')),
           ]),
         ])
@@ -300,7 +300,7 @@ function Shelf(props) {
               }, [
                 h('div', { key: 'thumb', className: 'iwb-asset-thumb' }, h(GalleryThumb, { path: galThumbPath(it), alt: it.title || '' })),
                 h('div', { key: 'meta', className: 'iwb-asset-meta' }, [
-                  h('div', { key: 'n', className: 'iwb-asset-name' }, it.title || it.id),
+                  h('div', { key: 'n', className: 'iwb-asset-name', title: it.title || it.id }, it.title || it.id),
                   h('div', { key: 't', className: 'iwb-asset-tag' }, [it.cat, it.cat2, angle].filter(Boolean).join(' · ') || it.lib),
                   galPickKey === key ? h('div', { key: 'p', className: 'iwb-asset-tag' }, '加入中…') : null,
                 ]),
@@ -332,7 +332,7 @@ function Shelf(props) {
     h('div', { key: 'head', className: 'iwb-side-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', className: 'iwb-side-title' }, '素材库'),
-        h('div', { key: 'b', className: 'iwb-side-sub' }, shelfSub),
+        h('div', { key: 'b', className: 'iwb-side-sub', title: shelfSub }, shelfSub),
       ]),
       h('div', { key: 'head-actions', className: 'iwb-side-head-actions' }, [
         h('button', {

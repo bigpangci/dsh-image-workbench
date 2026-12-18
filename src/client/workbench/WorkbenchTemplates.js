@@ -1,13 +1,14 @@
 // 工作台提示词模板操作：从 WorkbenchPanel 拆出的闭包工厂。
 import { apiDelete, apiPost } from '../shared/api.js'
-import { FALLBACK_MODES } from '../shared/constants.js'
+import { isSelectableMode } from '../shared/constants.js'
 
 export function createWorkbenchTemplates(ctx) {
   const { aspect, aspects, effectiveMode, prompt, resolution, resolutions, setAspect, setDrafts, setEditKind, setMode, setPrompt, setResolution, setStyle, setTemplateDraft, setTemplates, setWorkspace, showToast, style } = ctx
   function applyTemplate(tpl) {
     if (!tpl) return
     const rawMode = tpl.mode === 'style' ? 'style' : (tpl.mode || 'free')
-    const nextMode = rawMode === 'style' ? 'edit' : (FALLBACK_MODES[rawMode] ? rawMode : 'free')
+    const legacySheet = rawMode === 'sheet'
+    const nextMode = rawMode === 'style' ? 'edit' : (isSelectableMode(rawMode) && !legacySheet ? rawMode : 'free')
     setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
     setEditKind(rawMode === 'style' ? 'style' : 'edit')
     setMode(nextMode)
@@ -16,7 +17,12 @@ export function createWorkbenchTemplates(ctx) {
     if (tpl.aspect && aspects.indexOf(tpl.aspect) >= 0) setAspect(tpl.aspect)
     if (tpl.resolution && resolutions.indexOf(tpl.resolution) >= 0) setResolution(tpl.resolution)
     setWorkspace('create')
-    showToast('已应用模板「' + (tpl.name || '未命名模板') + '」', 'success')
+    showToast(
+      legacySheet
+        ? '旧版「设定图 / 三视图」模式已下线，已按自由创作应用模板「' + (tpl.name || '未命名模板') + '」'
+        : '已应用模板「' + (tpl.name || '未命名模板') + '」',
+      'success',
+    )
   }
 
   function openSaveTemplate() {

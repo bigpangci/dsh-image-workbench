@@ -114,6 +114,7 @@ test('normalizeToolArgs preserves multi-role refIds, roleMain and description', 
   assert.equal(normalized.refs[0].description, '保持银发')
   assert.equal(normalized.refs[0].role, 'character')
   assert.equal(normalized.refs[1].type, 'library')
+  assert.throws(() => __test.normalizeToolArgs({ prompt: '旧版设定图', mode: 'sheet' }), (e) => e.status === 400)
 })
 
 test('role reference type updates work over HTTP', async () => {

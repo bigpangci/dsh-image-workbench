@@ -1,7 +1,7 @@
 // 工作台历史结果复用、收藏、删除与重试动作：从 WorkbenchPanel 拆出的闭包工厂。
 import { sessionJobKey } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, apiDelete, apiPost, taskStore, writeStoredJob } from '../shared/api.js'
-import { FALLBACK_MODES } from '../shared/constants.js'
+import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 import { historyImagePath } from '../shared/paths.js'
 
 export function createWorkbenchHistoryActions(ctx) {
@@ -63,7 +63,8 @@ export function createWorkbenchHistoryActions(ctx) {
   function reuseParams(record) {
     if (!record) return
     const rawMode = record.mode === 'style' ? 'style' : (record.mode || 'free')
-    const nextMode = rawMode === 'style' ? 'edit' : (FALLBACK_MODES[rawMode] ? rawMode : 'free')
+    const legacySheet = rawMode === 'sheet'
+    const nextMode = rawMode === 'style' ? 'edit' : (isSelectableMode(rawMode) && !legacySheet ? rawMode : 'free')
     setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
     setEditKind(rawMode === 'style' ? 'style' : 'edit')
     setMode(nextMode)
@@ -71,15 +72,22 @@ export function createWorkbenchHistoryActions(ctx) {
     setStyle(record.style || '')
     setRequirementEdits(function (prev) {
       const next = Object.assign({}, prev)
-      if (record.requirement !== undefined) next[rawMode] = record.requirement || ''
-      else delete next[rawMode]
+      const reqKey = rawMode === 'style' ? 'style' : nextMode
+      if (record.requirement !== undefined) next[reqKey] = record.requirement || (legacySheet ? (FALLBACK_MODES.sheet.requirement || '') : '')
+      else if (legacySheet) next[reqKey] = FALLBACK_MODES.sheet.requirement || ''
+      else delete next[reqKey]
       return next
     })
     if (record.aspect && aspects.indexOf(record.aspect) >= 0) setAspect(record.aspect)
     if (record.resolution && resolutions.indexOf(record.resolution) >= 0) setResolution(record.resolution)
     setTransparent(record.background === 'transparent' && options.supportsTransparent !== false)
     setWorkspace('create')
-    showToast(record.refs && record.refs.length ? '已复用参数；参考图需要重新选择' : '已复用提示词与参数', 'success')
+    showToast(
+      legacySheet
+        ? '旧版「设定图 / 三视图」模式已下线，已按自由创作复用提示词与参数'
+        : (record.refs && record.refs.length ? '已复用参数；参考图需要重新选择' : '已复用提示词与参数'),
+      'success',
+    )
   }
 
   async function retryHistoryRecord(record, overridePrompt) {

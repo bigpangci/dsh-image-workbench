@@ -474,7 +474,7 @@ function AssetLibraryWorkspace(props) {
       : h(React.Fragment, null, [
         h('div', { key: 'head', className: 'iwb-section-head iwb-lib-detail-head' }, [
           h('div', { key: 'l', style: { minWidth: 0 } }, [
-            h('div', { key: 'a', className: 'iwb-section-title', style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, detail.name),
+            h('div', { key: 'a', className: 'iwb-section-title', style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }, title: detail.name }, detail.name),
             h('div', { key: 'b', className: 'iwb-section-sub' }, (CAT_LABELS[detail.category] || detail.category) + (LIB_ASSET_TYPES[detail.assetType] && LIB_ASSET_TYPES[detail.assetType] !== (CAT_LABELS[detail.category] || detail.category) ? ' · ' + LIB_ASSET_TYPES[detail.assetType] : '') + ' · ' + (detail.kind === 'file' ? '散图' : '文件夹素材')),
           ]),
           h('div', { key: 'r', className: 'iwb-row' }, [

@@ -1,6 +1,6 @@
 // 工作台角色槽位 / 模式切换控制器：从 WorkbenchPanel 拆出的闭包工厂。
 import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, removeRoleItemsFromSlots, roleRefToSlotItem, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
-import { FALLBACK_MODES, SLOT_ORDER } from '../shared/constants.js'
+import { FALLBACK_MODES, SLOT_ORDER, isSelectableMode } from '../shared/constants.js'
 import { activeRefsOf } from '../shared/slots.js'
 import { draftChangeTouchesRefs, draftChangeTouchesRoles, slotsFromContextRefs } from './AgentDraftRefs.js'
 
@@ -85,15 +85,18 @@ export function createWorkbenchRoleSlots(ctx) {
     if (!ctx || typeof ctx !== 'object') return
     const o = opts || {}
     const change = ctx.draftChange && typeof ctx.draftChange === 'object' ? ctx.draftChange : null
-    const nextMode = ctx.mode && FALLBACK_MODES[ctx.mode] ? ctx.mode : effectiveMode
-    if (nextMode !== effectiveMode) {
+    const rawCtxMode = typeof ctx.mode === 'string' ? ctx.mode : ''
+    const legacySheet = rawCtxMode === 'sheet'
+    const nextMode = legacySheet ? 'free' : (rawCtxMode && isSelectableMode(rawCtxMode) ? rawCtxMode : effectiveMode)
+    if (nextMode !== effectiveMode || legacySheet) {
       setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
       setEditKind('edit')
       setMode(nextMode)
     }
     if (typeof ctx.prompt === 'string') setPrompt(ctx.prompt)
     if (typeof ctx.requirement === 'string') {
-      setRequirementEdits(function (prev) { return Object.assign({}, prev, { [nextMode]: ctx.requirement }) })
+      const nextReq = ctx.requirement || (legacySheet ? (FALLBACK_MODES.sheet.requirement || '') : '')
+      setRequirementEdits(function (prev) { return Object.assign({}, prev, { [nextMode]: nextReq }) })
     }
     if (typeof ctx.style === 'string') setStyle(ctx.style)
     if (ctx.aspect && aspects.indexOf(ctx.aspect) >= 0) setAspect(ctx.aspect)
@@ -127,7 +130,8 @@ export function createWorkbenchRoleSlots(ctx) {
     if (!o.silent) {
       const summary = change && change.summary ? change.summary : '草稿已更新'
       const conflictCount = change && Array.isArray(change.conflicts) ? change.conflicts.length : 0
-      showToast('DSH Agent 已更新工作台草稿：' + summary + (conflictCount ? '（' + conflictCount + ' 条冲突提示）' : ''), conflictCount ? 'info' : 'info')
+      const legacyNote = legacySheet ? '；旧版设定图模式已下线，已切换为自由创作并保留原提示词' : ''
+      showToast('DSH Agent 已更新工作台草稿：' + summary + (conflictCount ? '（' + conflictCount + ' 条冲突提示）' : '') + legacyNote, conflictCount ? 'info' : 'info')
     }
   }
 

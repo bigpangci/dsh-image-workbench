@@ -49,6 +49,7 @@ const ICONS = {
   expand: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>',
   send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"/><path d="M8 9h8M8 13h5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.2a2.6 2.6 0 1 1 4.3 1.9c-.8.6-1.7 1.1-1.7 2.2"/><circle cx="12" cy="17.2" r=".9" fill="currentColor" stroke="none"/>',
 }
 
 function Icon(props) {
@@ -212,4 +213,142 @@ function useGenerateConfirm() {
   return { request: request, busy: busy, error: error, open: open, cancel: cancel, confirm: confirm }
 }
 
-export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, useStableCallback, useDialogA11y, useGenerateConfirm }
+function HelpTip(props) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState(null)
+  const [tipId] = useState(function () { return 'iwb-help-' + Math.random().toString(36).slice(2, 9) })
+  const btnRef = useRef(null)
+  const bubbleRef = useRef(null)
+  const closeTimerRef = useRef(null)
+  const pinnedRef = useRef(false)
+
+  const clearCloseTimer = useCallback(function () {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  const measure = useCallback(function () {
+    const el = btnRef.current
+    if (!el || typeof window === 'undefined') return null
+    const r = el.getBoundingClientRect()
+    const width = Math.min(320, Math.max(200, window.innerWidth - 24))
+    const left = Math.min(Math.max(12, r.left - 12), Math.max(12, window.innerWidth - width - 12))
+    const spaceBelow = window.innerHeight - r.bottom
+    const placeAbove = spaceBelow < 200 && r.top > spaceBelow
+    return {
+      width: width,
+      left: Math.round(left),
+      top: placeAbove ? null : Math.round(r.bottom + 8),
+      bottom: placeAbove ? Math.round(window.innerHeight - r.top + 8) : null,
+    }
+  }, [])
+
+  const show = useCallback(function () {
+    clearCloseTimer()
+    const next = measure()
+    if (next) setPos(next)
+    setOpen(true)
+  }, [clearCloseTimer, measure])
+
+  const hide = useCallback(function () {
+    clearCloseTimer()
+    pinnedRef.current = false
+    setOpen(false)
+  }, [clearCloseTimer])
+
+  const scheduleHide = useCallback(function () {
+    if (pinnedRef.current) return
+    clearCloseTimer()
+    closeTimerRef.current = setTimeout(function () {
+      if (!pinnedRef.current) setOpen(false)
+    }, 160)
+  }, [clearCloseTimer])
+
+  useEffect(function () {
+    return function () { clearCloseTimer() }
+  }, [clearCloseTimer])
+
+  useEffect(function () {
+    if (!open) return undefined
+    const bubble = bubbleRef.current
+    if (bubble && typeof bubble.showPopover === 'function') {
+      try { bubble.showPopover() } catch (e) { /* ignore */ }
+    }
+    function reposition() {
+      const next = measure()
+      if (next) setPos(next)
+    }
+    function onDocDown(ev) {
+      const target = ev.target
+      if (btnRef.current && btnRef.current.contains(target)) return
+      if (bubbleRef.current && bubbleRef.current.contains(target)) return
+      pinnedRef.current = false
+      setOpen(false)
+    }
+    function onKeyDown(ev) {
+      if (ev.key !== 'Escape') return
+      pinnedRef.current = false
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onDocDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
+    return function () {
+      document.removeEventListener('mousedown', onDocDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
+      const node = bubbleRef.current
+      if (node && typeof node.hidePopover === 'function') {
+        try { if (node.matches(':popover-open')) node.hidePopover() } catch (e) { /* ignore */ }
+      }
+    }
+  }, [open, measure])
+
+  const lines = Array.isArray(props.body) ? props.body : (props.body ? [props.body] : [])
+  const label = props.label || (props.title ? '查看「' + props.title + '」说明' : '查看说明')
+  return h('span', { className: cx('iwb-help-wrap', props.className) }, [
+    h('button', {
+      key: 'btn', ref: btnRef, type: 'button',
+      className: cx('iwb-help-btn', open && 'open'),
+      'aria-label': label,
+      'aria-expanded': open ? 'true' : 'false',
+      'aria-describedby': open ? tipId : undefined,
+      onMouseEnter: function () { show() },
+      onMouseLeave: function () { scheduleHide() },
+      onFocus: function () { show() },
+      onBlur: function () { scheduleHide() },
+      onMouseDown: function (ev) { ev.stopPropagation() },
+      onClick: function (ev) {
+        ev.preventDefault()
+        ev.stopPropagation()
+        if (pinnedRef.current) hide()
+        else {
+          pinnedRef.current = true
+          show()
+        }
+      },
+    }, h(Icon, { name: 'help', size: 13 })),
+    open ? h('div', {
+      key: 'bubble', id: tipId, ref: bubbleRef,
+      role: 'tooltip', popover: 'manual',
+      className: 'iwb-help-bubble',
+      style: pos ? Object.assign({
+        left: pos.left + 'px',
+        width: pos.width + 'px',
+      }, pos.top != null ? { top: pos.top + 'px' } : { bottom: pos.bottom + 'px' }) : undefined,
+      onMouseEnter: function () { clearCloseTimer() },
+      onMouseLeave: function () { scheduleHide() },
+    }, [
+      props.title ? h('div', { key: 't', className: 'iwb-help-title' }, props.title) : null,
+      lines.length ? h('div', { key: 'b', className: 'iwb-help-body' }, lines.map(function (line, i) {
+        return h('p', { key: i }, line)
+      })) : null,
+    ]) : null,
+  ])
+}
+
+export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, HelpTip, useStableCallback, useDialogA11y, useGenerateConfirm }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildPrompts, flattenRefs, validateMode } from '../lib/prompt.js'
+import { MODE_ORDER, buildPrompts, flattenRefs, isSelectableMode, validateMode } from '../lib/prompt.js'
 
 test('validateMode enforces required and requiredAny slots', () => {
   const edit = validateMode('edit', { base: [] })
@@ -12,8 +12,13 @@ test('validateMode enforces required and requiredAny slots', () => {
   assert.equal(wardrobe.ok, false)
   assert.ok(wardrobe.errors.some((e) => e.includes('服饰')))
 
+  // 旧版设定图模式仍可校验以支持旧历史重试，但不再属于新入口可选模式。
   const sheet = validateMode('sheet', { character: [{ label: 'x' }] })
   assert.equal(sheet.ok, true)
+  assert.equal(MODE_ORDER.includes('sheet'), false)
+  assert.equal(isSelectableMode('sheet'), false)
+  assert.equal(isSelectableMode('free'), true)
+  assert.equal(isSelectableMode('style'), true)
 
   const free = validateMode('free', {})
   assert.equal(free.ok, true)

@@ -25,11 +25,16 @@ const FALLBACK_MODES = {
   wardrobe: { id: 'wardrobe', label: '换装', icon: 'shirt', goal: '保持人物长相、姿势与构图，只替换服装', slots: ['base', 'character', 'outfit', 'scene', 'extra'], required: ['base', 'outfit'], promptLabel: '换装要求', prompt: '保持人物长相、姿势、镜头和背景不变，把衣服换成参考图中的服饰，注意服装材质与褶皱自然', button: '换装生成', showStyles: false },
   character: { id: 'character', label: '角色出演', icon: 'user', goal: '固定角色长相与设定，让角色进入新的场景与姿势', slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: ['character'], promptLabel: '画面描述', prompt: '让角色出现在新的场景中，保持角色长相、发型和标志性特征一致，动作自然放松', button: '角色生成', showStyles: true },
   pose: { id: 'pose', label: '姿势复刻', icon: 'pose', goal: '复刻参考图中的动作、构图和镜头，人物与服装按你的设定', slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: ['pose'], promptLabel: '画面描述', prompt: '保持人物长相和服装设定，按姿势参考图中的动作与镜头构图重新绘制，场景氛围保持一致', button: '姿势生成', showStyles: true },
-  sheet: { id: 'sheet', label: '设定图 / 三视图', icon: 'layers', goal: '角色 / 服饰 / 道具 / 场景任选一个，生成标准三视图或设定稿', slots: ['character', 'outfit', 'prop', 'scene', 'extra'], requiredAny: ['character', 'outfit', 'prop', 'scene'], promptLabel: '设定图 / 三视图要求', prompt: '生成标准三视图设定图：正面、侧面、背面，中性展示姿态，纯色背景，比例一致，不添加无关场景元素', button: '生成设定图', showStyles: true },
+  // 旧版设定图模式：仅保留给旧历史 / 旧项目 / 旧模板做显式兼容，不出现在模式栏或新入口。
+  sheet: { id: 'sheet', label: '设定图 / 三视图（旧版）', icon: 'layers', goal: '旧版兼容：生成标准三视图或设定稿', slots: ['character', 'outfit', 'prop', 'scene', 'extra'], requiredAny: ['character', 'outfit', 'prop', 'scene'], promptLabel: '设定图 / 三视图要求', prompt: '生成标准三视图设定图：正面、侧面、背面，中性展示姿态，纯色背景，比例一致，不添加无关场景元素', button: '生成设定图', showStyles: true },
   style: { id: 'style', label: '风格重绘', icon: 'palette', goal: '保持原图主体与构图，只把画面转换成新的画风', slots: ['base', 'character', 'extra'], required: ['base'], promptLabel: '重绘要求', prompt: '保持原图主体、姿势、构图和场景布局不变，只转换画风、笔触与色彩质感，不要增删主要元素', button: '风格重绘', showStyles: true },
 }
 
-const MODE_ORDER = ['free', 'edit', 'wardrobe', 'character', 'pose', 'sheet']
+const MODE_ORDER = ['free', 'edit', 'wardrobe', 'character', 'pose']
+
+function isSelectableMode(id) {
+  return id === 'style' || MODE_ORDER.indexOf(id) >= 0
+}
 
 const ASPECTS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9']
 
@@ -56,7 +61,7 @@ const STYLE_PRESETS = [
   { value: 'cyber', label: '赛博朋克霓虹', prompt: '赛博朋克风格，霓虹灯光，夜景', group: 'stylized' },
   { value: 'dark', label: '暗黑奇幻', prompt: '暗黑奇幻概念艺术，戏剧性光影，厚重氛围，史诗感', group: 'stylized' },
   { value: 'y2k', label: 'Y2K 复古', prompt: 'Y2K 千禧复古风格，高饱和糖果色，金属与光泽质感', group: 'stylized' },
-  { value: 'sheet', label: '角色设定图（白底）', prompt: '角色设定图，纯白背景，全身展示', group: 'utility' },
+  { value: 'sheet', label: '白底全身展示', prompt: '纯白背景，全身展示，无文字无水印', group: 'utility' },
 ]
 
 const CATS = ['outfits', 'scenes', 'props', 'hairs', 'poses']
@@ -84,4 +89,4 @@ const ROLE_REF_ROLE_OPTIONS = ['封面', '脸部', '头像', '全身', '三视�
 
 const JOB_KIND_LABELS = { generate: '图片生成', 'tool-generate': '对话生图', 'batch-generate': '批量生成', 'role-generate': '角色参考图', 'role-consistency': '角色一致性测试', 'asset-extract': '素材提取', 'image-review': 'AI 批量评图', task: '后台任务' }
 
-export { API, MAX_REFS, IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND, SLOT_DEFS, SLOT_ORDER, FALLBACK_MODES, MODE_ORDER, ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS, CATS, CAT_LABELS, ASSET_TYPES, LIB_ASSET_TYPES, LIB_SORT_OPTIONS, LIB_PAGE_SIZE, ASSET_SAVE_CATEGORIES, ROLE_REF_ROLE_OPTIONS, JOB_KIND_LABELS }
+export { API, MAX_REFS, IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND, SLOT_DEFS, SLOT_ORDER, FALLBACK_MODES, MODE_ORDER, isSelectableMode, ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS, CATS, CAT_LABELS, ASSET_TYPES, LIB_ASSET_TYPES, LIB_SORT_OPTIONS, LIB_PAGE_SIZE, ASSET_SAVE_CATEGORIES, ROLE_REF_ROLE_OPTIONS, JOB_KIND_LABELS }
