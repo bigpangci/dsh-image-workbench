@@ -2,7 +2,7 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.20.0`：完成 M0–M25（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写）。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.20.1`：完成 M0–M29（M24 重构素材管理为独立「素材库」工作区；M25 新增自动要求编辑、角色提示词透明化与基于 DSH 对话模型的提示词 AI 优化 / 帮写；M29 工作台上下文按 DSH 会话隔离）。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
@@ -166,7 +166,7 @@ npm test                  # node:test，含 mock Ark HTTP 服务
 npm run check             # node --check lib/client.js
 ```
 
-单元/集成测试覆盖（共 98 项）：
+单元/集成测试覆盖（共 99 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -217,6 +217,7 @@ npm run check             # node --check lib/client.js
 - M26：生成前二次确认与任务提示词留存——新增 `lib/confirmations.js` 一次性确认令牌与 `/workbench/generate/preview`、`/roles/:id/generate/preview`、`/roles/:id/consistency/preview`、`/library/extract/preview`、`/history/:id/retry/preview`；所有生成入口先展示实际发送提示词 / 参数 / 参考图，确认后才启动任务；任务中心与历史记录可查看执行提示词，角色一致性结果与重试保留完整提示词；新增 3 项测试（共 88 项）
 - M27：任务持久化与 Agent 确认——新增 `lib/tasks.js` 持久任务日志（最近 200 条、中断恢复），任务中心与 `/jobs` / `/job` 合并历史任务；确认令牌改为保存轻量引用并在确认时重建校验提示词/模型；新增 `image_generate` 的 `agentConfirmBeforeGenerate` 两阶段确认策略与对话任务记录；新增 5 项测试（共 93 项）
 - M28：Agent 写操作与一致性工作流——新增 `role_manage` / `asset_manage` / `image_batch_generate` / `workbench_context` 与工作台上下文同步；「带入对话」优先走 DSH 原生草案与附件接口；角色一致性支持自定义场景、逐张评分/问题标签/建议、版本记录与合并重跑；完整备份包含任务记录；新增 5 项测试（共 98 项）
+- M29：工作台上下文按会话隔离——HTTP `/context` 读写支持 `sessionId`，`workbench_context` 按当前 Agent 会话读取上下文；前端同步附带当前会话 ID 并在切换会话时刷新；新增 1 项测试（共 99 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权
