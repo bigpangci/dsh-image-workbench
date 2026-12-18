@@ -98,6 +98,32 @@ test('workbench context syncs through HTTP and workbench_context tool', async ()
   }
 })
 
+test('workbench context is isolated per DSH session', async () => {
+  await withServer(async ({ base }) => {
+    const post = (sessionId, prompt) => fetch(`${base}/api/image-workbench/context`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, workspace: 'create', mode: 'generate', prompt, aspect: '1:1', resolution: '2K', count: 1 }),
+    }).then((r) => r.json())
+    const a = await post('session-a', 'A 会话的提示词')
+    const b = await post('session-b', 'B 会话的提示词')
+    assert.equal(a.sessionId, 'session-a')
+    assert.equal(b.sessionId, 'session-b')
+    const gotA = await fetch(`${base}/api/image-workbench/context?session=session-a`).then((r) => r.json())
+    const gotB = await fetch(`${base}/api/image-workbench/context?session=session-b`).then((r) => r.json())
+    assert.equal(gotA.context.prompt, 'A 会话的提示词')
+    assert.equal(gotB.context.prompt, 'B 会话的提示词')
+  })
+  await withPluginTools(async ({ tool }) => {
+    const contextTool = tool('workbench_context')
+    const textA = await contextTool.execute({}, { agent: { id: 'session-a' } })
+    const textB = await contextTool.execute({}, { agent: { id: 'session-b' } })
+    assert.match(textA, /A 会话的提示词/)
+    assert.doesNotMatch(textA, /B 会话的提示词/)
+    assert.match(textB, /B 会话的提示词/)
+    assert.doesNotMatch(textB, /A 会话的提示词/)
+  })
+})
+
 test('agent role, asset, and batch tools operate end to end', async () => {
   await withMock(async ({ mock }) => {
     await withPluginTools(async ({ tool }) => {
