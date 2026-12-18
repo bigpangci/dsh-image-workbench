@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { PNG_1X1, cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
   addRoleRef, createRole, deleteRole, getRole, getRoleVersion, listRoleSummaries, listRoleTrash, listRoles, pickRoleRefsForMode, removeRoleRef,
-  restoreRole, roleLibraryText, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole, updateRoleRef, updateRoleRefs,
+  restoreRole, roleLibraryText, rolePromptIdentity, rolePromptPreview, roleRefDescription, roleRefFile, roleRefUseHint, rollbackRole, setFavorite, setPrimaryRef, updateRole, updateRoleRef, updateRoleRefs,
 } from '../lib/roles.js'
 import { saveEntry } from '../lib/library.js'
 import { resolveRef } from '../lib/refs.js'
@@ -72,6 +72,41 @@ test('role lifecycle: create, update versions, refs, rollback, favorite, delete'
     assert.equal(deleteRole(created.id).ok, true)
     assert.equal(getRole(created.id), null)
     assert.equal(listRoles().some((r) => r.id === created.id), false)
+  } finally { cleanupRoot(dir) }
+})
+
+test('role locks, prompt preview, dead legacy fields and outfit safety', () => {
+  const dir = makeTempRoot()
+  try {
+    const outfit = saveEntry({ category: 'outfits', name: '学院制服', description: '深蓝水手服', images: [{ name: 'a', dataUrl }] })
+    const role = createRole({
+      name: '设定角色', appearance: '银发红瞳的少女', face: '鹅蛋脸', hair: '银白长发',
+      defaultOutfitId: outfit.id, hairVariants: '双马尾 / 长发', situational: '雨天穿雨衣',
+    })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    const identity = rolePromptIdentity(getRole(role.id))
+    assert.match(identity, /必须保持：脸型\/五官、发型\/发色、服装/)
+    assert.match(identity, /学院制服/)
+    assert.doesNotMatch(identity, /双马尾|雨天穿雨衣/)
+
+    const updated = updateRole(role.id, { locks: ['face', 'outfit'] })
+    const lockedOnly = rolePromptIdentity(updated)
+    assert.match(lockedOnly, /必须保持：脸型\/五官、服装/)
+    assert.doesNotMatch(lockedOnly, /必须保持：[^；]*发型/)
+
+    const preview = rolePromptPreview({ ...updated, appearance: '银发红瞳的少女'.repeat(80) })
+    assert.equal(preview.clipped, true)
+    assert.match(preview.identity, /角色固定设定|必须保持/)
+    assert.ok(preview.warnings.some((w) => w.includes('超过')))
+
+    const outfitFree = createRole({ name: '无服饰角色', appearance: '黑发少女' })
+    updateRole(outfitFree.id, { locks: [] })
+    assert.doesNotMatch(rolePromptIdentity(getRole(outfitFree.id)), /必须保持/)
+
+    const wardrobe = resolveRef({ type: 'role', roleId: role.id, role: 'character' }, 'character', { mode: 'wardrobe' })
+    assert.doesNotMatch(wardrobe.description, /学院制服|默认服饰/)
+    const character = resolveRef({ type: 'role', roleId: role.id, role: 'character' }, 'character', { mode: 'character' })
+    assert.match(character.description, /学院制服/)
   } finally { cleanupRoot(dir) }
 })
 
