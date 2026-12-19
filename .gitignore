@@ -4,3 +4,4 @@ Thumbs.db
 *.log
 .tmp/
 coverage/
+docs/dsh/
