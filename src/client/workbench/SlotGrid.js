@@ -1,10 +1,10 @@
 // 参考槽位网格面板。
 import { rolePrimaryRefOf, roleRefIsSheetClient, roleRefKindLabelClient, roleRefUseHintClient, smartRoleRefsClient, sortedRoleRefsClient } from '../roles/role-model.js'
-import { cx } from '../shared/api.js'
+import { cx, hasFileDrop } from '../shared/api.js'
 import { CAT_LABELS, MAX_REFS, SLOT_DEFS } from '../shared/constants.js'
 import { slotLabel } from '../shared/format.js'
 import { roleRefPath } from '../shared/paths.js'
-import { h } from '../shared/react.js'
+import { h, useState } from '../shared/react.js'
 import { Icon, Img } from '../shared/ui.js'
 
 function SlotGrid(props) {
@@ -14,6 +14,7 @@ function SlotGrid(props) {
   const setTargetSlot = props.setTargetSlot
   const onRemove = props.onRemove
   const onUploadFiles = props.onUploadFiles
+  const [dragSlot, setDragSlot] = useState('')
   const refCount = props.refCount
   const maxRefs = props.maxRefs || MAX_REFS
   const simple = !!props.simple
@@ -74,11 +75,24 @@ function SlotGrid(props) {
       onClick: function (ev) { ev.stopPropagation(); props.onRestoreRolePlan && props.onRestoreRolePlan() },
     }, '恢复上次方案') : null,
   ]) : null
-  const headerSub = simple
-    ? (requiredAny.length
-      ? '至少选择 1 个：' + requiredAny.map(slotLabel).join(' / ')
-      : (required.length ? '必填：' + required.map(slotLabel).join('、') : '可选参考') + (refCount ? ' · 已选 ' + refCount + ' 张' : ''))
-    : '共 ' + refCount + ' / ' + maxRefs + ' 张'
+  let headerSub = '共 ' + refCount + ' / ' + maxRefs + ' 张'
+  if (simple) {
+    const requiredDone = required.filter(function (s) { return (slots[s] || []).length > 0 })
+    const requiredMissing = required.filter(function (s) { return !(slots[s] || []).length })
+    const anyDone = requiredAny.filter(function (s) { return (slots[s] || []).length > 0 })
+    if (requiredAny.length) {
+      headerSub = anyDone.length
+        ? '已选择：' + anyDone.map(slotLabel).join('、')
+        : '至少选择 1 个：' + requiredAny.map(slotLabel).join(' / ')
+    } else if (required.length) {
+      headerSub = requiredMissing.length
+        ? '必填 ' + requiredDone.length + '/' + required.length + ' · 缺少：' + requiredMissing.map(slotLabel).join('、')
+        : '必填已完成 ' + requiredDone.length + '/' + required.length
+    } else {
+      headerSub = '可选参考'
+    }
+    if (optionalCount) headerSub += ' · 可选已选 ' + optionalCount + ' 张'
+  }
 
   function renderRoleBinding(roleId, selectedItems) {
     const role = roleList.find(function (r) { return r.id === roleId })
@@ -203,8 +217,8 @@ function SlotGrid(props) {
       tabIndex: 0,
       'aria-pressed': targetSlot === slot,
       'aria-label': def.label + '参考槽位' + (isReq ? '（必填）' : '') + (list.length ? '，已放 ' + list.length + ' 张' : ''),
-      className: cx('iwb-slot', targetSlot === slot && 'active', simple && isReq && 'required', compactEmpty && 'compact'),
-      title: compactEmpty ? '点击选中槽位，再从左侧添加素材；也可以直接上传' : '',
+      className: cx('iwb-slot', targetSlot === slot && 'active', simple && isReq && 'required', compactEmpty && 'compact', dragSlot === slot && 'drop-target'),
+      title: compactEmpty ? '点击选中槽位，再从左侧添加素材，或直接拖入图片' : '可点击选中，也可直接拖入图片',
       onClick: function () { setTargetSlot(slot) },
       onKeyDown: function (ev) {
         if (ev.target !== ev.currentTarget) return
@@ -213,7 +227,36 @@ function SlotGrid(props) {
           setTargetSlot(slot)
         }
       },
+      onDragEnter: function (ev) {
+        if (!hasFileDrop(ev.dataTransfer)) return
+        ev.preventDefault()
+        setDragSlot(slot)
+      },
+      onDragOver: function (ev) {
+        if (!hasFileDrop(ev.dataTransfer)) return
+        ev.preventDefault()
+        ev.dataTransfer.dropEffect = 'copy'
+        if (dragSlot !== slot) setDragSlot(slot)
+      },
+      onDragLeave: function (ev) {
+        if (ev.currentTarget && ev.currentTarget.contains(ev.relatedTarget)) return
+        setDragSlot(function (cur) { return cur === slot ? '' : cur })
+      },
+      onDrop: function (ev) {
+        if (!hasFileDrop(ev.dataTransfer)) return
+        ev.preventDefault()
+        ev.stopPropagation()
+        setDragSlot('')
+        const files = Array.from((ev.dataTransfer && ev.dataTransfer.files) || [])
+        if (!files.length || typeof onUploadFiles !== 'function') return
+        setTargetSlot(slot)
+        onUploadFiles(files, slot)
+      },
     }, [
+      dragSlot === slot ? h('div', { key: 'drop-overlay', className: 'iwb-slot-drop-overlay', 'aria-hidden': true }, [
+        h(Icon, { key: 'i', name: 'upload', size: 18 }),
+        h('span', { key: 't' }, '松开导入到此槽位'),
+      ]) : null,
       h('div', { key: 'hd', className: 'iwb-slot-head' }, [
         h('span', { key: 'l', className: 'iwb-slot-label' }, def.label),
         h('span', { key: 'r', className: cx('iwb-slot-badge', isReq ? 'req' : '') }, isReq ? (requiredAny.indexOf(slot) >= 0 && requiredAny.length > 1 ? '任选' : '必填') : '可选'),

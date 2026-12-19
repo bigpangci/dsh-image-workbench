@@ -10,6 +10,13 @@ import { Field, Icon, Img, useGenerateConfirm } from '../shared/ui.js'
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)) }
 
+function suggestAssetName(value, fallback) {
+  const raw = String(value || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/\s+/g, ' ').trim()
+  const first = raw.split(/[，,。；;：:\n\r]/)[0].trim()
+  const short = (first || raw).slice(0, 16)
+  return short || fallback || ''
+}
+
 function loadImageDataUrl(dataUrl) {
   return new Promise(function (resolve, reject) {
     const img = new Image()
@@ -169,7 +176,7 @@ function AssetWorkspace(props) {
       if (!res.ok) throw new Error('HTTP ' + res.status)
       const blob = await res.blob()
       const dataUrl = await fileToDataUrl(blob)
-      const base = '生成结果-' + String(record.id).slice(-6)
+      const base = suggestAssetName(record.prompt, '生成结果-' + String(record.id).slice(-6))
       resetSource({ dataUrl: dataUrl, name: 'result.png', baseName: base }, base)
       toast('已使用生成结果作为源图', 'success')
     } catch (e) {

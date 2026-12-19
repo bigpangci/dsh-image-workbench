@@ -1,5 +1,5 @@
 // 角色表单视图：从 RoleWorkspace 拆出的纯渲染片段。
-import { ROLE_LOCK_FIELDS, ROLE_STATUSES, normalizeLocksClient } from '../roles/role-model.js'
+import { ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, normalizeLocksClient } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
 import { React, h } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
@@ -10,13 +10,13 @@ function renderPromptExtraField(v) {
 
   return h('div', { key: 'prompt-extra', className: 'iwb-field iwb-role-extra-field' }, [
     h('span', { key: 'l', className: 'iwb-field-label-row' }, [
-      h('span', { key: 't', className: 'iwb-field-label' }, '补充要求（可选）'),
-      roleTip('extra', '补充要求'),
+      h('span', { key: 't', className: 'iwb-field-label' }, '补充说明（可选）'),
+      roleTip('extra', '本次修改说明'),
     ]),
     h('textarea', {
       key: 'ta', className: 'iwb-textarea iwb-role-extra-textarea', rows: 2,
       value: rolePromptExtra,
-      'aria-label': '补充要求（可选）',
+      'aria-label': '补充说明（可选）',
       placeholder: '例如：背景偏暖白，外套改短款，不要改变发型',
       onChange: function (e) { setRolePromptExtra(e.target.value) },
     }),
@@ -24,31 +24,37 @@ function renderPromptExtraField(v) {
 }
 
 function renderRoleAssistBar(v, opts) {
-  const { assistInfo, creating, roleAssistBusy, roleAssistNote, runRoleAssist, selectedRole } = v
+  const { assistInfo, creating, roleAssistBusy, roleAssistNote, roleAssistScope, runRoleAssist, selectedRole } = v
 
   const options = opts || {}
   const info = assistInfo
   const busy = !!roleAssistBusy
   const locked = !creating && selectedRole && selectedRole.status === '已锁定'
   const hasRefs = !!options.hasRefs
+  const promptOnly = options.mode === 'prompt' || options.hideExtract === true
   const extractTitle = locked ? '角色已锁定，解锁后才能使用 AI 修改设定'
     : !info.available ? 'DSH 当前没有可用的对话模型'
     : !info.visionAvailable ? (info.visionReason || '当前对话模型不支持图片输入，请在 DSH 切换到支持视觉的模型')
-    : !hasRefs ? (creating ? '先上传一张参考图，AI 才能识别' : '这个角色还没有参考图，先上传或生成一张参考图')
-    : '用 ' + (info.model || 'DSH 对话模型') + ' 从参考图提取外观描述与视觉锚点'
+    : !hasRefs ? (creating ? '先上传一张参考图，AI 才能识别' : '这个角色还没有图片，先上传原始参考图或生成角色资产')
+    : '用 ' + (info.model || 'DSH 对话模型') + ' 从图片提取角色元素'
   const refineTitle = locked ? '角色已锁定，解锁后才能使用 AI 修改设定'
     : !info.available ? 'DSH 当前没有可用的对话模型'
-    : '用 ' + (info.model || 'DSH 对话模型') + ' 整理外观描述、补全视觉锚点'
-  const hint = roleAssistNote || (!info.available
+    : promptOnly
+      ? '只依据已填文字补全空白元素并润色；不读取参考图'
+      : '用 ' + (info.model || 'DSH 对话模型') + ' 整理外观描述、补全视觉元素'
+  const scopedNote = roleAssistScope === 'consistency' ? '' : roleAssistNote
+  const hint = scopedNote || (!info.available
     ? 'DSH 当前没有可用的对话模型，请先在 DSH 中选择或配置模型。'
-    : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 帮写 / 润色。') : ''))
+    : promptOnly
+      ? '仅依据已填文字补全，不读取图片；AI 结果只改草稿，保存后才生效。'
+      : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 帮写 / 润色。') : 'AI 识别会读取图片并填入草稿，保存后才生效。'))
   return h('div', { key: 'role-assist', className: 'iwb-role-assist' }, [
     h('div', { key: 'head', className: 'iwb-role-assist-head' }, [
       h('span', { key: 't', className: 'iwb-role-assist-title' }, 'AI 辅助'),
       roleTip('assist', 'AI 辅助'),
     ]),
     h('div', { key: 'acts', className: 'iwb-role-assist-actions' }, [
-      h('button', {
+      promptOnly ? null : h('button', {
         key: 'extract', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
         disabled: busy || locked || !info.available || !info.visionAvailable || !hasRefs,
         title: extractTitle,
@@ -61,96 +67,259 @@ function renderRoleAssistBar(v, opts) {
         onClick: function () { runRoleAssist('refine') },
       }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 帮写 / 润色'),
     ]),
-    hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', roleAssistNote && 'ok') }, hint) : null,
+    hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', scopedNote && 'ok') }, hint) : null,
+  ])
+}
+
+function renderElementCard(v, field) {
+  const { assistInfo, creating, draft, fieldAssistBusy, polishDraftField, selectedRole, toggleRoleLock, updateDraft } = v
+  const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
+  const busy = fieldAssistBusy === field.key
+  const aiDisabled = busy || !!fieldAssistBusy || !assistInfo.available || lockedRole
+  const locks = normalizeLocksClient(draft.locks)
+  const locked = locks.indexOf(field.lockKey) >= 0
+  const hasValue = String(draft[field.key] || '').trim() !== ''
+  const nodes = [
+    h('div', { key: 'head', className: 'iwb-role-element-head' }, [
+      h('span', { key: 'l', className: 'iwb-role-element-label' }, field.label),
+      hasValue ? h('button', {
+        key: 'lock', type: 'button', className: cx('iwb-role-lock-chip', locked && 'on'),
+        'aria-pressed': locked, disabled: lockedRole,
+        title: locked ? '已固定：后续生成与一致性修复必须保持该特征；点击取消固定' : '未固定：点击固定，后续生成与修复必须保持',
+        onClick: function () { toggleRoleLock(field.lockKey) },
+      }, [
+        locked ? h(Icon, { key: 'i', name: 'check', size: 11 }) : null,
+        h('span', { key: 't' }, locked ? '固定' : '未固定'),
+      ]) : null,
+    ]),
+    field.key === 'defaultOutfit' && v.outfitEntries && v.outfitEntries.length
+      ? h('select', {
+        key: 'outfit-link', className: 'iwb-input small', value: draft.defaultOutfitId || '',
+        disabled: lockedRole,
+        'aria-label': '关联素材库服饰',
+        onChange: function (e) {
+          const id = e.target.value
+          const linked = v.outfitEntries.find(function (x) { return x.id === id })
+          updateDraft('defaultOutfitId', id)
+          if (linked) updateDraft('defaultOutfit', linked.name)
+        },
+      }, [h('option', { key: '', value: '' }, '不关联素材库服饰')].concat(
+        v.outfitEntries.map(function (o) { return h('option', { key: o.id, value: o.id }, o.name) })
+      ).concat(
+        draft.defaultOutfitId && !v.outfitEntries.some(function (o) { return o.id === draft.defaultOutfitId })
+          ? [h('option', { key: 'missing', value: draft.defaultOutfitId }, '已失效素材：' + draft.defaultOutfitId)]
+          : []
+      )) : null,
+    h('input', {
+      key: 'input', type: 'text', className: 'iwb-input', value: draft[field.key] || '',
+      placeholder: field.placeholder, disabled: lockedRole,
+      onChange: function (e) { updateDraft(field.key, e.target.value) },
+    }),
+    h('div', { key: 'foot', className: 'iwb-role-element-foot' }, [
+      h('span', { key: 'h', className: 'iwb-foot-hint' }, field.hint),
+      h('button', {
+        key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
+        disabled: aiDisabled,
+        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色/补全这个字段'),
+        onClick: function () { polishDraftField(field.key) },
+      }, busy ? '润色中…' : 'AI 润色'),
+    ]),
+  ]
+  return h('div', { key: field.key, className: 'iwb-role-element' }, nodes)
+}
+
+function renderAppearanceCard(v) {
+  const { assistInfo, creating, draft, fieldAssistBusy, polishDraftField, selectedRole, updateDraft } = v
+  const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
+  const busy = fieldAssistBusy === 'appearance'
+  return h('div', { key: 'appearance', className: 'iwb-role-element iwb-role-element-wide' }, [
+    h('div', { key: 'head', className: 'iwb-role-element-head' }, [
+      h('span', { key: 'l', className: 'iwb-role-element-label' }, '外观描述 / 整体印象'),
+      h('span', { key: 'tag', className: 'iwb-foot-hint' }, '汇总描述，影响所有生成'),
+    ]),
+    h('textarea', {
+      key: 'ta', className: 'iwb-textarea iwb-role-create-appearance', rows: 3, value: draft.appearance || '',
+      placeholder: '例如：银发红瞳的年轻人物，齐肩直发带薄刘海，冷淡气质，左耳银色耳坠',
+      disabled: lockedRole,
+      onChange: function (e) { updateDraft('appearance', e.target.value) },
+    }),
+    h('div', { key: 'foot', className: 'iwb-role-element-foot' }, [
+      h('span', { key: 'h', className: 'iwb-foot-hint' }, '只写人物本体；服装交给默认服饰，性别/年龄不确定可留空'),
+      h('button', {
+        key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
+        disabled: busy || !!fieldAssistBusy || !assistInfo.available || lockedRole,
+        onClick: function () { polishDraftField('appearance') },
+      }, busy ? '润色中…' : 'AI 润色'),
+    ]),
+  ])
+}
+
+function renderElementSettingsBlock(v) {
+  return h('div', { key: 'elements', className: 'iwb-role-elements' }, [
+    renderAppearanceCard(v),
+    h('div', { key: 'grid', className: 'iwb-role-element-grid' }, ROLE_ELEMENT_FIELDS.map(function (field) {
+      return renderElementCard(v, field)
+    })),
+    h('div', { key: 'note', className: 'iwb-foot-hint' }, '这些字段保存进角色设定，会影响后续所有生成、一致性测试与角色出演；固定只强调“必须保持”，不改变字段内容，也不等于角色状态锁定。'),
+  ])
+}
+
+function renderChangeChipsEditor(v) {
+  const { actionBusy, applyElementChanges, assistInfo, clearElementEdits, elementChanges, elementEdits, fieldAssistBusy, polishChangeField, saving, selectedRole, toggleElementEdit, updateElementEdit } = v
+  const changes = elementChanges || {}
+  const count = Object.keys(changes).length
+  const locked = selectedRole && selectedRole.status === '已锁定'
+  const activeFields = ROLE_ELEMENT_FIELDS.filter(function (field) {
+    return elementEdits && elementEdits[field.key] && elementEdits[field.key].enabled === true
+  })
+  return h('div', { key: 'change-chips', className: 'iwb-role-change-chips' }, [
+    h('div', { key: 'hint', className: 'iwb-foot-hint' }, count || activeFields.length
+      ? '点选要修改的元素并填写；未选中的元素继续沿用参考图与角色设定。'
+      : '本次保持不变。需要改某个元素时，点下面的元素标签再填写。'),
+    h('div', { key: 'chips', className: 'iwb-role-change-chip-row' }, ROLE_ELEMENT_FIELDS.map(function (field) {
+      const active = !!(elementEdits && elementEdits[field.key] && elementEdits[field.key].enabled === true)
+      return h('button', {
+        key: field.key, type: 'button',
+        className: cx('iwb-role-change-chip', active && 'on'),
+        'aria-pressed': active,
+        disabled: locked,
+        onClick: function () { toggleElementEdit(field.key, !active) },
+      }, field.short)
+    })),
+    activeFields.length ? h('div', { key: 'editors', className: 'iwb-role-change-editors' }, activeFields.map(function (field) {
+      const item = elementEdits[field.key]
+      const busy = fieldAssistBusy === field.key
+      const lockedRole = locked || !selectedRole
+      return h('div', { key: field.key, className: 'iwb-role-change-editor' }, [
+        h('span', { key: 'l', className: 'iwb-role-element-label' }, field.label),
+        h('div', { key: 'row', className: 'iwb-role-change-editor-row' }, [
+          h('input', {
+            key: 'i', type: 'text', className: 'iwb-input', value: item.value || '',
+            placeholder: '改成：' + field.placeholder.replace(/^例如：/, ''),
+            disabled: locked,
+            onChange: function (e) { updateElementEdit(field.key, e.target.value) },
+          }),
+          h('button', {
+            key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
+            disabled: busy || !!fieldAssistBusy || !assistInfo.available || locked,
+            title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (locked ? '角色已锁定，解锁后才能修改' : '根据当前角色设定帮你写一句本次修改要求'),
+            onClick: function () { polishChangeField(field.key) },
+          }, busy ? '生成中…' : 'AI 帮写'),
+        ]),
+      ])
+    })) : null,
+    count ? h('div', { key: 'actions', className: 'iwb-role-change-actions' }, [
+      h('span', { key: 's', className: 'iwb-foot-hint' }, '已选 ' + count + ' 个元素，仅作用于本次生成，不保存进角色设定'),
+      h('button', { key: 'clear', type: 'button', className: 'iwb-btn tiny', disabled: !!actionBusy || saving, onClick: clearElementEdits }, '清除本次修改'),
+      h('button', {
+        key: 'apply', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
+        disabled: !!actionBusy || saving || !selectedRole || selectedRole.status === '已锁定',
+        title: '把以上元素内容写入角色设定并保存新版本；不会生成图片',
+        onClick: applyElementChanges,
+      }, '满意后写入角色设定'),
+    ]) : null,
+  ])
+}
+
+function renderPromptGuide(v, opts) {
+  const { creating, draft, promptStep, setPromptStep, updateDraft } = v
+  const options = opts || {}
+  const steps = ROLE_GUIDE_STEPS
+  const stepIndex = Math.max(0, Math.min(steps.length - 1, Number(promptStep) || 0))
+  const step = steps[stepIndex]
+  const content = []
+  if (options.creating && stepIndex === 0) {
+    content.push(h(Field, { key: 'name', label: '角色名称' },
+      h('input', {
+        type: 'text', className: 'iwb-input', value: draft.name,
+        placeholder: '例如：小鱼', disabled: false,
+        onChange: function (e) { updateDraft('name', e.target.value) },
+      }),
+      v.createNameError ? h('span', { key: 'name-err', className: 'iwb-field-error' }, '请填写角色名称') : null))
+  }
+  if (step.fields.indexOf('appearance') >= 0) content.push(renderAppearanceCard(v))
+  const fieldCards = ROLE_ELEMENT_FIELDS.filter(function (field) { return step.fields.indexOf(field.key) >= 0 })
+  if (fieldCards.length) {
+    content.push(h('div', { key: 'grid', className: 'iwb-role-element-grid' }, fieldCards.map(function (field) {
+      return renderElementCard(v, field)
+    })))
+  }
+  return h('div', { key: 'prompt-guide', className: 'iwb-role-guide' }, [
+    h('div', { key: 'steps', className: 'iwb-role-guide-steps' }, steps.map(function (item, index) {
+      const active = index === stepIndex
+      const done = index < stepIndex
+      return h('button', {
+        key: item.id, type: 'button',
+        className: cx('iwb-role-guide-step', active && 'active', done && 'done'),
+        'aria-current': active ? 'step' : undefined,
+        onClick: function () { setPromptStep(index) },
+      }, [
+        h('span', { key: 'n', className: 'iwb-role-guide-step-num' }, done ? h(Icon, { name: 'check', size: 10 }) : String(index + 1)),
+        h('span', { key: 't' }, item.title),
+      ])
+    })),
+    h('div', { key: 'body', className: 'iwb-role-guide-body' }, [
+      h('div', { key: 'hint', className: 'iwb-foot-hint' }, step.hint),
+      content,
+    ]),
+    h('div', { key: 'nav', className: 'iwb-role-guide-nav' }, [
+      h('button', {
+        key: 'prev', type: 'button', className: 'iwb-btn small', disabled: stepIndex === 0,
+        onClick: function () { setPromptStep(Math.max(0, stepIndex - 1)) },
+      }, '上一项'),
+      stepIndex < steps.length - 1
+        ? h('button', {
+          key: 'next', type: 'button', className: 'iwb-btn small primary',
+          onClick: function () { setPromptStep(Math.min(steps.length - 1, stepIndex + 1)) },
+        }, '下一项')
+        : h('span', { key: 'done', className: 'iwb-foot-hint' }, options.creating
+          ? '元素填写完成；可在下方选择生成类型（可随时修改后再保存）。'
+          : '元素填写完成；可在上方「下一步」卡片选择生成类型，修改后请保存。'),
+    ]),
   ])
 }
 
 function renderRoleDetailsNode(v) {
-  const { draft, outfitEntries, toggleRoleLock, updateDraft } = v
-
-  const locks = normalizeLocksClient(draft.locks)
-  return h('div', { key: 'role-details', className: 'iwb-role-details-body' }, [
-    h(Field, { key: 'locks', label: '必须保持的特征', hint: '勾选后会作为必须保持的视觉锚点；取消可让该特征随场景变化' },
-      h('div', { key: 'chips', className: 'iwb-role-lock-grid' }, ROLE_LOCK_FIELDS.map(function (f) {
-        const on = locks.indexOf(f[0]) >= 0
-        return h('button', {
-          key: f[0], type: 'button',
-          className: cx('iwb-role-lock-chip', on && 'on'),
-          'aria-pressed': on,
-          onClick: function () { toggleRoleLock(f[0]) },
-        }, [
-          on ? h(Icon, { key: 'i', name: 'check', size: 11 }) : null,
-          h('span', { key: 't' }, f[1]),
-        ])
-      }))),
-    h('div', { key: 'anchors', className: 'iwb-role-anchor-grid' }, ROLE_LOCK_FIELDS.filter(function (f) { return f[0] !== 'outfit' }).map(function (f) {
-      const key = f[0]
-      return h(Field, { key: key, label: f[1] },
-        h('input', {
-          type: 'text', className: 'iwb-input', value: draft[key] || '',
-          placeholder: f[2],
-          onChange: function (e) { updateDraft(key, e.target.value) },
-        }))
-    })),
-    h(Field, { key: 'outfitLink', label: '默认服饰（可选）', hint: '关联本地素材库服饰；换装 / 局部修改模式会忽略默认服饰，不会和目标服装冲突' }, [
-      h('select', {
-        key: 'sel', className: 'iwb-input', value: draft.defaultOutfitId || '',
-        onChange: function (e) {
-          const id = e.target.value
-          const linked = outfitEntries.find(function (x) { return x.id === id })
-          updateDraft('defaultOutfitId', id)
-          if (linked) updateDraft('defaultOutfit', linked.name)
-        },
-      }, [
-        h('option', { key: '', value: '' }, '不关联素材库服饰'),
-      ].concat(outfitEntries.map(function (o) { return h('option', { key: o.id, value: o.id }, o.name) })).concat(
-        draft.defaultOutfitId && !outfitEntries.some(function (o) { return o.id === draft.defaultOutfitId })
-          ? [h('option', { key: 'missing', value: draft.defaultOutfitId }, '已失效素材：' + draft.defaultOutfitId)]
-          : []
-      )),
-      h('input', {
-        key: 'txt', type: 'text', className: 'iwb-input', style: { marginTop: '6px' },
-        value: draft.defaultOutfit, placeholder: '或填写默认服饰文本，例如：白色衬衫配深色背带裙',
-        onChange: function (e) { updateDraft('defaultOutfit', e.target.value) },
-      }),
-    ]),
-    h(Field, { key: 'persona', label: '人设（仅对话 / 灵感问答）', hint: '不会发给生图模型，用于对话创作、语气和故事背景' },
-      h('textarea', {
-        className: 'iwb-textarea', rows: 3, value: draft.persona || '',
-        placeholder: '例如：外冷内热的赏金猎人，说话简短，习惯用行动表达关心',
-        onChange: function (e) { updateDraft('persona', e.target.value) },
-      })),
-  ])
-}
-
-function renderRoleManageNode(v) {
-  const { draft, note, setDraft, setNote, updateDraft } = v
+  const { creating, draft, selectedRole, setDraft, updateDraft } = v
+  const locked = !creating && selectedRole && selectedRole.status === '已锁定'
 
   const hasLegacy = ['fixed', 'negative', 'hairVariants', 'situational']
     .some(function (k) { return String(draft[k] || '').trim() !== '' })
   const nodes = [
-    h('div', { key: 'row1', className: 'iwb-config-grid' }, [
-      h(Field, { key: 'status', label: '状态', hint: '锁定后禁止编辑和生成；需要先改回可用或草稿再保存' },
-        h('select', { className: 'iwb-input', value: draft.status, onChange: function (e) { updateDraft('status', e.target.value) } },
-          ROLE_STATUSES.map(function (s) { return h('option', { key: s, value: s }, s) }))),
-      h(Field, { key: 'tags', label: '标签' },
-        h('input', { type: 'text', className: 'iwb-input', value: draft.tags, placeholder: '蓝发, 少女', onChange: function (e) { updateDraft('tags', e.target.value) } })),
-    ]),
-    h(Field, { key: 'aliases', label: '别名' },
-      h('input', { type: 'text', className: 'iwb-input', value: draft.aliases, placeholder: '用逗号分隔', onChange: function (e) { updateDraft('aliases', e.target.value) } })),
-    h(Field, { key: 'note', label: '版本说明（可选）', hint: '会记录在版本快照里' },
-      h('input', { type: 'text', className: 'iwb-input', value: note, placeholder: '例如：补充脸部锚点与默认服饰', onChange: function (e) { setNote(e.target.value) } })),
+    h(Field, { key: 'persona', label: '人设（仅对话 / 灵感问答）', hint: '不会发给生图模型，用于对话创作、语气和故事背景' },
+      h('textarea', {
+        className: 'iwb-textarea', rows: 3, value: draft.persona || '',
+        disabled: locked,
+        placeholder: '例如：外冷内热的赏金猎人，说话简短，习惯用行动表达关心',
+        onChange: function (e) { updateDraft('persona', e.target.value) },
+      })),
   ]
   if (hasLegacy) {
     nodes.push(h('div', { key: 'legacy', className: 'iwb-role-legacy' }, [
       h('span', { key: 't' }, '检测到旧版固定特征 / 负面约束 / 发型变体 / 情境穿搭字段。它们仍保留兼容，但新界面不再编辑；可清除旧字段。'),
       h('button', {
-        key: 'clear', type: 'button', className: 'iwb-btn tiny',
+        key: 'clear', type: 'button', className: 'iwb-btn tiny', disabled: locked,
         onClick: function () { setDraft(function (prev) { return Object.assign({}, prev, { fixed: '', negative: '', hairVariants: '', situational: '' }) }) },
       }, '清除旧版字段'),
     ]))
   }
-  return h('div', { key: 'role-manage', className: 'iwb-role-details-body' }, nodes)
+  return h('div', { key: 'role-details', className: 'iwb-role-details-body' }, nodes)
+}
+
+function renderRoleManageNode(v) {
+  const { creating, draft, note, selectedRole, setNote, updateDraft } = v
+  const locked = !creating && selectedRole && selectedRole.status === '已锁定'
+
+  return h('div', { key: 'role-manage', className: 'iwb-role-details-body' }, [
+    h('div', { key: 'row1', className: 'iwb-config-grid' }, [
+      h(Field, { key: 'tags', label: '标签' },
+        h('input', { type: 'text', className: 'iwb-input', value: draft.tags, placeholder: '蓝发, 冷淡', disabled: locked, onChange: function (e) { updateDraft('tags', e.target.value) } })),
+      h(Field, { key: 'aliases', label: '别名' },
+        h('input', { type: 'text', className: 'iwb-input', value: draft.aliases, placeholder: '用逗号分隔', disabled: locked, onChange: function (e) { updateDraft('aliases', e.target.value) } })),
+    ]),
+    h(Field, { key: 'note', label: '版本说明（可选）', hint: '会记录在版本快照里' },
+      h('input', { type: 'text', className: 'iwb-input', value: note, placeholder: '例如：补充脸部锚点与默认服饰', disabled: locked, onChange: function (e) { setNote(e.target.value) } })),
+  ])
 }
 
 function renderRolePreviewNode(v) {
@@ -161,7 +330,7 @@ function renderRolePreviewNode(v) {
     key: 'role-preview', className: 'iwb-role-advanced',
     onToggle: function (e) { setPreviewOpen(!!e.currentTarget.open) },
   }, [
-    h('summary', { key: 's', className: 'iwb-role-advanced-summary' }, ['实际角色提示词预览', roleTip('preview', '实际角色提示词预览')]),
+    h('summary', { key: 's', className: 'iwb-role-advanced-summary' }, ['角色固定设定预览（最多 600 字）', roleTip('preview', '实际角色提示词预览')]),
     h('div', { key: 'body', className: 'iwb-role-advanced-body iwb-role-preview-body' }, [
       previewBusy
         ? h('div', { key: 'loading', className: 'iwb-foot-hint' }, '生成预览中…')
@@ -184,4 +353,14 @@ function renderRolePreviewNode(v) {
   ])
 }
 
-export { renderPromptExtraField, renderRoleAssistBar, renderRoleDetailsNode, renderRoleManageNode, renderRolePreviewNode }
+export {
+  renderPromptExtraField,
+  renderRoleAssistBar,
+  renderElementCard,
+  renderElementSettingsBlock,
+  renderChangeChipsEditor,
+  renderPromptGuide,
+  renderRoleDetailsNode,
+  renderRoleManageNode,
+  renderRolePreviewNode,
+}

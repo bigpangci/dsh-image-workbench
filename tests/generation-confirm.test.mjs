@@ -174,6 +174,30 @@ test('confirmation rejects stale role prompt when role changes before confirm', 
   })
 })
 
+test('confirmation carries one-off element changes through preview and confirm', async () => {
+  await withMock(async ({ mock, base }) => {
+    const role = createRole({ name: '元素确认', appearance: '银发角色', hair: '银白长发' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    const preview = await postJson(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate/preview`, {
+      kind: 'portrait',
+      elementChanges: { hair: '黑色短发' },
+    }).then((r) => r.json())
+    assert.equal(preview.ok, true)
+    assert.equal(preview.preview.elementChanges.hair, '黑色短发')
+    assert.ok(preview.preview.apiPrompt.includes('发型/发色：黑色短发'))
+    assert.equal(mock.requests.length, 0)
+
+    const started = await postJson(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/generate`, {
+      kind: 'portrait', elementChanges: { hair: '黑色短发' }, confirmToken: preview.confirmToken,
+    }).then((r) => r.json())
+    assert.equal(started.ok, true)
+    const job = await waitForJob(getJob, started.jobId)
+    assert.equal(job.status, 'done')
+    assert.ok(mock.requests[0].body.prompt.includes('发型/发色：黑色短发'))
+    assert.equal(getRole(role.id).hair, '银白长发')
+  })
+})
+
 test('confirmation tokens are scoped to their generation kind', async () => {
   await withMock(async ({ base }) => {
     const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, {

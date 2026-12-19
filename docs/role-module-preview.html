@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>角色详情 · 修正布局预览</title>
+  <style>
+    :root {
+      --fg: #1f2328;
+      --muted: #667085;
+      --border: #d0d7de;
+      --surface: #ffffff;
+      --accent: #5b5bd6;
+      --accent-soft: #eef0ff;
+      --success: #1f7a45;
+      --success-soft: #e9f8ef;
+      --warning: #a15c00;
+      --warning-soft: #fff5e5;
+      --error: #c62828;
+      --error-soft: #fdecec;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--surface); color: var(--fg); }
+    body {
+      padding: 18px;
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .preview { width: min(100%, 900px); margin: 0 auto; }
+    .preview svg { display: block; width: 100%; height: auto; }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fg: #e6e8eb;
+        --muted: #9aa4b2;
+        --border: #3b4250;
+        --surface: #111317;
+        --accent: #9b9bff;
+        --accent-soft: #1d1f3a;
+        --success: #57c785;
+        --success-soft: #10291c;
+        --warning: #e0a43a;
+        --warning-soft: #2c2110;
+        --error: #ef6b6b;
+        --error-soft: #301818;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview">
+    <svg viewBox="0 0 900 1600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="角色详情修正布局预览">
+      <title>角色详情修正布局预览</title>
+      <g font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+        <rect x="4" y="4" width="892" height="1592" rx="16" fill="none" stroke="var(--border)"/>
+
+        <!-- ================= 头部 ================= -->
+        <circle cx="50" cy="52" r="24" fill="none" stroke="var(--border)"/>
+        <circle cx="50" cy="45" r="7" fill="none" stroke="var(--muted)"/>
+        <path d="M33 69 Q50 49 67 69" fill="none" stroke="var(--muted)"/>
+        <text x="86" y="48" font-size="18" font-weight="600" fill="var(--fg)">银成武</text>
+        <text x="86" y="70" font-size="11" fill="var(--muted)">原始参考图 2 · 角色资产 3 · 版本 5</text>
+
+        <!-- 状态下拉胶囊 -->
+        <rect x="420" y="36" width="94" height="32" rx="16" fill="var(--success-soft)" stroke="var(--success)"/>
+        <text x="452" y="57" font-size="12" fill="var(--success)">可用</text>
+        <text x="490" y="57" font-size="10" fill="var(--success)">▾</text>
+
+        <!-- 一致性状态 -->
+        <rect x="526" y="37" width="128" height="30" rx="15" fill="var(--warning-soft)" stroke="var(--warning)"/>
+        <text x="590" y="57" text-anchor="middle" font-size="11" fill="var(--warning)">一致性 · 待评分</text>
+
+        <rect x="716" y="35" width="152" height="34" rx="9" fill="none" stroke="var(--accent)"/>
+        <text x="792" y="57" text-anchor="middle" font-size="13" fill="var(--accent)">用于角色出演</text>
+
+        <!-- ================= 顶部模块栏 ================= -->
+        <text x="86" y="101" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fg)">角色档案</text>
+        <line x1="32" y1="118" x2="140" y2="118" stroke="var(--accent)" stroke-width="3"/>
+
+        <text x="178" y="101" text-anchor="middle" font-size="14" fill="var(--muted)">一致性</text>
+        <rect x="210" y="87" width="44" height="18" rx="9" fill="var(--warning-soft)" stroke="var(--warning)"/>
+        <text x="232" y="100" text-anchor="middle" font-size="9" fill="var(--warning)">待评分</text>
+
+        <text x="314" y="101" text-anchor="middle" font-size="14" fill="var(--muted)">版本记录</text>
+        <text x="426" y="101" text-anchor="middle" font-size="14" fill="var(--muted)">角色管理</text>
+        <line x1="32" y1="119" x2="868" y2="119" stroke="var(--border)"/>
+
+        <!-- ================= 下一步（条件显示） ================= -->
+        <rect x="32" y="134" width="836" height="44" rx="10" fill="var(--accent-soft)" stroke="var(--border)"/>
+        <rect x="46" y="146" width="48" height="20" rx="10" fill="none" stroke="var(--accent)"/>
+        <text x="70" y="160" text-anchor="middle" font-size="10" fill="var(--accent)">下一步</text>
+        <text x="108" y="162" font-size="14" font-weight="600" fill="var(--fg)">给一致性测试评分</text>
+        <text x="262" y="161" font-size="11" fill="var(--muted)">测试图已生成，尚未评分；不需要重新生成。</text>
+        <rect x="724" y="142" width="128" height="28" rx="8" fill="none" stroke="var(--accent)"/>
+        <text x="788" y="161" text-anchor="middle" font-size="11" fill="var(--accent)">去评分 →</text>
+
+        <!-- ================= 原始参考图 ================= -->
+        <rect x="32" y="194" width="836" height="190" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="48" y="224" font-size="16" font-weight="600" fill="var(--fg)">原始参考图</text>
+        <rect x="138" y="208" width="28" height="20" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="152" y="222" text-anchor="middle" font-size="10" fill="var(--muted)">2</text>
+        <text x="176" y="222" font-size="11" fill="var(--muted)">仅用户上传的原图，作为身份依据</text>
+        <rect x="756" y="206" width="96" height="30" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="804" y="226" text-anchor="middle" font-size="12" fill="var(--fg)">上传参考图</text>
+
+        <!-- 参考图 1 -->
+        <rect x="48" y="236" width="250" height="128" rx="10" fill="none" stroke="var(--accent)"/>
+        <rect x="58" y="246" width="230" height="68" rx="7" fill="none" stroke="var(--border)"/>
+        <circle cx="173" cy="272" r="12" fill="none" stroke="var(--muted)"/>
+        <path d="M145 306 Q173 274 201 306" fill="none" stroke="var(--muted)"/>
+        <rect x="238" y="250" width="44" height="18" rx="9" fill="var(--success-soft)" stroke="var(--success)"/>
+        <text x="260" y="263" text-anchor="middle" font-size="9" fill="var(--success)">基准</text>
+        <text x="58" y="334" font-size="12" font-weight="600" fill="var(--fg)">参考图 1</text>
+        <text x="58" y="352" font-size="10" fill="var(--muted)">设为基准 · AI 理解 · 移除</text>
+
+        <!-- 参考图 2 -->
+        <rect x="310" y="236" width="250" height="128" rx="10" fill="none" stroke="var(--border)"/>
+        <rect x="320" y="246" width="230" height="68" rx="7" fill="none" stroke="var(--border)"/>
+        <circle cx="435" cy="272" r="12" fill="none" stroke="var(--muted)"/>
+        <path d="M407 306 Q435 274 463 306" fill="none" stroke="var(--muted)"/>
+        <text x="320" y="334" font-size="12" font-weight="600" fill="var(--fg)">参考图 2</text>
+        <text x="320" y="352" font-size="10" fill="var(--muted)">设为基准 · AI 理解 · 移除</text>
+
+        <!-- 上传槽 -->
+        <rect x="572" y="236" width="250" height="128" rx="10" fill="none" stroke="var(--border)" stroke-dasharray="6 5"/>
+        <text x="697" y="288" text-anchor="middle" font-size="13" fill="var(--muted)">+ 上传新的原始参考图</text>
+        <text x="697" y="310" text-anchor="middle" font-size="10" fill="var(--muted)">最多 6 张 · 支持拖拽或点击</text>
+        <text x="697" y="330" text-anchor="middle" font-size="10" fill="var(--muted)">上传后可 AI 识别画面元素</text>
+
+        <!-- ================= 角色资产 ================= -->
+        <rect x="32" y="400" width="836" height="236" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="48" y="430" font-size="16" font-weight="600" fill="var(--fg)">角色资产</text>
+        <rect x="124" y="414" width="28" height="20" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="138" y="428" text-anchor="middle" font-size="10" fill="var(--muted)">3</text>
+        <text x="162" y="428" font-size="11" fill="var(--muted)">角色生成的头像 / 全身 / 转面板 / 表情</text>
+
+        <rect x="620" y="410" width="92" height="30" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="666" y="430" text-anchor="middle" font-size="12" fill="var(--fg)">本次调整</text>
+        <rect x="724" y="408" width="124" height="34" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="786" y="430" text-anchor="middle" font-size="12" font-weight="600" fill="var(--accent)">生成资产 ▾</text>
+
+        <!-- 筛选 -->
+        <rect x="48" y="448" width="48" height="24" rx="12" fill="none" stroke="var(--accent)"/>
+        <text x="72" y="464" text-anchor="middle" font-size="10" fill="var(--accent)">全部</text>
+        <rect x="104" y="448" width="48" height="24" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="128" y="464" text-anchor="middle" font-size="10" fill="var(--muted)">头像</text>
+        <rect x="160" y="448" width="48" height="24" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="184" y="464" text-anchor="middle" font-size="10" fill="var(--muted)">全身</text>
+        <rect x="216" y="448" width="60" height="24" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="246" y="464" text-anchor="middle" font-size="10" fill="var(--muted)">转面板</text>
+        <rect x="284" y="448" width="48" height="24" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="308" y="464" text-anchor="middle" font-size="10" fill="var(--muted)">表情</text>
+
+        <!-- 资产 1 头像 -->
+        <rect x="48" y="482" width="250" height="138" rx="10" fill="none" stroke="var(--border)"/>
+        <rect x="58" y="492" width="230" height="72" rx="7" fill="none" stroke="var(--border)"/>
+        <circle cx="173" cy="520" r="12" fill="none" stroke="var(--muted)"/>
+        <path d="M145 554 Q173 522 201 554" fill="none" stroke="var(--muted)"/>
+        <rect x="234" y="496" width="50" height="18" rx="9" fill="none" stroke="var(--accent)"/>
+        <text x="259" y="509" text-anchor="middle" font-size="9" fill="var(--accent)">头像</text>
+        <text x="58" y="588" font-size="12" font-weight="600" fill="var(--fg)">头像 · v5</text>
+        <text x="58" y="606" font-size="10" fill="var(--muted)">查看大图 · 设为基准 · 移除</text>
+
+        <!-- 资产 2 全身 -->
+        <rect x="310" y="482" width="250" height="138" rx="10" fill="none" stroke="var(--border)"/>
+        <rect x="320" y="492" width="230" height="72" rx="7" fill="none" stroke="var(--border)"/>
+        <circle cx="435" cy="512" r="8" fill="none" stroke="var(--muted)"/>
+        <path d="M425 522 L445 522 L449 548 L421 548 Z M435 548 L435 558 M423 558 L447 558" fill="none" stroke="var(--muted)"/>
+        <rect x="496" y="496" width="50" height="18" rx="9" fill="none" stroke="var(--accent)"/>
+        <text x="521" y="509" text-anchor="middle" font-size="9" fill="var(--accent)">全身</text>
+        <text x="320" y="588" font-size="12" font-weight="600" fill="var(--fg)">全身图 · v4</text>
+        <text x="320" y="606" font-size="10" fill="var(--muted)">查看大图 · 设为基准 · 移除</text>
+
+        <!-- 资产 3 转面板 -->
+        <rect x="572" y="482" width="250" height="138" rx="10" fill="none" stroke="var(--accent)"/>
+        <rect x="582" y="492" width="230" height="72" rx="7" fill="none" stroke="var(--border)"/>
+        <circle cx="612" cy="514" r="7" fill="none" stroke="var(--muted)"/>
+        <path d="M596 552 L612 520 L628 552 Z" fill="none" stroke="var(--muted)"/>
+        <circle cx="662" cy="514" r="7" fill="none" stroke="var(--muted)"/>
+        <path d="M646 552 L662 520 L678 552 Z" fill="none" stroke="var(--muted)"/>
+        <circle cx="712" cy="514" r="7" fill="none" stroke="var(--muted)"/>
+        <path d="M696 552 L712 520 L728 552 Z" fill="none" stroke="var(--muted)"/>
+        <rect x="752" y="496" width="56" height="18" rx="9" fill="none" stroke="var(--accent)"/>
+        <text x="780" y="509" text-anchor="middle" font-size="9" fill="var(--accent)">转面板</text>
+        <text x="582" y="588" font-size="12" font-weight="600" fill="var(--fg)">转面板 · v3</text>
+        <text x="582" y="606" font-size="10" fill="var(--muted)">查看大图 · 设为基准 · 移除</text>
+
+        <!-- ================= 角色参数 ================= -->
+        <rect x="32" y="652" width="836" height="288" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="48" y="680" font-size="16" font-weight="600" fill="var(--fg)">角色参数</text>
+        <rect x="130" y="664" width="86" height="20" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="173" y="678" text-anchor="middle" font-size="9" fill="var(--accent)">已固定 4 / 8</text>
+        <text x="226" y="677" font-size="11" fill="var(--muted)">固定字段不会被 AI / 一致性修复覆盖</text>
+
+        <rect x="610" y="662" width="60" height="30" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="640" y="682" text-anchor="middle" font-size="12" fill="var(--fg)">编辑</text>
+        <rect x="678" y="662" width="88" height="30" rx="8" fill="none" stroke="var(--accent)"/>
+        <text x="722" y="682" text-anchor="middle" font-size="12" fill="var(--accent)">AI 识别</text>
+        <rect x="774" y="662" width="70" height="30" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="809" y="682" text-anchor="middle" font-size="12" fill="var(--fg)">AI 润色</text>
+
+        <!-- 字段网格 1 -->
+        <rect x="48" y="704" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="60" y="722" font-size="10" fill="var(--muted)">外观描述</text>
+        <text x="60" y="742" font-size="12" fill="var(--fg)">冷峻青年，银白长发，深色立领外套</text>
+        <rect x="384" y="713" width="48" height="20" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="408" y="727" text-anchor="middle" font-size="9" fill="var(--accent)">固定</text>
+
+        <rect x="458" y="704" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="470" y="722" font-size="10" fill="var(--muted)">脸型 / 五官</text>
+        <text x="470" y="742" font-size="12" fill="var(--fg)">瘦长脸，鼻梁挺直，眉峰锋利</text>
+        <rect x="794" y="713" width="48" height="20" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="818" y="727" text-anchor="middle" font-size="9" fill="var(--accent)">固定</text>
+
+        <!-- 字段网格 2 -->
+        <rect x="48" y="764" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="60" y="782" font-size="10" fill="var(--muted)">发型</text>
+        <text x="60" y="802" font-size="12" fill="var(--fg)">银白长发，束于脑后</text>
+        <rect x="384" y="773" width="48" height="20" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="408" y="787" text-anchor="middle" font-size="9" fill="var(--accent)">固定</text>
+
+        <rect x="458" y="764" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="470" y="782" font-size="10" fill="var(--muted)">视觉锚点</text>
+        <text x="470" y="802" font-size="12" fill="var(--fg)">银发、灰绿瞳、黑色立领外套</text>
+        <rect x="788" y="773" width="54" height="20" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="815" y="787" text-anchor="middle" font-size="9" fill="var(--muted)">未固定</text>
+
+        <!-- 字段网格 3 -->
+        <rect x="48" y="824" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="60" y="842" font-size="10" fill="var(--muted)">眼睛</text>
+        <text x="60" y="862" font-size="12" fill="var(--fg)">灰绿色瞳孔，眼型偏长</text>
+        <rect x="788" y="833" width="54" height="20" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="815" y="847" text-anchor="middle" font-size="9" fill="var(--muted)">未固定</text>
+
+        <rect x="458" y="824" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="470" y="842" font-size="10" fill="var(--muted)">服装</text>
+        <text x="470" y="862" font-size="12" fill="var(--fg)">黑色立领外套，银扣</text>
+        <rect x="794" y="833" width="48" height="20" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="818" y="847" text-anchor="middle" font-size="9" fill="var(--accent)">固定</text>
+
+        <!-- 字段网格 4 -->
+        <rect x="48" y="884" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="60" y="902" font-size="10" fill="var(--muted)">体型</text>
+        <text x="60" y="922" font-size="12" fill="var(--fg)">高瘦，肩线平直</text>
+        <rect x="788" y="893" width="54" height="20" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="815" y="907" text-anchor="middle" font-size="9" fill="var(--muted)">未固定</text>
+
+        <rect x="458" y="884" width="394" height="52" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="470" y="902" font-size="10" fill="var(--muted)">标志特征</text>
+        <text x="470" y="922" font-size="12" fill="var(--fg)">左耳银质耳坠，颈侧纹印记</text>
+        <rect x="788" y="893" width="54" height="20" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="815" y="907" text-anchor="middle" font-size="9" fill="var(--muted)">未固定</text>
+
+        <text x="32" y="960" font-size="10" fill="var(--muted)">默认按约 860px 面板宽度布局；面板宽度 ≥ 1000px 时，「原始参考图 / 角色资产」与「角色参数」自动变为左右两栏。</text>
+
+        <!-- ================= 版本记录 ================= -->
+        <rect x="32" y="974" width="836" height="340" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="48" y="1004" font-size="16" font-weight="600" fill="var(--fg)">版本记录</text>
+        <text x="128" y="1002" font-size="11" fill="var(--muted)">5 个版本 · 当前 v5</text>
+        <text x="560" y="1002" font-size="10" fill="var(--muted)">选中版本后加载快照，再计算与当前版本的差异</text>
+
+        <!-- 时间线 -->
+        <rect x="48" y="1018" width="220" height="280" rx="10" fill="none" stroke="var(--border)"/>
+        <line x1="66" y1="1044" x2="66" y2="1262" stroke="var(--border)"/>
+
+        <circle cx="66" cy="1056" r="4" fill="var(--accent)"/>
+        <text x="82" y="1052" font-size="11" font-weight="600" fill="var(--fg)">v5 · 当前</text>
+        <text x="82" y="1068" font-size="9" fill="var(--muted)">12-19 10:32 · 补充外观描述</text>
+        <line x1="80" y1="1080" x2="252" y2="1080" stroke="var(--border)"/>
+
+        <!-- v4 selected -->
+        <circle cx="66" cy="1100" r="4" fill="var(--accent)"/>
+        <rect x="78" y="1086" width="180" height="44" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="90" y="1104" font-size="11" font-weight="600" fill="var(--fg)">v4 · AI 修复设定</text>
+        <text x="90" y="1120" font-size="9" fill="var(--muted)">12-19 10:18</text>
+
+        <circle cx="66" cy="1150" r="4" fill="none" stroke="var(--muted)"/>
+        <text x="82" y="1146" font-size="11" fill="var(--fg)">v3 · 回滚到 v2</text>
+        <text x="82" y="1162" font-size="9" fill="var(--muted)">12-19 09:55</text>
+        <line x1="80" y1="1174" x2="252" y2="1174" stroke="var(--border)"/>
+
+        <circle cx="66" cy="1200" r="4" fill="none" stroke="var(--muted)"/>
+        <text x="82" y="1196" font-size="11" fill="var(--fg)">v2 · 生成转面板</text>
+        <text x="82" y="1212" font-size="9" fill="var(--muted)">12-18 21:10</text>
+        <line x1="80" y1="1224" x2="252" y2="1224" stroke="var(--border)"/>
+
+        <circle cx="66" cy="1250" r="4" fill="none" stroke="var(--muted)"/>
+        <text x="82" y="1246" font-size="11" fill="var(--fg)">v1 · 首次创建</text>
+        <text x="82" y="1262" font-size="9" fill="var(--muted)">12-18 20:45</text>
+
+        <!-- 版本详情 -->
+        <rect x="284" y="1018" width="568" height="280" rx="10" fill="none" stroke="var(--border)"/>
+        <text x="300" y="1046" font-size="14" font-weight="600" fill="var(--fg)">v4 · AI 修复设定</text>
+        <text x="300" y="1066" font-size="10" fill="var(--muted)">保存时间 2026-12-19 10:18 · 版本备注：AI 修复设定</text>
+
+        <text x="300" y="1094" font-size="10" fill="var(--muted)">快照摘要</text>
+        <text x="300" y="1112" font-size="12" fill="var(--fg)">原始参考图 2 · 角色资产 3 · 固定字段 4 个</text>
+
+        <text x="300" y="1138" font-size="10" fill="var(--muted)">快照图片</text>
+        <rect x="300" y="1148" width="64" height="56" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="332" y="1180" text-anchor="middle" font-size="9" fill="var(--muted)">参考 1</text>
+        <rect x="372" y="1148" width="64" height="56" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="404" y="1180" text-anchor="middle" font-size="9" fill="var(--muted)">参考 2</text>
+        <rect x="444" y="1148" width="64" height="56" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="476" y="1180" text-anchor="middle" font-size="9" fill="var(--muted)">头像</text>
+        <rect x="516" y="1148" width="64" height="56" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="548" y="1180" text-anchor="middle" font-size="9" fill="var(--muted)">全身</text>
+        <rect x="588" y="1148" width="64" height="56" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="620" y="1180" text-anchor="middle" font-size="9" fill="var(--muted)">转面板</text>
+        <text x="664" y="1180" font-size="10" fill="var(--muted)">…</text>
+
+        <text x="300" y="1228" font-size="10" fill="var(--muted)">与当前版本差异</text>
+        <text x="300" y="1246" font-size="12" fill="var(--fg)">外观描述、发型、视觉锚点</text>
+        <text x="560" y="1246" font-size="9" fill="var(--muted)">快照加载后实时计算</text>
+
+        <rect x="300" y="1258" width="86" height="32" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="343" y="1279" text-anchor="middle" font-size="11" fill="var(--fg)">查看快照</text>
+        <rect x="394" y="1258" width="88" height="32" rx="8" fill="none" stroke="var(--border)"/>
+        <text x="438" y="1279" text-anchor="middle" font-size="11" fill="var(--fg)">对比当前</text>
+        <rect x="490" y="1258" width="110" height="32" rx="8" fill="none" stroke="var(--accent)"/>
+        <text x="545" y="1279" text-anchor="middle" font-size="11" fill="var(--accent)">回滚到 v4</text>
+
+        <!-- ================= 一致性 ================= -->
+        <rect x="32" y="1330" width="410" height="224" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="48" y="1358" font-size="15" font-weight="600" fill="var(--fg)">一致性</text>
+        <rect x="114" y="1343" width="54" height="20" rx="10" fill="var(--warning-soft)" stroke="var(--warning)"/>
+        <text x="141" y="1357" text-anchor="middle" font-size="9" fill="var(--warning)">待评分</text>
+        <text x="180" y="1357" font-size="10" fill="var(--muted)">整页独立，不叠加在档案里</text>
+
+        <text x="48" y="1390" font-size="10" fill="var(--muted)">测试图 2 张</text>
+        <rect x="48" y="1398" width="112" height="34" rx="7" fill="none" stroke="var(--border)"/>
+        <text x="104" y="1419" text-anchor="middle" font-size="10" fill="var(--fg)">场景 1</text>
+        <rect x="168" y="1398" width="112" height="34" rx="7" fill="none" stroke="var(--border)"/>
+        <text x="224" y="1419" text-anchor="middle" font-size="10" fill="var(--fg)">场景 2</text>
+
+        <text x="48" y="1456" font-size="10" fill="var(--muted)">单张评分 / 问题标签</text>
+        <rect x="48" y="1464" width="232" height="28" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="60" y="1482" font-size="10" fill="var(--muted)">得分 0-100 · 问题标签</text>
+        <text x="300" y="1482" font-size="10" fill="var(--muted)">AI 结合参考图修复</text>
+
+        <text x="48" y="1512" font-size="10" fill="var(--muted)">总体评分 dock 固定在底部，不遮挡卡片操作</text>
+        <rect x="48" y="1520" width="378" height="22" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="60" y="1535" font-size="10" fill="var(--fg)">总体分 [   ]   评分说明 [           ]   通过   未通过</text>
+
+        <!-- ================= 角色管理 ================= -->
+        <rect x="458" y="1330" width="410" height="224" rx="12" fill="none" stroke="var(--border)"/>
+        <text x="474" y="1358" font-size="15" font-weight="600" fill="var(--fg)">角色管理</text>
+        <text x="552" y="1357" font-size="10" fill="var(--muted)">低频维护项集中在这里</text>
+
+        <rect x="474" y="1374" width="176" height="28" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="484" y="1392" font-size="10" fill="var(--fg)">名称：银成武</text>
+        <rect x="658" y="1374" width="194" height="28" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="668" y="1392" font-size="10" fill="var(--fg)">别名：银 / 成武</text>
+        <rect x="474" y="1408" width="378" height="28" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="484" y="1426" font-size="10" fill="var(--fg)">标签：银发、冷峻、深色外套</text>
+        <rect x="474" y="1442" width="378" height="40" rx="6" fill="none" stroke="var(--border)"/>
+        <text x="484" y="1458" font-size="10" fill="var(--muted)">人设 / 旧字段</text>
+        <text x="484" y="1474" font-size="10" fill="var(--muted)">人设描述、默认服饰、备注...</text>
+
+        <rect x="474" y="1498" width="378" height="32" rx="8" fill="var(--error-soft)" stroke="var(--error)"/>
+        <text x="663" y="1519" text-anchor="middle" font-size="11" fill="var(--error)">移到回收站（可恢复）</text>
+
+        <!-- 底部说明 -->
+        <text x="32" y="1578" font-size="10" fill="var(--muted)">命名规则：原始参考图 = 用户上传原图；角色资产 = 生成结果 / 设为基准的一致性测试图；固定字段 ≠ 角色状态锁定。</text>
+        <text x="32" y="1592" font-size="10" fill="var(--muted)">状态切换：点击头部「可用 ▾」胶囊选择草稿 / 可用 / 已锁定 / 归档；归档与有未保存草稿时二次确认。</text>
+      </g>
+    </svg>
+  </div>
+</body>
+</html>

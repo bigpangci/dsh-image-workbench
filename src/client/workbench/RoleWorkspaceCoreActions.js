@@ -1,10 +1,10 @@
 // 角色库列表、草稿编辑、AI 辅助、保存、后台任务轮询与生成请求动作：从 RoleWorkspace 拆出的闭包工厂。
-import { emptyRoleDraft, normalizeLocksClient, roleKindLabel, roleSummaryOf, roleToDraft } from '../roles/role-model.js'
+import { ROLE_STATUSES, elementChangeRolePatch, emptyRoleDraft, emptyRoleElementEdits, normalizeLocksClient, roleKindLabel, roleSummaryOf, roleToDraft } from '../roles/role-model.js'
 import { resolveActiveSessionId, sessionJobKey, sleepMs } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, isAbortError, prepareReferenceDataUrl, taskStore, writeStoredJob } from '../shared/api.js'
 
 export function createRoleWorkspaceCoreActions(ctx) {
-  const { actionBusy, assistInfo, createGen, createGenTouched, createRefBusy, creating, deleteArmed, draft, draftRefs, filter, genConfirm, note, onRoleMutation, providerLabel, roleAssistBusy, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setNote, setPreviewBusy, setRoleAssistBusy, setRoleAssistNote, setRoleJob, setRoleListBusy, setRoleMoreBusy, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
+  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
   async function loadRoleList(options) {
     const opts = options || {}
     const append = !!opts.append
@@ -80,12 +80,14 @@ export function createRoleWorkspaceCoreActions(ctx) {
       setSelectedId(role.id)
       setDraft(roleToDraft(role))
       setNote('')
+      setGenKind('')
       applyRoleToList(role)
     }
     if (search || filter !== 'all') await loadRoleList({ keepCount: true })
   }
 
   function updateDraft(key, value) {
+    if (key === 'name' && createNameError) setCreateNameError(false)
     setDraft(function (prev) { return Object.assign({}, prev, { [key]: value }) })
   }
 
@@ -100,19 +102,83 @@ export function createRoleWorkspaceCoreActions(ctx) {
   }
 
   function applyRoleAssistFields(fields) {
-    if (!fields || typeof fields !== 'object') return
+    if (!fields || typeof fields !== 'object') return 0
     const allowed = ['appearance', 'face', 'hair', 'eyes', 'body', 'signature', 'defaultOutfit']
-    setDraft(function (prev) {
-      const next = Object.assign({}, prev)
-      allowed.forEach(function (key) {
-        if (typeof fields[key] === 'string' && fields[key].trim()) next[key] = fields[key].trim()
-      })
-      if (typeof fields.defaultOutfit === 'string' && fields.defaultOutfit.trim()) next.defaultOutfitId = ''
-      return next
+    const updates = {}
+    allowed.forEach(function (key) {
+      if (typeof fields[key] === 'string' && fields[key].trim() && draft[key] !== fields[key].trim()) updates[key] = fields[key].trim()
     })
+    if (typeof updates.defaultOutfit === 'string') updates.defaultOutfitId = ''
+    if (!Object.keys(updates).length) return 0
+    setDraft(function (prev) { return Object.assign({}, prev, updates) })
+    return Object.keys(updates).length
   }
 
-  async function runRoleAssist(action, focus) {
+  async function runFieldAssist(field, value, focus, assistAction) {
+    if (!field || fieldAssistBusy) return ''
+    if (!assistInfo.available) {
+      toast('DSH 当前没有可用的对话模型，请先在 DSH 中选择模型', 'error')
+      return ''
+    }
+    if (!creating && selectedRole && selectedRole.status === '已锁定') {
+      toast('角色已锁定，解锁后才能使用 AI 修改设定', 'error')
+      return ''
+    }
+    const currentValue = typeof value === 'string' ? value : String(draft[field] || '')
+    const hasSeed = [currentValue, draft.name, draft.appearance, draft.face, draft.hair, draft.eyes, draft.body, draft.signature, draft.defaultOutfit, draft.persona]
+      .some(function (item) { return String(item || '').trim() !== '' })
+    if (!hasSeed) {
+      toast('先写一个关键词或角色名称，AI 再帮你补全', 'info')
+      return ''
+    }
+    setFieldAssistBusy(field)
+    setRoleAssistNote('')
+    setRoleAssistScope('')
+    try {
+      const fields = assistAction === 'change'
+        ? Object.assign({}, draft)
+        : Object.assign({}, draft, { [field]: currentValue })
+      const res = await apiPost('/roles/assist', {
+        action: assistAction === 'change' ? 'change' : 'refine',
+        field: field,
+        fields: fields,
+        focus: focus || '',
+      })
+      const next = res && res.fields ? res.fields[field] : ''
+      if (!next) throw new Error('模型没有返回该字段内容')
+      return String(next).trim()
+    } catch (e) {
+      if (roleMountedRef.current) toast('AI 润色失败：' + String((e && e.message) || e), 'error')
+      return ''
+    } finally {
+      if (roleMountedRef.current) setFieldAssistBusy('')
+    }
+  }
+
+  async function applyElementChangesToRole(changes) {
+    if (!selectedRole || !changes || typeof changes !== 'object') return false
+    const keys = Object.keys(changes).filter(function (key) { return typeof changes[key] === 'string' && changes[key].trim() })
+    if (!keys.length) return false
+    if (selectedRole.status === '已锁定') {
+      toast('角色已锁定：请先把状态改为「可用」或「草稿」再保存', 'error')
+      return false
+    }
+    setSaving(true)
+    try {
+      const patch = Object.assign({ note: '应用本次元素修改' }, elementChangeRolePatch(selectedRole, changes))
+      const res = await apiPut('/roles/' + encodeURIComponent(selectedRole.id), patch)
+      if (res && res.role) await refreshRoleData(res.role)
+      toast('已把本次修改写入角色设定并保存新版本', 'success')
+      return true
+    } catch (e) {
+      if (roleMountedRef.current) toast('写入角色设定失败：' + String((e && e.message) || e), 'error')
+      return false
+    } finally {
+      if (roleMountedRef.current) setSaving(false)
+    }
+  }
+
+  async function runRoleAssist(action, focus, scope) {
     if (roleAssistBusy) return
     if (!assistInfo.available) {
       toast('DSH 当前没有可用的对话模型，请先在 DSH 中选择模型', 'error')
@@ -149,12 +215,18 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
     setRoleAssistBusy(action)
     setRoleAssistNote('')
+    setRoleAssistScope('')
     try {
       const res = await apiPost('/roles/assist', payload)
-      applyRoleAssistFields(res && res.fields)
+      const updatedCount = applyRoleAssistFields(res && res.fields)
       const note = (res && res.notes) || (action === 'extract' ? '已根据参考图提取设定，请检查后保存' : '已整理外观与视觉锚点，请检查后保存')
       setRoleAssistNote(note)
-      toast(action === 'extract' ? 'AI 已识别参考图并更新草稿，确认后点保存' : 'AI 已整理角色设定并更新草稿，确认后点保存', 'success')
+      setRoleAssistScope(scope === 'consistency' ? 'consistency' : 'elements')
+      if (!updatedCount) {
+        toast('AI 没有补充新内容' + (note ? '：' + note : '，请先填写更多关键词再试'), 'info')
+      } else {
+        toast(action === 'extract' ? 'AI 已识别参考图并更新草稿，确认后点保存' : 'AI 已整理角色设定并更新草稿，确认后点保存', 'success')
+      }
     } catch (e) {
       if (roleMountedRef.current) toast('角色 AI 助手失败：' + String((e && e.message) || e), 'error')
     } finally {
@@ -176,13 +248,26 @@ export function createRoleWorkspaceCoreActions(ctx) {
 
   function selectRole(role) {
     if (!role) return
+    if (!creating && selectedRole && selectedRole.id === role.id) return
+    if (roleDirty && selectedRole && typeof window !== 'undefined') {
+      if (!window.confirm('当前角色有未保存的修改，切换后这些修改会丢失。继续切换吗？')) return
+    }
     setCreating(false)
     setSelectedId(role.id)
     setNote('')
     setRolePromptExtra('')
     setRoleAssistNote('')
+    setRoleAssistScope('')
     setRolePreview(null)
     setDeleteArmed(false)
+    setRoleMode(role.refs && role.refs.length ? 'ref' : (Array.isArray(role.refs) && role.refs.length === 0 ? 'prompt' : ''))
+    setPromptStep(0)
+    setElementEdits(emptyRoleElementEdits())
+    setFieldAssistBusy('')
+    setElementsOpen(false)
+    setGenKind('')
+    setCreateNameError(false)
+    setRoleModule('dossier')
     if (Array.isArray(role.refs) && Array.isArray(role.versions)) {
       setSelectedRole(role)
       setDraft(roleToDraft(role))
@@ -192,7 +277,13 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
   }
 
-  function startCreate() {
+  function startCreate(mode) {
+    if (typeof window !== 'undefined' && ((roleDirty && selectedRole) || (creating && createDirty))) {
+      const message = creating && createDirty
+        ? '当前新建角色还有未保存内容，重新开始会丢弃这些内容。继续吗？'
+        : '当前角色有未保存的修改，新建角色会丢失这些修改。继续吗？'
+      if (!window.confirm(message)) return
+    }
     setCreating(true)
     setSelectedId('')
     setSelectedRole(null)
@@ -200,16 +291,24 @@ export function createRoleWorkspaceCoreActions(ctx) {
     setNote('')
     setRolePromptExtra('')
     setRoleAssistNote('')
+    setRoleAssistScope('')
     setRolePreview(null)
     setDeleteArmed(false)
     setDraftRefs([])
     setCreateGen('portrait')
     setCreateGenTouched(false)
+    setRoleMode(mode === 'ref' || mode === 'prompt' ? mode : '')
+    setPromptStep(0)
+    setElementEdits(emptyRoleElementEdits())
+    setFieldAssistBusy('')
+    setElementsOpen(false)
+    setGenKind('')
+    setCreateNameError(false)
+    setRoleModule('dossier')
   }
 
   function draftCreateKind() {
-    if (createGenTouched) return createGen
-    return draftRefs.length ? 'threeView' : 'portrait'
+    return createGen || 'portrait'
   }
 
   function updateDraftRef(localId, patch) {
@@ -277,6 +376,11 @@ export function createRoleWorkspaceCoreActions(ctx) {
       setSelectedRole(null)
       setDraft(emptyRoleDraft())
       setNote('')
+      setRoleMode('')
+      setElementEdits(emptyRoleElementEdits())
+      setElementsOpen(false)
+      setGenKind('')
+      setCreateNameError(false)
       applyRoleToList(null, id)
       setRoleTotal(function (n) { return Math.max(0, n - 1) })
       toast('已删除角色「' + name + '」（移入 workbench/.trash）', 'success')
@@ -334,7 +438,7 @@ export function createRoleWorkspaceCoreActions(ctx) {
 
   function roleJobSuccessMessage(kind) {
     if (kind === 'consistency') return '一致性测试图已生成，请检查并评分'
-    return roleKindLabel(kind) + '已生成并加入参考图'
+    return roleKindLabel(kind) + '已生成并加入角色资产'
   }
 
   async function resumeRoleJob(saved) {
@@ -356,6 +460,10 @@ export function createRoleWorkspaceCoreActions(ctx) {
       } catch (detailErr) { updated = null }
       if (!roleMountedRef.current) return
       await refreshRoleData(updated || null)
+      if (kind !== 'consistency') {
+        setElementEdits(emptyRoleElementEdits())
+        setRolePromptExtra('')
+      }
       clearActiveRoleJob()
       toast(roleJobSuccessMessage(kind), 'success')
     } catch (e) {
@@ -397,6 +505,10 @@ export function createRoleWorkspaceCoreActions(ctx) {
       } catch (detailErr) { updated = null }
       if (!roleMountedRef.current) return
       await refreshRoleData(updated || null)
+      if (kind !== 'consistency') {
+        setElementEdits(emptyRoleElementEdits())
+        setRolePromptExtra('')
+      }
       clearActiveRoleJob()
       toast(successMessage || roleJobSuccessMessage(kind), 'success')
     } catch (e) {
@@ -414,7 +526,12 @@ export function createRoleWorkspaceCoreActions(ctx) {
 
   async function saveRole(generateKind) {
     if (saving) return
-    if (!String(draft.name || '').trim()) { toast('先填写角色名称', 'error'); return }
+    if (!String(draft.name || '').trim()) {
+      setCreateNameError(true)
+      toast('先填写角色名称', 'error')
+      return
+    }
+    setCreateNameError(false)
     setSaving(true)
     const wasCreating = creating
     const extra = rolePromptExtra
@@ -463,14 +580,50 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
   }
 
+  async function setRoleStatus(status) {
+    if (!selectedRole || saving || actionBusy) return false
+    if (ROLE_STATUSES.indexOf(status) < 0 || selectedRole.status === status) return false
+    if (status === '归档' && typeof window !== 'undefined') {
+      if (!window.confirm('归档角色？归档后角色会停用，改回草稿或可用后可继续使用。')) return false
+    }
+    if (status === '已锁定' && roleDirty && typeof window !== 'undefined') {
+      if (!window.confirm('当前有未保存的角色设定修改。锁定只保存角色状态，未保存的修改会被丢弃。继续锁定吗？')) return false
+    }
+    setSaving(true)
+    try {
+      const res = await apiPut('/roles/' + encodeURIComponent(selectedRole.id), { status: status, note: '角色状态改为「' + status + '」' })
+      const role = res && res.role
+      if (!role) throw new Error('接口没有返回角色数据')
+      if (roleMountedRef.current) {
+        setSelectedRole(role)
+        if (status === '已锁定') {
+          setDraft(roleToDraft(role))
+          setNote('')
+        } else {
+          setDraft(function (prev) { return Object.assign({}, prev, { status: role.status }) })
+        }
+        applyRoleToList(role)
+      }
+      toast(status === '已锁定' ? '角色已锁定；需要修改时在顶部状态菜单解锁' : '角色状态已改为「' + status + '」', 'success')
+      return true
+    } catch (e) {
+      if (roleMountedRef.current) toast('修改角色状态失败：' + String((e && e.message) || e), 'error')
+      return false
+    } finally {
+      if (roleMountedRef.current) setSaving(false)
+    }
+  }
+
   async function requestRoleGeneration(kind, targetRoleId, promptExtra, options) {
     const opts = options || {}
     const roleId = targetRoleId || (selectedRole && selectedRole.id)
     if (!roleId || actionBusy) return
+    const changes = opts.elementChanges && typeof opts.elementChanges === 'object' ? opts.elementChanges : {}
     try {
       const previewRes = await apiPost('/roles/' + encodeURIComponent(roleId) + '/generate/preview', {
         kind: kind,
         promptExtra: promptExtra || '',
+        elementChanges: changes,
         sessionId: resolveActiveSessionId(),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
@@ -489,7 +642,12 @@ export function createRoleWorkspaceCoreActions(ctx) {
         onCancel: opts.onCancel,
         onConfirm: async function (token, opts) {
           const started = await apiPost('/roles/' + encodeURIComponent(roleId) + '/generate', {
-            kind: kind, promptExtra: promptExtra || '', confirmToken: token, sessionId: resolveActiveSessionId(), budgetOverride: !!(opts && opts.budgetOverride),
+            kind: kind,
+            promptExtra: promptExtra || '',
+            elementChanges: changes,
+            confirmToken: token,
+            sessionId: resolveActiveSessionId(),
+            budgetOverride: !!(opts && opts.budgetOverride),
           })
           if (!started || !started.jobId) throw new Error('接口没有返回任务 ID')
           writeStoredJob(sessionJobKey(ACTIVE_ROLE_JOB_KEY, resolveActiveSessionId()), { jobId: started.jobId, kind: kind, roleId: roleId, savedAt: Date.now() })
@@ -502,5 +660,5 @@ export function createRoleWorkspaceCoreActions(ctx) {
       toast('准备生成失败：' + String((e && e.message) || e), 'error')
     }
   }
-  return { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, applyRoleAssistFields, runRoleAssist, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration }
+  return { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, applyRoleAssistFields, runRoleAssist, runFieldAssist, applyElementChangesToRole, setRoleStatus, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration }
 }

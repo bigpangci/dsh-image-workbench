@@ -1,5 +1,5 @@
 // 通用 UI 组件与 hooks。
-import { cx, useBlobUrl } from './api.js'
+import { copyText, cx, useBlobUrl } from './api.js'
 import { STYLE_GROUP_LABELS, STYLE_PRESETS } from './constants.js'
 import { h, useCallback, useEffect, useRef, useState } from './react.js'
 
@@ -66,11 +66,34 @@ function Icon(props) {
   }, h('g', { dangerouslySetInnerHTML: { __html: inner } }))
 }
 
+function useInView(rootMargin) {
+  const ref = useRef(null)
+  const [near, setNear] = useState(false)
+  useEffect(function () {
+    if (near) return undefined
+    const node = ref.current
+    if (!node || typeof IntersectionObserver === 'undefined') { setNear(true); return undefined }
+    let alive = true
+    const observer = new IntersectionObserver(function (entries) {
+      if (!alive) return
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i] && entries[i].isIntersecting) { setNear(true); return }
+      }
+    }, { rootMargin: rootMargin || '240px 0px' })
+    observer.observe(node)
+    return function () { alive = false; observer.disconnect() }
+  }, [near, rootMargin])
+  return [ref, near]
+}
+
 function Img(props) {
-  const url = useBlobUrl(props.path || '')
+  const path = props.path || ''
+  const [holderRef, near] = useInView()
+  const url = useBlobUrl(near ? path : '')
   const style = Object.assign({}, props.style || {})
   if (!url) {
     return h('div', {
+      ref: holderRef,
       className: cx('iwb-img-ph', props.className),
       style: style,
       title: props.alt || '',
@@ -83,6 +106,7 @@ function Img(props) {
     style: style,
     onClick: props.onClick,
     draggable: false,
+    decoding: 'async',
   })
 }
 
@@ -110,6 +134,23 @@ function SearchInput(props) {
       onClick: function () { if (props.onClear) props.onClear() },
     }, h(Icon, { name: 'x', size: 12 })) : null,
   ])
+}
+
+function useCopyFeedback(duration) {
+  const [copied, setCopied] = useState('')
+  const timerRef = useRef(null)
+  useEffect(function () {
+    return function () { clearTimeout(timerRef.current) }
+  }, [])
+  const copy = useCallback(async function (id, text) {
+    const ok = await copyText(text)
+    if (!ok) return false
+    setCopied(id)
+    clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(function () { setCopied('') }, duration || 1200)
+    return true
+  }, [duration])
+  return { copied: copied, copy: copy }
 }
 
 function useStableCallback(fn) {
@@ -353,4 +394,4 @@ function HelpTip(props) {
   ])
 }
 
-export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, HelpTip, useStableCallback, useDialogA11y, useGenerateConfirm }
+export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, HelpTip, useInView, useStableCallback, useCopyFeedback, useDialogA11y, useGenerateConfirm }

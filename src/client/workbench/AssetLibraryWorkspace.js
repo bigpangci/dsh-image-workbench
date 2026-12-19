@@ -1026,7 +1026,7 @@ function AssetLibraryWorkspace(props) {
 
   const assetView = h('div', {
     key: 'assets',
-    className: 'iwb-library-layout',
+    className: cx('iwb-library-layout', !detail && !detailLoading && 'iwb-library-layout-no-detail'),
     onDragEnter: onDragEnter,
     onDragOver: onDragOver,
     onDragLeave: onDragLeave,
@@ -1147,7 +1147,7 @@ function AssetLibraryWorkspace(props) {
         h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: loadingMore, onClick: function () { loadPage(items.length, true) } }, loadingMore ? '加载中…' : '加载更多（已显示 ' + items.length + ' / ' + total + '）'),
       ]) : null,
     ]),
-    h('aside', { key: 'detail', className: 'iwb-right iwb-lib-detail' }, detailPanel),
+    detail || detailLoading ? h('aside', { key: 'detail', className: 'iwb-right iwb-lib-detail' }, detailPanel) : null,
     dragOver ? h('div', { key: 'dropmask', className: 'iwb-lib-dropmask' }, [h(Icon, { key: 'i', name: 'upload', size: 28 }), h('div', { key: 'a' }, '松开导入图片 / 文件夹到素材库')]) : null,
     editEntry ? h(AssetEditModal, { key: 'edit-' + libraryKey(editEntry), entry: editEntry, toast: toast, onClose: function () { setEditEntry(null) }, onSave: saveEdit }) : null,
     addModal ? h(AddMaterialModal, { key: 'add-modal', files: addModal.files, category: addModal.category, toast: toast, onClose: function () { setAddModal(null) }, onImported: handleImported }) : null,

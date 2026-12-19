@@ -11,7 +11,7 @@ function ReferenceAnalyzeModal(props) {
   const error = state.error || ''
   const saving = !!state.saving
   const dialogRef = useRef(null)
-  useDialogA11y(!!ref, function () { if (!busy && !saving && props.onClose) props.onClose() }, dialogRef)
+  useDialogA11y(!!ref, function () { if (!saving && props.onClose) props.onClose() }, dialogRef)
   if (!ref) return null
   const analysis = result || null
   const modeLabel = function (id) {
@@ -26,14 +26,14 @@ function ReferenceAnalyzeModal(props) {
     return id === 'base' ? '原图' : (SLOT_DEFS[id] && SLOT_DEFS[id].label) || id
   }
   return h('div', {
-    className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget && !busy && !saving && props.onClose) props.onClose() },
+    className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget && !saving && props.onClose) props.onClose() },
   }, h('div', { className: 'iwb-modal iwb-refanalyze-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-refanalyze-title' }, [
     h('div', { key: 'head', className: 'iwb-modal-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', id: 'iwb-refanalyze-title', className: 'iwb-modal-title' }, 'AI 理解参考图'),
         h('div', { key: 'b', className: 'iwb-modal-sub' }, ref.name || ref.label || '参考图'),
       ]),
-      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭参考图理解', disabled: busy || saving, onClick: props.onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭参考图理解', disabled: saving, onClick: props.onClose, title: busy ? '关闭（分析会在后台结束）' : '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-refanalyze-body' }, [
       h('div', { key: 'media', className: 'iwb-refanalyze-media' }, ref.path ? h(Img, { path: ref.path, alt: ref.name || ref.label || '' }) : h('div', { className: 'iwb-empty' }, '没有预览图')),

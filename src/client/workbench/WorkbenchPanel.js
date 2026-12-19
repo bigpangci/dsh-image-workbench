@@ -261,8 +261,9 @@ function WorkbenchPanel(props) {
     if (options.supportsTransparent === false && transparent) setTransparent(false)
   }, [aspects, resolutions, aspect, resolution, options.supportsTransparent, transparent])
 
-  const refreshJobs = useCallback(function () {
-    return apiGet('/jobs?limit=40').then(function (r) {
+  const refreshJobs = useCallback(function (compact) {
+    const url = '/jobs?limit=40' + (compact === false ? '' : '&compact=1')
+    return apiGet(url).then(function (r) {
       const jobs = (r && Array.isArray(r.jobs)) ? r.jobs : []
       setTaskJobs(jobs)
       return jobs
@@ -270,16 +271,17 @@ function WorkbenchPanel(props) {
   }, [])
 
   useEffect(function () {
-    refreshJobs()
-    const timer = setInterval(function () { if (pageVisible()) refreshJobs() }, 4000)
+    if (showTasks) return undefined
+    refreshJobs(true)
+    const timer = setInterval(function () { if (pageVisible()) refreshJobs(true) }, 4000)
     return function () { clearInterval(timer) }
-  }, [refreshJobs])
+  }, [refreshJobs, showTasks])
 
   useEffect(function () {
     if (!showTasks) return undefined
     setTaskJobsBusy(true)
-    refreshJobs().finally(function () { setTaskJobsBusy(false) })
-    const timer = setInterval(function () { refreshJobs() }, 1500)
+    refreshJobs(false).finally(function () { setTaskJobsBusy(false) })
+    const timer = setInterval(function () { refreshJobs(false) }, 1500)
     return function () { clearInterval(timer) }
   }, [showTasks, refreshJobs])
 
@@ -431,6 +433,11 @@ function WorkbenchPanel(props) {
       setRequirementEdits(nextRequirement ? { [nextMode]: nextRequirement } : {})
       setEditKind('edit')
       setMode(nextMode)
+      const targetDef = findModeDef(modes, nextMode)
+      const targetSlots = targetDef.slots || []
+      const targetRequired = targetDef.required || []
+      const targetMissing = targetRequired.find(function (s) { return !(nextSlots[s] && nextSlots[s].length) })
+      setTargetSlot(targetMissing || (targetDef.requiredAny || [])[0] || targetSlots[0] || 'extra')
       setPrompt(nextPrompt)
       setStyle(nextStyle)
       setAspect(nextAspect)
@@ -497,11 +504,15 @@ function WorkbenchPanel(props) {
     return function () { alive = false; clearInterval(timer) }
   }, [activeSessionId, contextReady, roles, effectiveMode, maxRefs, aspects, resolutions, showToast])
 
-  // 当前模式槽位不存在时，自动选中第一个槽位
+  // 当前槽位不属于当前模式时，回退到缺失的必填槽位或第一个槽位
   useEffect(function () {
     const list = (modeDef && modeDef.slots) || []
-    if (list.indexOf(targetSlot) < 0) setTargetSlot(list[0] || 'extra')
-  }, [modeDef, targetSlot])
+    const required = (modeDef && modeDef.required) || []
+    const requiredAny = (modeDef && modeDef.requiredAny) || []
+    if (list.indexOf(targetSlot) >= 0) return
+    const missing = required.find(function (s) { return !(slots[s] && slots[s].length) })
+    setTargetSlot(missing || requiredAny[0] || list[0] || 'extra')
+  }, [modeDef, slots, targetSlot])
 
   // 组装预览（防抖）
   const composePayload = useMemo(function () {
@@ -829,7 +840,7 @@ function WorkbenchPanel(props) {
         writeStoredJob(sessionJobKey(ACTIVE_ROLE_JOB_KEY, activeSessionId), null)
         taskStore.set('role', null)
       }
-      refreshJobs()
+      refreshJobs(false)
     } catch (e) {
       showToast('取消失败：' + String((e && e.message) || e), 'error')
     } finally { setTaskCancelBusy('') }

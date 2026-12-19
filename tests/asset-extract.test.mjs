@@ -74,6 +74,23 @@ test('startAssetExtractJob: calls provider, saves generated image into library',
   })
 })
 
+test('startAssetExtractJob: long sourceName falls back to short asset name', async () => {
+  await withMock(async () => {
+    const started = startAssetExtractJob({
+      dataUrl,
+      type: 'scene',
+      background: 'opaque',
+      sourceName: '东京雨夜街道，霓虹灯倒映在湿润路面上，远处有列车经过',
+    })
+    const job = await waitForJob(getJob, started.jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(job.result.name, '东京雨夜街道')
+    const entry = getEntry('scenes', job.result.entryId)
+    assert.ok(entry)
+    assert.equal(entry.name, '东京雨夜街道')
+  })
+})
+
 test('POST /library/extract: preview must be confirmed before starting job', async () => {
   await withMock(async ({ mock }) => {
     const handler = createHandler()

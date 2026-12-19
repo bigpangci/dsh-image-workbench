@@ -6,7 +6,7 @@ import { ASPECTS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shar
 import { baselineDefaultsForRecord, formatTime, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
 import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
-import { Icon, Img, styleOptionNodes, useDialogA11y, useGenerateConfirm } from '../shared/ui.js'
+import { Icon, Img, styleOptionNodes, useCopyFeedback, useDialogA11y, useGenerateConfirm, useInView } from '../shared/ui.js'
 import { HistoryToRoleRefModal, SaveHistoryAssetModal } from './HistoryModals.js'
 import { dataWarningsOf } from './useWorkbenchSettings.js'
 
@@ -19,14 +19,22 @@ function ResourceImageInner(props) {
   if (value && value.url) {
     return h('img', {
       src: value.url, alt: props.alt || '生成结果', className: props.className,
-      onClick: props.onClick, draggable: false,
+      onClick: props.onClick, draggable: false, decoding: 'async',
     })
   }
   return h('div', { className: 'iwb-rb-img-ph' }, h('span', { className: 'iwb-spinner' }))
 }
 
+function LazyResourceImage(props) {
+  const [holderRef, near] = useInView()
+  if (!near) {
+    return h('div', { ref: holderRef, className: 'iwb-rb-img-ph' }, h('span', { className: 'iwb-spinner' }))
+  }
+  return h(ResourceImageInner, props)
+}
+
 function ResourceImage(props) {
-  if (typeof props.useResource === 'function') return h(ResourceImageInner, props)
+  if (typeof props.useResource === 'function') return h(LazyResourceImage, props)
   return h(Img, { path: props.fallbackPath, alt: props.alt || '生成结果', className: props.className, onClick: props.onClick })
 }
 
@@ -56,6 +64,7 @@ function RightbarWorkbench(props) {
   const [roleOptions, setRoleOptions] = useState([])
   const [reviewBusy, setReviewBusy] = useState('')
   const genConfirm = useGenerateConfirm()
+  const copyFeedback = useCopyFeedback()
   const loadedSessionRef = useRef('')
   const hydratedRef = useRef(false)
   const toastTimer = useRef(null)
@@ -492,13 +501,10 @@ function RightbarWorkbench(props) {
   function copyResourceAddress(record) {
     if (!record) return
     const address = historyResourceAddress(record.id, 0)
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(address).then(function () { showToast('已复制图片资源地址', 'success') }, function () { showToast(address, 'info') })
-      } else {
-        showToast(address, 'info')
-      }
-    } catch (e) { showToast(address, 'info') }
+    copyFeedback.copy(record.id, address).then(function (ok) {
+      if (ok) showToast('已复制图片资源地址', 'success')
+      else showToast(address, 'info')
+    }, function () { showToast(address, 'info') })
   }
 
   const detailNode = detail ? h('div', {
@@ -550,7 +556,12 @@ function RightbarWorkbench(props) {
       h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为角色的新基准 / 主参考', onClick: function () { openBaselineForDetail(detail) } }, '设为基准'),
       h('button', { key: 'role', type: 'button', className: 'iwb-btn tiny', onClick: function () { openRoleRef(detail) } }, '角色参考'),
       h('button', { key: 'fav', type: 'button', className: 'iwb-btn tiny', onClick: function () { toggleFavorite(detail) } }, detail.favorite ? '取消收藏' : '收藏'),
-      h('button', { key: 'res', type: 'button', className: 'iwb-btn tiny', title: '复制 dsh-resource 图片资源地址', onClick: function () { copyResourceAddress(detail) } }, '复制资源地址'),
+      h('button', {
+        key: 'res', type: 'button',
+        className: cx('iwb-btn tiny', copyFeedback.copied === detail.id && 'is-copied'),
+        title: '复制 dsh-resource 图片资源地址',
+        onClick: function () { copyResourceAddress(detail) },
+      }, copyFeedback.copied === detail.id ? '已复制 ✓' : '复制资源地址'),
       h('button', { key: 'full', type: 'button', className: 'iwb-btn tiny', onClick: function () { openFullWorkbench(detail, 'reuse') } }, '完整工作台'),
       h('button', { key: 'del', type: 'button', className: 'iwb-btn tiny danger', onClick: function () { deleteRecord(detail) } }, '删除'),
     ]),

@@ -348,8 +348,17 @@ function globalToast(message, kind) {
       document.body.appendChild(el)
     }
     el.className = 'iwb-global-toast' + (kind ? ' ' + kind : '')
-    el.textContent = String(message || '')
-    el.style.display = 'block'
+    el.setAttribute('role', 'status')
+    el.textContent = ''
+    const icon = document.createElement('span')
+    icon.className = 'iwb-toast-icon'
+    icon.setAttribute('aria-hidden', 'true')
+    icon.textContent = kind === 'success' ? '✓' : kind === 'error' ? '!' : 'i'
+    const text = document.createElement('span')
+    text.textContent = String(message || '')
+    el.appendChild(icon)
+    el.appendChild(text)
+    el.style.display = 'flex'
     clearTimeout(el._iwbTimer)
     el._iwbTimer = setTimeout(function () { if (el && el.parentNode) el.style.display = 'none' }, 3200)
   } catch (e) { /* ignore */ }

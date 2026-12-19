@@ -23,9 +23,19 @@ async function readJson(res) {
   return data
 }
 
+let pendingState = null
+
 function apiGet(path, opts) {
   const init = { cache: 'no-store', credentials: 'same-origin' }
   if (opts && opts.signal) init.signal = opts.signal
+  if (path === '/state' && !init.signal) {
+    if (pendingState) return pendingState
+    const current = fetch(API + path, init).then(readJson)
+    pendingState = current
+    const clear = function () { if (pendingState === current) pendingState = null }
+    current.then(clear, clear)
+    return current
+  }
   return fetch(API + path, init).then(readJson)
 }
 
@@ -292,6 +302,30 @@ function isImageFile(file) {
   return /\.(png|jpe?g|webp|gif)$/i.test(String(file.name || ''))
 }
 
+async function copyText(value) {
+  const text = String(value == null ? '' : value)
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch (e) { /* fall through to execCommand */ }
+  try {
+    if (typeof document === 'undefined') return false
+    const input = document.createElement('textarea')
+    input.value = text
+    input.setAttribute('readonly', '')
+    input.style.position = 'fixed'
+    input.style.opacity = '0'
+    input.style.pointerEvents = 'none'
+    document.body.appendChild(input)
+    input.select()
+    const ok = document.execCommand('copy')
+    input.remove()
+    return !!ok
+  } catch (e) { return false }
+}
+
 function hasFileDrop(dataTransfer) {
   if (!dataTransfer) return false
   const types = dataTransfer.types || []
@@ -340,4 +374,4 @@ function readDroppedFiles(dataTransfer) {
   return Promise.resolve(Array.from((dataTransfer && dataTransfer.files) || []))
 }
 
-export { cx, readJson, apiGet, isAbortError, ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, ACTIVE_JOB_TTL_MS, readStoredJob, writeStoredJob, taskStore, useActiveTasks, apiPost, apiPut, apiPatch, apiDelete, createBlobUrlCache, appBlobCache, galleryBlobCache, fetchBlobUrl, useBlobUrl, fileToDataUrl, loadImageFromFile, prepareReferenceDataUrl, isImageFile, hasFileDrop, readFsEntry, readDroppedFiles }
+export { cx, readJson, copyText, apiGet, isAbortError, ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, ACTIVE_JOB_TTL_MS, readStoredJob, writeStoredJob, taskStore, useActiveTasks, apiPost, apiPut, apiPatch, apiDelete, createBlobUrlCache, appBlobCache, galleryBlobCache, fetchBlobUrl, useBlobUrl, fileToDataUrl, loadImageFromFile, prepareReferenceDataUrl, isImageFile, hasFileDrop, readFsEntry, readDroppedFiles }

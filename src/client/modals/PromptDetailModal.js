@@ -1,12 +1,14 @@
 // 历史提示词详情弹窗。
+import { cx } from '../shared/api.js'
 import { formatTime } from '../shared/format.js'
 import { PromptExecutionList, PromptRefsList } from '../shared/prompt-display.js'
 import { h, useRef } from '../shared/react.js'
-import { Icon, useDialogA11y } from '../shared/ui.js'
+import { Icon, useCopyFeedback, useDialogA11y } from '../shared/ui.js'
 
 function PromptDetailModal(props) {
   const record = props.record
   const dialogRef = useRef(null)
+  const copyFeedback = useCopyFeedback()
   useDialogA11y(!!record, props.onClose, dialogRef)
   if (!record) return null
   const refs = Array.isArray(record.refs) ? record.refs : []
@@ -48,6 +50,12 @@ function PromptDetailModal(props) {
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('div', { key: 'hint', className: 'iwb-foot-note' }, '实际发送内容以本次执行的提示词为准'),
       h('div', { key: 'actions', className: 'iwb-row' }, [
+        h('button', {
+          key: 'copy', type: 'button',
+          className: cx('iwb-btn', copyFeedback.copied === 'prompt' && 'is-copied'),
+          title: '复制本次实际执行的提示词',
+          onClick: function () { copyFeedback.copy('prompt', fullPrompt || apiPrompt || record.prompt || '') },
+        }, copyFeedback.copied === 'prompt' ? '已复制 ✓' : '复制提示词'),
         h('button', { key: 'close', type: 'button', className: 'iwb-btn primary', onClick: props.onClose }, '关闭'),
       ]),
     ]),

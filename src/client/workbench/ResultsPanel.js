@@ -28,6 +28,7 @@ function HistoryCard(props) {
   const onTraceSession = props.onTraceSession
   const compareSelected = !!props.compareSelected
   const isBest = !!props.isBest
+  const isNew = !!props.isNew
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [thumbReady, setThumbReady] = useState(!!(r.org && r.org.thumb))
@@ -70,7 +71,7 @@ function HistoryCard(props) {
     closeMore()
     if (onDelete) onDelete(r)
   }
-  return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected') }, [
+  return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new') }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
       ok
         ? h(Img, { path: displayPath, alt: r.prompt || '生成结果', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } })
@@ -193,8 +194,59 @@ function ResultsPanel(props) {
   }, [list])
   const [undoingId, setUndoingId] = useState('')
   const [traceState, setTraceState] = useState(null)
+  const [rowEdges, setRowEdges] = useState({ left: false, right: false })
+  const [newResultId, setNewResultId] = useState('')
   const traceDialogRef = useRef(null)
+  const rowRef = useRef(null)
+  const topId = list[0] && list[0].id ? list[0].id : ''
+  const topIdRef = useRef(topId)
+  const topIdReadyRef = useRef(!!topId)
+  useEffect(function () {
+    if (!topId) return undefined
+    if (!topIdReadyRef.current) {
+      topIdReadyRef.current = true
+      topIdRef.current = topId
+      return undefined
+    }
+    const previous = topIdRef.current
+    topIdRef.current = topId
+    if (!previous || previous === topId || query || favoriteOnly) return undefined
+    setNewResultId(topId)
+    const timer = setTimeout(function () {
+      setNewResultId(function (cur) { return cur === topId ? '' : cur })
+    }, 720)
+    return function () { clearTimeout(timer) }
+  }, [topId, query, favoriteOnly])
   useDialogA11y(!!traceState, function () { setTraceState(null) }, traceDialogRef)
+  function updateRowEdges() {
+    const el = rowRef.current
+    if (!el) return
+    const left = el.scrollLeft > 4
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    setRowEdges(function (prev) {
+      return prev.left === left && prev.right === right ? prev : { left: left, right: right }
+    })
+  }
+  useEffect(function () {
+    updateRowEdges()
+    const el = rowRef.current
+    if (!el) return undefined
+    let observer = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateRowEdges)
+      observer.observe(el)
+    }
+    window.addEventListener('resize', updateRowEdges)
+    return function () {
+      if (observer) observer.disconnect()
+      window.removeEventListener('resize', updateRowEdges)
+    }
+  }, [list.length, loading, loadingMore, job && job.status])
+  function scrollRow(direction) {
+    const el = rowRef.current
+    if (!el) return
+    el.scrollBy({ left: direction * Math.max(260, el.clientWidth * 0.75), behavior: 'smooth' })
+  }
   function openSessionTrace(record) {
     if (!record || !record.id) return
     setTraceState({ record: record, loading: true, error: '', data: null })
@@ -259,23 +311,36 @@ function ResultsPanel(props) {
         it.error ? h('div', { key: 'e', className: 'iwb-live-err' }, it.error) : null,
       ])
     })) : null,
-    h('div', { key: 'list', className: 'iwb-history-row' },
-      loading && list.length === 0
-        ? h('div', { className: 'iwb-empty' }, '读取历史…')
-        : list.length === 0
-          ? h('div', { className: 'iwb-empty' }, (query || favoriteOnly) ? '没有匹配的生成记录。' : '还没有生成记录，填写描述后生成第一张图吧。')
-          : list.map(function (r) {
-            return h(HistoryCardMemo, {
-              key: r.id, record: r, onReuse: onReuse, onFillChat: onFillChat, onOpenImage: onOpenImage,
-              onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,
-              onRetry: onRetry, busy: busy,
-              onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
-              onSetBaseline: onSetBaseline,
-               onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
-               isBest: bestId === r.id, onUndoOrganize: undoOrganizeOf, autoThumb: autoThumb, onTraceSession: openSessionTrace,
-            })
-          }),
-    ),
+    h('div', { key: 'list-wrap', className: cx('iwb-history-row-wrap', rowEdges.left && 'has-left', rowEdges.right && 'has-right') }, [
+      h('div', { key: 'list', ref: rowRef, className: 'iwb-history-row', onScroll: updateRowEdges },
+        loading && list.length === 0
+          ? [0, 1, 2].map(function (i) {
+            return h('div', { key: 'sk-' + i, className: 'iwb-result-card iwb-result-card-skeleton' }, [
+              h('div', { key: 'm', className: 'iwb-result-media iwb-result-skeleton-media' }),
+              h('div', { key: 'b', className: 'iwb-result-body', style: { gap: '8px', paddingTop: '12px' } }, [
+                h('div', { key: 'l1', className: 'iwb-result-skeleton-line w70' }),
+                h('div', { key: 'l2', className: 'iwb-result-skeleton-line w50' }),
+                h('div', { key: 'l3', className: 'iwb-result-skeleton-line w35' }),
+              ]),
+            ])
+          })
+          : list.length === 0
+            ? h('div', { className: 'iwb-empty' }, (query || favoriteOnly) ? '没有匹配的生成记录。' : '还没有生成记录，填写描述后生成第一张图吧。')
+            : list.map(function (r) {
+              return h(HistoryCardMemo, {
+                key: r.id, record: r, onReuse: onReuse, onFillChat: onFillChat, onOpenImage: onOpenImage,
+                onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,
+                onRetry: onRetry, busy: busy,
+                onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
+                onSetBaseline: onSetBaseline,
+                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
+                 isBest: bestId === r.id, isNew: newResultId === r.id, onUndoOrganize: undoOrganizeOf, autoThumb: autoThumb, onTraceSession: openSessionTrace,
+              })
+            }),
+      ),
+      rowEdges.left ? h('button', { key: 'prev', type: 'button', className: 'iwb-history-row-scroll prev', 'aria-label': '向左查看更早的结果', title: '向左查看', onClick: function () { scrollRow(-1) } }, '‹') : null,
+      rowEdges.right ? h('button', { key: 'next', type: 'button', className: 'iwb-history-row-scroll next', 'aria-label': '向右查看更多结果', title: '向右查看', onClick: function () { scrollRow(1) } }, '›') : null,
+    ]),
     hasMore ? h('div', { key: 'more', className: 'iwb-history-more' }, [
       h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: loadingMore, onClick: onLoadMore }, loadingMore ? '加载中…' : '加载更多历史'),
     ]) : null,

@@ -1,4 +1,5 @@
 // 角色一致性测试与版本回滚动作：从 RoleWorkspace 拆出的闭包工厂。
+import { mergeConsistencyDraftAfterSave } from '../roles/role-model.js'
 import { resolveActiveSessionId, sessionJobKey } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiPost, writeStoredJob } from '../shared/api.js'
 
@@ -40,6 +41,7 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
 
   async function saveConsistencyResult(index, key, patch) {
     if (!selectedRole) return
+    if (selectedRole.status === '已锁定') { toast('角色已锁定，解锁后才能评分', 'error'); return }
     const roleId = selectedRole.id
     try {
       const res = await apiPost('/roles/' + encodeURIComponent(roleId) + '/consistency/result', Object.assign({ index: index }, patch))
@@ -47,7 +49,9 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
       setConsistencyDrafts(function (prev) {
         if (!Object.prototype.hasOwnProperty.call(prev, key)) return prev
         const next = Object.assign({}, prev)
-        delete next[key]
+        const kept = mergeConsistencyDraftAfterSave(prev[key], patch)
+        if (kept) next[key] = kept
+        else delete next[key]
         return next
       })
     } catch (e) {
@@ -113,6 +117,15 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
 
   async function saveConsistency(status) {
     if (!selectedRole || actionBusy) return
+    if (selectedRole.status === '已锁定') { toast('角色已锁定，解锁后才能保存评分', 'error'); return }
+    const c = selectedRole.consistency || {}
+    const hasResultScore = Array.isArray(c.results) && c.results.some(function (r) {
+      return r && r.score !== null && r.score !== undefined && r.score !== '' && Number.isFinite(Number(r.score))
+    })
+    if (status === 'passed' && String(consistencyScore || '').trim() === '' && !hasResultScore) {
+      toast('请先填写总体分数或至少为一张测试图评分，再标记通过', 'error')
+      return
+    }
     const scoreNum = Math.max(0, Math.min(100, Number(consistencyScore) || 0))
     setActionBusy('score')
     try {
@@ -130,6 +143,7 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
 
   async function rollback(version) {
     if (!selectedRole) return
+    if (typeof window !== 'undefined' && !window.confirm('回滚到 ' + version + '？会生成一个新的版本快照。')) return
     try {
       const res = await apiPost('/roles/' + encodeURIComponent(selectedRole.id) + '/rollback', { version: version })
       await refreshRoleData(res.role)

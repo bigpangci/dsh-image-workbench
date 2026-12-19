@@ -119,7 +119,7 @@ function renderWorkbenchModals(v) {
       loading: taskJobsBusy,
       cancelBusy: taskCancelBusy,
       onClose: function () { setShowTasks(false) },
-      onRefresh: function () { refreshJobs() },
+      onRefresh: function () { refreshJobs(false) },
       onCancel: stableCancelTaskJob,
       onOpenWorkspace: openJobWorkspace,
     }),
@@ -182,7 +182,10 @@ function renderWorkbenchModals(v) {
       assistModel: (promptAssist && promptAssist.model) || '',
       toast: showToast,
     }),
-    toast ? h('div', { key: 'toast', className: cx('iwb-toast', toast.kind) }, toast.message) : null,
+    toast ? h('div', { key: 'toast', className: cx('iwb-toast', toast.kind), role: 'status' }, [
+      h('span', { key: 'i', className: 'iwb-toast-icon', 'aria-hidden': true }, toast.kind === 'success' ? '✓' : toast.kind === 'error' ? '!' : 'i'),
+      h('span', { key: 't' }, toast.message),
+    ]) : null,
     renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
   ]
 }

@@ -92,7 +92,52 @@ test('role AI status exposes vision support and refine works with text-only mode
   assert.equal(call.messages[0].content.length, 1)
   assert.match(call.messages[0].content[0].text, /霜蓝/)
   assert.match(call.messages[0].content[0].text, /一致性测试问题：发型变化/)
+  assert.match(call.messages[0].content[0].text, /不要默认写成女性/)
   assert.match(call.system, /只写人物本体/)
+  assert.match(call.system, /不能默认女性/)
+  assert.match(call.messages[0].content[0].text, /本次不读取参考图/)
+  assert.doesNotMatch(call.messages[0].content[0].text, /当前没有参考图/)
+})
+
+test('role refine keeps an all-empty JSON response out of the appearance field', async () => {
+  const raw = '{"appearance":"","face":"","hair":"","eyes":"","body":"","signature":"","defaultOutfit":"","notes":"未提供参考图与具体特征描述，未作推测。"}'
+  const parsed = roleAssistTest.parseModelOutput(raw, 'refine')
+  assert.deepEqual(parsed.fields, {})
+  assert.match(parsed.notes, /未作推测/)
+  assert.equal(roleAssistTest.parseModelOutput('{broken json', 'refine'), null)
+
+  const mock = mockContext(raw, { noAttachments: true })
+  const result = await roleAssist(mock.ctx, {
+    action: 'refine',
+    fields: { name: '测试角色B' },
+  })
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.fields, {})
+  assert.match(result.notes, /未作推测/)
+})
+
+test('role change action writes the requested modification instead of repeating old setting', async () => {
+  const mock = mockContext('{"hair":"紫色双马尾配黑色蝴蝶结","notes":"已按本次要求改写"}', { noAttachments: true })
+  const result = await roleAssist(mock.ctx, {
+    action: 'change',
+    field: 'hair',
+    fields: { name: '测试角色A', hair: '银灰色中分长发' },
+    focus: '用户本次希望把这个元素改为：紫色双马尾',
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.action, 'change')
+  assert.deepEqual(result.fields, { hair: '紫色双马尾配黑色蝴蝶结' })
+  const call = mock.calls[0]
+  assert.equal(call.system, roleAssistTest.ROLE_CHANGE_SYSTEM)
+  assert.match(call.system, /不要复述旧设定/)
+  assert.match(call.messages[0].content[0].text, /用户本次希望把这个元素改为：紫色双马尾/)
+  assert.match(call.messages[0].content[0].text, /不要复述当前设定/)
+  assert.match(call.messages[0].content[0].text, /\{"hair":"\.\.\."/)
+
+  await assert.rejects(
+    roleAssist(mock.ctx, { action: 'change', fields: { hair: 'x' } }),
+    (e) => e.status === 400 && /需要指定字段/.test(e.message),
+  )
 })
 
 test('role extract sends reference images through DSH attachments and parses fields', async () => {
@@ -117,6 +162,7 @@ test('role extract sends reference images through DSH attachments and parses fie
   assert.match(content[0].text, /角色名称：霜蓝/)
   assert.match(content[0].text, /旧描述/)
   assert.match(content[0].text, /脸型漂移/)
+  assert.match(content[0].text, /按参考图判断，不能默认写成女性/)
   assert.equal(result.fields.face, '鹅蛋脸，眼尾微挑')
   assert.equal(result.fields.defaultOutfit, '白色衬衫配深色背带裙')
   assert.equal(result.notes, '参考图清晰')
@@ -138,6 +184,27 @@ test('role extract reads existing role reference images when roleId is supplied'
     assert.equal(mock.saved.length, 1)
     assert.equal(mock.saved[0].name, '头像')
   } finally { cleanupRoot(dir) }
+})
+
+test('role assistant field target only returns the requested field', async () => {
+  const mock = mockContext('{"hair":"银白色齐肩直发，薄刘海","face":"不应返回"}', { noAttachments: true })
+  const result = await roleAssist(mock.ctx, {
+    action: 'refine',
+    field: 'hair',
+    fields: { name: '霜蓝', appearance: '银发少女', hair: '银发' },
+    focus: '只润色发型',
+  })
+  assert.equal(result.field, 'hair')
+  assert.deepEqual(result.fields, { hair: '银白色齐肩直发，薄刘海' })
+  const text = mock.calls[0].messages[0].content[0].text
+  assert.match(text, /本次只处理字段/)
+  assert.match(text, /发型\/发色/)
+  assert.match(text, /\{"hair":"\.\.\."/)
+
+  await assert.rejects(
+    roleAssist(mock.ctx, { action: 'refine', field: 'bad', fields: { hair: 'x' } }),
+    (e) => e.status === 400 && /不支持的角色 AI 字段/.test(e.message),
+  )
 })
 
 test('role assistant rejects missing model, missing vision, missing image and invalid output', async () => {
@@ -198,7 +265,7 @@ test('role assist and prompt preview are exposed over HTTP', async () => {
     assert.match(preview.identity, /脸型\/五官：鹅蛋脸/)
     assert.match(preview.identity, /必须保持：脸型\/五官/)
     assert.doesNotMatch(preview.identity, /必须保持：[^；]*发型/)
-    assert.equal(preview.maxChars, 380)
+    assert.equal(preview.maxChars, 600)
   } finally {
     server.closeAllConnections?.()
     await new Promise((resolve) => server.close(resolve))

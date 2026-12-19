@@ -4,7 +4,7 @@ import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
 import { baselineDefaultsForPrompt } from '../shared/format.js'
 
 export function createRoleWorkspaceReferenceActions(ctx) {
-  const { actionBusy, applyRoleToList, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, toast, trashBusy, uploadRefRole } = ctx
+  const { actionBusy, applyRoleToList, elementChanges, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, setVersionDetail, setVersionDetailBusy, setVersionDetailError, setVersionSelected, toast, trashBusy, uploadRefRole, versionReqRef } = ctx
   async function toggleFavorite(role, ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation()
     try {
@@ -38,6 +38,7 @@ export function createRoleWorkspaceReferenceActions(ctx) {
 
   async function setPrimary(refId) {
     if (!selectedRole) return
+    if (selectedRole.status === '已锁定') { toast('角色已锁定，解锁后才能修改基准', 'error'); return }
     try {
       const res = await apiPost('/roles/' + encodeURIComponent(selectedRole.id) + '/refs/' + encodeURIComponent(refId) + '/primary', {})
       if (res && res.role) await refreshRoleData(res.role)
@@ -99,11 +100,41 @@ export function createRoleWorkspaceReferenceActions(ctx) {
 
   async function removeReference(refId, label) {
     if (!selectedRole) return
+    if (selectedRole.status === '已锁定') { toast('角色已锁定，解锁后才能移除图片', 'error'); return }
+    if (typeof window !== 'undefined' && !window.confirm('移除「' + (label || '图片') + '」？图片文件仍保留，可通过版本记录恢复列表。')) return
     try {
       const res = await apiDelete('/roles/' + encodeURIComponent(selectedRole.id) + '/refs/' + encodeURIComponent(refId))
       if (res && res.role) await refreshRoleData(res.role)
-      toast('已移除参考图：' + (label || refId), 'success')
+      toast('已移除：' + (label || refId), 'success')
     } catch (e) { toast('移除失败：' + String((e && e.message) || e), 'error') }
+  }
+
+  async function selectVersion(version) {
+    if (!selectedRole || !version) return
+    const versions = Array.isArray(selectedRole.versions) ? selectedRole.versions : []
+    const latest = versions.length ? versions[versions.length - 1].version : ''
+    const token = ++versionReqRef.current
+    setVersionSelected(version)
+    setVersionDetailError('')
+    if (version === latest) {
+      setVersionDetail(null)
+      setVersionDetailBusy(false)
+      return
+    }
+    setVersionDetailBusy(true)
+    setVersionDetail(null)
+    try {
+      const res = await apiGet('/roles/' + encodeURIComponent(selectedRole.id) + '/versions/' + encodeURIComponent(version))
+      if (!roleMountedRef.current || token !== versionReqRef.current) return
+      setVersionDetail(res && res.snapshot ? res.snapshot : null)
+    } catch (e) {
+      if (!roleMountedRef.current || token !== versionReqRef.current) return
+      const msg = String((e && e.message) || e)
+      setVersionDetailError('读取版本快照失败：' + msg)
+      toast('读取版本失败：' + msg, 'error')
+    } finally {
+      if (roleMountedRef.current && token === versionReqRef.current) setVersionDetailBusy(false)
+    }
   }
 
   async function compareVersion(version) {
@@ -151,12 +182,12 @@ export function createRoleWorkspaceReferenceActions(ctx) {
     } finally { setTrashBusy('') }
   }
 
-  function generatePortrait() { return requestRoleGeneration('portrait', selectedRole && selectedRole.id, rolePromptExtra, { successMessage: '头像已生成并加入参考图' }) }
+  function generatePortrait() { return requestRoleGeneration('portrait', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '头像已生成并加入角色资产' }) }
 
-  function generateFullBody() { return requestRoleGeneration('fullBody', selectedRole && selectedRole.id, rolePromptExtra, { successMessage: '全身图已生成并加入参考图' }) }
+  function generateFullBody() { return requestRoleGeneration('fullBody', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '全身图已生成并加入角色资产' }) }
 
-  function generateThreeView() { return requestRoleGeneration('threeView', selectedRole && selectedRole.id, rolePromptExtra, { successMessage: '转面板已生成并加入参考图' }) }
+  function generateThreeView() { return requestRoleGeneration('threeView', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '转面板已生成并加入角色资产' }) }
 
-  function generateExpression() { return requestRoleGeneration('expression', selectedRole && selectedRole.id, rolePromptExtra, { successMessage: '表情已生成并加入参考图' }) }
-  return { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, adoptBestConsistencyBaseline, removeReference, compareVersion, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression }
+  function generateExpression() { return requestRoleGeneration('expression', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '表情已生成并加入角色资产' }) }
+  return { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, adoptBestConsistencyBaseline, removeReference, compareVersion, selectVersion, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression }
 }

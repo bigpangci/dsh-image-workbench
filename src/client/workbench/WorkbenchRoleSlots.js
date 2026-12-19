@@ -92,6 +92,11 @@ export function createWorkbenchRoleSlots(ctx) {
       setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
       setEditKind('edit')
       setMode(nextMode)
+      const targetDef = findModeDef(modes, nextMode)
+      const currentSlots = slotsRef.current || slots
+      const targetRequired = targetDef.required || []
+      const targetMissing = targetRequired.find(function (s) { return !(currentSlots[s] && currentSlots[s].length) })
+      setTargetSlot(targetMissing || (targetDef.requiredAny || [])[0] || (targetDef.slots || [])[0] || 'extra')
     }
     if (typeof ctx.prompt === 'string') setPrompt(ctx.prompt)
     if (typeof ctx.requirement === 'string') {

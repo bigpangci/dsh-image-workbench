@@ -7,16 +7,81 @@ import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectD
 import { formatBytes, providerConfigPatch, providerDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
 import {
+  ROLE_ELEMENT_FIELDS,
+  ROLE_GUIDE_STEPS,
   applyRolePlanToSlots,
   captureRolePlanFromSlots,
+  elementChangeRolePatch,
+  emptyRoleElementEdits,
+  mergeConsistencyDraftAfterSave,
   normalizeLocksClient,
+  roleDraftIsDirty,
+  roleElementChangesOf,
   roleLifecycleOf,
+  roleRefOriginOf,
   roleRefTypeOfClient,
+  roleRefUseContainClient,
+  roleRefsByOrigin,
   roleToDraft,
+  roleVersionDiffRows,
   sanitizeRolePlans,
   smartRoleRefsClient,
   sortedRoleRefsClient,
 } from '../src/client/roles/role-model.js'
+
+test('role draft dirty detection covers fields, locks and version note', () => {
+  const role = {
+    name: '测试角色', status: '草稿', appearance: '银发', hair: '长发',
+    locks: ['hair'], face: '', eyes: '', body: '', signature: '', defaultOutfit: '',
+  }
+  const draft = roleToDraft(role)
+  assert.equal(roleDraftIsDirty(draft, role, ''), false)
+  assert.equal(roleDraftIsDirty({ ...draft, hair: '短发' }, role, ''), true)
+  assert.equal(roleDraftIsDirty({ ...draft, locks: ['hair', 'eyes'] }, role, ''), true)
+  assert.equal(roleDraftIsDirty(draft, role, '补充说明'), true)
+  assert.equal(roleDraftIsDirty(draft, null, '补充说明'), false)
+})
+
+test('role element helpers collect only enabled non-empty one-off changes', () => {
+  assert.deepEqual(ROLE_ELEMENT_FIELDS.map((f) => f.key), ['face', 'hair', 'eyes', 'body', 'signature', 'defaultOutfit'])
+  assert.ok(ROLE_GUIDE_STEPS.length >= 4)
+  const edits = emptyRoleElementEdits()
+  assert.deepEqual(roleElementChangesOf(edits), {})
+  edits.hair = { enabled: true, value: ' 黑色短寸头 ' }
+  edits.defaultOutfit = { enabled: false, value: '黑色西装' }
+  edits.face = { enabled: true, value: '   ' }
+  assert.deepEqual(roleElementChangesOf(edits), { hair: '黑色短寸头' })
+})
+
+test('applying one-off element changes updates stale appearance and signature text', () => {
+  const role = {
+    appearance: '银灰长发、深灰瞳孔、面部轮廓冷峻，身穿黑金长袍',
+    hair: '银灰长发中分向后梳，两侧垂落细长发丝，发尾至肩下',
+    signature: '银灰长发配浓黑平直眉，面部线条硬朗',
+    defaultOutfit: '黑金长袍',
+  }
+  const patch = elementChangeRolePatch(role, { hair: '黑色短发' })
+  assert.equal(patch.hair, '黑色短发')
+  assert.equal(patch.appearance.includes('黑色短发'), true)
+  assert.equal(patch.appearance.includes('银灰长发'), false)
+  assert.equal(patch.signature.includes('黑色短发'), true)
+  assert.equal(patch.signature.includes('银灰长发'), false)
+
+  const outfitOnly = elementChangeRolePatch(role, { defaultOutfit: '白色衬衫' })
+  assert.equal(outfitOnly.defaultOutfit, '白色衬衫')
+  assert.equal(Object.hasOwn(outfitOnly, 'appearance'), false)
+  assert.equal(Object.hasOwn(outfitOnly, 'signature'), false)
+})
+
+test('consistency draft merge only clears the field that finished saving', () => {
+  const draft = { score: '85', problems: ['发型变化'], note: '脸型基本一致' }
+  const afterScore = mergeConsistencyDraftAfterSave(draft, { score: 85 })
+  assert.deepEqual(afterScore, { problems: ['发型变化'], note: '脸型基本一致' })
+  const afterNote = mergeConsistencyDraftAfterSave(afterScore, { note: '脸型基本一致' })
+  assert.deepEqual(afterNote, { problems: ['发型变化'] })
+  const whileEditing = mergeConsistencyDraftAfterSave({ score: '90' }, { score: 85 })
+  assert.deepEqual(whileEditing, { score: '90' })
+})
 
 test('client mode order hides legacy sheet mode and renames the white-background style preset', () => {
   assert.deepEqual(MODE_ORDER, ['free', 'edit', 'wardrobe', 'character', 'pose'])
@@ -249,14 +314,25 @@ test('role lifecycle derives read-only progress from refs, consistency and manua
   const complete = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 's', refRole: '转面板' }] })
   assert.equal(complete.stageKey, 'refs-complete')
   assert.equal(complete.nextKey, 'consistency')
+  assert.equal(complete.consistencyPending, false)
 
   const failed = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'failed', results: [{ historyId: 'h1' }] } })
   assert.equal(failed.stageKey, 'refs-complete')
   assert.equal(failed.nextKey, 'consistency_retry')
 
-  const verified = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed' } })
+  const pendingScore = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'pending', results: [{ historyId: 'h1' }] } })
+  assert.equal(pendingScore.stageKey, 'refs-complete')
+  assert.equal(pendingScore.nextKey, 'consistency_score')
+  assert.equal(pendingScore.consistencyPending, true)
+
+  const verified = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed', score: 90 } })
   assert.equal(verified.stageKey, 'verified')
   assert.equal(verified.nextKey, 'use_or_lock')
+
+  const unscoredPassed = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed', score: 0, note: '等待人工评分', results: [{ historyId: 'h1', score: null }] } })
+  assert.equal(unscoredPassed.stageKey, 'refs-complete')
+  assert.equal(unscoredPassed.consistencyStatus, 'pending')
+  assert.equal(unscoredPassed.nextKey, 'consistency_score')
 
   const locked = roleLifecycleOf({ status: '已锁定', refs: [{ id: 'p', refRole: '头像' }] })
   assert.equal(locked.stageKey, 'locked')
@@ -264,6 +340,34 @@ test('role lifecycle derives read-only progress from refs, consistency and manua
   const archived = roleLifecycleOf({ status: '归档', refs: [] })
   assert.equal(archived.stageKey, 'archived')
   assert.equal(archived.nextKey, 'restore')
+})
+
+test('role reference origin split and version diff rows', () => {
+  assert.equal(roleRefOriginOf({ refRole: '参考图' }), 'upload')
+  assert.equal(roleRefOriginOf({ refRole: '头像' }), 'generated')
+  assert.equal(roleRefOriginOf({ refRole: '头像', origin: 'upload' }), 'upload')
+  const groups = roleRefsByOrigin({
+    refs: [
+      { id: 'r1', label: '正面', refRole: '参考图', origin: 'upload' },
+      { id: 'r2', label: '头像', refRole: '头像', origin: 'generated' },
+    ],
+  })
+  assert.deepEqual(groups.uploads.map((r) => r.id), ['r1'])
+  assert.deepEqual(groups.assets.map((r) => r.id), ['r2'])
+  const rows = roleVersionDiffRows(
+    { appearance: '旧外观', locks: ['face'], refs: [{ id: 'r1', label: '正面', refRole: '参考图', origin: 'upload' }] },
+    { appearance: '新外观', locks: ['face', 'hair'], refs: [{ id: 'r1', label: '正面', refRole: '参考图', origin: 'upload' }, { id: 'r2', label: '头像', refRole: '头像', origin: 'generated' }] },
+  )
+  assert.deepEqual(rows.map((r) => r.label), ['外观描述', '固定字段', '参考图 / 角色资产'])
+})
+
+test('role reference helper keeps full-body and pose sheets contained in thumbnails', () => {
+  assert.equal(roleRefUseContainClient({ refRole: '全身' }), true)
+  assert.equal(roleRefUseContainClient({ refRole: '姿势' }), true)
+  assert.equal(roleRefUseContainClient({ refRole: '转面板' }), true)
+  assert.equal(roleRefUseContainClient({ refRole: '表情' }), true)
+  assert.equal(roleRefUseContainClient({ refRole: '头像' }), false)
+  assert.equal(roleRefUseContainClient({ refRole: '参考图' }), false)
 })
 
 test('role reference sorting and smart selection prefer primary portrait + full-body and skip sheets', () => {

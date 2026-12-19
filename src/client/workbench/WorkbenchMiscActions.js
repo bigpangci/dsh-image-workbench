@@ -1,7 +1,7 @@
 // 工作台配置回调、角色带入、下载、对比与基准动作：从 WorkbenchPanel 拆出的闭包工厂。
-import { insertRoleItemsInSlots, promoteRoleInSlots, roleRefToSlotItem } from '../roles/role-model.js'
+import { insertRoleItemsInSlots, promoteRoleInSlots } from '../roles/role-model.js'
 import { apiPost, appBlobCache, galleryBlobCache } from '../shared/api.js'
-import { ASPECTS, MAX_REFS, RESOLUTIONS } from '../shared/constants.js'
+import { ASPECTS, MAX_REFS, RESOLUTIONS, SLOT_ORDER } from '../shared/constants.js'
 import { baselineDefaultsForRecord, resultFileExt, roleUsageOfRecord } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
 
@@ -53,8 +53,7 @@ export function createWorkbenchMiscActions(ctx) {
         showToast('当前参考图已占满 ' + maxRefs + ' 张，请先移除其他参考', 'error')
         return
       }
-      const picks = refs.slice(0, available)
-      const items = picks.map(function (ref) { return roleRefToSlotItem(role, ref, 'character') })
+      const items = refs.slice(0, available)
       next = promoteRoleInSlots(insertRoleItemsInSlots(prev, role.id, 'character', items), role.id, 'character')
     }
     if (mode !== 'character') {
@@ -70,7 +69,10 @@ export function createWorkbenchMiscActions(ctx) {
     saveRolePlanForMode('character', next)
     setTargetSlot('character')
     setWorkspace('create')
-    showToast('已把角色「' + role.name + '」带入角色出演模式，当前启用 ' + refs.length + ' 张参考图', 'success')
+    const enabledCount = SLOT_ORDER.reduce(function (n, slotKey) {
+      return n + ((next[slotKey] || []).filter(function (x) { return x && x.type === 'role' && x.roleId === role.id }).length)
+    }, 0)
+    showToast('已把角色「' + role.name + '」带入角色出演模式，当前启用 ' + enabledCount + ' 张参考图', 'success')
   }
 
   function downloadHistoryRecord(record) {

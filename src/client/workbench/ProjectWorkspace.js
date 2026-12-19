@@ -31,6 +31,14 @@ function outfitPlanLabel(o) {
   return o.text ? '服装：' + o.text : '服装：文字'
 }
 
+const PROJECT_MENU_SELECTOR = '.iwb-project-ws .iwb-project-more[open], .iwb-project-ws .iwb-project-menu[open], .iwb-project-ws .iwb-shot-assist[open]'
+
+function closeProjectMenus() {
+  if (typeof document === 'undefined') return
+  const open = document.querySelectorAll(PROJECT_MENU_SELECTOR)
+  open.forEach(function (details) { details.open = false })
+}
+
 function bytesLabelOf(bytes) {
   const n = Math.max(0, Number(bytes) || 0)
   if (n < 1024) return n + ' B'
@@ -119,6 +127,11 @@ function ProjectWorkspace(props) {
   const [importBusy, setImportBusy] = useState(false)
   const [importResult, setImportResult] = useState(null)
   const [directorOpen, setDirectorOpen] = useState(false)
+  const anyModalOpen = !!(
+    batchPreview || addShotOpen || reviewModal || compareA || compareB || assistOpen ||
+    stylePresetPending || styleRefOpen || styleAiOpen || styleReuseOpen || posePicker ||
+    templatesOpen || templateSaveOpen || exportOpen || importResult || directorOpen
+  )
   useEffect(function () {
     let alive = true
     apiGet('/library?summary=1&limit=200&offset=0&category=outfits').then(function (r) {
@@ -142,6 +155,7 @@ function ProjectWorkspace(props) {
   const projectImportInputRef = useRef(null)
   const templateImportInputRef = useRef(null)
   const exportPreviewSeq = useRef(0)
+  const editorRef = useRef(null)
   useDialogA11y(!!batchPreview, closeBatchPreview, batchDialogRef)
   useDialogA11y(!!addShotOpen, closeAddShot, addDialogRef)
   useDialogA11y(!!stylePresetPending, function () { setStylePresetPending(null) }, stylePresetDialogRef)
@@ -183,6 +197,21 @@ function ProjectWorkspace(props) {
   const roles = Array.isArray(props.roles) ? props.roles : []
   const projectTypeDef = PROJECT_TYPES.find(function (t) { return t.value === normalizeProjectType(draft.type) }) || PROJECT_TYPES[0]
   const activeProjectType = projectTypeDef.value
+  const dirtyKeyOf = function (d, ids) {
+    const payload = Object.assign(projectPayloadOf(d || {}), { characterIds: Array.isArray(ids) ? ids.slice() : [] })
+    return JSON.stringify(payload, function (key, value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+      const sorted = {}
+      Object.keys(value).sort().forEach(function (k) { sorted[k] = value[k] })
+      return sorted
+    })
+  }
+  const currentDirtyKey = dirtyKeyOf(draft, castIds)
+  const emptyDirtyKey = dirtyKeyOf(emptyProjectDraft(), [])
+  const savedDirtyKey = selected ? dirtyKeyOf(projectDraftOf(selected), selected.characterIds || []) : emptyDirtyKey
+  const projectDirty = newMode
+    ? currentDirtyKey !== emptyDirtyKey
+    : !!(selected && draftProjectId === selected.id && currentDirtyKey !== savedDirtyKey)
 
   function aspectOptions(current, emptyLabel) {
     const list = aspectChoices.slice()
@@ -248,6 +277,42 @@ function ProjectWorkspace(props) {
   }, [selectedId])
 
   useEffect(function () {
+    if (editorRef.current) editorRef.current.scrollTop = 0
+  }, [selectedId, activeTab, newMode])
+
+  useEffect(function () {
+    function onDocDown(ev) {
+      const open = document.querySelectorAll(PROJECT_MENU_SELECTOR)
+      open.forEach(function (details) {
+        if (!details.contains(ev.target)) details.open = false
+      })
+    }
+    function onDocKey(ev) {
+      if (ev.key === 'Escape') closeProjectMenus()
+    }
+    document.addEventListener('mousedown', onDocDown, true)
+    document.addEventListener('keydown', onDocKey)
+    return function () {
+      document.removeEventListener('mousedown', onDocDown, true)
+      document.removeEventListener('keydown', onDocKey)
+    }
+  }, [])
+
+  useEffect(function () {
+    if (anyModalOpen) closeProjectMenus()
+  }, [anyModalOpen])
+
+  useEffect(function () {
+    if (typeof window === 'undefined' || !projectDirty) return undefined
+    const handler = function (ev) {
+      ev.preventDefault()
+      ev.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return function () { window.removeEventListener('beforeunload', handler) }
+  }, [projectDirty])
+
+  useEffect(function () {
     let alive = true
     if (!candidateKey) {
       setRecords({})
@@ -282,7 +347,14 @@ function ProjectWorkspace(props) {
     setPosePicker(null)
   }
 
+  function confirmDiscard(nextAction) {
+    if (!projectDirty || typeof window === 'undefined') return true
+    return window.confirm('当前' + (newMode ? '新建项目' : '项目') + '有未保存的修改，' + (nextAction || '继续操作') + '会丢失这些修改。继续吗？')
+  }
+
   function startNew() {
+    if (!confirmDiscard('新建项目')) return
+    closeProjectMenus()
     setNewMode(true)
     setAddShotOpen(false)
     setSelectedId('')
@@ -302,6 +374,9 @@ function ProjectWorkspace(props) {
 
   function selectItem(project) {
     if (!project) return
+    if (!newMode && selected && selected.id === project.id) return
+    if (!confirmDiscard('切换项目')) return
+    closeProjectMenus()
     setNewMode(false)
     setAddShotOpen(false)
     setSelectedId(project.id)
@@ -1710,11 +1785,14 @@ function ProjectWorkspace(props) {
     const previewText = shotAiDraft[shot.id] || composedAssist || shot.prompt || shot.description || ''
     const canApplyPreview = !!(shotAiDraft[shot.id] || composedAssist)
     const styleSummary = normalizeStyleKeywords([draft.styleKeywords])
-    const editField = function (key, placeholder) {
-      return h('input', {
-        type: 'text', className: 'iwb-input', value: shotEditDraft[key] || '', placeholder: placeholder || '',
-        onChange: function (e) { updateShotEdit(key, e.target.value) },
-      })
+    const editField = function (key, label, placeholder) {
+      return h('label', { key: key, className: 'iwb-project-field' }, [
+        h('span', { key: 'l', className: 'iwb-field-label' }, label),
+        h('input', {
+          key: 'i', type: 'text', className: 'iwb-input', value: shotEditDraft[key] || '', placeholder: placeholder || '',
+          onChange: function (e) { updateShotEdit(key, e.target.value) },
+        }),
+      ])
     }
     const editBody = editing ? h('div', { key: 'edit', className: 'iwb-project-shot-edit' }, [
       shotTemplates.length ? h('div', { key: 'templates', className: 'iwb-shot-template-block' }, [
@@ -1729,34 +1807,49 @@ function ProjectWorkspace(props) {
           }, tpl.title)
         })),
       ]) : null,
-      editField('title', '镜头标题'),
-      h('textarea', {
-        className: 'iwb-textarea', rows: 3, value: shotEditDraft.prompt || '', placeholder: '镜头提示词 / 画面描述',
-        onChange: function (e) { updateShotEdit('prompt', e.target.value) },
-      }),
-      h('div', { key: 'row', className: 'iwb-project-shot-edit-row' }, [
-        h('select', {
-          className: 'iwb-input', value: shotEditDraft.mode,
-          'aria-label': '镜头创作模式',
-          onChange: function (e) { updateShotEdit('mode', e.target.value) },
-        }, MODE_ORDER.map(function (m) { return h('option', { key: m, value: m }, (FALLBACK_MODES[m] && FALLBACK_MODES[m].label) || m) })),
-        h('select', {
-          className: 'iwb-input', value: shotEditDraft.aspect,
-          'aria-label': '镜头画幅',
-          onChange: function (e) { updateShotEdit('aspect', e.target.value) },
-        }, aspectOptions(shotEditDraft.aspect, '默认画幅')),
-        h('select', {
-          className: 'iwb-input', value: shotEditDraft.resolution,
-          'aria-label': '镜头分辨率',
-          onChange: function (e) { updateShotEdit('resolution', e.target.value) },
-        }, resolutionOptions(shotEditDraft.resolution, '默认分辨率')),
-        h('select', {
-          className: 'iwb-input', value: shotEditDraft.style,
-          'aria-label': '镜头画风',
-          onChange: function (e) { updateShotEdit('style', e.target.value) },
-        }, styleOptionNodes(STYLE_PRESETS, STYLE_GROUP_LABELS)),
+      editField('title', '镜头标题', '镜头标题'),
+      h('label', { key: 'prompt', className: 'iwb-project-field' }, [
+        h('span', { key: 'l', className: 'iwb-field-label' }, '镜头提示词 / 画面描述'),
+        h('textarea', {
+          key: 'i', className: 'iwb-textarea', rows: 3, value: shotEditDraft.prompt || '', placeholder: '镜头提示词 / 画面描述',
+          onChange: function (e) { updateShotEdit('prompt', e.target.value) },
+        }),
       ]),
-      editField('requirement', '自定义自动要求（可选；留空使用模式默认要求）'),
+      h('div', { key: 'row', className: 'iwb-project-shot-edit-row' }, [
+        h('label', { key: 'mode', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '创作模式'),
+          h('select', {
+            key: 'i', className: 'iwb-input', value: shotEditDraft.mode,
+            'aria-label': '镜头创作模式',
+            onChange: function (e) { updateShotEdit('mode', e.target.value) },
+          }, MODE_ORDER.map(function (m) { return h('option', { key: m, value: m }, (FALLBACK_MODES[m] && FALLBACK_MODES[m].label) || m) })),
+        ]),
+        h('label', { key: 'aspect', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
+          h('select', {
+            key: 'i', className: 'iwb-input', value: shotEditDraft.aspect,
+            'aria-label': '镜头画幅',
+            onChange: function (e) { updateShotEdit('aspect', e.target.value) },
+          }, aspectOptions(shotEditDraft.aspect, '默认画幅')),
+        ]),
+        h('label', { key: 'resolution', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '分辨率'),
+          h('select', {
+            key: 'i', className: 'iwb-input', value: shotEditDraft.resolution,
+            'aria-label': '镜头分辨率',
+            onChange: function (e) { updateShotEdit('resolution', e.target.value) },
+          }, resolutionOptions(shotEditDraft.resolution, '默认分辨率')),
+        ]),
+        h('label', { key: 'style', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
+          h('select', {
+            key: 'i', className: 'iwb-input', value: shotEditDraft.style,
+            'aria-label': '镜头画风',
+            onChange: function (e) { updateShotEdit('style', e.target.value) },
+          }, styleOptionNodes(STYLE_PRESETS, STYLE_GROUP_LABELS)),
+        ]),
+      ]),
+      editField('requirement', '自定义自动要求（可选）', '可选；留空使用模式默认要求'),
       h(OutfitControl, {
         key: 'outfit',
         value: shotEditDraft,
@@ -2032,10 +2125,14 @@ function ProjectWorkspace(props) {
       h('div', { key: 'title', className: 'iwb-project-title', title: projectTitle }, projectTitle),
       h('span', { key: 'type', className: 'iwb-pill' }, projectTypeDef.label),
       selected && !newMode && selected.id === activeId ? h('span', { key: 'cur', className: 'iwb-pill ok' }, '当前项目') : null,
+      projectDirty ? h('span', { key: 'dirty', className: 'iwb-pill warn' }, '未保存') : null,
     ]),
     h('div', { key: 'acts', className: 'iwb-project-header-actions' }, [
       h('button', {
-        key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !!busy, onClick: saveProject,
+        key: 'save', type: 'button', className: 'iwb-btn primary',
+        disabled: !!busy || (!newMode && !!selected && !projectDirty),
+        title: !newMode && selected && !projectDirty ? '当前没有未保存的修改' : '保存项目设定',
+        onClick: saveProject,
       }, busy === 'save' ? (newMode ? '创建中…' : '保存中…') : (newMode ? '创建项目' : '保存')),
       selected && !newMode && selected.id !== activeId ? h('button', {
         key: 'use', type: 'button', className: 'iwb-btn', disabled: !!busy, onClick: setActiveProject,
@@ -2471,7 +2568,7 @@ function ProjectWorkspace(props) {
     mainContent = h(React.Fragment, null, [
       projectHeader,
       projectTabs,
-      h('div', { key: 'editor', className: 'iwb-project-ws-editor' }, [
+      h('div', { key: 'editor', ref: editorRef, className: 'iwb-project-ws-editor' }, [
         error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
         tabContent,
       ]),
@@ -2955,7 +3052,7 @@ function ProjectWorkspace(props) {
               ]),
               tpl.builtIn ? h('span', { key: 'b', className: 'iwb-pill' }, '内置') : null,
             ]),
-            tpl.description ? h('div', { key: 'd', className: 'iwb-project-template-desc' }, tpl.description) : null,
+            tpl.description ? h('div', { key: 'd', className: 'iwb-project-template-desc', title: tpl.description }, tpl.description) : null,
             styleText ? h('div', { key: 's', className: 'iwb-project-template-style' }, styleText) : null,
             shotsList.length ? h('div', { key: 'shots', className: 'iwb-project-template-shots' }, shotsList.slice(0, 6).map(function (shot, i) {
               return h('span', { key: i, className: 'iwb-chip' }, shot.title || ('镜头 ' + (i + 1)))

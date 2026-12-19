@@ -31,6 +31,7 @@ test('role lifecycle: create, update versions, refs, rollback, favorite, delete'
     assert.equal(v3.refs.length, 1)
     assert.equal(v3.refs[0].primary, true)
     assert.equal(v3.refs[0].label, '脸部特写')
+    assert.equal(v3.refs[0].origin, 'upload')
     assert.ok(roleRefFile(created.id, v3.refs[0].id))
 
     const v4 = addRoleRef(created.id, { label: '正面', refRole: '三视图', dataUrl })
@@ -186,6 +187,7 @@ test('role creation accepts initial reference images', () => {
     assert.equal(created.versions.length, 1)
     assert.equal(created.versions[0].note, '初始角色设定与参考图')
     assert.equal(created.refs.find((r) => r.primary).label, '侧面')
+    assert.equal(created.refs[0].origin, 'upload')
     assert.ok(roleRefFile(created.id, created.refs[0].id))
     assert.ok(roleRefFile(created.id, created.refs[1].id))
 

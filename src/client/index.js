@@ -19,6 +19,60 @@ const client = {
     registerWorkbenchResource(ctx)
 
     ctx.effect(function () {
+      if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return undefined
+      const modalSelector = '.iwb-modal-overlay, .iwb-lightbox, .iwb-rb-detail-backdrop'
+      const observer = new MutationObserver(function (mutations) {
+        if (typeof window === 'undefined' || !window.matchMedia) return
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        for (let i = 0; i < mutations.length; i++) {
+          const mutation = mutations[i]
+          const removed = mutation.removedNodes || []
+          for (let j = 0; j < removed.length; j++) {
+            const node = removed[j]
+            if (!node || node.nodeType !== 1 || typeof node.matches !== 'function') continue
+            if (!node.matches(modalSelector)) continue
+            if (node.classList && node.classList.contains('iwb-modal-ghost')) continue
+            const clone = node.cloneNode(true)
+            clone.classList.add('iwb-modal-ghost', 'is-closing')
+            clone.setAttribute('aria-hidden', 'true')
+            if (clone.id) clone.removeAttribute('id')
+            clone.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id') })
+            clone.querySelectorAll('button, input, select, textarea, a, [tabindex]').forEach(function (el) {
+              el.setAttribute('tabindex', '-1')
+            })
+            const host = mutation.target && mutation.target.isConnected ? mutation.target : (document.querySelector('.iwb-root') || document.body)
+            host.appendChild(clone)
+            setTimeout(function () { if (clone.parentNode) clone.parentNode.removeChild(clone) }, 160)
+          }
+        }
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+      return function () { observer.disconnect() }
+    }, 'dsh-image-workbench: modal exit animation')
+
+    ctx.effect(function () {
+      const selector = '.iwb-result-more[open], .iwb-project-more[open], .iwb-project-menu[open], .iwb-shot-assist[open], .iwb-role-gen-menu[open], .iwb-asset-more[open]'
+      const closeAll = function () {
+        if (typeof document === 'undefined') return
+        document.querySelectorAll(selector).forEach(function (details) { details.open = false })
+      }
+      const onDocDown = function (ev) {
+        document.querySelectorAll(selector).forEach(function (details) {
+          if (!details.contains(ev.target)) details.open = false
+        })
+      }
+      const onDocKey = function (ev) {
+        if (ev.key === 'Escape') closeAll()
+      }
+      document.addEventListener('mousedown', onDocDown, true)
+      document.addEventListener('keydown', onDocKey)
+      return function () {
+        document.removeEventListener('mousedown', onDocDown, true)
+        document.removeEventListener('keydown', onDocKey)
+      }
+    }, 'dsh-image-workbench: dismiss floating menus')
+
+    ctx.effect(function () {
       const timer = setInterval(function () {
         const pending = composerState.pending
         if (!pending || composerState.busy) return
