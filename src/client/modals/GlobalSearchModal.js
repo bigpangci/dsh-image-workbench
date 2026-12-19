@@ -1,5 +1,5 @@
 // 全局自然语言搜索：跨历史 / 素材 / 角色 / 角色版本 / 分镜镜头，支持一键复用。
-import { apiGet, cx } from '../shared/api.js'
+import { apiGet, apiPost, cx } from '../shared/api.js'
 import { Img, Icon, useDialogA11y } from '../shared/ui.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../shared/paths.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
@@ -11,6 +11,7 @@ const FILTERS = [
   ['roles', '角色'],
   ['roleVersions', '版本'],
   ['shots', '镜头'],
+  ['sessions', '会话'],
 ]
 
 const GROUPS = [
@@ -19,6 +20,7 @@ const GROUPS = [
   ['roles', '角色'],
   ['roleVersions', '角色版本'],
   ['shots', '分镜镜头'],
+  ['sessions', 'DSH 历史会话'],
 ]
 
 const EXAMPLES = [
@@ -80,13 +82,30 @@ function GlobalSearchModal(props) {
     setLoading(true)
     setError('')
     const timer = setTimeout(function () {
+      const sessionsOnly = filter === 'sessions'
       let url = '/search?q=' + encodeURIComponent(q) + '&limit=8'
-      if (filter !== 'all') url += '&type=' + encodeURIComponent(filter)
+      if (filter !== 'all' && !sessionsOnly) url += '&type=' + encodeURIComponent(filter)
       if (props.sessionId) url += '&sessionId=' + encodeURIComponent(props.sessionId)
       if (props.projectId) url += '&projectId=' + encodeURIComponent(props.projectId)
-      apiGet(url).then(function (r) {
+      const localPromise = sessionsOnly ? Promise.resolve(null) : apiGet(url)
+      const sessionPromise = (filter === 'all' || sessionsOnly)
+        ? apiPost('/sessions/search', { query: q, sessionId: props.sessionId || '', limit: 8 }).catch(function (e) {
+          return { ok: false, unavailable: true, items: [], message: String((e && e.message) || e) }
+        })
+        : Promise.resolve(null)
+      Promise.all([localPromise, sessionPromise]).then(function (pair) {
         if (seq !== seqRef.current) return
-        setResult(r)
+        const base = pair[0] || { groups: {}, totals: {}, parsed: { tokens: [] } }
+        const sessionResult = pair[1]
+        if (sessionResult) {
+          base.groups = Object.assign({}, base.groups || {})
+          base.totals = Object.assign({}, base.totals || {})
+          const items = sessionResult.ok && Array.isArray(sessionResult.items) ? sessionResult.items : []
+          base.groups.sessions = items
+          base.totals.sessions = items.length
+          if (!sessionResult.ok) base.sessionMessage = sessionResult.message || '会话搜索暂不可用'
+        }
+        setResult(base)
       }).catch(function (e) {
         if (seq !== seqRef.current) return
         setResult(null)
@@ -159,6 +178,19 @@ function GlobalSearchModal(props) {
         key: 'apply', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
         onClick: function () { runAction(item, function () { return props.onApplyShot(p.project, p.shot) }) },
       }, '应用镜头'))
+    } else if (item.type === 'session') {
+      const p = item.payload || {}
+      if (p.reusePrompt && props.onReuseParams) buttons.push(h('button', {
+        key: 'use-prompt', type: 'button', className: 'iwb-btn tiny primary', disabled: !!busyId,
+        title: '把会话中匹配到的提示词片段带入创作台继续修改',
+        onClick: function () {
+          runAction(item, function () {
+            return props.onReuseParams({
+              id: 'session:' + item.id, prompt: p.reusePrompt, mode: 'free', style: '', aspect: '', resolution: '', status: 'done',
+            })
+          })
+        },
+      }, '带入提示词'))
     }
     return buttons
   }
@@ -169,10 +201,11 @@ function GlobalSearchModal(props) {
     return h('div', { key: item.type + ':' + item.id, className: 'iwb-search-result' }, [
       h('div', { key: 'cover', className: 'iwb-search-result-cover' }, path
         ? h(Img, { path: path, alt: item.title || '', className: 'iwb-search-result-img' })
-        : h(Icon, { name: item.type === 'role' || item.type === 'roleVersion' ? 'user' : item.type === 'shot' ? 'tasks' : 'image', size: 18 })),
+        : h(Icon, { name: item.type === 'role' || item.type === 'roleVersion' ? 'user' : item.type === 'shot' ? 'tasks' : item.type === 'session' ? 'search' : 'image', size: 18 })),
       h('div', { key: 'main', className: 'iwb-search-result-main' }, [
         h('div', { key: 'title', className: 'iwb-search-result-title', title: item.title || '' }, item.title || '未命名'),
         item.subtitle ? h('div', { key: 'sub', className: 'iwb-search-result-sub', title: item.subtitle }, item.subtitle) : null,
+        item.snippet ? h('div', { key: 'snippet', className: 'iwb-search-result-snippet', title: item.snippet }, item.snippet) : null,
         item.tags && item.tags.length ? h('div', { key: 'tags', className: 'iwb-search-result-tags' }, item.tags.map(function (t, i) {
           return h('span', { key: i, className: 'iwb-search-result-tag' }, t)
         })) : null,
@@ -228,7 +261,7 @@ function GlobalSearchModal(props) {
       result && !loading && totalCount === 0 ? h('div', { key: 'none', className: 'iwb-search-empty' }, [
         h(Icon, { key: 'i', name: 'search', size: 20 }),
         h('div', { key: 't' }, '没有找到匹配内容'),
-        h('div', { key: 's' }, '试试更短的关键词，或切换上方范围。'),
+        h('div', { key: 's' }, result.sessionMessage || '试试更短的关键词，或切换上方范围。'),
       ]) : null,
       result ? h('div', { key: 'groups', className: 'iwb-search-groups' }, showGroups.map(function (g) {
         const list = groups[g[0]] || []

@@ -16,7 +16,7 @@ import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
 import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects } from '../lib/projects.js'
 import { planGeneration } from '../lib/engine.js'
 import { refinePrompt } from '../lib/prompt-assist.js'
-import { assistProject } from '../lib/project-assist.js'
+import { assistProject, suggestProjectStyle, __test as projectAssistTest } from '../lib/project-assist.js'
 import { createRole } from '../lib/roles.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { outputsRoot } from '../lib/paths.js'
@@ -59,14 +59,42 @@ function mockContext(output, extra = {}) {
   }
 }
 
+test('AI style suggestions normalize options and call the default model', async () => {
+  const normalized = projectAssistTest.normalizeStyleOptions({
+    options: [
+      { name: '雨夜电影感', summary: '冷峻悬疑', keywords: '电影感、雨夜', palette: '青蓝', lighting: '侧逆光', camera: '中景', avoid: '不要文字' },
+      { name: '' },
+      { name: '温柔插画', keywords: '日系插画' },
+      { name: '第四个会被截断' },
+    ],
+  })
+  assert.equal(normalized.length, 3)
+  assert.equal(normalized[0].name, '雨夜电影感')
+  assert.equal(normalized[0].lighting, '侧逆光')
+  assert.equal(projectAssistTest.normalizeStyleOptions({}).length, 0)
+
+  const mock = mockContext('{"options":[{"name":"雨夜电影感","summary":"冷峻悬疑","keywords":"电影感、雨夜","palette":"青蓝","lighting":"侧逆光","camera":"中景","composition":"三分法","avoid":"不要文字"}]}')
+  const res = await suggestProjectStyle(mock.ctx, { medium: '电影剧照', mood: '冷峻悬疑', extra: '雨夜城市' })
+  assert.equal(res.ok, true)
+  assert.equal(res.options.length, 1)
+  assert.equal(res.options[0].name, '雨夜电影感')
+  assert.match(mock.calls[0].messages[0].content[0].text, /电影剧照/)
+  await assert.rejects(() => suggestProjectStyle(mock.ctx, {}), (e) => e.status === 400)
+})
+
 test('projects store style bible, fixed fields and shots; prompt adds project style', () => {
   const dir = makeTempRoot()
   try {
     configureMockProvider('http://127.0.0.1:1')
     const project = createProject({
-      name: '雨夜侦探', brief: '一套 4 张分镜', styleKeywords: '电影感、雨夜霓虹', palette: '青蓝 + 暖橙',
+      name: '雨夜侦探', type: 'scene', brief: '一套 4 张分镜', styleKeywords: '电影感、雨夜霓虹', palette: '青蓝 + 暖橙',
       lighting: '低调侧逆光', camera: '35mm 浅景深', avoid: '不要文字',
+      refs: [{ type: 'library', category: 'scenes', id: 'scene-ref', file: '01.png', role: 'scene', label: '雨夜街角' }],
     })
+    assert.equal(project.type, 'scene')
+    assert.equal(project.refs.length, 1)
+    assert.equal(project.refs[0].category, 'scenes')
+    assert.equal(updateProject(project.id, { type: 'nope' }).type, 'general')
     assert.equal(listProjects().length, 1)
     assert.match(project.name, /雨夜侦探/)
     assert.equal(project.shots.length, 0)
@@ -160,10 +188,12 @@ test('project AI assist fills style bible fields and normalizes storyboard shots
   }))
   const res = await assistProject(mock.ctx, {
     name: '雨夜侦探',
+    type: 'scene',
     brief: '一套悬疑短剧分镜，主角在雨夜城市追查线索',
     styleKeywords: '雨夜霓虹',
     shotCount: 3,
   })
+  assert.match(mock.calls[0].messages[0].content[0].text, /项目类型：scene/)
   assert.equal(res.ok, true)
   assert.equal(res.suggestion.project.styleKeywords, '电影感、雨夜霓虹、冷青蓝')
   assert.equal(res.suggestion.project.palette, '冷青蓝 + 暖橙点缀')
@@ -179,6 +209,39 @@ test('project AI assist fills style bible fields and normalizes storyboard shots
   assert.match(userText, /雨夜侦探/)
   assert.match(userText, /雨夜霓虹/)
   assert.match(userText, /3 个分镜镜头/)
+})
+
+test('project AI assist for Tokyo scenery scene does not warn for film preset wording and asks for environment details', async () => {
+  const dir = makeTempRoot()
+  try {
+    const mock = mockContext(JSON.stringify({
+      project: {
+        styleKeywords: '电影感、浅景深、东京夜景',
+        palette: '冷灰街道与暖橙灯笼',
+        lighting: '傍晚至夜晚现场混合光，自然光与店铺灯光叠加',
+        camera: '35mm 平视机位，背景自然虚化',
+        composition: '前景街道遮挡与远景地标层次',
+        avoid: '不要文字、不要塑料质感',
+        notes: '保持东京街道与地标位置关系',
+      },
+      shots: [
+        {
+          title: '东京塔远景', prompt: '从增上寺前街口远望东京塔，画面带出电线、路牌与街边店铺杂物，店招文字虚化不可辨；东京塔远景大片，浅景深，傍晚现场混合光，前景电线杆形成遮挡层次',
+          mode: 'free', aspect: '16:9', resolution: '2K', style: 'film',
+        },
+      ],
+      notes: '东京场景分镜',
+    }))
+    const res = await assistProject(mock.ctx, {
+      name: '东京风光', type: 'scene', brief: '东京城市风光与街景，场景环境', styleKeywords: '东京、城市、夜景', shotCount: 1,
+    })
+    assert.equal(res.ok, true)
+    assert.equal(mock.calls[0].messages[0].content[0].text.includes('项目类型：scene'), true)
+    assert.match(mock.calls[0].system, /场景 \/ 环境镜头多写建筑与街道材质/)
+    assert.match(mock.calls[0].system, /场景 \/ 环境项目默认不要选 film/)
+    const warnings = res.suggestion.shots[0].warnings
+    assert.deepEqual(warnings, [])
+  } finally { cleanupRoot(dir) }
 })
 
 test('project AI assist includes associated character identity and action diversity rules', async () => {
@@ -233,8 +296,9 @@ test('project AI assist asks for per-shot outfits and keeps role default outfit 
     assert.equal(res.suggestion.shots[1].outfitMode, 'text')
     assert.equal(res.suggestion.project.outfit || '', '')
     assert.equal(res.suggestion.project.outfitMode, undefined)
-    assert.match(mock.calls[0].system, /每个镜头必须填写 outfit/)
-    assert.match(mock.calls[0].system, /不能所有镜头默认同一套服装/)
+    assert.match(mock.calls[0].system, /角色 \/ 故事类项目每个镜头填写 outfit/)
+    assert.match(mock.calls[0].system, /场景 \/ 商品 \/ 通用项目如画面没有人物则 outfit 留空/)
+    assert.match(mock.calls[0].system, /同一项目不同镜头应尽量更换服装/)
     assert.match(mock.calls[0].system, /不能直接照搬角色默认服装/)
     const userText = mock.calls[0].messages[0].content[0].text
     assert.match(userText, /默认服装（仅作设定参考，不要在每个镜头照搬）：银白色珠饰礼服/)
@@ -378,6 +442,64 @@ test('AI image review calls DSH vision model, attaches result, parses and persis
 
     await assert.rejects(reviewHistoryImage({}, { historyId: 'img-review-1' }), (e) => e.status === 503)
     await assert.rejects(reviewHistoryImage(mock.ctx, { historyId: 'missing' }), (e) => e.status === 404)
+  } finally { cleanupRoot(dir) }
+})
+
+test('AI image review retries once when vision model truncates JSON and reports truncation clearly', async () => {
+  const dir = makeTempRoot()
+  try {
+    writeFileSync(path.join(outputsRoot(), 'review-retry.png'), PNG_1X1)
+    appendHistory({
+      id: 'img-review-retry', status: 'done', files: ['review-retry.png'], prompt: '东京街角抓拍',
+      fullPrompt: '【画幅：4:3】东京街角抓拍', mode: 'free', aspect: '4:3', resolution: '1K', refs: [],
+    })
+    function setup(outputs) {
+      const calls = []
+      let saved = 0
+      const llm = {
+        async resolveModelInfo() { return { inputModalities: ['text', 'image'] } },
+        stream(options) {
+          const index = Math.min(calls.length, outputs.length - 1)
+          calls.push(options)
+          return (async function* () {
+            yield { type: 'text-delta', index: 0, text: outputs[index].text }
+            yield { type: 'finish', reason: { kind: outputs[index].kind || 'stop' } }
+          })()
+        },
+      }
+      const attachments = {
+        async saveImage(input) { saved++; return { attachmentId: 'att-' + saved, mediaType: input.mediaType, bytes: input.data.byteLength, width: 1, height: 1, name: input.name } },
+      }
+      return {
+        calls,
+        get saved() { return saved },
+        ctx: {
+          get(name) {
+            if (name === 'llm') return llm
+            if (name === 'agentDefaultModel') return { currentSelection() { return { provider: 'deepseek-official', model: 'deepseek-vision' } } }
+            if (name === 'attachments') return attachments
+            return undefined
+          },
+        },
+      }
+    }
+    const valid = '{"overall":88,"scores":{"promptAdherence":88,"composition":86,"lighting":84,"anatomy":90,"artifacts":90,"characterConsistency":80,"styleMatch":86},"issues":[],"suggestions":["保持当前抓拍感"],"suggestedPrompt":"东京街角抓拍，现场混合光，轻微运动模糊","notes":"整体自然"}'
+    const retry = setup([{ text: '{"overall":88,"scores":{"composition":86', kind: 'length' }, { text: valid, kind: 'stop' }])
+    const result = await reviewHistoryImage(retry.ctx, { historyId: 'img-review-retry' })
+    assert.equal(result.ok, true)
+    assert.equal(result.review.overall, 88)
+    assert.equal(retry.calls.length, 2)
+    assert.equal(retry.saved, 1)
+    assert.ok(retry.calls[0].maxTokens >= 3500)
+    assert.ok(retry.calls[1].maxTokens >= 3600)
+    assert.match(retry.calls[1].messages[0].content[0].text, /上一次输出不是完整合法的 JSON/)
+
+    const broken = setup([{ text: '{"overall":88', kind: 'length' }])
+    await assert.rejects(
+      reviewHistoryImage(broken.ctx, { historyId: 'img-review-retry' }),
+      (e) => e.status === 502 && /截断/.test(e.message),
+    )
+    assert.equal(broken.calls.length, 2)
   } finally { cleanupRoot(dir) }
 })
 

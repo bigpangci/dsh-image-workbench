@@ -1,9 +1,10 @@
 // 生成结果与历史列表。
-import { cx } from '../shared/api.js'
+import { apiPost, cx } from '../shared/api.js'
 import { formatTime, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
-import { React, h, useMemo, useRef, useState } from '../shared/react.js'
-import { Icon, Img, SearchInput } from '../shared/ui.js'
+import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 
 function HistoryCard(props) {
   const r = props.record
@@ -23,14 +24,26 @@ function HistoryCard(props) {
   const onReview = props.onReview
   const onRetrySuggestion = props.onRetrySuggestion
   const onAnalyzeReference = props.onAnalyzeReference
+  const onUndoOrganize = props.onUndoOrganize
+  const onTraceSession = props.onTraceSession
   const compareSelected = !!props.compareSelected
   const isBest = !!props.isBest
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
+  const [thumbReady, setThumbReady] = useState(!!(r.org && r.org.thumb))
   const moreRef = useRef(null)
   const path = r.files && r.files[0] ? historyImagePath(r.id, 0) : ''
   const done = r.status === 'done'
   const ok = done && path
+  useEffect(function () {
+    if (!ok || props.autoThumb === false || (r.org && r.org.thumb) || thumbReady) return undefined
+    let alive = true
+    ensureHistoryThumbnail(r).then(function (res) {
+      if (alive && res && res.ok) setThumbReady(true)
+    })
+    return function () { alive = false }
+  }, [ok, r.id, r.org && r.org.thumb, props.autoThumb, thumbReady])
+  const displayPath = thumbReady ? historyThumbUrl(r.id) : path
   const analyzeRef = { type: 'history', historyId: r.id, index: 0, name: r.prompt || r.id, path: path }
   const usageLine = resultUsageText(r)
   const metaLine = [
@@ -45,6 +58,11 @@ function HistoryCard(props) {
   const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
   const isProblem = overall !== null && overall < 70
   const canRetrySuggestion = !!(review && review.suggestedPrompt && isProblem && onRetrySuggestion)
+  const tags = Array.isArray(r.tags) ? r.tags.filter(Boolean).slice(0, 8) : []
+  const org = r.org && typeof r.org === 'object' ? r.org : null
+  const dupLabel = org && org.duplicateKind === 'exact' ? '重复图' : org && org.duplicateKind === 'similar' ? '近似图' : org && org.duplicateKind === 'request' ? '同参数重复' : ''
+  const archivedLabel = org && org.archivedLibrary ? '已归档素材库' : ''
+  const canUndoOrganize = !!(org && org.lastOpId && onUndoOrganize)
   function closeMore() { if (moreRef.current) moreRef.current.open = false }
   function handleDeleteClick() {
     if (!deleteArmed) { setDeleteArmed(true); return }
@@ -55,7 +73,7 @@ function HistoryCard(props) {
   return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected') }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
       ok
-        ? h(Img, { path: path, alt: r.prompt || '生成结果', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } })
+        ? h(Img, { path: displayPath, alt: r.prompt || '生成结果', onClick: function () { onOpenImage(path, r.prompt || '', analyzeRef) } })
         : h('div', { className: 'iwb-result-fail' }, h(Icon, { name: ok ? 'image' : 'x', size: 20 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
     h('div', { key: 'body', className: 'iwb-result-body' }, [
       h('div', { key: 'top', className: 'iwb-result-top' }, [
@@ -70,8 +88,13 @@ function HistoryCard(props) {
           onClick: function () { if (onFavorite) onFavorite(r) },
         }, r.favorite ? '★' : '☆'),
       ]),
-      r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error', title: r.error }, r.error) : null,
-      h('div', { key: 'meta', className: 'iwb-result-meta', title: metaLine }, metaLine),
+       r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error', title: r.error }, r.error) : null,
+       h('div', { key: 'meta', className: 'iwb-result-meta', title: metaLine }, metaLine),
+       tags.length || dupLabel || archivedLabel ? h('div', { key: 'org', className: 'iwb-result-org' }, [
+         dupLabel ? h('span', { key: 'dup', className: 'iwb-result-org-badge warn' }, dupLabel) : null,
+         archivedLabel ? h('span', { key: 'lib', className: 'iwb-result-org-badge ok' }, archivedLabel) : null,
+         ...tags.map(function (tag) { return h('span', { key: 'tag:' + tag, className: 'iwb-result-tag' }, tag) }),
+       ].filter(Boolean)) : null,
       usageLine ? h('div', { key: 'usage', className: 'iwb-result-usage', title: JSON.stringify(r.meta || {}).slice(0, 500) }, usageLine) : null,
       roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
       review ? h('button', {
@@ -107,17 +130,19 @@ function HistoryCard(props) {
             title: '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）',
             onClick: function () { closeMore(); onRetrySuggestion(r, review.suggestedPrompt) },
           }, '按建议重跑') : null,
-          onAnalyzeReference ? h('button', { key: 'analyze', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图', onClick: function () { closeMore(); onAnalyzeReference(analyzeRef) } }, 'AI 理解') : null,
-          h('button', {
-            key: 'compare', type: 'button',
+           onAnalyzeReference ? h('button', { key: 'analyze', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图', onClick: function () { closeMore(); onAnalyzeReference(analyzeRef) } }, 'AI 理解') : null,
+           onTraceSession ? h('button', { key: 'trace', type: 'button', className: 'iwb-btn tiny', title: '查看这张结果对应的 DSH 会话中的提示词决策过程', onClick: function () { closeMore(); onTraceSession(r) } }, '追溯对话') : null,
+           h('button', {
+             key: 'compare', type: 'button',
             className: cx('iwb-btn tiny', compareSelected && 'active'),
             title: compareSelected ? '取消对比选择' : '选择两条结果进行 A/B 对比',
             onClick: function () { closeMore(); if (onCompare) onCompare(r) },
           }, compareSelected ? '已选 A' : '对比'),
           h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { closeMore(); if (onReuseParams) onReuseParams(r) } }, '复用参数'),
-          h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { closeMore(); if (onDownload) onDownload(r) } }, '下载'),
-          h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { closeMore(); if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
-          h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
+           h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { closeMore(); if (onDownload) onDownload(r) } }, '下载'),
+           h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { closeMore(); if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
+           canUndoOrganize ? h('button', { key: 'undo-org', type: 'button', className: 'iwb-btn tiny', title: '撤销这张结果最近一次自动整理（标签 / 收藏 / 定稿 / 归档）', onClick: function () { closeMore(); onUndoOrganize(r) } }, '撤销自动整理') : null,
+           h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
         ]),
       ]) : null,
     ]),
@@ -144,7 +169,8 @@ function ResultsPanel(props) {
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
   const onRetrySuggestion = props.onRetrySuggestion
-  const onBatchReview = props.onBatchReview
+  const autoThumb = props.autoThumb !== false
+   const onBatchReview = props.onBatchReview
   const compareAId = props.compareAId || ''
   const busy = !!props.busy
   const refresh = props.onRefresh
@@ -165,6 +191,32 @@ function ResultsPanel(props) {
     const best = reviewed.reduce(function (acc, r) { return Number(r.review.overall) > Number(acc.review.overall) ? r : acc }, reviewed[0])
     return best ? best.id : ''
   }, [list])
+  const [undoingId, setUndoingId] = useState('')
+  const [traceState, setTraceState] = useState(null)
+  const traceDialogRef = useRef(null)
+  useDialogA11y(!!traceState, function () { setTraceState(null) }, traceDialogRef)
+  function openSessionTrace(record) {
+    if (!record || !record.id) return
+    setTraceState({ record: record, loading: true, error: '', data: null })
+    apiPost('/sessions/trace', { historyId: record.id }).then(function (data) {
+      setTraceState(function (prev) {
+        if (!prev || prev.record.id !== record.id) return prev
+        return { record: record, loading: false, error: '', data: data }
+      })
+    }).catch(function (e) {
+      setTraceState(function (prev) {
+        if (!prev || prev.record.id !== record.id) return prev
+        return { record: record, loading: false, error: String((e && e.message) || e), data: null }
+      })
+    })
+  }
+  function undoOrganizeOf(record) {
+    if (!record || !record.id || undoingId) return
+    setUndoingId(record.id)
+    apiPost('/history/' + encodeURIComponent(record.id) + '/undo-organize', {}).then(function () {
+      if (refresh) refresh()
+    }).catch(function () { /* 刷新后可看到最新状态 */ }).finally(function () { setUndoingId('') })
+  }
 
   return h('section', { className: 'iwb-results' }, [
     h('div', { key: 'bar', className: 'iwb-results-bar' }, [
@@ -175,7 +227,7 @@ function ResultsPanel(props) {
       h('div', { key: 'tools', className: 'iwb-history-tools' }, [
         h(SearchInput, {
           key: 'q', className: 'iwb-history-search', value: query,
-          placeholder: '搜索历史提示词 / 模型 / 错误',
+          placeholder: '搜索历史提示词 / 标签 / 模型 / 错误',
           onChange: function (e) { if (props.onQueryChange) props.onQueryChange(e.target.value) },
           onClear: function () { if (props.onQueryChange) props.onQueryChange('') },
         }),
@@ -219,14 +271,55 @@ function ResultsPanel(props) {
               onRetry: onRetry, busy: busy,
               onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
               onSetBaseline: onSetBaseline,
-              onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
-              isBest: bestId === r.id,
+               onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
+               isBest: bestId === r.id, onUndoOrganize: undoOrganizeOf, autoThumb: autoThumb, onTraceSession: openSessionTrace,
             })
           }),
     ),
     hasMore ? h('div', { key: 'more', className: 'iwb-history-more' }, [
       h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: loadingMore, onClick: onLoadMore }, loadingMore ? '加载中…' : '加载更多历史'),
     ]) : null,
+    traceState ? h('div', {
+      key: 'trace-modal', className: 'iwb-modal-overlay',
+      onMouseDown: function (e) { if (e.target === e.currentTarget) setTraceState(null) },
+    }, h('div', {
+      className: 'iwb-modal iwb-session-trace-modal', ref: traceDialogRef, tabIndex: -1,
+      role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-session-trace-title',
+    }, [
+      h('div', { key: 'head', className: 'iwb-modal-head' }, [
+        h('div', { key: 't' }, [
+          h('div', { key: 'a', id: 'iwb-session-trace-title', className: 'iwb-modal-title' }, '追溯对话'),
+          h('div', { key: 'b', className: 'iwb-modal-sub' }, traceState.record.prompt || traceState.record.id),
+        ]),
+        h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭追溯对话', onClick: function () { setTraceState(null) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+      ]),
+      h('div', { key: 'body', className: 'iwb-modal-body iwb-session-trace-body' }, [
+        traceState.loading ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取会话记录…'])
+          : traceState.error ? h('div', { key: 'err', className: 'iwb-validation' }, traceState.error)
+            : traceState.data ? [
+              traceState.data.session ? h('div', { key: 'session', className: 'iwb-session-trace-meta' }, [
+                h('strong', { key: 't' }, traceState.data.session.title || traceState.data.session.id),
+                traceState.data.session.cwd ? h('span', { key: 'c' }, traceState.data.session.cwd) : null,
+              ].filter(Boolean)) : null,
+              traceState.data.message ? h('div', { key: 'msg', className: 'iwb-settings-hint' }, traceState.data.message) : null,
+              (traceState.data.matches && traceState.data.matches.length ? traceState.data.matches : (traceState.data.events || [])).map(function (ev, i) {
+                return h('div', { key: 'ev:' + i, className: 'iwb-session-trace-event' }, [
+                  h('div', { key: 'meta', className: 'iwb-session-trace-event-meta' }, [
+                    ev.type || '', ev.seq !== undefined ? '#' + ev.seq : '', ev.time ? String(ev.time).slice(0, 19).replace('T', ' ') : '',
+                  ].filter(Boolean).join(' · ')),
+                  h('pre', { key: 'text', className: 'iwb-session-trace-text' }, ev.text || ''),
+                ])
+              }),
+            ] : null,
+      ]),
+      h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+        traceState.data && traceState.data.reuse && traceState.data.reuse.prompt && onReuseParams ? h('button', {
+          key: 'use', type: 'button', className: 'iwb-btn primary',
+          onClick: function () { const reuse = traceState.data.reuse; setTraceState(null); onReuseParams(reuse) },
+        }, '带入提示词') : null,
+        h('button', { key: 'close', type: 'button', className: 'iwb-btn', onClick: function () { setTraceState(null) } }, '关闭'),
+      ]),
+    ])) : null,
   ])
 }
 

@@ -1,16 +1,24 @@
 // 项目 / 分镜工作区：项目设定（Style Bible）、镜头清单、候选结果与定稿。
 import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { ProjectAssistModal } from '../modals/ProjectAssistModal.js'
-import { apiDelete, apiGet, apiPost, apiPut, cx } from '../shared/api.js'
-import { ASPECTS, FALLBACK_MODES, MODE_ORDER, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
+import { DirectorModal } from '../modals/DirectorModal.js'
+import { apiDelete, apiGet, apiPost, apiPut, cx, prepareReferenceDataUrl } from '../shared/api.js'
+import { API, ASPECT_LABELS, ASPECTS, CATS, CAT_LABELS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PACKAGES, STYLE_PRESETS } from '../shared/constants.js'
 import { formatTime, outfitSummaryOf } from '../shared/format.js'
 import { OutfitControl } from '../shared/outfit-controls.js'
-import { historyImagePath } from '../shared/paths.js'
+import { historyImagePath, libraryFilePath, libraryPath, roleRefPath } from '../shared/paths.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
-import { emptyProjectDraft, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotStageOf } from '../shared/project-model.js'
+import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../shared/project-model.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, Img, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
 import { CompareModal } from './HistoryModals.js'
+
+const SHOT_ACTION_PRESETS = ['对峙', '回头', '奔跑', '坐姿', '站立', '行走', '低头', '交谈', '战斗', '拥抱']
+const SHOT_SCENE_PRESETS = ['雨夜街道', '天台', '地铁', '咖啡馆', '室内', '森林', '废墟', '海边']
+const SHOT_CAMERA_PRESETS = ['特写', '近景', '中景', '全景', '低机位', '俯拍', '过肩镜头', '三分法', '中心构图']
+const STYLE_AI_MEDIA = ['真实照片', '电影剧照', '动漫插画', '3D 手办', '水彩手绘', '不限']
+const STYLE_AI_PURPOSES = ['故事分镜', '角色展示', '海报 / 封面', '商品图', '其他']
+const STYLE_AI_MOODS = ['温暖治愈', '冷峻悬疑', '复古怀旧', '热血未来', '清新日常']
 
 function emptyShotDraft() {
   return { title: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '', outfitMode: 'inherit', outfit: '', outfitRef: null }
@@ -23,9 +31,19 @@ function outfitPlanLabel(o) {
   return o.text ? '服装：' + o.text : '服装：文字'
 }
 
+function bytesLabelOf(bytes) {
+  const n = Math.max(0, Number(bytes) || 0)
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
+  if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
+  return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB'
+}
+
 function ProjectWorkspace(props) {
   const projects = Array.isArray(props.projects) ? props.projects : []
   const activeId = props.activeId || ''
+  const aspectChoices = Array.isArray(props.aspects) && props.aspects.length ? props.aspects : ASPECTS
+  const resolutionChoices = Array.isArray(props.resolutions) && props.resolutions.length ? props.resolutions : RESOLUTIONS
   const [selectedId, setSelectedId] = useState(activeId || '')
   const [draft, setDraft] = useState(emptyProjectDraft)
   const [draftProjectId, setDraftProjectId] = useState('')
@@ -45,6 +63,9 @@ function ProjectWorkspace(props) {
   const [batchBudgetAccepted, setBatchBudgetAccepted] = useState(false)
   const [batchProgress, setBatchProgress] = useState('')
   const [batchRunningIds, setBatchRunningIds] = useState([])
+  const [batchShotIds, setBatchShotIds] = useState([])
+  const [batchAspect, setBatchAspect] = useState('')
+  const [batchResolution, setBatchResolution] = useState('')
   const [reviewModal, setReviewModal] = useState(null)
   const [compareA, setCompareA] = useState(null)
   const [compareB, setCompareB] = useState(null)
@@ -56,7 +77,48 @@ function ProjectWorkspace(props) {
   const [editingShotId, setEditingShotId] = useState('')
   const [shotEditDraft, setShotEditDraft] = useState(emptyShotDraft)
   const [shotFilter, setShotFilter] = useState('all')
+  const [activeTab, setActiveTab] = useState('settings')
   const [outfitItems, setOutfitItems] = useState([])
+  const [styleInput, setStyleInput] = useState('')
+  const [stylePresetsOpen, setStylePresetsOpen] = useState(true)
+  const [stylePresetPending, setStylePresetPending] = useState(null)
+  const [styleRefOpen, setStyleRefOpen] = useState(false)
+  const [styleRefSource, setStyleRefSource] = useState(null)
+  const [styleRefBusy, setStyleRefBusy] = useState(false)
+  const [styleRefError, setStyleRefError] = useState('')
+  const [styleRefResult, setStyleRefResult] = useState(null)
+  const [styleAiOpen, setStyleAiOpen] = useState(false)
+  const [styleAiForm, setStyleAiForm] = useState({ medium: '电影剧照', purpose: '故事分镜', mood: '冷峻悬疑', extra: '' })
+  const [styleAiBusy, setStyleAiBusy] = useState(false)
+  const [styleAiError, setStyleAiError] = useState('')
+  const [styleAiOptions, setStyleAiOptions] = useState([])
+  const [styleReuseOpen, setStyleReuseOpen] = useState(false)
+  const [projectRefUploading, setProjectRefUploading] = useState(false)
+  const [shotAssistSelections, setShotAssistSelections] = useState({})
+  const [shotAssistCustom, setShotAssistCustom] = useState({})
+  const [shotAiDraft, setShotAiDraft] = useState({})
+  const [assistBusy, setAssistBusy] = useState('')
+  const [posePicker, setPosePicker] = useState(null)
+  const [projectTemplates, setProjectTemplates] = useState([])
+  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [templatesLoading, setTemplatesLoading] = useState(false)
+  const [templatesError, setTemplatesError] = useState('')
+  const [templateArmedId, setTemplateArmedId] = useState('')
+  const [templateUseBusy, setTemplateUseBusy] = useState('')
+  const [templateSaveOpen, setTemplateSaveOpen] = useState(false)
+  const [templateSaveName, setTemplateSaveName] = useState('')
+  const [templateSaveDescription, setTemplateSaveDescription] = useState('')
+  const [templateSaveBusy, setTemplateSaveBusy] = useState(false)
+  const [templateSaveError, setTemplateSaveError] = useState('')
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportOptions, setExportOptions] = useState({ includeAssets: true, includeRoles: true, includeFinals: true })
+  const [exportPreview, setExportPreview] = useState(null)
+  const [exportPreviewLoading, setExportPreviewLoading] = useState(false)
+  const [exportPreviewError, setExportPreviewError] = useState('')
+  const [exportBusy, setExportBusy] = useState(false)
+  const [importBusy, setImportBusy] = useState(false)
+  const [importResult, setImportResult] = useState(null)
+  const [directorOpen, setDirectorOpen] = useState(false)
   useEffect(function () {
     let alive = true
     apiGet('/library?summary=1&limit=200&offset=0&category=outfits').then(function (r) {
@@ -67,8 +129,30 @@ function ProjectWorkspace(props) {
   }, [])
   const batchDialogRef = useRef(null)
   const addDialogRef = useRef(null)
+  const batchPreviewSeq = useRef(0)
+  const stylePresetDialogRef = useRef(null)
+  const styleRefDialogRef = useRef(null)
+  const styleAiDialogRef = useRef(null)
+  const styleReuseDialogRef = useRef(null)
+  const poseDialogRef = useRef(null)
+  const templatesDialogRef = useRef(null)
+  const templateSaveDialogRef = useRef(null)
+  const exportDialogRef = useRef(null)
+  const importResultDialogRef = useRef(null)
+  const projectImportInputRef = useRef(null)
+  const templateImportInputRef = useRef(null)
+  const exportPreviewSeq = useRef(0)
   useDialogA11y(!!batchPreview, closeBatchPreview, batchDialogRef)
   useDialogA11y(!!addShotOpen, closeAddShot, addDialogRef)
+  useDialogA11y(!!stylePresetPending, function () { setStylePresetPending(null) }, stylePresetDialogRef)
+  useDialogA11y(styleRefOpen, function () { if (!styleRefBusy) setStyleRefOpen(false) }, styleRefDialogRef)
+  useDialogA11y(styleAiOpen, function () { if (!styleAiBusy) setStyleAiOpen(false) }, styleAiDialogRef)
+  useDialogA11y(styleReuseOpen, function () { setStyleReuseOpen(false) }, styleReuseDialogRef)
+  useDialogA11y(!!posePicker, function () { setPosePicker(null) }, poseDialogRef)
+  useDialogA11y(templatesOpen, function () { if (!templateUseBusy) setTemplatesOpen(false) }, templatesDialogRef)
+  useDialogA11y(templateSaveOpen, function () { if (!templateSaveBusy) setTemplateSaveOpen(false) }, templateSaveDialogRef)
+  useDialogA11y(exportOpen, function () { if (!exportBusy) setExportOpen(false) }, exportDialogRef)
+  useDialogA11y(!!importResult, function () { setImportResult(null) }, importResultDialogRef)
 
   const selected = projects.find(function (p) { return p.id === selectedId }) || null
   const shots = selected && Array.isArray(selected.shots) ? selected.shots : []
@@ -82,20 +166,54 @@ function ProjectWorkspace(props) {
   })
   const candidateKey = candidateIds.join(',')
   const batchTargets = shots.filter(function (shot) { return shot.status === 'planned' || shot.status === 'failed' })
+  const shotBuckets = projectShotBuckets(shots)
+  const activeShots = shotBuckets.active
+  const finalizedShots = shotBuckets.finalized
+  const finalGalleryItems = finalizedShots.map(function (item) {
+    return { path: historyImagePath(item.finalHistoryId, 0), caption: (item.title || '未命名镜头') + ' · 定稿' }
+  })
   const stageCounts = { planned: 0, running: 0, review: 0, failed: 0, final: 0, skipped: 0 }
   shots.forEach(function (shot) {
     const key = stageOfShot(shot).key
     if (Object.prototype.hasOwnProperty.call(stageCounts, key)) stageCounts[key]++
   })
   const filteredShots = shotFilter === 'all'
-    ? shots
-    : shots.filter(function (shot) { return stageOfShot(shot).key === shotFilter })
+    ? activeShots
+    : activeShots.filter(function (shot) { return stageOfShot(shot).key === shotFilter })
   const roles = Array.isArray(props.roles) ? props.roles : []
+  const projectTypeDef = PROJECT_TYPES.find(function (t) { return t.value === normalizeProjectType(draft.type) }) || PROJECT_TYPES[0]
+  const activeProjectType = projectTypeDef.value
+
+  function aspectOptions(current, emptyLabel) {
+    const list = aspectChoices.slice()
+    if (current && list.indexOf(current) < 0) list.push(current)
+    return [h('option', { key: '', value: '' }, emptyLabel || '默认画幅')].concat(list.map(function (a) {
+      return h('option', { key: a, value: a }, a + (ASPECT_LABELS[a] ? ' · ' + ASPECT_LABELS[a] : ''))
+    }))
+  }
+
+  function resolutionOptions(current, emptyLabel) {
+    const list = resolutionChoices.slice()
+    if (current && list.indexOf(current) < 0) list.push(current)
+    return [h('option', { key: '', value: '' }, emptyLabel || '默认分辨率')].concat(list.map(function (r) {
+      return h('option', { key: r, value: r }, r)
+    }))
+  }
   const addableRoles = roles.filter(function (role) { return role && role.id && castIds.indexOf(role.id) < 0 })
   const castNames = castIds.map(function (id) {
     const role = roles.find(function (x) { return x && x.id === id })
     return role ? (role.name || '') : ''
   }).filter(Boolean)
+  const assistSubjectPresets = castNames.length ? castNames : (draft.name ? [draft.name] : [])
+  const assistActionPresets = activeProjectType === 'scene'
+    ? ['全景建立', '俯视布局', '入口视角', '侧面视角', '材质特写', '夜晚版本', '雨天版本']
+    : activeProjectType === 'product'
+      ? ['正面展示', '45° 视角', '背面展示', '细节特写', '场景摆放', '包装展示']
+      : SHOT_ACTION_PRESETS
+  const assistScenePresets = activeProjectType === 'product'
+    ? ['纯白背景', '浅灰棚拍', '木质桌面', '室内家居', '户外自然']
+    : SHOT_SCENE_PRESETS
+  const shotTemplates = Array.isArray(projectTypeDef.templates) ? projectTypeDef.templates : []
 
   useEffect(function () {
     if (newMode) return
@@ -118,6 +236,7 @@ function ProjectWorkspace(props) {
     setRoleToAdd('')
     setEditingShotId('')
     setShotFilter('all')
+    setActiveTab(Array.isArray(selected.shots) && selected.shots.length ? 'shots' : 'settings')
     setError('')
     setDeleteArmed(false)
     setArmedShotId('')
@@ -143,6 +262,26 @@ function ProjectWorkspace(props) {
     return function () { alive = false }
   }, [candidateKey, selectedId])
 
+  function resetAssistState() {
+    setStyleInput('')
+    setStylePresetPending(null)
+    setStyleRefOpen(false)
+    setStyleRefSource(null)
+    setStyleRefBusy(false)
+    setStyleRefError('')
+    setStyleRefResult(null)
+    setStyleAiOpen(false)
+    setStyleAiBusy(false)
+    setStyleAiError('')
+    setStyleAiOptions([])
+    setStyleReuseOpen(false)
+    setShotAssistSelections({})
+    setShotAssistCustom({})
+    setShotAiDraft({})
+    setAssistBusy('')
+    setPosePicker(null)
+  }
+
   function startNew() {
     setNewMode(true)
     setAddShotOpen(false)
@@ -153,10 +292,12 @@ function ProjectWorkspace(props) {
     setRoleToAdd('')
     setEditingShotId('')
     setShotFilter('all')
+    setActiveTab('settings')
     setError('')
     setDeleteArmed(false)
     setArmedShotId('')
     setShotDraft(emptyShotDraft())
+    resetAssistState()
   }
 
   function selectItem(project) {
@@ -170,9 +311,11 @@ function ProjectWorkspace(props) {
     setRoleToAdd('')
     setEditingShotId('')
     setShotFilter('all')
+    setActiveTab(Array.isArray(project.shots) && project.shots.length ? 'shots' : 'settings')
     setError('')
     setDeleteArmed(false)
     setArmedShotId('')
+    resetAssistState()
   }
 
   function updateField(key, value) {
@@ -181,6 +324,15 @@ function ProjectWorkspace(props) {
 
   function updateShotField(key, value) {
     setShotDraft(function (prev) { return Object.assign({}, prev || emptyShotDraft(), { [key]: value }) })
+  }
+
+  function defaultShotDraftForType() {
+    const base = emptyShotDraft()
+    const defAspect = projectTypeDef.defaultAspect || ''
+    const defResolution = projectTypeDef.defaultResolution || ''
+    if (defAspect && aspectChoices.indexOf(defAspect) >= 0) base.aspect = defAspect
+    if (defResolution && resolutionChoices.indexOf(defResolution) >= 0) base.resolution = defResolution
+    return base
   }
 
   async function persistCast(nextIds) {
@@ -227,6 +379,7 @@ function ProjectWorkspace(props) {
   async function saveProject() {
     if (busy) return
     if (!String(draft.name || '').trim()) { setError('项目名称不能为空'); return }
+    const requestedType = normalizeProjectType(draft.type)
     setBusy('save')
     setError('')
     try {
@@ -239,6 +392,18 @@ function ProjectWorkspace(props) {
       setNewMode(false)
       setSelectedId(saved.id)
       setDraftProjectId(saved.id)
+      const returnedType = normalizeProjectType(saved.type)
+      if (returnedType !== requestedType) {
+        setDraft(Object.assign({}, projectDraftOf(saved), { type: requestedType }))
+        setCastIds(Array.isArray(saved.characterIds) ? saved.characterIds.slice() : [])
+        setRoleToAdd('')
+        setDeleteArmed(false)
+        if (props.onProjectsChanged) props.onProjectsChanged(r.items || [], null)
+        const message = '项目类型未写入：当前 DSH 后台可能仍在运行旧版插件，请完全退出并重启 DSH 后再保存'
+        setError(message)
+        toast(message, 'error')
+        return
+      }
       setDraft(projectDraftOf(saved))
       setCastIds(Array.isArray(saved.characterIds) ? saved.characterIds.slice() : [])
       setRoleToAdd('')
@@ -279,6 +444,7 @@ function ProjectWorkspace(props) {
       setCastIds(Array.isArray(finalProject.characterIds) ? finalProject.characterIds.slice() : [])
       setDeleteArmed(false)
       const addedCount = Math.max(0, (Array.isArray(finalProject.shots) ? finalProject.shots.length : beforeShots) - beforeShots)
+      if (addedCount) setActiveTab('shots')
       toast('已应用 AI 建议：更新项目设定' + (addedCount ? '并添加 ' + addedCount + ' 个镜头' : ''), 'success')
       return finalProject
     } catch (e) {
@@ -315,7 +481,7 @@ function ProjectWorkspace(props) {
 
   function openAddShot() {
     if (busy || !selected) return
-    setShotDraft(emptyShotDraft())
+    setShotDraft(defaultShotDraftForType())
     setError('')
     setAddShotOpen(true)
   }
@@ -336,7 +502,7 @@ function ProjectWorkspace(props) {
     try {
       const r = await apiPost('/projects/' + encodeURIComponent(selected.id) + '/shots', { shots: [shotDraft] })
       if (r && r.project) replaceProject(r.project)
-      setShotDraft(emptyShotDraft())
+      setShotDraft(defaultShotDraftForType())
       setAddShotOpen(false)
       toast('已添加镜头', 'success')
     } catch (e) {
@@ -375,10 +541,831 @@ function ProjectWorkspace(props) {
     } finally { setBusy('') }
   }
 
+  function updateShotParam(shot, key, value) {
+    if (!shot || busy) return
+    const patch = {}
+    patch[key] = value
+    putShot(shot.id, patch, key === 'aspect' ? '已更新镜头画幅' : '已更新镜头分辨率')
+  }
+
   function toggleFinal(shot, historyId) {
     if (!shot || !historyId) return
     const next = shot.finalHistoryId === historyId ? '' : historyId
     putShot(shot.id, { finalHistoryId: next }, next ? '已设为定稿' : '已取消定稿')
+  }
+
+  function closeMenu(e) {
+    try {
+      const details = e && e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest('details') : null
+      if (details) details.open = false
+    } catch (x) { /* ignore */ }
+  }
+
+  function exportFinalList() {
+    if (!selected || !finalizedShots.length) { toast('还没有定稿镜头', 'info'); return }
+    const md = buildProjectFinalListMarkdown({
+      type: draft.type,
+      name: draft.name || selected.name,
+      styleKeywords: draft.styleKeywords,
+      brief: draft.brief,
+    }, finalizedShots, records)
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = (String(selected.name || draft.name || '项目').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 40) || '项目') + '-定稿清单.md'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(function () { try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ } }, 1000)
+    toast('已导出定稿清单', 'success')
+  }
+
+  function exportProjectBrief() {
+    if (!selected || newMode) return
+    const shots = Array.isArray(selected.shots) ? selected.shots : []
+    const current = Object.assign({}, projectDraftOf(selected), draft, {
+      name: (draft && draft.name) || selected.name || '',
+      characterIds: Array.isArray(castIds) ? castIds.slice() : (Array.isArray(selected.characterIds) ? selected.characterIds.slice() : []),
+    })
+    const md = buildProjectBriefMarkdown(current, shots, {
+      roles: roles,
+      exportedAtText: new Date().toLocaleString(),
+    })
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = (String(selected.name || draft.name || '项目').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 40) || '项目') + '-创作Brief.md'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(function () { try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ } }, 1000)
+    toast('已导出创作 Brief 文档', 'success')
+  }
+
+  async function cleanupProjectRefs() {
+    if (!selected || newMode || busy || importBusy) return
+    setBusy('cleanup-refs')
+    setError('')
+    try {
+      const r = await apiPost('/projects/' + encodeURIComponent(selected.id) + '/cleanup-refs', {})
+      const project = r && r.project
+      const items = r && Array.isArray(r.items) ? r.items : projects
+      if (project) {
+        if (props.onProjectsChanged) props.onProjectsChanged(items, null)
+        if (selectedId === project.id) {
+          const pd = projectDraftOf(project)
+          setDraft(function (prev) {
+            return Object.assign({}, prev || emptyProjectDraft(), { refs: pd.refs, outfitRef: pd.outfitRef })
+          })
+          setCastIds(Array.isArray(project.characterIds) ? project.characterIds.slice() : [])
+        }
+      }
+      const total = Number(r && r.totalRemoved) || 0
+      toast(total ? '已清理 ' + total + ' 个失效引用' : '项目里没有发现失效引用', total ? 'success' : 'info')
+    } catch (e) {
+      const message = '清理失效引用失败：' + String((e && e.message) || e)
+      setError(message)
+      toast(message, 'error')
+    } finally { setBusy('') }
+  }
+
+  function loadProjectTemplatesList() {
+    return apiGet('/project-templates').then(function (r) {
+      const items = r && Array.isArray(r.items) ? r.items : []
+      setProjectTemplates(items)
+      return items
+    })
+  }
+
+  function openTemplatesModal() {
+    setTemplatesOpen(true)
+    setTemplatesError('')
+    setTemplateArmedId('')
+    setTemplatesLoading(true)
+    loadProjectTemplatesList().catch(function (e) {
+      setTemplatesError('读取项目模板失败：' + String((e && e.message) || e))
+    }).finally(function () { setTemplatesLoading(false) })
+  }
+
+  function openTemplateSaveModal() {
+    if (!selected || newMode) return
+    setTemplateSaveName((String(draft.name || selected.name || '项目').trim() || '项目') + ' 模板')
+    setTemplateSaveDescription(String(draft.brief || ''))
+    setTemplateSaveError('')
+    setTemplateSaveOpen(true)
+  }
+
+  async function submitTemplateSave() {
+    if (templateSaveBusy || !selected || newMode) return
+    const name = String(templateSaveName || '').trim()
+    if (!name) { setTemplateSaveError('请填写模板名称'); return }
+    setTemplateSaveBusy(true)
+    setTemplateSaveError('')
+    try {
+      const r = await apiPost('/project-templates', {
+        projectId: selected.id,
+        name: name,
+        description: String(templateSaveDescription || '').trim(),
+      })
+      if (r && Array.isArray(r.items)) setProjectTemplates(r.items)
+      setTemplateSaveOpen(false)
+      toast('已保存为项目模板', 'success')
+    } catch (e) {
+      setTemplateSaveError('保存模板失败：' + String((e && e.message) || e))
+    } finally { setTemplateSaveBusy(false) }
+  }
+
+  async function useProjectTemplate(tpl) {
+    if (!tpl || templateUseBusy) return
+    setTemplateUseBusy(tpl.id)
+    setTemplatesError('')
+    try {
+      const r = await apiPost('/project-templates/' + encodeURIComponent(tpl.id) + '/apply', { name: tpl.name })
+      const project = r && r.project
+      if (!project) throw new Error('接口没有返回项目信息')
+      const items = r && Array.isArray(r.items) ? r.items : projects
+      if (props.onProjectsChanged) props.onProjectsChanged(items, project)
+      selectItem(project)
+      setTemplatesOpen(false)
+      toast('已用模板「' + tpl.name + '」新建项目', 'success')
+    } catch (e) {
+      setTemplatesError('套用模板失败：' + String((e && e.message) || e))
+    } finally { setTemplateUseBusy('') }
+  }
+
+  async function exportProjectTemplateFile(tpl) {
+    if (!tpl || !tpl.id) return
+    try {
+      const res = await fetch(API + '/project-templates/' + encodeURIComponent(tpl.id) + '/export', { credentials: 'same-origin' })
+      if (!res.ok) {
+        let message = 'HTTP ' + res.status
+        try { const data = await res.json(); if (data && data.error) message = data.error } catch (e) { /* ignore */ }
+        throw new Error(message)
+      }
+      const blob = await res.blob()
+      const disp = res.headers.get('content-disposition') || ''
+      let filename = ''
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(disp)
+      if (star) { try { filename = decodeURIComponent(star[1]) } catch (e) { /* ignore */ } }
+      if (!filename) {
+        const plain = /filename="([^"]+)"/.exec(disp)
+        if (plain) filename = plain[1]
+      }
+      if (!filename) filename = (tpl.name || 'project-template') + '.iwb-template.json'
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(function () { try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ } }, 10000)
+      toast('已导出模板：' + filename, 'success')
+    } catch (e) {
+      setTemplatesError('导出模板失败：' + String((e && e.message) || e))
+    }
+  }
+
+  async function importProjectTemplateFile(file) {
+    if (!file) return
+    setTemplatesError('')
+    try {
+      const text = await file.text()
+      let payload = null
+      try { payload = JSON.parse(text) } catch (e) { throw new Error('模板文件不是合法 JSON') }
+      const r = await apiPost('/project-templates/import', payload)
+      if (r && Array.isArray(r.items)) setProjectTemplates(r.items)
+      toast('已导入项目模板' + (r && r.template ? '：' + r.template.name : ''), 'success')
+    } catch (e) {
+      setTemplatesError('导入模板失败：' + String((e && e.message) || e))
+    }
+  }
+
+  async function deleteProjectTemplate(tpl) {
+    if (!tpl || tpl.builtIn || templateUseBusy) return
+    if (templateArmedId !== tpl.id) { setTemplateArmedId(tpl.id); return }
+    setTemplateUseBusy(tpl.id)
+    setTemplatesError('')
+    try {
+      const r = await apiDelete('/project-templates/' + encodeURIComponent(tpl.id))
+      if (r && Array.isArray(r.items)) setProjectTemplates(r.items)
+      setTemplateArmedId('')
+      toast('已删除项目模板', 'info')
+    } catch (e) {
+      setTemplatesError('删除模板失败：' + String((e && e.message) || e))
+    } finally { setTemplateUseBusy('') }
+  }
+
+  function exportQueryOf(opts) {
+    const o = opts || exportOptions
+    return '?assets=' + (o.includeAssets ? '1' : '0') + '&roles=' + (o.includeRoles ? '1' : '0') + '&finals=' + (o.includeFinals ? '1' : '0')
+  }
+
+  function loadExportPreview(opts) {
+    if (!selected || newMode) return
+    const seq = ++exportPreviewSeq.current
+    setExportPreviewLoading(true)
+    setExportPreviewError('')
+    apiGet('/projects/' + encodeURIComponent(selected.id) + '/export/preview' + exportQueryOf(opts)).then(function (r) {
+      if (seq !== exportPreviewSeq.current) return
+      setExportPreview(r || null)
+    }).catch(function (e) {
+      if (seq !== exportPreviewSeq.current) return
+      setExportPreview(null)
+      setExportPreviewError('读取导出预览失败：' + String((e && e.message) || e))
+    }).finally(function () {
+      if (seq === exportPreviewSeq.current) setExportPreviewLoading(false)
+    })
+  }
+
+  function openExportModal() {
+    if (!selected || newMode) return
+    const opts = { includeAssets: true, includeRoles: true, includeFinals: true }
+    setExportOptions(opts)
+    setExportPreview(null)
+    setExportPreviewError('')
+    setExportOpen(true)
+    loadExportPreview(opts)
+  }
+
+  function toggleExportOption(key, checked) {
+    const next = Object.assign({}, exportOptions, { [key]: !!checked })
+    setExportOptions(next)
+    loadExportPreview(next)
+  }
+
+  async function downloadProjectExport() {
+    if (!selected || newMode || exportBusy) return
+    setExportBusy(true)
+    setExportPreviewError('')
+    try {
+      const res = await fetch(API + '/projects/' + encodeURIComponent(selected.id) + '/export' + exportQueryOf(exportOptions), { credentials: 'same-origin' })
+      if (!res.ok) {
+        let message = 'HTTP ' + res.status
+        try { const data = await res.json(); if (data && data.error) message = data.error } catch (e) { /* ignore */ }
+        throw new Error(message)
+      }
+      const blob = await res.blob()
+      const disp = res.headers.get('content-disposition') || ''
+      let filename = ''
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(disp)
+      if (star) { try { filename = decodeURIComponent(star[1]) } catch (e) { /* ignore */ } }
+      if (!filename) {
+        const plain = /filename="([^"]+)"/.exec(disp)
+        if (plain) filename = plain[1]
+      }
+      if (!filename) filename = 'project-export.iwb-project.zip'
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(function () { try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ } }, 10000)
+      toast('项目已导出：' + filename, 'success')
+      setExportOpen(false)
+    } catch (e) {
+      setExportPreviewError('导出项目失败：' + String((e && e.message) || e))
+    } finally { setExportBusy(false) }
+  }
+
+  function triggerProjectImport() {
+    if (importBusy) return
+    if (projectImportInputRef.current) projectImportInputRef.current.click()
+  }
+
+  async function importProjectFile(file) {
+    if (!file || importBusy) return
+    if (file.size > 256 * 1024 * 1024) { toast('项目包不能超过 256MB', 'error'); return }
+    setImportBusy(true)
+    try {
+      const res = await fetch(API + '/projects/import', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/zip' }, body: file,
+      })
+      let data = null
+      try { data = await res.json() } catch (e) { /* ignore */ }
+      if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status))
+      const project = data && data.project
+      const items = data && Array.isArray(data.items) ? data.items : projects
+      if (project) {
+        if (props.onProjectsChanged) props.onProjectsChanged(items, project)
+        selectItem(project)
+      }
+      setImportResult(data || { ok: true })
+      toast('项目包已导入', 'success')
+    } catch (e) {
+      toast('导入项目失败：' + String((e && e.message) || e), 'error')
+    } finally { setImportBusy(false) }
+  }
+
+  function addStyleKeywordFromInput() {
+    const value = String(styleInput || '').trim()
+    if (!value) return
+    updateField('styleKeywords', normalizeStyleKeywords([draft.styleKeywords, value]))
+    setStyleInput('')
+  }
+
+  function removeStyleKeyword(word) {
+    updateField('styleKeywords', normalizeStyleKeywords(splitStyleKeywords(draft.styleKeywords).filter(function (k) { return k !== word })))
+  }
+
+  function styleHasContent(d) {
+    return ['styleKeywords', 'palette', 'lighting', 'camera', 'composition', 'avoid'].some(function (k) {
+      return !!String((d || {})[k] || '').trim()
+    })
+  }
+
+  function styleFieldsOfPackage(pkg) {
+    return {
+      styleKeywords: pkg.keywords || '',
+      palette: pkg.palette || '',
+      lighting: pkg.lighting || '',
+      camera: pkg.camera || '',
+      composition: pkg.composition || '',
+      avoid: pkg.avoid || '',
+    }
+  }
+
+  function applyStyleFields(fields, mode) {
+    if (!fields) return
+    setDraft(function (prev) {
+      const cur = Object.assign({}, prev || emptyProjectDraft())
+      if (mode === 'merge') {
+        cur.styleKeywords = normalizeStyleKeywords([cur.styleKeywords, fields.styleKeywords])
+        ;['palette', 'lighting', 'camera', 'composition', 'avoid'].forEach(function (k) {
+          if (!String(cur[k] || '').trim() && fields[k]) cur[k] = fields[k]
+        })
+        return cur
+      }
+      cur.styleKeywords = normalizeStyleKeywords([fields.styleKeywords])
+      ;['palette', 'lighting', 'camera', 'composition', 'avoid'].forEach(function (k) {
+        cur[k] = fields[k] || ''
+      })
+      return cur
+    })
+  }
+
+  function applyStylePackage(pkg, mode) {
+    if (!pkg) return
+    applyStyleFields(styleFieldsOfPackage(pkg), mode)
+    setStylePresetPending(null)
+    toast(mode === 'merge' ? '已合并风格「' + pkg.label + '」' : '已应用风格「' + pkg.label + '」', 'success')
+  }
+
+  function requestApplyStylePackage(pkg) {
+    if (!pkg) return
+    if (styleHasContent(draft) && normalizeStyleKeywords([pkg.keywords]) !== normalizeStyleKeywords([draft.styleKeywords])) {
+      setStylePresetPending(pkg)
+      return
+    }
+    applyStylePackage(pkg, 'replace')
+  }
+
+  function applyReuseProjectStyle(project) {
+    if (!project) return
+    const src = projectDraftOf(project)
+    applyStyleFields({
+      styleKeywords: src.styleKeywords,
+      palette: src.palette,
+      lighting: src.lighting,
+      camera: src.camera,
+      composition: src.composition,
+      avoid: src.avoid,
+    }, 'replace')
+    setStyleReuseOpen(false)
+    toast('已沿用项目「' + (project.name || '未命名项目') + '」的风格设定', 'success')
+  }
+
+  function styleFieldsFromAnalysis(analysis) {
+    const a = analysis && typeof analysis === 'object' ? analysis : {}
+    const preset = STYLE_PRESETS.find(function (s) { return s.value === a.suggestedStyle })
+    const words = []
+    if (preset && preset.label) words.push(preset.label)
+    if (a.style) words.push(a.style)
+    if (Array.isArray(a.tags)) a.tags.slice(0, 4).forEach(function (t) { if (t) words.push(String(t)) })
+    return {
+      styleKeywords: normalizeStyleKeywords(words),
+      palette: String(a.color || '').trim(),
+      lighting: String(a.lighting || '').trim(),
+      camera: String(a.camera || '').trim(),
+      composition: String(a.composition || '').trim(),
+      avoid: '',
+    }
+  }
+
+  async function handleStyleRefUpload(file) {
+    if (!file) return
+    setStyleRefError('')
+    setStyleRefResult(null)
+    try {
+      const dataUrl = await prepareReferenceDataUrl(file)
+      setStyleRefSource({ kind: 'upload', dataUrl: dataUrl, name: file.name || '参考图', previewPath: dataUrl })
+    } catch (e) {
+      setStyleRefError('读取参考图失败：' + String((e && e.message) || e))
+    }
+  }
+
+  function pickStyleRefHistory(shot) {
+    if (!shot || !shot.finalHistoryId) return
+    setStyleRefError('')
+    setStyleRefResult(null)
+    setStyleRefSource({
+      kind: 'history',
+      historyId: shot.finalHistoryId,
+      name: (shot.title || '未命名镜头') + ' · 定稿',
+      previewPath: historyImagePath(shot.finalHistoryId, 0),
+    })
+  }
+
+  async function analyzeStyleRef() {
+    if (!styleRefSource || styleRefBusy) return
+    setStyleRefBusy(true)
+    setStyleRefError('')
+    setStyleRefResult(null)
+    try {
+      const source = styleRefSource
+      const payload = {
+        name: source.name || '参考图',
+        mode: 'free',
+        projectId: selected && !newMode ? selected.id : '',
+        focus: '只提取画面的风格、艺术媒介、色彩、光线、景深、镜头语言与氛围，用于项目统一风格；不要复制画面中的具体人物身份、品牌或主体内容。',
+      }
+      if (source.kind === 'history') {
+        payload.historyId = source.historyId
+        payload.index = 0
+        payload.source = { historyId: source.historyId, index: 0, name: source.name || '项目定稿' }
+      } else {
+        payload.dataUrl = source.dataUrl
+      }
+      const r = await apiPost('/reference/analyze', payload)
+      const analysis = r && r.analysis
+      if (!analysis) throw new Error('接口没有返回风格分析结果')
+      setStyleRefResult(analysis)
+    } catch (e) {
+      setStyleRefError('提取风格失败：' + String((e && e.message) || e))
+    } finally { setStyleRefBusy(false) }
+  }
+
+  function applyStyleRefResult() {
+    if (!styleRefResult) return
+    const fields = styleFieldsFromAnalysis(styleRefResult)
+    setDraft(function (prev) {
+      const cur = Object.assign({}, prev || emptyProjectDraft())
+      if (fields.styleKeywords) cur.styleKeywords = fields.styleKeywords
+      ;['palette', 'lighting', 'camera', 'composition'].forEach(function (k) {
+        if (fields[k]) cur[k] = fields[k]
+      })
+      return cur
+    })
+    setStyleRefOpen(false)
+    setStyleRefSource(null)
+    setStyleRefResult(null)
+    toast('已应用参考图提取的风格', 'success')
+  }
+
+  function openStyleAi() {
+    setStyleAiError('')
+    setStyleAiOptions([])
+    setStyleAiOpen(true)
+  }
+
+  async function runStyleAiSuggest() {
+    if (styleAiBusy) return
+    setStyleAiBusy(true)
+    setStyleAiError('')
+    setStyleAiOptions([])
+    try {
+      const r = await apiPost('/projects/style-suggest', {
+        name: draft.name || '',
+        brief: draft.brief || '',
+        purpose: styleAiForm.purpose || '',
+        medium: styleAiForm.medium || '',
+        mood: styleAiForm.mood || '',
+        extra: styleAiForm.extra || '',
+        projectId: selected && !newMode ? selected.id : '',
+      })
+      const options = r && Array.isArray(r.options) ? r.options : []
+      if (!options.length) throw new Error('接口没有返回风格建议')
+      setStyleAiOptions(options)
+    } catch (e) {
+      setStyleAiError('AI 推荐失败：' + String((e && e.message) || e))
+    } finally { setStyleAiBusy(false) }
+  }
+
+  function applyStyleAiOption(option) {
+    if (!option) return
+    applyStyleFields({
+      styleKeywords: option.keywords || '',
+      palette: option.palette || '',
+      lighting: option.lighting || '',
+      camera: option.camera || '',
+      composition: option.composition || '',
+      avoid: option.avoid || '',
+    }, 'replace')
+    setStyleAiOpen(false)
+    toast('已应用 AI 推荐风格「' + (option.name || '方案') + '」', 'success')
+  }
+
+  function assistSelectionsOf(shot) {
+    return (shot && shotAssistSelections[shot.id]) || { subjects: [], actions: [], scenes: [], cameras: [] }
+  }
+
+  function updateAssistSelection(shotId, group, updater) {
+    if (!shotId) return
+    setShotAssistSelections(function (prev) {
+      const cur = prev[shotId] || { subjects: [], actions: [], scenes: [], cameras: [] }
+      return Object.assign({}, prev, { [shotId]: Object.assign({}, cur, { [group]: updater(cur[group] || []) }) })
+    })
+    setShotAiDraft(function (prev) {
+      if (!prev[shotId]) return prev
+      const next = Object.assign({}, prev)
+      delete next[shotId]
+      return next
+    })
+  }
+
+  function toggleAssistTag(shotId, group, value) {
+    if (!value) return
+    updateAssistSelection(shotId, group, function (list) {
+      return list.indexOf(value) >= 0 ? list.filter(function (x) { return x !== value }) : list.concat([value])
+    })
+  }
+
+  function addAssistTag(shotId, group, value) {
+    const v = String(value || '').trim()
+    if (!v) return
+    updateAssistSelection(shotId, group, function (list) { return list.indexOf(v) >= 0 ? list : list.concat([v]) })
+  }
+
+  function updateShotAssistCustom(shotId, group, value) {
+    setShotAssistCustom(function (prev) { return Object.assign({}, prev, { [shotId + ':' + group]: value }) })
+  }
+
+  function addShotAssistCustom(shotId, group) {
+    const key = shotId + ':' + group
+    const value = String(shotAssistCustom[key] || '').trim()
+    if (!value) return
+    addAssistTag(shotId, group, value)
+    setShotAssistCustom(function (prev) { return Object.assign({}, prev, { [key]: '' }) })
+  }
+
+  function composeShotAssist(shot, sel) {
+    const s = sel || { subjects: [], actions: [], scenes: [], cameras: [] }
+    const subjects = s.subjects || []
+    const actions = s.actions || []
+    const scenes = s.scenes || []
+    const cameras = s.cameras || []
+    const parts = []
+    if (subjects.length || scenes.length || actions.length) {
+      let main = subjects.length ? subjects.join('、') : '画面主体'
+      if (scenes.length) main += '在' + scenes.join('、')
+      if (actions.length) main += '，' + actions.join('、')
+      parts.push(main)
+    }
+    if (cameras.length) parts.push(cameras.join('、'))
+    const style = normalizeStyleKeywords([draft.styleKeywords])
+    if (style) parts.push(style)
+    return parts.join('，')
+  }
+
+  function saveShotPromptFromAssist(shot, text, mode) {
+    const value = String(text || '').trim()
+    if (!shot || !value) return
+    if (mode === 'insert') {
+      const base = String(shot.prompt || '').trim()
+      const next = base ? (base.indexOf(value) >= 0 ? base : base + '，' + value) : value
+      putShot(shot.id, { prompt: next }, '已插入分镜辅助描述')
+    } else {
+      putShot(shot.id, { prompt: value }, '已替换镜头描述')
+    }
+    setShotAiDraft(function (prev) {
+      if (!prev[shot.id]) return prev
+      const next = Object.assign({}, prev)
+      delete next[shot.id]
+      return next
+    })
+  }
+
+  async function aiRewriteShot(shot, goal) {
+    if (!shot || assistBusy) return
+    const sel = assistSelectionsOf(shot)
+    const source = shotAiDraft[shot.id] || composeShotAssist(shot, sel) || shot.prompt || shot.description || shot.title || ''
+    if (!String(source || '').trim()) { toast('请先选择分镜辅助标签或填写画面描述', 'info'); return }
+    setAssistBusy('ai:' + shot.id)
+    try {
+      const r = await apiPost('/prompt/assist', {
+        prompt: source,
+        mode: shot.mode || 'free',
+        aspect: shot.aspect || '',
+        resolution: shot.resolution || '',
+        style: shot.style || '',
+        projectId: selected && !newMode ? selected.id : '',
+        goal: goal || '优化分镜画面描述，补充动作、场景、构图与镜头语言',
+      })
+      const next = r && r.prompt ? String(r.prompt).trim() : ''
+      if (!next) throw new Error('接口没有返回提示词')
+      setShotAiDraft(function (prev) { return Object.assign({}, prev, { [shot.id]: next }) })
+      toast('已生成 AI 改写建议，可插入或替换提示词', 'success')
+    } catch (e) {
+      toast('AI 改写失败：' + String((e && e.message) || e), 'error')
+    } finally { setAssistBusy('') }
+  }
+
+  const ASSET_REF_ROLE = { poses: 'pose', scenes: 'scene', props: 'prop', outfits: 'outfit', hairs: 'extra' }
+
+  function projectRefKey(ref) {
+    const r = ref && typeof ref === 'object' ? ref : {}
+    return [r.type || '', r.role || '', r.category || '', r.id || '', r.file || '', r.tmpId || '', r.historyId || '', r.index || 0, r.roleId || '', r.refId || ''].join('|')
+  }
+
+  function projectRefPath(ref) {
+    const r = ref && typeof ref === 'object' ? ref : {}
+    if (r.type === 'library') return libraryFilePath(r, r.file)
+    if (r.type === 'upload') return API + '/file?tmp=' + encodeURIComponent(r.tmpId || '')
+    if (r.type === 'history') return historyImagePath(r.historyId, r.index || 0)
+    if (r.type === 'role' && r.roleId && r.refId) return roleRefPath(r.roleId, r.refId)
+    return ''
+  }
+
+  function projectRefTypeLabel(ref) {
+    const r = ref && typeof ref === 'object' ? ref : {}
+    if (r.type === 'library') return '素材库 · ' + (CAT_LABELS[r.category] || r.category || '素材')
+    if (r.type === 'upload') return '上传参考'
+    if (r.type === 'history') return '历史结果'
+    if (r.type === 'role') return '角色参考'
+    return '参考图'
+  }
+
+  function addProjectRefs(newRefs) {
+    if (!Array.isArray(newRefs) || !newRefs.length) return
+    setDraft(function (prev) {
+      const cur = Object.assign({}, prev || emptyProjectDraft())
+      const refs = Array.isArray(cur.refs) ? cur.refs.slice() : []
+      const seen = refs.map(projectRefKey)
+      newRefs.forEach(function (ref) {
+        if (!ref || refs.length >= 10) return
+        const key = projectRefKey(ref)
+        if (seen.indexOf(key) >= 0) return
+        seen.push(key)
+        refs.push(ref)
+      })
+      return Object.assign({}, cur, { refs: refs })
+    })
+  }
+
+  function removeProjectRef(ref) {
+    const key = projectRefKey(ref)
+    updateField('refs', (Array.isArray(draft.refs) ? draft.refs : []).filter(function (item) { return projectRefKey(item) !== key }))
+  }
+
+  async function uploadProjectRefFiles(files) {
+    const list = Array.from(files || [])
+    if (!list.length) return
+    setProjectRefUploading(true)
+    let added = 0
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i]
+        if (!/^image\//.test(file.type)) { toast('只支持图片文件：' + file.name, 'error'); continue }
+        if (file.size > 30 * 1024 * 1024) { toast('单张图片不能超过 30MB：' + file.name, 'error'); continue }
+        try {
+          const dataUrl = await prepareReferenceDataUrl(file)
+          const r = await apiPost('/upload-ref', { name: file.name, dataUrl: dataUrl })
+          const saved = r && r.ref
+          if (!saved || !saved.id) continue
+          addProjectRefs([{ type: 'upload', tmpId: saved.id, name: saved.name || file.name, label: saved.name || file.name, role: 'reference' }])
+          added++
+        } catch (e) {
+          toast('上传参考图失败：' + String((e && e.message) || e), 'error')
+        }
+      }
+      if (added) toast('已添加 ' + added + ' 张项目固定参考', 'success')
+    } finally { setProjectRefUploading(false) }
+  }
+
+  async function openAssetPicker(target, shotId, category) {
+    const cat = CATS.indexOf(category) >= 0 ? category : 'scenes'
+    setPosePicker({ target: target, shotId: shotId || '', category: cat, items: [], loading: true, error: '' })
+    try {
+      const r = await apiGet('/library?summary=1&category=' + encodeURIComponent(cat) + '&limit=40&offset=0')
+      setPosePicker(function (prev) {
+        if (!prev || prev.target !== target || prev.shotId !== (shotId || '') || prev.category !== cat) return prev
+        return Object.assign({}, prev, { items: r && Array.isArray(r.items) ? r.items : [], loading: false, error: '' })
+      })
+    } catch (e) {
+      setPosePicker(function (prev) {
+        if (!prev || prev.target !== target || prev.shotId !== (shotId || '') || prev.category !== cat) return prev
+        return Object.assign({}, prev, { items: [], loading: false, error: String((e && e.message) || e) })
+      })
+    }
+  }
+
+  function changeAssetPickerCategory(category) {
+    if (!posePicker) return
+    openAssetPicker(posePicker.target, posePicker.shotId, category)
+  }
+
+  function applyAssetItem(item) {
+    const picker = posePicker
+    if (!picker || !item) return
+    const category = item.category || picker.category || 'scenes'
+    const file = item.cover || (item.images && item.images[0] && item.images[0].file) || ''
+    const role = ASSET_REF_ROLE[category] || 'extra'
+    const ref = { type: 'library', category: category, id: item.id, file: file, role: role, label: item.name || '素材参考', name: item.name || '' }
+    if (picker.target === 'project') {
+      addProjectRefs([ref])
+      setPosePicker(null)
+      toast('已添加项目固定参考', 'success')
+      return
+    }
+    const shot = shots.find(function (s) { return s.id === picker.shotId })
+    if (!shot) { setPosePicker(null); return }
+    const refs = Array.isArray(shot.refs) ? shot.refs.slice() : []
+    const exists = refs.some(function (r) { return r && r.type === 'library' && r.category === category && r.id === item.id })
+    if (!exists && file) {
+      if (refs.length >= 10) { toast('这个镜头的参考图已满（最多 10 张）', 'error'); return }
+      refs.push(ref)
+    }
+    if (item.name && category === 'poses') addAssistTag(shot.id, 'actions', item.name)
+    if (item.name && (category === 'scenes' || category === 'props')) addAssistTag(shot.id, 'scenes', item.name)
+    putShot(shot.id, { refs: refs }, '已添加素材参考')
+    setPosePicker(null)
+  }
+
+  function shotAssetButtons(shot, shotBusy) {
+    const cats = activeProjectType === 'scene'
+      ? [['scenes', '场景素材'], ['props', '道具素材']]
+      : activeProjectType === 'product'
+        ? [['props', '道具素材'], ['scenes', '场景素材']]
+        : [['poses', '姿势素材']]
+    const buttons = cats.map(function (entry) {
+      return h('button', {
+        key: 'asset:' + entry[0], type: 'button', className: 'iwb-shot-assist-chip ghost',
+        disabled: !!shotBusy || !!assistBusy,
+        title: '从素材库选择' + entry[1],
+        onClick: function () { openAssetPicker('shot', shot.id, entry[0]) },
+      }, entry[1])
+    })
+    buttons.push(h('label', {
+      key: 'ref-file', className: 'iwb-shot-assist-chip ghost iwb-shot-assist-file',
+      title: '上传参考图识别动作 / 场景 / 镜头语言',
+    }, [
+      h('input', {
+        key: 'in', type: 'file', accept: 'image/*', style: { display: 'none' },
+        disabled: !!shotBusy || !!assistBusy,
+        onChange: function (e) {
+          const file = e.target.files && e.target.files[0]
+          e.target.value = ''
+          if (file) analyzeShotRef(shot, file)
+        },
+      }),
+      assistBusy === 'ref:' + shot.id ? '识别中…' : '参考图识别',
+    ]))
+    return buttons
+  }
+
+  async function analyzeShotRef(shot, file) {
+    if (!shot || !file || assistBusy) return
+    setAssistBusy('ref:' + shot.id)
+    try {
+      const dataUrl = await prepareReferenceDataUrl(file)
+      const r = await apiPost('/reference/analyze', {
+        dataUrl: dataUrl,
+        name: file.name || '参考图',
+        mode: shot.mode || 'free',
+        projectId: selected && !newMode ? selected.id : '',
+        prompt: shot.prompt || '',
+        focus: '提取动作姿态、场景、构图与镜头语言，用于分镜画面描述辅助；不要复制人物身份、服装品牌或画面文字。',
+      })
+      const a = (r && r.analysis) || {}
+      setShotAssistSelections(function (prev) {
+        const cur = prev[shot.id] || { subjects: [], actions: [], scenes: [], cameras: [] }
+        const add = function (list, value) {
+          const v = String(value || '').trim()
+          if (!v) return list
+          return list.indexOf(v) >= 0 ? list : list.concat([v])
+        }
+        return Object.assign({}, prev, {
+          [shot.id]: Object.assign({}, cur, {
+            actions: add(cur.actions, a.pose),
+            scenes: add(cur.scenes, a.background),
+            cameras: add(add(cur.cameras, a.camera), a.composition),
+          }),
+        })
+      })
+      setShotAiDraft(function (prev) {
+        if (!prev[shot.id]) return prev
+        const next = Object.assign({}, prev)
+        delete next[shot.id]
+        return next
+      })
+      toast('已识别参考图，已填入动作 / 场景 / 镜头语言，可调整后插入提示词', 'success')
+    } catch (e) {
+      toast('参考图识别失败：' + String((e && e.message) || e), 'error')
+    } finally { setAssistBusy('') }
   }
 
   function startEditShot(shot) {
@@ -477,31 +1464,67 @@ function ProjectWorkspace(props) {
 
   function closeBatchPreview() {
     if (batchBusy === 'confirm' || batchBusy === 'running') return
+    batchPreviewSeq.current++
     setBatchPreview(null)
+    setBatchShotIds([])
+    setBatchAspect('')
+    setBatchResolution('')
     setBatchError('')
     setBatchBudgetAccepted(false)
+    setBatchBusy('')
   }
 
-  async function openBatchPreview(shotIds) {
+  async function requestBatchPreview(ids, aspectValue, resolutionValue) {
+    if (!selected || !Array.isArray(ids) || !ids.length) return
+    const seq = ++batchPreviewSeq.current
+    setBatchBusy('preview')
+    setBatchError('')
+    setBatchBudgetAccepted(false)
+    try {
+      const r = await apiPost('/projects/' + encodeURIComponent(selected.id) + '/batch-generate/preview', {
+        shotIds: ids,
+        aspect: aspectValue || '',
+        resolution: resolutionValue || '',
+        sessionId: props.sessionId || '',
+      })
+      if (seq !== batchPreviewSeq.current) return
+      if (!r || !Array.isArray(r.items)) throw new Error('预览接口返回格式错误')
+      setBatchPreview(r)
+    } catch (e) {
+      if (seq !== batchPreviewSeq.current) return
+      const message = String((e && e.message) || e)
+      setBatchError('准备预览失败：' + message)
+      toast('准备批量生成失败：' + message, 'error')
+    } finally {
+      if (seq === batchPreviewSeq.current) setBatchBusy('')
+    }
+  }
+
+  function openBatchPreview(shotIds) {
     if (!selected || batchBusy) return
     const explicit = Array.isArray(shotIds) ? shotIds.filter(Boolean) : null
     const targets = explicit && explicit.length
       ? shots.filter(function (shot) { return explicit.indexOf(shot.id) >= 0 })
       : shots.filter(function (shot) { return shot.status === 'planned' || shot.status === 'failed' })
     if (!targets.length) { toast(explicit ? '没有可生成的镜头' : '没有待生成或失败的镜头', 'info'); return }
-    setBatchBusy('preview')
-    setBatchError('')
-    setBatchBudgetAccepted(false)
-    try {
-      const r = await apiPost('/projects/' + encodeURIComponent(selected.id) + '/batch-generate/preview', {
-        shotIds: targets.map(function (shot) { return shot.id }),
-        sessionId: props.sessionId || '',
-      })
-      if (!r || !Array.isArray(r.items)) throw new Error('预览接口返回格式错误')
-      setBatchPreview(r)
-    } catch (e) {
-      toast('准备批量生成失败：' + String((e && e.message) || e), 'error')
-    } finally { setBatchBusy('') }
+    const ids = targets.map(function (shot) { return shot.id })
+    const single = explicit && explicit.length === 1 ? targets[0] : null
+    const initAspect = single ? (single.aspect || '') : ''
+    const initResolution = single ? (single.resolution || '') : ''
+    setBatchShotIds(ids)
+    setBatchAspect(initAspect)
+    setBatchResolution(initResolution)
+    requestBatchPreview(ids, initAspect, initResolution)
+  }
+
+  function changeBatchAspect(value) {
+    setBatchAspect(value)
+    if (batchShotIds.length) requestBatchPreview(batchShotIds, value, batchResolution)
+  }
+
+  function changeBatchResolution(value) {
+    setBatchResolution(value)
+    if (batchShotIds.length) requestBatchPreview(batchShotIds, batchAspect, value)
   }
 
   async function confirmBatchGenerate() {
@@ -510,6 +1533,8 @@ function ProjectWorkspace(props) {
     if (budget.blocked) { setBatchError(budget.message || '本次批量生成已被预算策略阻止'); return }
     if (budget.requiresConfirmation && !batchBudgetAccepted) { setBatchError('请先勾选确认超出预算'); return }
     if (!batchPreview.confirmToken || !batchPreview.count) { setBatchError('没有可执行的镜头'); return }
+    const appliedAspect = batchAspect
+    const appliedResolution = batchResolution
     setBatchBusy('confirm')
     setBatchError('')
     try {
@@ -522,6 +1547,16 @@ function ProjectWorkspace(props) {
       if (!jobId) throw new Error('接口没有返回任务 ID')
       const previewShotIds = (batchPreview.items || []).filter(function (it) { return it && it.ok && it.shotId }).map(function (it) { return it.shotId })
       const shotIds = Array.isArray(r.shotIds) && r.shotIds.length ? r.shotIds : previewShotIds
+      if ((appliedAspect || appliedResolution) && shotIds.length) {
+        const paramPatch = {}
+        if (appliedAspect) paramPatch.aspect = appliedAspect
+        if (appliedResolution) paramPatch.resolution = appliedResolution
+        for (let i = 0; i < shotIds.length; i++) {
+          try {
+            await apiPut('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(shotIds[i]), paramPatch)
+          } catch (e) { /* 单个镜头参数回写失败不阻塞生成 */ }
+        }
+      }
       setBatchPreview(null)
       setBatchBudgetAccepted(false)
       setBatchRunningIds(shotIds.slice())
@@ -618,6 +1653,50 @@ function ProjectWorkspace(props) {
     ])
   }
 
+  function assistRow(shot, shotBusy, label, group, options, extraNodes) {
+    const sel = assistSelectionsOf(shot)
+    const selectedList = sel[group] || []
+    const optionValues = options.map(function (o) { return typeof o === 'string' ? o : o.value })
+    const customKey = shot.id + ':' + group
+    const buttons = options.map(function (o) {
+      const value = typeof o === 'string' ? o : o.value
+      const text = typeof o === 'string' ? o : o.label
+      const active = selectedList.indexOf(value) >= 0
+      return h('button', {
+        key: value, type: 'button',
+        className: cx('iwb-shot-assist-chip', active && 'active'),
+        disabled: shotBusy, title: text,
+        onClick: function () { toggleAssistTag(shot.id, group, value) },
+      }, text)
+    })
+    selectedList.forEach(function (value) {
+      if (optionValues.indexOf(value) >= 0) return
+      buttons.push(h('button', {
+        key: 'sel:' + value, type: 'button',
+        className: 'iwb-shot-assist-chip active', disabled: shotBusy, title: value,
+        onClick: function () { toggleAssistTag(shot.id, group, value) },
+      }, value))
+    })
+    if (extraNodes && extraNodes.length) extraNodes.forEach(function (node) { buttons.push(node) })
+    if (group !== 'subjects') {
+      buttons.push(h('input', {
+        key: 'custom-input', type: 'text', className: 'iwb-input small iwb-shot-assist-custom',
+        value: shotAssistCustom[customKey] || '', placeholder: '+ 自定义', disabled: shotBusy,
+        'aria-label': label + '自定义',
+        onChange: function (e) { updateShotAssistCustom(shot.id, group, e.target.value) },
+        onKeyDown: function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); addShotAssistCustom(shot.id, group) }
+        },
+      }))
+    }
+    return h('div', { key: group, className: 'iwb-shot-assist-row' }, [
+      h('span', { key: 'l', className: 'iwb-shot-assist-row-label' }, label),
+      h('div', { key: 'c', className: 'iwb-shot-assist-chips' }, buttons.length ? buttons : [
+        h('span', { key: 'empty', className: 'iwb-empty-sub' }, group === 'subjects' ? '先在项目设定关联角色' : '暂无可选项'),
+      ]),
+    ])
+  }
+
   const shotCard = function (shot, index) {
     const running = batchRunningIds.indexOf(shot.id) >= 0
     const stage = stageOfShot(shot)
@@ -626,6 +1705,11 @@ function ProjectWorkspace(props) {
     const editing = editingShotId === shot.id
     const primaryResultId = shot.finalHistoryId || shot.historyId || ''
     const primaryResult = primaryResultId ? records[primaryResultId] || null : null
+    const assistSel = assistSelectionsOf(shot)
+    const composedAssist = composeShotAssist(shot, assistSel)
+    const previewText = shotAiDraft[shot.id] || composedAssist || shot.prompt || shot.description || ''
+    const canApplyPreview = !!(shotAiDraft[shot.id] || composedAssist)
+    const styleSummary = normalizeStyleKeywords([draft.styleKeywords])
     const editField = function (key, placeholder) {
       return h('input', {
         type: 'text', className: 'iwb-input', value: shotEditDraft[key] || '', placeholder: placeholder || '',
@@ -633,6 +1717,18 @@ function ProjectWorkspace(props) {
       })
     }
     const editBody = editing ? h('div', { key: 'edit', className: 'iwb-project-shot-edit' }, [
+      shotTemplates.length ? h('div', { key: 'templates', className: 'iwb-shot-template-block' }, [
+        h('div', { key: 'l', className: 'iwb-field-label' }, '镜头模板（' + projectTypeDef.label + '）'),
+        h('div', { key: 'chips', className: 'iwb-shot-template-chips' }, shotTemplates.map(function (tpl) {
+          return h('button', {
+            key: tpl.title, type: 'button', className: cx('iwb-chip', shotEditDraft.title === tpl.title && 'active'),
+            title: tpl.prompt,
+            onClick: function () {
+              setShotEditDraft(function (prev) { return Object.assign({}, prev || emptyShotDraft(), { title: tpl.title, prompt: tpl.prompt }) })
+            },
+          }, tpl.title)
+        })),
+      ]) : null,
       editField('title', '镜头标题'),
       h('textarea', {
         className: 'iwb-textarea', rows: 3, value: shotEditDraft.prompt || '', placeholder: '镜头提示词 / 画面描述',
@@ -648,12 +1744,12 @@ function ProjectWorkspace(props) {
           className: 'iwb-input', value: shotEditDraft.aspect,
           'aria-label': '镜头画幅',
           onChange: function (e) { updateShotEdit('aspect', e.target.value) },
-        }, [h('option', { key: '', value: '' }, '默认画幅')].concat(ASPECTS.map(function (a) { return h('option', { key: a, value: a }, a) }))),
+        }, aspectOptions(shotEditDraft.aspect, '默认画幅')),
         h('select', {
           className: 'iwb-input', value: shotEditDraft.resolution,
           'aria-label': '镜头分辨率',
           onChange: function (e) { updateShotEdit('resolution', e.target.value) },
-        }, [h('option', { key: '', value: '' }, '默认分辨率')].concat(RESOLUTIONS.map(function (r) { return h('option', { key: r, value: r }, r) }))),
+        }, resolutionOptions(shotEditDraft.resolution, '默认分辨率')),
         h('select', {
           className: 'iwb-input', value: shotEditDraft.style,
           'aria-label': '镜头画风',
@@ -682,6 +1778,12 @@ function ProjectWorkspace(props) {
         h('button', { type: 'button', className: 'iwb-btn small', disabled: shotBusy, onClick: function () { setEditingShotId('') } }, '取消'),
       ]),
     ]) : null
+    const candidateGallery = candidates.map(function (cid) {
+      return {
+        path: historyImagePath(cid, 0),
+        caption: (shot.title || '未命名镜头') + (cid === shot.finalHistoryId ? ' · 定稿' : ' · 候选结果'),
+      }
+    })
     return h('article', { key: shot.id, className: cx('iwb-project-shot-card', editing && 'is-editing') }, [
       h('div', { key: 'head', className: 'iwb-project-shot-card-head' }, [
         h('div', { key: 'l', className: 'iwb-project-shot-card-title-wrap' }, [
@@ -691,48 +1793,51 @@ function ProjectWorkspace(props) {
         ]),
         editing ? null : h('div', { key: 'acts', className: 'iwb-project-shot-actions' }, [
           h('button', {
-            key: 'apply', type: 'button', className: 'iwb-btn tiny primary',
-            disabled: shotBusy,
-            title: '把镜头参数载入图片创作工作台，生成后自动回填到此镜头',
-            onClick: function () { if (props.onApplyShot) props.onApplyShot(selected, shot) },
-          }, '载入工作台'),
-          h('button', {
-            key: 'gen', type: 'button', className: 'iwb-btn tiny',
+            key: 'gen', type: 'button', className: 'iwb-btn small primary',
             disabled: !!batchBusy || !!batchPreview || shotBusy,
             title: '使用当前镜头设置生成一张，结果会作为该镜头的新候选结果',
             onClick: function () { openBatchPreview([shot.id]) },
           }, '生成'),
           h('button', {
-            key: 'edit', type: 'button', className: 'iwb-btn tiny',
+            key: 'edit', type: 'button', className: 'iwb-btn small',
             disabled: shotBusy,
             onClick: function () { startEditShot(shot) },
           }, '编辑'),
-          primaryResultId ? h('button', {
-            key: 'review', type: 'button', className: 'iwb-btn tiny', disabled: shotBusy,
-            title: '查看或运行当前结果的 AI 评图',
-            onClick: function () {
-              openShotReview(primaryResult || { id: primaryResultId, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' })
-            },
-          }, '评图') : null,
-          primaryResult && props.onDownloadHistory ? h('button', {
-            key: 'download', type: 'button', className: 'iwb-btn tiny',
-            title: '下载当前定稿 / 最近结果',
-            onClick: function () { props.onDownloadHistory(primaryResult) },
-          }, '下载') : null,
-          h('button', {
-            key: 'del', type: 'button',
-            className: cx('iwb-btn tiny', armedShotId === shot.id ? 'danger confirm' : ''),
-            disabled: shotBusy,
-            onClick: function () { deleteShot(shot) },
-          }, armedShotId === shot.id ? '确认删除' : '删除'),
+          h('details', { key: 'more', className: 'iwb-project-more' }, [
+            h('summary', { key: 's', className: 'iwb-project-more-summary', 'aria-label': '更多镜头操作' }, '更多 ▾'),
+            h('div', { key: 'list', className: 'iwb-project-more-list' }, [
+              props.onApplyShot ? h('button', {
+                key: 'apply', type: 'button', className: 'iwb-project-menu-item',
+                disabled: shotBusy,
+                title: '把镜头参数载入图片创作工作台，生成后自动回填到此镜头',
+                onClick: function (e) { closeMenu(e); props.onApplyShot(selected, shot) },
+              }, '载入工作台') : null,
+              primaryResultId ? h('button', {
+                key: 'review', type: 'button', className: 'iwb-project-menu-item', disabled: shotBusy,
+                title: '查看或运行当前结果的 AI 评图',
+                onClick: function (e) {
+                  closeMenu(e)
+                  openShotReview(primaryResult || { id: primaryResultId, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' })
+                },
+              }, '评图') : null,
+              primaryResult && props.onDownloadHistory ? h('button', {
+                key: 'download', type: 'button', className: 'iwb-project-menu-item',
+                title: '下载当前定稿 / 最近结果',
+                onClick: function (e) { closeMenu(e); props.onDownloadHistory(primaryResult) },
+              }, '下载') : null,
+              h('button', {
+                key: 'del', type: 'button', className: 'iwb-project-menu-item danger',
+                disabled: shotBusy,
+                onClick: function () { deleteShot(shot) },
+              }, armedShotId === shot.id ? '确认删除' : '删除'),
+            ]),
+          ]),
         ]),
       ]),
       editing ? editBody : h(React.Fragment, null, [
         h('div', { key: 'prompt', className: 'iwb-project-shot-card-prompt' }, shot.prompt || shot.description || '（无提示词）'),
         h('div', { key: 'meta', className: 'iwb-project-shot-card-meta' }, [
           modeLabelOf(shot.mode),
-          shot.aspect || '',
-          shot.resolution || '',
           shot.style || '',
           shot.outfitMode && shot.outfitMode !== 'inherit'
             ? '服装：' + outfitSummaryOf(shot.outfitMode, shot.outfit, shot.outfitRef)
@@ -740,70 +1845,163 @@ function ProjectWorkspace(props) {
           shot.refs && shot.refs.length ? '参考 ' + shot.refs.length + ' 张' : '',
           shot.updatedAt ? formatTime(shot.updatedAt) : '',
         ].filter(Boolean).join(' · ')),
-        candidates.length ? h('div', { key: 'candidates', className: 'iwb-shot-candidates' }, [
-          h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, candidates.length > 1 ? '候选结果 · 点图预览 · 左下「定稿」· 右上「比」选 A/B' : '候选结果 · 点图预览 · 左下「定稿」'),
-        ].concat(candidates.map(function (hid) {
-          const isFinal = shot.finalHistoryId === hid
-          const rec = records[hid] || null
-          const review = rec && rec.review && typeof rec.review === 'object' ? rec.review : null
-          const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
-          const tone = overall === null ? '' : (overall >= 85 ? 'good' : overall >= 70 ? 'warn' : 'bad')
-          const previewTitle = '点击预览大图' + (overall !== null ? ' · AI 评图 ' + overall + ' 分' : '') + (isFinal ? ' · 当前定稿' : '')
-          const compareRec = rec || { id: hid, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' }
-          const compareRole = compareA && compareA.id === hid ? 'A' : (compareB && compareB.id === hid ? 'B' : '')
-          return h('div', { key: hid, className: 'iwb-shot-candidate-cell' }, [
-            h('button', {
-              key: 'pick', type: 'button',
-              className: cx('iwb-shot-candidate', isFinal && 'is-final'),
-              disabled: shotBusy,
-              title: previewTitle,
-              onClick: function () {
-                if (props.onOpenImage) props.onOpenImage(historyImagePath(hid, 0), (shot.title || '未命名镜头') + ' · 候选结果')
-              },
-            }, [
-              h(Img, { key: 'im', path: historyImagePath(hid, 0), alt: '候选结果' }),
-              overall !== null ? h('span', { key: 'score', className: cx('iwb-shot-candidate-score', tone) }, String(overall)) : null,
+        h('div', { key: 'params', className: 'iwb-project-shot-params' }, [
+          h('label', { key: 'aspect', className: 'iwb-project-shot-param' }, [
+            h('span', { key: 'l' }, '画幅'),
+            h('select', {
+              key: 's', className: 'iwb-input small', value: shot.aspect || '', disabled: shotBusy,
+              'aria-label': '镜头画幅',
+              onChange: function (e) { updateShotParam(shot, 'aspect', e.target.value) },
+            }, aspectOptions(shot.aspect, '默认画幅')),
+          ]),
+          h('label', { key: 'resolution', className: 'iwb-project-shot-param' }, [
+            h('span', { key: 'l' }, '分辨率'),
+            h('select', {
+              key: 's', className: 'iwb-input small', value: shot.resolution || '', disabled: shotBusy,
+              'aria-label': '镜头分辨率',
+              onChange: function (e) { updateShotParam(shot, 'resolution', e.target.value) },
+            }, resolutionOptions(shot.resolution, '默认分辨率')),
+          ]),
+        ]),
+        h('details', { key: 'assist', className: 'iwb-shot-assist' }, [
+          h('summary', { key: 's', className: 'iwb-shot-assist-summary' }, '分镜辅助 · ' + (projectTypeDef.subjectLabel || '主体') + ' / ' + (projectTypeDef.actionLabel || '动作') + ' / 场景 / 镜头语言'),
+          h('div', { key: 'body', className: 'iwb-shot-assist-body' }, [
+            h('div', { key: 'fields', className: 'iwb-shot-assist-fields' }, [
+              assistRow(shot, shotBusy, projectTypeDef.subjectLabel || '主体', 'subjects', assistSubjectPresets),
+              assistRow(shot, shotBusy, projectTypeDef.actionLabel || '动作', 'actions', assistActionPresets, shotAssetButtons(shot, shotBusy)),
+              assistRow(shot, shotBusy, '场景', 'scenes', assistScenePresets),
+              assistRow(shot, shotBusy, '镜头语言', 'cameras', SHOT_CAMERA_PRESETS),
             ]),
-            h('button', {
-              key: 'final', type: 'button',
-              className: cx('iwb-shot-candidate-final', isFinal && 'is-final'),
-              disabled: shotBusy,
-              'aria-pressed': isFinal,
-              title: isFinal ? '点击取消定稿' : '设为该镜头定稿',
-              onClick: function (e) { e.stopPropagation(); toggleFinal(shot, hid) },
-            }, isFinal ? '已定' : '定稿'),
-            h('button', {
-              key: 'cmp', type: 'button',
-              className: cx('iwb-shot-candidate-compare', compareRole === 'A' && 'is-a', compareRole === 'B' && 'is-b'),
-              disabled: shotBusy,
-              'aria-pressed': !!compareRole,
-              title: compareRole ? '点击取消对比选择' : '加入 A/B 对比',
-              onClick: function (e) {
-                e.stopPropagation()
-                if (compareRole) {
-                  if (compareRole === 'A') setCompareA(null)
-                  else setCompareB(null)
-                  return
-                }
-                if (!compareA) { setCompareA(compareRec); return }
-                if (!compareB) { setCompareB(compareRec); return }
-                setCompareA(compareRec)
-                setCompareB(null)
-              },
-            }, compareRole || '比'),
-          ])
-        }))) : h('div', { key: 'nocand', className: 'iwb-foot-hint iwb-shot-empty' }, '还没有生成结果；点「载入工作台」或「生成」后会自动回填到这里。'),
+            h('div', { key: 'preview', className: 'iwb-shot-assist-preview' }, [
+              h('div', { key: 'head', className: 'iwb-shot-assist-preview-head' }, [
+                h('span', { key: 't' }, '画面描述预览'),
+                h('button', {
+                  key: 'ai', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!assistBusy || shotBusy,
+                  onClick: function () { aiRewriteShot(shot, '根据当前分镜标签、角色与项目风格补全画面描述') },
+                }, assistBusy === 'ai:' + shot.id ? '生成中…' : 'AI 帮写'),
+              ]),
+              h('div', { key: 'text', className: 'iwb-shot-assist-preview-text' }, previewText || '（暂无描述，选择标签或点 AI 帮写）'),
+              h('div', { key: 'meta', className: 'iwb-shot-assist-preview-meta' }, [
+                castNames.length ? '角色：' + castNames.join(' / ') : '',
+                styleSummary ? '风格：' + styleSummary : '',
+              ].filter(Boolean).join(' · ')),
+              h('div', { key: 'acts', className: 'iwb-row iwb-shot-assist-actions' }, [
+                h('button', {
+                  key: 'insert', type: 'button', className: 'iwb-btn tiny primary',
+                  disabled: shotBusy || !canApplyPreview,
+                  onClick: function () { saveShotPromptFromAssist(shot, previewText, 'insert') },
+                }, '插入到提示词'),
+                h('button', {
+                  key: 'replace', type: 'button', className: 'iwb-btn tiny',
+                  disabled: shotBusy || !canApplyPreview,
+                  onClick: function () { saveShotPromptFromAssist(shot, previewText, 'replace') },
+                }, '替换提示词'),
+                h('button', {
+                  key: 'goal-action', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!assistBusy || shotBusy,
+                  onClick: function () { aiRewriteShot(shot, '保持主体与场景，只换一个更自然的动作') },
+                }, '换个动作'),
+                h('button', {
+                  key: 'goal-camera', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!assistBusy || shotBusy,
+                  onClick: function () { aiRewriteShot(shot, '保持主体与动作不变，只调整景别或机位') },
+                }, '换个机位'),
+                h('button', {
+                  key: 'goal-mood', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!assistBusy || shotBusy,
+                  onClick: function () { aiRewriteShot(shot, '保持内容不变，只调整情绪与氛围') },
+                }, '调整情绪'),
+                h('button', {
+                  key: 'goal-comp', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!assistBusy || shotBusy,
+                  onClick: function () { aiRewriteShot(shot, '保持主体与动作不变，只调整构图') },
+                }, '只改构图'),
+              ]),
+            ]),
+          ]),
+        ]),
+        candidates.length ? h('div', { key: 'candidates', className: 'iwb-shot-candidates' }, [
+          h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, candidates.length > 1 ? '候选结果 · 点图预览大图 · 下方「设为定稿」· 右侧「比」选 A/B' : '候选结果 · 点图预览大图 · 下方「设为定稿」'),
+          h('div', { key: 'grid', className: 'iwb-shot-candidate-grid' }, candidates.map(function (hid) {
+            const isFinal = shot.finalHistoryId === hid
+            const rec = records[hid] || null
+            const overall = shotReviewScore(rec)
+            const tone = overall === null ? '' : (overall >= 85 ? 'good' : overall >= 70 ? 'warn' : 'bad')
+            const previewTitle = '点击预览大图' + (overall !== null ? ' · AI 评图 ' + overall + ' 分' : '') + (isFinal ? ' · 当前定稿' : '')
+            const compareRec = rec || { id: hid, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' }
+            const compareRole = compareA && compareA.id === hid ? 'A' : (compareB && compareB.id === hid ? 'B' : '')
+            return h('div', { key: hid, className: 'iwb-shot-candidate-card' }, [
+              h('button', {
+                key: 'pick', type: 'button',
+                className: cx('iwb-shot-candidate', isFinal && 'is-final'),
+                disabled: shotBusy,
+                title: previewTitle,
+                onClick: function () {
+                  const ci = candidates.indexOf(hid)
+                  if (props.onOpenGallery) props.onOpenGallery(candidateGallery, ci >= 0 ? ci : 0)
+                  else if (props.onOpenImage) props.onOpenImage(historyImagePath(hid, 0), (shot.title || '未命名镜头') + ' · 候选结果')
+                },
+              }, [
+                h(Img, { key: 'im', path: historyImagePath(hid, 0), alt: '候选结果' }),
+                overall !== null ? h('span', { key: 'score', className: cx('iwb-shot-candidate-score', tone) }, String(overall)) : null,
+                isFinal ? h('span', { key: 'badge', className: 'iwb-shot-candidate-badge' }, '已定稿') : null,
+              ]),
+              h('div', { key: 'ops', className: 'iwb-shot-candidate-row' }, [
+                h('button', {
+                  key: 'final', type: 'button',
+                  className: cx('iwb-shot-final-btn', isFinal && 'is-final'),
+                  disabled: shotBusy,
+                  'aria-pressed': isFinal,
+                  title: isFinal ? '点击取消定稿' : '设为该镜头定稿',
+                  onClick: function (e) { e.stopPropagation(); toggleFinal(shot, hid) },
+                }, isFinal ? '已定稿 ✓' : '设为定稿'),
+                h('button', {
+                  key: 'cmp', type: 'button',
+                  className: cx('iwb-shot-compare-btn', compareRole === 'A' && 'is-a', compareRole === 'B' && 'is-b'),
+                  disabled: shotBusy,
+                  'aria-pressed': !!compareRole,
+                  title: compareRole ? '点击取消对比选择' : '加入 A/B 对比',
+                  onClick: function (e) {
+                    e.stopPropagation()
+                    if (compareRole) {
+                      if (compareRole === 'A') setCompareA(null)
+                      else setCompareB(null)
+                      return
+                    }
+                    if (!compareA) { setCompareA(compareRec); return }
+                    if (!compareB) { setCompareB(compareRec); return }
+                    setCompareA(compareRec)
+                    setCompareB(null)
+                  },
+                }, compareRole || '比'),
+              ]),
+            ])
+          })),
+        ]) : h('div', { key: 'nocand', className: 'iwb-foot-hint iwb-shot-empty' }, '还没有生成结果；点「生成」或「载入工作台」后会自动回填到这里。'),
       ]),
     ])
   }
 
   const listNode = h('aside', { key: 'side', className: 'iwb-side iwb-project-ws-side' }, [
+    h('input', {
+      key: 'import-file', ref: projectImportInputRef, type: 'file', accept: '.zip,application/zip', style: { display: 'none' },
+      onChange: function (e) {
+        const file = e.target.files && e.target.files[0]
+        e.target.value = ''
+        if (file) importProjectFile(file)
+      },
+    }),
     h('div', { key: 'head', className: 'iwb-side-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', className: 'iwb-side-title' }, '项目'),
         h('div', { key: 'b', className: 'iwb-side-sub' }, projects.length ? '共 ' + projects.length + ' 个项目' : 'Style Bible 与分镜'),
       ]),
-      h('button', { key: 'new', type: 'button', className: 'iwb-btn small', onClick: startNew }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '新建']),
+      h('div', { key: 'acts', className: 'iwb-project-side-actions' }, [
+        h('button', { key: 'new', type: 'button', className: 'iwb-btn small', disabled: importBusy, onClick: startNew }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '新建']),
+        h('button', { key: 'tpl', type: 'button', className: 'iwb-btn small', disabled: importBusy, title: '从模板新建或管理项目模板', onClick: openTemplatesModal }, '模板'),
+        h('button', { key: 'import', type: 'button', className: 'iwb-btn small', disabled: importBusy, title: '导入单项目包（.iwb-project.zip）', onClick: triggerProjectImport }, importBusy ? '导入中…' : '导入'),
+      ]),
     ]),
     h('div', { key: 'list', className: 'iwb-project-ws-list' },
       projects.length === 0
@@ -823,6 +2021,238 @@ function ProjectWorkspace(props) {
     ),
   ])
 
+  const projectTitle = newMode ? '新建项目' : (selected ? (draft.name || selected.name || '未命名项目') : '')
+  const tabDefs = [
+    { key: 'settings', label: '项目设定' },
+    { key: 'shots', label: '分镜制作', count: activeShots.length },
+    { key: 'final', label: '定稿管理', count: finalizedShots.length },
+  ]
+  const projectHeader = selected || newMode ? h('div', { key: 'header', className: 'iwb-project-header' }, [
+    h('div', { key: 'main', className: 'iwb-project-header-main' }, [
+      h('div', { key: 'title', className: 'iwb-project-title', title: projectTitle }, projectTitle),
+      h('span', { key: 'type', className: 'iwb-pill' }, projectTypeDef.label),
+      selected && !newMode && selected.id === activeId ? h('span', { key: 'cur', className: 'iwb-pill ok' }, '当前项目') : null,
+    ]),
+    h('div', { key: 'acts', className: 'iwb-project-header-actions' }, [
+      h('button', {
+        key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !!busy, onClick: saveProject,
+      }, busy === 'save' ? (newMode ? '创建中…' : '保存中…') : (newMode ? '创建项目' : '保存')),
+      selected && !newMode && selected.id !== activeId ? h('button', {
+        key: 'use', type: 'button', className: 'iwb-btn', disabled: !!busy, onClick: setActiveProject,
+      }, '设为当前') : null,
+      newMode && projects.length ? h('button', {
+        key: 'cancel-new', type: 'button', className: 'iwb-btn', disabled: !!busy,
+        onClick: function () { selectItem(projects[0]) },
+      }, '取消') : null,
+      selected && !newMode ? h('details', { key: 'more', className: 'iwb-project-menu' }, [
+        h('summary', { key: 's', className: 'iwb-project-menu-summary' }, '更多 ▾'),
+        h('div', { key: 'list', className: 'iwb-project-menu-list' }, [
+          h('button', {
+            key: 'director', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            title: '持久化目标与待办：预览确认后批量生成，自动评图并给出低分 / 失败镜头重跑建议',
+            onClick: function (e) { closeMenu(e); setDirectorOpen(true) },
+          }, '导演模式'),
+          h('button', {
+            key: 'brief', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            title: '导出当前项目的创作 Brief Markdown（目标、风格设定、角色、参考图与镜头清单）',
+            onClick: function (e) { closeMenu(e); exportProjectBrief() },
+          }, '导出 Brief 文档'),
+          h('button', {
+            key: 'cleanup', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            title: '清理已不存在的角色、素材、上传参考与历史结果引用',
+            onClick: function (e) { closeMenu(e); cleanupProjectRefs() },
+          }, busy === 'cleanup-refs' ? '清理中…' : '清理失效引用'),
+          h('button', {
+            key: 'export', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            onClick: function (e) { closeMenu(e); openExportModal() },
+          }, '导出项目'),
+          h('button', {
+            key: 'save-tpl', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            title: '把当前项目的风格设定与镜头结构保存为可复用模板',
+            onClick: function (e) { closeMenu(e); openTemplateSaveModal() },
+          }, '保存为模板'),
+          h('button', {
+            key: 'del', type: 'button', className: 'iwb-project-menu-item danger', disabled: !!busy, onClick: deleteProject,
+          }, deleteArmed ? '确认删除项目' : '删除项目'),
+        ]),
+      ]) : null,
+    ]),
+  ]) : null
+  const projectTabs = selected && !newMode ? h('div', { key: 'tabs', className: 'iwb-project-tabs', role: 'tablist', 'aria-label': '项目工作区' },
+    tabDefs.map(function (tab) {
+      const isActive = activeTab === tab.key
+      return h('button', {
+        key: tab.key, type: 'button', role: 'tab', 'aria-selected': isActive,
+        className: cx('iwb-project-tab', isActive && 'active'),
+        onClick: function () { setActiveTab(tab.key) },
+      }, tab.label + (tab.count !== undefined ? ' (' + tab.count + ')' : ''))
+    })) : null
+
+  const projectTypeNode = h('div', { key: 'project-type', className: 'iwb-project-type-block' }, [
+    h('div', { key: 'head', className: 'iwb-project-type-head' }, [
+      h('div', { key: 't', className: 'iwb-project-style-title' }, '项目类型'),
+      h('div', { key: 's', className: 'iwb-project-style-sub' }, projectTypeDef.summary + ' · 类型只影响默认建议，不限制可用功能'),
+    ]),
+    h('div', { key: 'grid', className: 'iwb-project-type-grid' }, PROJECT_TYPES.map(function (t) {
+      const active = activeProjectType === t.value
+      return h('button', {
+        key: t.value, type: 'button',
+        className: cx('iwb-project-type-card', active && 'active'),
+        'aria-pressed': active,
+        onClick: function () { updateField('type', t.value) },
+      }, [
+        h('span', { key: 'n', className: 'iwb-project-type-name' }, t.label),
+        h('span', { key: 's', className: 'iwb-project-type-summary' }, t.summary),
+      ])
+    })),
+  ])
+
+  const currentStyleWords = splitStyleKeywords(draft.styleKeywords)
+  const activeStyleKeywords = normalizeStyleKeywords([draft.styleKeywords])
+  const recommendedStyleValues = Array.isArray(projectTypeDef.recommendedStyles) ? projectTypeDef.recommendedStyles : []
+  const recommendedStylePkgs = STYLE_PACKAGES.filter(function (pkg) { return recommendedStyleValues.indexOf(pkg.value) >= 0 })
+  const styleBlockNode = h('div', { key: 'style-picker', className: 'iwb-project-style-block' }, [
+    h('div', { key: 'head', className: 'iwb-project-style-head' }, [
+      h('div', { key: 't', className: 'iwb-project-style-title' }, '风格'),
+      h('div', { key: 's', className: 'iwb-project-style-sub' }, '先选一套基调，再按需微调；应用到项目所有镜头'),
+    ]),
+    h('div', { key: 'current', className: 'iwb-project-style-current' }, [
+      h('span', { key: 'l', className: 'iwb-field-label' }, '当前风格'),
+      h('div', { key: 'chips', className: 'iwb-style-chips' }, currentStyleWords.length
+        ? currentStyleWords.map(function (word) {
+          return h('span', { key: word, className: 'iwb-style-chip' }, [
+            word,
+            h('button', {
+              key: 'x', type: 'button', title: '移除', 'aria-label': '移除风格词 ' + word,
+              onClick: function () { removeStyleKeyword(word) },
+            }, h(Icon, { name: 'x', size: 10 })),
+          ])
+        })
+        : [h('span', { key: 'empty', className: 'iwb-empty-sub' }, '还没有风格，点下方预设或参考图提取')]),
+      h('label', { key: 'add', className: 'iwb-style-add' }, [
+        h('input', {
+          key: 'in', type: 'text', className: 'iwb-input small', value: styleInput,
+          placeholder: '手动补充风格词，回车添加',
+          onChange: function (e) { setStyleInput(e.target.value) },
+          onKeyDown: function (e) { if (e.key === 'Enter') { e.preventDefault(); addStyleKeywordFromInput() } },
+        }),
+        h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: !styleInput.trim(), onClick: addStyleKeywordFromInput }, '添加'),
+      ]),
+    ]),
+    h('div', { key: 'actions', className: 'iwb-style-actions' }, [
+      h('button', {
+        key: 'presets', type: 'button', className: cx('iwb-btn small', stylePresetsOpen && 'primary'),
+        onClick: function () { setStylePresetsOpen(function (v) { return !v }) },
+      }, '风格预设'),
+      h('button', {
+        key: 'ref', type: 'button', className: 'iwb-btn small',
+        onClick: function () { setStyleRefError(''); setStyleRefResult(null); setStyleRefOpen(true) },
+      }, '参考图提取'),
+      h('button', {
+        key: 'ai', type: 'button', className: 'iwb-btn small', disabled: props.assistAvailable === false,
+        onClick: openStyleAi,
+      }, 'AI 帮我选'),
+      h('button', {
+        key: 'reuse', type: 'button', className: 'iwb-btn small',
+        onClick: function () { setStyleReuseOpen(true) },
+      }, '沿用已有项目'),
+    ]),
+    recommendedStylePkgs.length ? h('div', { key: 'recommended', className: 'iwb-style-recommended' }, [
+      h('span', { key: 'l', className: 'iwb-field-label' }, '当前类型推荐'),
+      h('div', { key: 'chips', className: 'iwb-style-recommended-chips' }, recommendedStylePkgs.map(function (pkg) {
+        const active = !!activeStyleKeywords && normalizeStyleKeywords([pkg.keywords]) === activeStyleKeywords
+        return h('button', {
+          key: pkg.value, type: 'button', className: cx('iwb-chip', active && 'active'),
+          title: pkg.summary, onClick: function () { requestApplyStylePackage(pkg) },
+        }, pkg.label + (active ? ' ✓' : ''))
+      })),
+    ]) : null,
+    stylePresetsOpen ? h('div', { key: 'preset-grid', className: 'iwb-style-preset-grid' }, STYLE_PACKAGES.map(function (pkg) {
+      const active = !!activeStyleKeywords && normalizeStyleKeywords([pkg.keywords]) === activeStyleKeywords
+      const recommended = recommendedStyleValues.indexOf(pkg.value) >= 0
+      return h('div', { key: pkg.value, className: cx('iwb-style-preset-card', active && 'active', recommended && 'recommended') }, [
+        h('div', { key: 'head', className: 'iwb-style-preset-head' }, [
+          h('span', { key: 'n', className: 'iwb-style-preset-name' }, pkg.label),
+          h('span', { key: 'badges', className: 'iwb-style-preset-badges' }, [
+            recommended ? h('span', { key: 'r', className: 'iwb-style-preset-rec' }, '推荐') : null,
+            active ? h('span', { key: 'a', className: 'iwb-style-preset-applied' }, '已应用') : null,
+          ].filter(Boolean)),
+        ]),
+        h('div', { key: 's', className: 'iwb-style-preset-summary' }, pkg.summary),
+        h('div', { key: 'p', className: 'iwb-style-preset-meta' }, '色彩：' + pkg.palette),
+        h('div', { key: 'l', className: 'iwb-style-preset-meta' }, '光线：' + pkg.lighting),
+        h('div', { key: 'c', className: 'iwb-style-preset-meta' }, '镜头：' + pkg.camera),
+        h('button', {
+          key: 'b', type: 'button', className: cx('iwb-btn small', active && 'primary'),
+          onClick: function () { requestApplyStylePackage(pkg) },
+        }, active ? '已应用 ✓' : '应用这套'),
+      ])
+    })) : null,
+    h('div', { key: 'hint', className: 'iwb-style-preset-hint' }, '应用后会写入：风格关键词 / 配色 / 光线 / 镜头 / 构图 / 避免项；已有内容时可选择替换或合并'),
+  ])
+
+  const projectRefTitle = activeProjectType === 'character' ? '角色主体参考'
+    : activeProjectType === 'scene' ? '场景主参考'
+      : activeProjectType === 'product' ? '商品主参考'
+        : '项目固定参考'
+  const projectRefPickerCategory = activeProjectType === 'product' ? 'props' : activeProjectType === 'character' ? 'outfits' : 'scenes'
+  const projectRefHint = activeProjectType === 'scene'
+    ? '固定参考会自动带入每个镜头；可添加场景全景、布局图或材质参考'
+    : activeProjectType === 'product'
+      ? '固定参考会自动带入每个镜头；建议添加商品多角度或主体参考图'
+      : '固定参考会自动带入每个镜头；镜头仍可单独追加参考图'
+  const projectRefEmpty = activeProjectType === 'scene'
+    ? '还没有固定参考，可上传场景图或从素材库添加'
+    : activeProjectType === 'product'
+      ? '还没有固定参考，可上传商品参考图或从素材库添加'
+      : '还没有固定参考，可上传参考图或从素材库添加'
+  const projectRefsNode = h('div', { key: 'project-refs', className: 'iwb-project-refs-block' }, [
+    h('div', { key: 'head', className: 'iwb-project-refs-head' }, [
+      h('div', { key: 'title', className: 'iwb-project-refs-title-wrap' }, [
+        h('div', { key: 't', className: 'iwb-project-style-title' }, projectRefTitle),
+        h('div', { key: 's', className: 'iwb-project-style-sub' }, projectRefHint),
+      ]),
+      h('div', { key: 'acts', className: 'iwb-project-refs-actions' }, [
+        h('label', { key: 'upload', className: 'iwb-btn small iwb-project-ref-upload' }, [
+          h('input', {
+            key: 'in', type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' },
+            disabled: projectRefUploading,
+            onChange: function (e) {
+              const files = Array.from(e.target.files || [])
+              e.target.value = ''
+              if (files.length) uploadProjectRefFiles(files)
+            },
+          }),
+          projectRefUploading ? '上传中…' : '上传参考图',
+        ]),
+        h('button', {
+          key: 'lib', type: 'button', className: 'iwb-btn small',
+          onClick: function () { openAssetPicker('project', '', projectRefPickerCategory) },
+        }, '从素材库添加'),
+      ]),
+    ]),
+    (draft.refs || []).length ? h('div', { key: 'list', className: 'iwb-project-refs-list' }, (draft.refs || []).map(function (ref, index) {
+      const path = projectRefPath(ref)
+      const label = ref.label || ref.name || '参考图'
+      return h('div', { key: projectRefKey(ref) + ':' + index, className: 'iwb-project-ref-item' }, [
+        h('div', { key: 'im', className: 'iwb-project-ref-thumb' }, path
+          ? h(Img, { path: path, alt: label })
+          : h(Icon, { name: 'image', size: 16 })),
+        h('div', { key: 'meta', className: 'iwb-project-ref-meta' }, [
+          h('div', { key: 'n', className: 'iwb-project-ref-name', title: label }, label),
+          h('div', { key: 't', className: 'iwb-foot-hint' }, projectRefTypeLabel(ref)),
+        ]),
+        h('button', {
+          key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '移除固定参考 ' + label,
+          title: '移除固定参考', onClick: function () { removeProjectRef(ref) },
+        }, h(Icon, { name: 'x', size: 12 })),
+      ])
+    })) : h('div', { key: 'empty', className: 'iwb-project-refs-empty' }, [
+      h(Icon, { key: 'i', name: 'image', size: 16 }),
+      h('span', { key: 't' }, projectRefEmpty),
+    ]),
+  ])
+
   let mainContent
   if (!selected && !newMode) {
     mainContent = h('div', { key: 'empty-main', className: 'iwb-empty iwb-project-ws-empty' }, [
@@ -832,9 +2262,10 @@ function ProjectWorkspace(props) {
       h('button', { key: 'c', type: 'button', className: 'iwb-btn primary', onClick: startNew }, '新建项目'),
     ])
   } else {
-    mainContent = h('div', { key: 'editor', className: 'iwb-project-ws-editor' }, [
-      error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
-      h('section', { key: 'style', className: 'iwb-project-ws-card' }, [
+    const viewTab = newMode ? 'settings' : activeTab
+    let tabContent = null
+    if (viewTab === 'settings') {
+      tabContent = h('section', { key: 'style', className: 'iwb-project-ws-card' }, [
         h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
           h('div', { key: 't' }, [
             h('div', { key: 'a', className: 'iwb-section-title' }, newMode ? '新建项目' : 'Style Bible / 项目设定'),
@@ -847,16 +2278,15 @@ function ProjectWorkspace(props) {
               title: '根据项目目标与关键词，让 AI 补全风格设定并生成分镜镜头',
               onClick: function () { setAssistOpen(true) },
             }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 生成设定与分镜']),
-            selected && !newMode ? (selected.id === activeId
-              ? h('span', { key: 'cur', className: 'iwb-pill ok' }, '当前项目')
-              : h('button', { key: 'use', type: 'button', className: 'iwb-btn small', disabled: !!busy, onClick: setActiveProject }, '设为当前项目')) : null,
           ]),
         ]),
+        projectTypeNode,
         h('div', { key: 'basic', className: 'iwb-project-basic-grid' }, [
-          field('name', '项目名称', { placeholder: '例如：雨夜侦探分镜' }),
-          field('styleKeywords', '风格关键词', { placeholder: '例如：电影感、雨夜霓虹、胶片颗粒' }),
+          field('name', '项目名称', { placeholder: '例如：雨夜侦探分镜', wide: true }),
           field('brief', '项目目标 / 简介', { multiline: true, rows: 3, wide: true, placeholder: '这组图要表达什么、使用场景、交付目标；也是 AI 生成设定与分镜的主要依据' }),
         ]),
+        styleBlockNode,
+        projectRefsNode,
         h('details', { key: 'advanced', className: 'iwb-project-advanced' }, [
           h('summary', { key: 'sum', className: 'iwb-project-advanced-summary' }, '更多风格与服装设定（可选 · 已填 ' + ['palette', 'lighting', 'camera', 'composition', 'avoid', 'outfit', 'notes'].filter(function (k) { return !!String(draft[k] || '').trim() || (k === 'outfit' && draft.outfitRef) }).length + ' / 7）'),
           h('div', { key: 'grid', className: 'iwb-project-grid iwb-project-advanced-grid' }, [
@@ -885,7 +2315,11 @@ function ProjectWorkspace(props) {
         h('div', { key: 'cast', className: 'iwb-project-cast' }, [
           h('div', { key: 'head', className: 'iwb-row iwb-project-cast-head' }, [
             h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色（项目角色表）'),
-            h('span', { key: 'h', className: 'iwb-foot-hint' }, castBusy ? '正在保存关联角色…' : '选择即关联并保存；角色会带入 AI 分镜策划与角色镜头批量生成（最多前 3 个）'),
+            h('span', { key: 'h', className: 'iwb-foot-hint' }, castBusy
+              ? '正在保存关联角色…'
+              : (activeProjectType === 'scene' || activeProjectType === 'product'
+                ? '可选：场景 / 商品项目可以不关联角色；关联后会带入 AI 分镜与角色镜头'
+                : '选择即关联并保存；角色会带入 AI 分镜策划与角色镜头批量生成（最多前 3 个）')),
           ]),
           castIds.length ? h('div', { key: 'list', className: 'iwb-project-cast-list' }, castIds.map(function (id) {
             const role = roles.find(function (x) { return x && x.id === id })
@@ -910,23 +2344,86 @@ function ProjectWorkspace(props) {
             }))),
           ]),
         ]),
-        h('div', { key: 'acts', className: 'iwb-project-actions' }, [
-          h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: !!busy, onClick: saveProject }, busy === 'save' ? '保存中…' : (newMode ? '创建项目' : '保存项目')),
-          newMode && projects.length ? h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: !!busy, onClick: function () { selectItem(projects[0]) } }, '取消') : null,
-          selected && !newMode ? h('button', {
-            key: 'del', type: 'button',
-            className: cx('iwb-btn', deleteArmed ? 'danger confirm' : 'danger'),
-            disabled: !!busy,
-            onClick: deleteProject,
-          }, deleteArmed ? '确认删除项目' : '删除项目') : null,
-          selected && !newMode ? h('span', { key: 'hint', className: 'iwb-foot-hint' }, '保存项目不会触发付费生成；镜头结果回填后状态会自动更新') : null,
-        ]),
-      ]),
-      selected && !newMode ? h('section', { key: 'shots', className: 'iwb-project-ws-card iwb-project-ws-shots' }, [
+        h('div', { key: 'hint', className: 'iwb-foot-hint' }, '保存项目不会触发付费生成；修改后点击右上角「保存」，镜头结果回填后状态会自动更新'),
+      ])
+    } else if (viewTab === 'final') {
+      tabContent = h('section', { key: 'final', className: 'iwb-project-ws-card iwb-project-final' }, [
         h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
           h('div', { key: 't' }, [
-            h('div', { key: 'a', className: 'iwb-section-title' }, '分镜镜头（' + shots.length + '）'),
-            h('div', { key: 'b', className: 'iwb-section-sub' }, '点「载入工作台」把镜头参数带入图片创作；生成完成后自动回填候选结果；点候选图可设为定稿。'),
+            h('div', { key: 'a', className: 'iwb-section-title' }, '定稿管理'),
+            h('div', { key: 'b', className: 'iwb-section-sub' }, '已定稿 ' + finalizedShots.length + ' 个镜头 · 待定稿 ' + stageCounts.review + ' 个；取消定稿后镜头会回到「分镜制作 / 待审片」。'),
+          ]),
+          h('button', {
+            key: 'export', type: 'button', className: 'iwb-btn small',
+            disabled: !finalizedShots.length, title: '导出当前项目的定稿镜头清单（Markdown）',
+            onClick: exportFinalList,
+          }, '导出定稿清单'),
+        ]),
+        finalizedShots.length ? h('div', { key: 'grid', className: 'iwb-project-final-grid' }, finalizedShots.map(function (shot) {
+          const hid = shot.finalHistoryId || ''
+          const rec = hid ? records[hid] || null : null
+          const score = shotReviewScore(rec)
+          const tone = score === null ? '' : (score >= 85 ? 'good' : score >= 70 ? 'warn' : 'bad')
+          const shotIndex = shots.findIndex(function (item) { return item.id === shot.id })
+          const title = shot.title || '未命名镜头'
+          const caption = title + ' · 定稿'
+          const saveRecord = rec || { id: hid, files: [''], prompt: shot.prompt || shot.description || '' }
+          const opening = function () {
+            if (!hid) return
+            if (props.onOpenGallery) props.onOpenGallery(finalGalleryItems, finalizedShots.indexOf(shot))
+            else if (props.onOpenImage) props.onOpenImage(historyImagePath(hid, 0), caption)
+          }
+          return h('article', { key: shot.id || hid, className: 'iwb-project-final-card' }, [
+            h('button', {
+              key: 'img', type: 'button', className: 'iwb-project-final-img',
+              title: '查看大图', disabled: !props.onOpenImage || !hid, onClick: opening,
+            }, [
+              h(Img, { key: 'im', path: historyImagePath(hid, 0), alt: title }),
+              score !== null ? h('span', { key: 'score', className: cx('iwb-project-final-score', tone) }, '评图 ' + score) : null,
+              h('span', { key: 'badge', className: 'iwb-project-final-badge' }, '已定稿'),
+            ]),
+            h('div', { key: 'title', className: 'iwb-project-final-title', title: title }, (shotIndex >= 0 ? String(shotIndex + 1).padStart(2, '0') + ' ' : '') + title),
+            h('div', { key: 'meta', className: 'iwb-project-final-meta' }, [
+              score !== null ? '评图 ' + score + ' 分' : '未评图',
+              shot.updatedAt ? '定稿 ' + formatTime(shot.updatedAt) : '',
+            ].filter(Boolean).join(' · ')),
+            h('div', { key: 'acts', className: 'iwb-project-final-actions' }, [
+              h('button', { key: 'view', type: 'button', className: 'iwb-btn small', disabled: !props.onOpenImage || !hid, onClick: opening }, '预览'),
+              h('button', {
+                key: 'download', type: 'button', className: 'iwb-btn small',
+                disabled: !rec || !props.onDownloadHistory, title: '下载定稿图片',
+                onClick: function () { if (props.onDownloadHistory && rec) props.onDownloadHistory(rec) },
+              }, '下载'),
+              h('button', {
+                key: 'asset', type: 'button', className: 'iwb-btn small',
+                disabled: !props.onSaveAsset, title: '保存到本地素材库',
+                onClick: function () { if (props.onSaveAsset) props.onSaveAsset(saveRecord) },
+              }, '存素材'),
+              h('button', {
+                key: 'unfinal', type: 'button', className: 'iwb-btn small danger',
+                disabled: !!busy || !hid, onClick: function () { toggleFinal(shot, hid) },
+              }, busy === 'shot:' + shot.id ? '处理中…' : '取消定稿'),
+            ]),
+          ])
+        })) : h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '22px 10px' } }, [
+          h(Icon, { key: 'i', name: 'image', size: 26 }),
+          h('div', { key: 'a' }, '还没有定稿镜头'),
+          h('div', { key: 'b', className: 'iwb-empty-sub' }, '在「分镜制作」里选择候选结果并点击「设为定稿」后，会集中出现在这里。'),
+        ]),
+      ])
+    } else {
+      const filterDefs = [
+        ['all', '全部未定稿', activeShots.length],
+        ['planned', '待生成', stageCounts.planned],
+        ['review', '待审片', stageCounts.review],
+        ['failed', '需重跑', stageCounts.failed],
+      ]
+      if (stageCounts.running) filterDefs.splice(1, 0, ['running', '生成中', stageCounts.running])
+      tabContent = h('section', { key: 'shots', className: 'iwb-project-ws-card iwb-project-ws-shots' }, [
+        h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
+          h('div', { key: 't' }, [
+            h('div', { key: 'a', className: 'iwb-section-title' }, '分镜镜头（' + activeShots.length + '）'),
+            h('div', { key: 'b', className: 'iwb-section-sub' }, '仅显示未定稿镜头；定稿后的结果在「定稿管理」查看。点候选图预览，下方按钮设为定稿。'),
           ]),
           h('div', { key: 'tools', className: 'iwb-row iwb-project-review-tools' }, [
             h('button', {
@@ -940,7 +2437,7 @@ function ProjectWorkspace(props) {
               disabled: !!batchBusy || !!batchPreview || reviewBusy || !batchTargets.length,
               title: '按待生成 / 失败镜头列表批量生成；先预览提示词、费用与错误，再统一确认',
               onClick: openBatchPreview,
-            }, batchBusy === 'preview' ? '准备中…' : (batchBusy === 'running' ? '批量生成中…' : ('批量生成待生成（' + batchTargets.length + '）'))),
+            }, batchBusy === 'preview' ? '准备中…' : (batchBusy === 'running' ? '批量生成中…' : ('批量生成待制作（' + batchTargets.length + '）'))),
             h('button', {
               key: 'review', type: 'button', className: 'iwb-btn small',
               disabled: reviewBusy || !!batchBusy || !candidateIds.length,
@@ -951,28 +2448,33 @@ function ProjectWorkspace(props) {
             reviewBusy || reviewSummary ? h('span', { key: 'state', className: 'iwb-foot-hint' }, reviewBusy ? (reviewStage || '批量评图中…') : reviewSummary) : null,
           ]),
         ]),
-        shots.length ? h('div', { key: 'filters', className: 'iwb-project-shot-filters', role: 'group', 'aria-label': '按镜头状态筛选' }, [
-          [['all', '全部', shots.length], ['planned', '待生成', stageCounts.planned], ['review', '待审片', stageCounts.review], ['failed', '需重跑', stageCounts.failed], ['final', '已定稿', stageCounts.final]]
-            .map(function (x) {
-              return h('button', {
-                key: x[0], type: 'button',
-                className: cx('iwb-chip', shotFilter === x[0] && 'active'),
-                'aria-pressed': shotFilter === x[0],
-                onClick: function () { setShotFilter(x[0]) },
-              }, x[1] + ' ' + x[2])
-            }),
-        ]) : null,
-        shots.length
+        activeShots.length ? h('div', { key: 'filters', className: 'iwb-project-shot-filters', role: 'group', 'aria-label': '按镜头状态筛选' },
+          filterDefs.map(function (x) {
+            return h('button', {
+              key: x[0], type: 'button',
+              className: cx('iwb-chip', shotFilter === x[0] && 'active'),
+              'aria-pressed': shotFilter === x[0],
+              onClick: function () { setShotFilter(x[0]) },
+            }, x[1] + ' ' + x[2])
+          })) : null,
+        activeShots.length
           ? (filteredShots.length
             ? h('div', { key: 'list', className: 'iwb-project-shot-board' }, filteredShots.map(function (shot) {
               return shotCard(shot, shots.findIndex(function (item) { return item.id === shot.id }))
             }))
             : h('div', { key: 'filtered-empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, '当前筛选条件下没有镜头'))
-          : h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, [
-            h('div', { key: 'a' }, '还没有镜头'),
-            h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击右上方「添加镜头」逐个填写，或用页首「AI 生成设定与分镜」一次生成分镜清单。'),
-          ]),
-      ]) : null,
+          : h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, shots.length
+            ? [h('div', { key: 'a' }, '所有镜头都已定稿'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '可在「定稿管理」查看或取消定稿；也可以继续添加新镜头。')]
+            : [h('div', { key: 'a' }, '还没有镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击右上方「添加镜头」逐个填写，或用「AI 生成设定与分镜」一次生成分镜清单。')]),
+      ])
+    }
+    mainContent = h(React.Fragment, null, [
+      projectHeader,
+      projectTabs,
+      h('div', { key: 'editor', className: 'iwb-project-ws-editor' }, [
+        error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
+        tabContent,
+      ]),
     ])
   }
 
@@ -996,6 +2498,29 @@ function ProjectWorkspace(props) {
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-batch-body' }, [
       batchError ? h('div', { key: 'err', className: 'iwb-validation' }, batchError) : null,
+      projectTypeDef.batchTip ? h('div', { key: 'type-tip', className: 'iwb-batch-type-tip' }, [
+        h(Icon, { key: 'i', name: 'sparkles', size: 13 }),
+        h('span', { key: 't' }, projectTypeDef.batchTip),
+      ]) : null,
+      h('div', { key: 'params', className: 'iwb-batch-params' }, [
+        h('label', { key: 'aspect', className: 'iwb-batch-param' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '本次画幅'),
+          h('select', {
+            key: 's', className: 'iwb-input small', value: batchAspect, disabled: !!batchBusy,
+            'aria-label': '本次生成画幅',
+            onChange: function (e) { changeBatchAspect(e.target.value) },
+          }, aspectOptions(batchAspect, batchShotIds.length > 1 ? '跟随各镜头设置' : '默认画幅（跟随全局）')),
+        ]),
+        h('label', { key: 'res', className: 'iwb-batch-param' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '本次分辨率'),
+          h('select', {
+            key: 's', className: 'iwb-input small', value: batchResolution, disabled: !!batchBusy,
+            'aria-label': '本次生成分辨率',
+            onChange: function (e) { changeBatchResolution(e.target.value) },
+          }, resolutionOptions(batchResolution, batchShotIds.length > 1 ? '跟随各镜头设置' : '默认分辨率（跟随全局）')),
+        ]),
+        h('div', { key: 'hint', className: 'iwb-foot-hint iwb-batch-param-hint' }, batchBusy === 'preview' ? '正在更新预览…' : '修改后会重新生成预览；确认后同步保存到镜头设置'),
+      ]),
       h('div', { key: 'list', className: 'iwb-batch-list' }, (batchPreview.items || []).map(function (item, index) {
         return h('div', { key: item.shotId || index, className: cx('iwb-batch-item', !item.ok && 'is-bad') }, [
           h('div', { key: 'head', className: 'iwb-batch-item-head' }, [
@@ -1030,7 +2555,7 @@ function ProjectWorkspace(props) {
         key: 'ok', type: 'button', className: 'iwb-btn primary',
         disabled: !!batchBusy || !batchPreview.count || batchBg.blocked || (batchBg.requiresConfirmation && !batchBudgetAccepted),
         onClick: confirmBatchGenerate,
-      }, batchBusy === 'confirm' ? '提交中…' : ('确认生成 ' + (batchPreview.count || 0) + ' 个镜头')),
+      }, batchBusy === 'confirm' ? '提交中…' : (batchBusy === 'preview' ? '更新预览中…' : ('确认生成 ' + (batchPreview.count || 0) + ' 个镜头'))),
     ]),
   ])) : null
 
@@ -1052,6 +2577,18 @@ function ProjectWorkspace(props) {
       }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-shot-modal-body' }, [
+      shotTemplates.length ? h('div', { key: 'templates', className: 'iwb-shot-template-block' }, [
+        h('div', { key: 'l', className: 'iwb-field-label' }, '镜头模板（' + projectTypeDef.label + '）'),
+        h('div', { key: 'chips', className: 'iwb-shot-template-chips' }, shotTemplates.map(function (tpl) {
+          return h('button', {
+            key: tpl.title, type: 'button', className: cx('iwb-chip', shotDraft.title === tpl.title && 'active'),
+            title: tpl.prompt,
+            onClick: function () {
+              setShotDraft(function (prev) { return Object.assign({}, prev || emptyShotDraft(), { title: tpl.title, prompt: tpl.prompt }) })
+            },
+          }, tpl.title)
+        })),
+      ]) : null,
       h('label', { key: 'title', className: 'iwb-project-field' }, [
         h('span', { key: 'l', className: 'iwb-field-label' }, '镜头标题'),
         h('input', {
@@ -1085,14 +2622,14 @@ function ProjectWorkspace(props) {
           h('select', {
             key: 'in', className: 'iwb-input', value: shotDraft.aspect,
             onChange: function (e) { updateShotField('aspect', e.target.value) },
-          }, [h('option', { key: '', value: '' }, '默认画幅')].concat(ASPECTS.map(function (a) { return h('option', { key: a, value: a }, a) }))),
+          }, aspectOptions(shotDraft.aspect, '默认画幅')),
         ]),
         h('label', { key: 'resolution', className: 'iwb-project-field' }, [
           h('span', { key: 'l', className: 'iwb-field-label' }, '分辨率'),
           h('select', {
             key: 'in', className: 'iwb-input', value: shotDraft.resolution,
             onChange: function (e) { updateShotField('resolution', e.target.value) },
-          }, [h('option', { key: '', value: '' }, '默认分辨率')].concat(RESOLUTIONS.map(function (r) { return h('option', { key: r, value: r }, r) }))),
+          }, resolutionOptions(shotDraft.resolution, '默认分辨率')),
         ]),
         h('label', { key: 'style', className: 'iwb-project-field' }, [
           h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
@@ -1135,11 +2672,502 @@ function ProjectWorkspace(props) {
     ]),
   ])) : null
 
+  const stylePresetModal = stylePresetPending ? h('div', {
+    key: 'style-preset-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget) setStylePresetPending(null) },
+  }, h('div', { className: 'iwb-modal iwb-style-modal', ref: stylePresetDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-style-preset-title' }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-style-preset-title', className: 'iwb-modal-title' }, '应用风格「' + (stylePresetPending.label || '') + '」'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '当前项目已有风格内容，请选择替换还是合并'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭风格确认', onClick: function () { setStylePresetPending(null) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body' }, [
+      h('div', { key: 'summary', className: 'iwb-style-preset-preview' }, [
+        h('div', { key: 's', className: 'iwb-style-preset-summary' }, stylePresetPending.summary || ''),
+        h('div', { key: 'kw', className: 'iwb-style-preset-meta' }, '风格关键词：' + (stylePresetPending.keywords || '')),
+        h('div', { key: 'p', className: 'iwb-style-preset-meta' }, '配色：' + (stylePresetPending.palette || '')),
+        h('div', { key: 'l', className: 'iwb-style-preset-meta' }, '光线：' + (stylePresetPending.lighting || '')),
+        h('div', { key: 'c', className: 'iwb-style-preset-meta' }, '镜头：' + (stylePresetPending.camera || '')),
+        h('div', { key: 'co', className: 'iwb-style-preset-meta' }, '构图：' + (stylePresetPending.composition || '')),
+        h('div', { key: 'a', className: 'iwb-style-preset-meta' }, '避免项：' + (stylePresetPending.avoid || '')),
+      ]),
+      h('div', { key: 'hint', className: 'iwb-foot-hint' }, '「合并」会保留已有风格关键词，只补充当前为空的配色 / 光线 / 镜头 / 构图 / 避免项。'),
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', onClick: function () { setStylePresetPending(null) } }, '取消'),
+      h('button', { key: 'merge', type: 'button', className: 'iwb-btn', onClick: function () { applyStylePackage(stylePresetPending, 'merge') } }, '合并到现有风格'),
+      h('button', { key: 'replace', type: 'button', className: 'iwb-btn primary', onClick: function () { applyStylePackage(stylePresetPending, 'replace') } }, '替换现有风格'),
+    ]),
+  ])) : null
+
+  const styleRefFields = styleRefResult ? styleFieldsFromAnalysis(styleRefResult) : null
+  const styleRefModal = styleRefOpen ? h('div', {
+    key: 'style-ref-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !styleRefBusy) setStyleRefOpen(false) },
+  }, h('div', { className: 'iwb-modal iwb-style-modal', ref: styleRefDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-style-ref-title' }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-style-ref-title', className: 'iwb-modal-title' }, '参考图提取风格'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '上传一张喜欢的图，只提取画风、色彩、光线与镜头语言，不复制主体身份'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭参考图提取风格', disabled: styleRefBusy, onClick: function () { setStyleRefOpen(false) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-style-ref-body' }, [
+      h('div', { key: 'upload-row', className: 'iwb-row' }, [
+        h('label', { key: 'upload', className: 'iwb-btn small' }, [
+          h('input', {
+            key: 'in', type: 'file', accept: 'image/*', style: { display: 'none' }, disabled: styleRefBusy,
+            onChange: function (e) {
+              const file = e.target.files && e.target.files[0]
+              e.target.value = ''
+              if (file) handleStyleRefUpload(file)
+            },
+          }),
+          '上传参考图',
+        ]),
+        h('span', { key: 'hint', className: 'iwb-foot-hint' }, styleRefSource ? '已选择：' + styleRefSource.name : '支持 PNG / JPEG / WebP'),
+      ]),
+      finalizedShots.length ? h('div', { key: 'history-pick', className: 'iwb-style-ref-history' }, [
+        h('div', { key: 't', className: 'iwb-field-label' }, '或从项目定稿选择'),
+        h('div', { key: 'list', className: 'iwb-style-ref-thumbs' }, finalizedShots.slice(0, 8).map(function (shotItem) {
+          return h('button', {
+            key: shotItem.id, type: 'button', className: 'iwb-style-ref-thumb', title: shotItem.title || '项目定稿', disabled: styleRefBusy,
+            onClick: function () { pickStyleRefHistory(shotItem) },
+          }, h(Img, { path: historyImagePath(shotItem.finalHistoryId, 0), alt: shotItem.title || '定稿' }))
+        })),
+      ]) : null,
+      styleRefSource ? h('div', { key: 'source', className: 'iwb-style-ref-source' }, [
+        styleRefSource.kind === 'history'
+          ? h(Img, { key: 'im', path: styleRefSource.previewPath, alt: styleRefSource.name })
+          : h('img', { key: 'im', src: styleRefSource.previewPath, alt: styleRefSource.name }),
+        h('div', { key: 'meta', className: 'iwb-style-ref-source-meta' }, [
+          h('div', { key: 'n', className: 'iwb-style-ref-source-name' }, styleRefSource.name || '参考图'),
+          h('div', { key: 'h', className: 'iwb-foot-hint' }, '分析只用于项目风格设定，不会把参考图主体写入角色或分镜'),
+        ]),
+      ]) : null,
+      styleRefError ? h('div', { key: 'err', className: 'iwb-validation' }, styleRefError) : null,
+      styleRefResult ? h('div', { key: 'result', className: 'iwb-style-ref-result' }, [
+        h('div', { key: 'sum', className: 'iwb-section-title' }, '提取结果'),
+        styleRefResult.summary ? h('div', { key: 'desc', className: 'iwb-lib-desc' }, styleRefResult.summary) : null,
+        Array.isArray(styleRefResult.tags) && styleRefResult.tags.length ? h('div', { key: 'tags', className: 'iwb-row' }, styleRefResult.tags.map(function (t) { return h('span', { key: t, className: 'iwb-chip' }, t) })) : null,
+        h('div', { key: 'fields', className: 'iwb-style-ref-fields' }, [
+          ['风格关键词', styleRefFields.styleKeywords],
+          ['配色', styleRefFields.palette],
+          ['光线', styleRefFields.lighting],
+          ['镜头', styleRefFields.camera],
+          ['构图', styleRefFields.composition],
+        ].filter(function (x) { return !!x[1] }).map(function (x) {
+          return h('div', { key: x[0], className: 'iwb-style-field-row' }, [
+            h('span', { key: 'l', className: 'iwb-field-label' }, x[0]),
+            h('span', { key: 'v', className: 'iwb-style-field-value' }, x[1]),
+          ])
+        })),
+      ]) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: styleRefBusy, onClick: function () { setStyleRefOpen(false) } }, '关闭'),
+      h('button', {
+        key: 'analyze', type: 'button', className: 'iwb-btn', disabled: !styleRefSource || styleRefBusy,
+        onClick: analyzeStyleRef,
+      }, styleRefBusy ? '分析中…' : (styleRefResult ? '重新分析' : '分析风格')),
+      h('button', {
+        key: 'apply', type: 'button', className: 'iwb-btn primary', disabled: !styleRefResult || styleRefBusy,
+        onClick: applyStyleRefResult,
+      }, '应用到项目风格'),
+    ]),
+  ])) : null
+
+  const styleAiModal = styleAiOpen ? h('div', {
+    key: 'style-ai-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !styleAiBusy) setStyleAiOpen(false) },
+  }, h('div', { className: 'iwb-modal iwb-style-modal', ref: styleAiDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-style-ai-title' }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-style-ai-title', className: 'iwb-modal-title' }, 'AI 帮我选风格'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '不用懂术语，回答几个简单问题，让 AI 推荐 2–3 套风格方案'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭 AI 风格推荐', disabled: styleAiBusy, onClick: function () { setStyleAiOpen(false) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-style-ai-body' }, [
+      h('div', { key: 'form', className: 'iwb-style-ai-grid' }, [
+        h('label', { key: 'medium', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '想要真实照片还是画出来的感觉？'),
+          h('select', {
+            key: 's', className: 'iwb-input', value: styleAiForm.medium,
+            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { medium: e.target.value }) }) },
+          }, STYLE_AI_MEDIA.map(function (x) { return h('option', { key: x, value: x }, x) })),
+        ]),
+        h('label', { key: 'purpose', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '这是用来做什么的？'),
+          h('select', {
+            key: 's', className: 'iwb-input', value: styleAiForm.purpose,
+            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { purpose: e.target.value }) }) },
+          }, STYLE_AI_PURPOSES.map(function (x) { return h('option', { key: x, value: x }, x) })),
+        ]),
+        h('label', { key: 'mood', className: 'iwb-project-field' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '想要什么氛围？'),
+          h('select', {
+            key: 's', className: 'iwb-input', value: styleAiForm.mood,
+            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { mood: e.target.value }) }) },
+          }, STYLE_AI_MOODS.map(function (x) { return h('option', { key: x, value: x }, x) })),
+        ]),
+        h('label', { key: 'extra', className: 'iwb-project-field iwb-project-field-wide' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '补充要求（可选）'),
+          h('textarea', {
+            key: 't', className: 'iwb-textarea', rows: 2, value: styleAiForm.extra,
+            placeholder: '例如：雨夜城市、霓虹灯、主角是银发少女，但不要太恐怖',
+            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { extra: e.target.value }) }) },
+          }),
+        ]),
+      ]),
+      styleAiError ? h('div', { key: 'err', className: 'iwb-validation' }, styleAiError) : null,
+      h('div', { key: 'run-row', className: 'iwb-row' }, [
+        h('button', { key: 'run', type: 'button', className: 'iwb-btn primary', disabled: styleAiBusy || props.assistAvailable === false, onClick: runStyleAiSuggest }, styleAiBusy ? 'AI 正在推荐…' : 'AI 推荐风格'),
+        h('span', { key: 'hint', className: 'iwb-foot-hint' }, '只生成文本风格建议，不会调用生图模型计费'),
+      ]),
+      styleAiOptions.length ? h('div', { key: 'options', className: 'iwb-style-ai-options' }, styleAiOptions.map(function (option, index) {
+        return h('article', { key: index, className: 'iwb-style-option-card' }, [
+          h('div', { key: 'head', className: 'iwb-style-preset-head' }, [
+            h('span', { key: 'n', className: 'iwb-style-preset-name' }, option.name || ('方案 ' + (index + 1))),
+            h('button', { key: 'apply', type: 'button', className: 'iwb-btn small primary', onClick: function () { applyStyleAiOption(option) } }, '应用这套风格'),
+          ]),
+          option.summary ? h('div', { key: 's', className: 'iwb-style-preset-summary' }, option.summary) : null,
+          option.keywords ? h('div', { key: 'k', className: 'iwb-style-preset-meta' }, '风格关键词：' + option.keywords) : null,
+          option.palette ? h('div', { key: 'p', className: 'iwb-style-preset-meta' }, '配色：' + option.palette) : null,
+          option.lighting ? h('div', { key: 'l', className: 'iwb-style-preset-meta' }, '光线：' + option.lighting) : null,
+          option.camera ? h('div', { key: 'c', className: 'iwb-style-preset-meta' }, '镜头：' + option.camera) : null,
+          option.avoid ? h('div', { key: 'a', className: 'iwb-style-preset-meta' }, '避免项：' + option.avoid) : null,
+        ])
+      })) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('span', { key: 'hint', className: 'iwb-foot-hint' }, '应用到项目后仍可在风格标签和更多设定中手动修改'),
+      h('button', { key: 'close', type: 'button', className: 'iwb-btn', disabled: styleAiBusy, onClick: function () { setStyleAiOpen(false) } }, '关闭'),
+    ]),
+  ])) : null
+
+  const reuseProjects = projects.filter(function (p) {
+    return p && p.id && p.id !== (selected && !newMode ? selected.id : '')
+  })
+  const styleReuseModal = styleReuseOpen ? h('div', {
+    key: 'style-reuse-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget) setStyleReuseOpen(false) },
+  }, h('div', { className: 'iwb-modal iwb-style-modal', ref: styleReuseDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-style-reuse-title' }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-style-reuse-title', className: 'iwb-modal-title' }, '沿用已有项目风格'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '复制其他项目的风格关键词、配色、光线、镜头、构图与避免项'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭沿用项目风格', onClick: function () { setStyleReuseOpen(false) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-style-reuse-body' }, reuseProjects.length ? reuseProjects.map(function (projectItem) {
+      const d = projectDraftOf(projectItem)
+      const summary = [d.styleKeywords, d.palette, d.lighting].filter(Boolean).join(' · ')
+      return h('div', { key: projectItem.id, className: 'iwb-style-reuse-row' }, [
+        h('div', { key: 'main', className: 'iwb-style-reuse-main' }, [
+          h('div', { key: 'n', className: 'iwb-style-preset-name' }, projectItem.name || '未命名项目'),
+          h('div', { key: 's', className: 'iwb-style-preset-summary' }, summary || '（该项目暂未填写风格设定）'),
+        ]),
+        h('button', { key: 'b', type: 'button', className: 'iwb-btn small', onClick: function () { applyReuseProjectStyle(projectItem) } }, '沿用这套设定'),
+      ])
+    }) : h('div', { key: 'empty', className: 'iwb-empty' }, [
+      h('div', { key: 'a' }, '没有其他项目可沿用'),
+      h('div', { key: 'b', className: 'iwb-empty-sub' }, '先创建或保存另一个项目，再来复用它的风格设定。'),
+    ])),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'close', type: 'button', className: 'iwb-btn', onClick: function () { setStyleReuseOpen(false) } }, '关闭'),
+    ]),
+  ])) : null
+
+  const poseModal = posePicker ? h('div', {
+    key: 'pose-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget) setPosePicker(null) },
+  }, h('div', { className: 'iwb-modal iwb-style-modal', ref: poseDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-pose-title' }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-pose-title', className: 'iwb-modal-title' }, posePicker.target === 'project' ? '选择项目固定参考' : '选择镜头素材参考'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, posePicker.target === 'project'
+          ? '从素材库选择参考图，加入项目的固定参考，自动带入每个镜头'
+          : '从素材库选择一张参考图添加到当前镜头，姿势 / 场景素材还会辅助生成描述'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭素材选择', onClick: function () { setPosePicker(null) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-pose-body' }, [
+      h('div', { key: 'tabs', className: 'iwb-pose-tabs' }, CATS.map(function (cat) {
+        return h('button', {
+          key: cat, type: 'button', className: cx('iwb-chip', posePicker.category === cat && 'active'),
+          onClick: function () { changeAssetPickerCategory(cat) },
+        }, CAT_LABELS[cat] || cat)
+      })),
+      posePicker.loading ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取素材…'])
+        : posePicker.error ? h('div', { key: 'err', className: 'iwb-validation' }, posePicker.error)
+          : posePicker.items.length ? h('div', { key: 'grid', className: 'iwb-pose-grid' }, posePicker.items.map(function (item) {
+            return h('button', { key: item.id, type: 'button', className: 'iwb-pose-item', title: item.name, onClick: function () { applyAssetItem(item) } }, [
+              h('div', { key: 'im', className: 'iwb-pose-thumb' }, h(Img, { path: libraryPath(item), alt: item.name })),
+              h('div', { key: 'n', className: 'iwb-pose-name' }, item.name || '未命名素材'),
+            ])
+          })) : h('div', { key: 'empty', className: 'iwb-empty' }, [
+            h('div', { key: 'a' }, '素材库里还没有「' + (CAT_LABELS[posePicker.category] || posePicker.category) + '」素材'),
+            h('div', { key: 'b', className: 'iwb-empty-sub' }, '可切换到其他分类，或先到素材库添加素材。'),
+          ]),
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'close', type: 'button', className: 'iwb-btn', onClick: function () { setPosePicker(null) } }, '关闭'),
+    ]),
+  ])) : null
+
+  const templatesModal = templatesOpen ? h('div', {
+    key: 'templates-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !templateUseBusy) setTemplatesOpen(false) },
+  }, h('div', {
+    className: 'iwb-modal iwb-project-template-modal', ref: templatesDialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-project-templates-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-project-templates-title', className: 'iwb-modal-title' }, '项目模板'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '模板只保存项目类型、风格设定与镜头结构，不包含图片、结果和引用素材'),
+      ]),
+      h('button', {
+        key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭项目模板',
+        disabled: !!templateUseBusy, onClick: function () { setTemplatesOpen(false) }, title: '关闭',
+      }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-project-template-body' }, [
+      templatesError ? h('div', { key: 'err', className: 'iwb-validation' }, templatesError) : null,
+      templatesLoading ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取项目模板…'])
+        : projectTemplates.length ? h('div', { key: 'grid', className: 'iwb-project-template-grid' }, projectTemplates.map(function (tpl) {
+          const typeDef = PROJECT_TYPES.find(function (t) { return t.value === normalizeProjectType(tpl.type) }) || PROJECT_TYPES[0]
+          const styleText = [tpl.styleKeywords, tpl.palette, tpl.lighting].filter(Boolean).join(' · ')
+          const busyTpl = templateUseBusy === tpl.id
+          const shotsList = Array.isArray(tpl.shots) ? tpl.shots : []
+          return h('article', { key: tpl.id, className: cx('iwb-project-template-card', tpl.builtIn && 'is-builtin') }, [
+            h('div', { key: 'head', className: 'iwb-project-template-head' }, [
+              h('div', { key: 'tw', className: 'iwb-project-template-title-wrap' }, [
+                h('div', { key: 'n', className: 'iwb-project-template-name' }, tpl.name || '未命名模板'),
+                h('div', { key: 'm', className: 'iwb-project-template-meta' }, [
+                  tpl.builtIn ? '内置模板' : '自定义模板',
+                  typeDef.label,
+                  shotsList.length + ' 个镜头',
+                ].join(' · ')),
+              ]),
+              tpl.builtIn ? h('span', { key: 'b', className: 'iwb-pill' }, '内置') : null,
+            ]),
+            tpl.description ? h('div', { key: 'd', className: 'iwb-project-template-desc' }, tpl.description) : null,
+            styleText ? h('div', { key: 's', className: 'iwb-project-template-style' }, styleText) : null,
+            shotsList.length ? h('div', { key: 'shots', className: 'iwb-project-template-shots' }, shotsList.slice(0, 6).map(function (shot, i) {
+              return h('span', { key: i, className: 'iwb-chip' }, shot.title || ('镜头 ' + (i + 1)))
+            })) : null,
+            h('div', { key: 'acts', className: 'iwb-project-template-actions' }, [
+              h('button', {
+                key: 'use', type: 'button', className: 'iwb-btn small primary', disabled: !!templateUseBusy,
+                onClick: function () { useProjectTemplate(tpl) },
+              }, busyTpl ? '新建中…' : '用此模板新建'),
+              h('button', {
+                key: 'export', type: 'button', className: 'iwb-btn small', disabled: !!templateUseBusy,
+                title: '导出为可分享的 .iwb-template.json 文件',
+                onClick: function () { exportProjectTemplateFile(tpl) },
+              }, '导出'),
+              !tpl.builtIn ? h('button', {
+                key: 'del', type: 'button', className: cx('iwb-btn small danger', templateArmedId === tpl.id && 'confirm'),
+                disabled: !!templateUseBusy,
+                onClick: function () { deleteProjectTemplate(tpl) },
+              }, templateArmedId === tpl.id ? '确认删除' : '删除') : null,
+            ]),
+          ])
+        })) : h('div', { key: 'empty', className: 'iwb-empty' }, [
+          h('div', { key: 'a' }, '还没有项目模板'),
+          h('div', { key: 'b', className: 'iwb-empty-sub' }, '在项目右上角「更多」中可以把当前项目保存为模板。'),
+        ]),
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('label', { key: 'import', className: 'iwb-btn iwb-project-template-import' }, [
+        h('input', {
+          key: 'in', ref: templateImportInputRef, type: 'file', accept: '.json,.iwb-template.json,application/json', style: { display: 'none' },
+          disabled: !!templateUseBusy,
+          onChange: function (e) {
+            const file = e.target.files && e.target.files[0]
+            e.target.value = ''
+            if (file) importProjectTemplateFile(file)
+          },
+        }),
+        '导入模板文件',
+      ]),
+      h('button', { key: 'close', type: 'button', className: 'iwb-btn', disabled: !!templateUseBusy, onClick: function () { setTemplatesOpen(false) } }, '关闭'),
+    ]),
+  ])) : null
+
+  const templateSaveModal = templateSaveOpen ? h('div', {
+    key: 'template-save-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !templateSaveBusy) setTemplateSaveOpen(false) },
+  }, h('div', {
+    className: 'iwb-modal iwb-project-template-save-modal', ref: templateSaveDialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-project-template-save-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-project-template-save-title', className: 'iwb-modal-title' }, '保存为项目模板'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '会复制当前项目的类型、风格设定和镜头结构；不保存参考图、角色、历史和生成结果'),
+      ]),
+      h('button', {
+        key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭保存模板',
+        disabled: templateSaveBusy, onClick: function () { setTemplateSaveOpen(false) }, title: '关闭',
+      }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body' }, [
+      templateSaveError ? h('div', { key: 'err', className: 'iwb-validation' }, templateSaveError) : null,
+      h('label', { key: 'name', className: 'iwb-project-field' }, [
+        h('span', { key: 'l', className: 'iwb-field-label' }, '模板名称'),
+        h('input', {
+          key: 'in', type: 'text', className: 'iwb-input', value: templateSaveName, maxLength: 80,
+          placeholder: '例如：雨夜角色套图',
+          onChange: function (e) { setTemplateSaveName(e.target.value) },
+        }),
+      ]),
+      h('label', { key: 'desc', className: 'iwb-project-field' }, [
+        h('span', { key: 'l', className: 'iwb-field-label' }, '模板说明（可选）'),
+        h('textarea', {
+          key: 'in', className: 'iwb-textarea', rows: 3, value: templateSaveDescription, maxLength: 400,
+          placeholder: '这个模板适合什么场景、有哪些注意点',
+          onChange: function (e) { setTemplateSaveDescription(e.target.value) },
+        }),
+      ]),
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: templateSaveBusy, onClick: function () { setTemplateSaveOpen(false) } }, '取消'),
+      h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: templateSaveBusy, onClick: submitTemplateSave }, templateSaveBusy ? '保存中…' : '保存模板'),
+    ]),
+  ])) : null
+
+  const exportMissing = exportPreview && Array.isArray(exportPreview.missing) ? exportPreview.missing : []
+  const exportCounts = exportPreview && exportPreview.counts ? exportPreview.counts : null
+  const exportModal = exportOpen && selected ? h('div', {
+    key: 'export-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !exportBusy) setExportOpen(false) },
+  }, h('div', {
+    className: 'iwb-modal iwb-project-export-modal', ref: exportDialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-project-export-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-project-export-title', className: 'iwb-modal-title' }, '导出项目 · ' + (selected.name || '未命名项目')),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '生成独立的 .iwb-project.zip，可在另一台机器导入；不包含 API Key、其他项目和候选结果'),
+      ]),
+      h('button', {
+        key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭导出项目',
+        disabled: exportBusy, onClick: function () { setExportOpen(false) }, title: '关闭',
+      }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-project-export-body' }, [
+      exportPreviewError ? h('div', { key: 'err', className: 'iwb-validation' }, exportPreviewError) : null,
+      h('div', { key: 'opts', className: 'iwb-project-export-options' }, [
+        h('label', { key: 'assets', className: 'iwb-project-export-option' }, [
+          h('input', { type: 'checkbox', checked: !!exportOptions.includeAssets, disabled: exportBusy, onChange: function (e) { toggleExportOption('includeAssets', e.target.checked) } }),
+          h('span', { key: 't' }, [
+            h('strong', { key: 'a' }, '引用素材与上传参考'),
+            h('span', { key: 'b' }, '包含项目固定参考、镜头参考、服饰参考使用的素材库条目、上传图和定稿引用的历史图'),
+          ]),
+        ]),
+        h('label', { key: 'roles', className: 'iwb-project-export-option' }, [
+          h('input', { type: 'checkbox', checked: !!exportOptions.includeRoles, disabled: exportBusy, onChange: function (e) { toggleExportOption('includeRoles', e.target.checked) } }),
+          h('span', { key: 't' }, [
+            h('strong', { key: 'a' }, '关联角色'),
+            h('span', { key: 'b' }, '包含项目关联角色及其参考图与版本；不勾选时导入到本机将尝试沿用已有角色'),
+          ]),
+        ]),
+        h('label', { key: 'finals', className: 'iwb-project-export-option' }, [
+          h('input', { type: 'checkbox', checked: !!exportOptions.includeFinals, disabled: exportBusy, onChange: function (e) { toggleExportOption('includeFinals', e.target.checked) } }),
+          h('span', { key: 't' }, [
+            h('strong', { key: 'a' }, '定稿图片'),
+            h('span', { key: 'b' }, '只打包定稿输出与对应历史记录，不打包候选图和普通生成记录'),
+          ]),
+        ]),
+      ]),
+      exportPreviewLoading ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 正在计算导出内容…'])
+        : exportCounts ? h('div', { key: 'summary', className: 'iwb-project-export-summary' }, [
+          h('div', { key: 'title', className: 'iwb-field-label' }, '将包含'),
+          h('div', { key: 'grid', className: 'iwb-project-export-counts' }, [
+            h('span', { key: 'shots' }, '镜头 ' + exportCounts.shots),
+            h('span', { key: 'refs' }, '固定参考 ' + exportCounts.fixedRefs),
+            h('span', { key: 'lib' }, '素材 ' + exportCounts.libraryAssets + ' 个 / ' + exportCounts.libraryFiles + ' 文件'),
+            h('span', { key: 'up' }, '上传参考 ' + exportCounts.uploads),
+            h('span', { key: 'role' }, '角色 ' + exportCounts.roles),
+            h('span', { key: 'fin' }, '定稿 ' + exportCounts.finals),
+            h('span', { key: 'out' }, '输出图片 ' + exportCounts.outputFiles),
+            h('span', { key: 'size' }, '预计体积 ' + bytesLabelOf(exportCounts.totalBytes)),
+          ].filter(Boolean)),
+        ]) : null,
+      exportMissing.length ? h('div', { key: 'missing', className: 'iwb-project-export-missing' }, [
+        h('div', { key: 't', className: 'iwb-field-label' }, '导出提示（' + exportMissing.length + '）'),
+        h('ul', { key: 'ul' }, exportMissing.slice(0, 8).map(function (msg, i) { return h('li', { key: i }, msg) })),
+        exportMissing.length > 8 ? h('div', { key: 'more', className: 'iwb-foot-hint' }, '还有 ' + (exportMissing.length - 8) + ' 项提示；导入后相关失效引用会被清理。') : null,
+      ]) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: exportBusy, onClick: function () { setExportOpen(false) } }, '取消'),
+      h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: exportBusy || exportPreviewLoading, onClick: downloadProjectExport }, exportBusy ? '导出中…' : '导出项目 ZIP'),
+    ]),
+  ])) : null
+
+  const importResultModal = importResult ? h('div', {
+    key: 'import-result-modal', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget) setImportResult(null) },
+  }, h('div', {
+    className: 'iwb-modal iwb-project-import-result-modal', ref: importResultDialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-project-import-result-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-project-import-result-title', className: 'iwb-modal-title' }, '项目导入完成'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, (importResult.project && importResult.project.name) || '项目已导入'),
+      ]),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭导入结果', onClick: function () { setImportResult(null) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-project-import-result-body' }, [
+      h('div', { key: 'stats', className: 'iwb-project-export-counts' }, [
+        h('span', { key: 'lib' }, '素材 ' + (importResult.libraryImported || 0)),
+        h('span', { key: 'role' }, '角色 ' + (importResult.rolesImported || 0)),
+        h('span', { key: 'up' }, '上传参考 ' + (importResult.uploadsImported || 0)),
+        h('span', { key: 'his' }, '历史 ' + (importResult.historiesImported || 0)),
+        h('span', { key: 'out' }, '输出图片 ' + (importResult.outputsImported || 0)),
+        importResult.removedRefs ? h('span', { key: 'rm' }, '清理失效引用 ' + importResult.removedRefs) : null,
+      ].filter(Boolean)),
+      Array.isArray(importResult.warnings) && importResult.warnings.length ? h('div', { key: 'warn', className: 'iwb-project-export-missing' }, [
+        h('div', { key: 't', className: 'iwb-field-label' }, '导入提示（' + importResult.warnings.length + '）'),
+        h('ul', { key: 'ul' }, importResult.warnings.slice(0, 10).map(function (msg, i) { return h('li', { key: i }, msg) })),
+        importResult.warnings.length > 10 ? h('div', { key: 'more', className: 'iwb-foot-hint' }, '还有 ' + (importResult.warnings.length - 10) + ' 项提示。') : null,
+      ]) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', onClick: function () { setImportResult(null) } }, '好的'),
+    ]),
+  ])) : null
+
   return h('div', { className: 'iwb-project-workspace' }, [
     listNode,
     h('main', { key: 'main', className: 'iwb-canvas iwb-project-ws-main' }, mainContent),
     batchModal,
     shotAddModal,
+    stylePresetModal,
+    styleRefModal,
+    styleAiModal,
+    styleReuseModal,
+    poseModal,
+    templatesModal,
+    templateSaveModal,
+    exportModal,
+    importResultModal,
+    h(DirectorModal, {
+      key: 'director-modal',
+      open: directorOpen && !!selected && !newMode,
+      project: selected,
+      sessionId: props.sessionId || '',
+      toast: toast,
+      onRefreshProjects: props.onRefreshProjects,
+      onClose: function () { setDirectorOpen(false) },
+    }),
     reviewModal ? h(ImageReviewModal, {
       key: 'project-review',
       state: reviewModal,

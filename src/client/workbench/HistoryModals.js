@@ -348,19 +348,29 @@ function TaskCenterModal(props) {
         const isRole = job.kind === 'role-generate' || job.kind === 'role-consistency' || job.kind === 'role'
         const isAsset = job.kind === 'asset-extract'
         const running = job.status === 'running'
+        const dir = job.director && typeof job.director === 'object' ? job.director : null
         return h('div', { key: job.id, className: 'iwb-task-row' }, [
           h('div', { key: 'main', className: 'iwb-task-main' }, [
             h('div', { key: 'top', className: 'iwb-row' }, [
               h('span', { key: 'k', className: 'iwb-pill' }, kindLabel),
+              dir ? h('span', { key: 'd', className: 'iwb-pill' }, '导演模式') : null,
               h('span', { key: 'st', className: cx('iwb-pill', job.status === 'done' && 'ok', job.status === 'failed' && 'lock') }, statusLabel(job.status)),
               h('span', { key: 't', className: 'iwb-foot-hint' }, formatTime(new Date(job.createdAt || Date.now()).toISOString())),
             ]),
             h('div', { key: 'stage', className: 'iwb-task-stage' }, job.stage || (running ? '进行中…' : statusLabel(job.status))),
+            dir ? h('div', { key: 'dir', className: 'iwb-task-stage' }, [
+              '导演：', dir.statusLabel || dir.status || '',
+              dir.todoSummary ? ' · ' + dir.todoSummary : '',
+              dir.stage ? ' · ' + dir.stage : '',
+              dir.reviewSummary && dir.reviewSummary.averageOverall !== null && dir.reviewSummary.averageOverall !== undefined ? ' · 平均 ' + dir.reviewSummary.averageOverall + ' 分' : '',
+              dir.retryCount ? ' · 已重跑 ' + dir.retryCount + '/' + dir.maxRetries : '',
+            ].join('')) : null,
             h('div', { key: 'meta', className: 'iwb-foot-hint' }, [
               job.count > 1 ? '完成 ' + job.completed + ' / ' + job.count : '',
               Number(job.cancelled) > 0 ? '已取消 ' + Number(job.cancelled) : '',
               job.elapsedMs ? '耗时 ' + formatDurationMs(job.elapsedMs) : '',
               job.roleId ? '角色 ' + job.roleId : '',
+              dir ? '导演计划 ' + dir.runId : '',
               job.sessionId ? '会话 ' + String(job.sessionId).slice(-8) : '',
             ].filter(Boolean).join(' · ')),
             job.error ? h('div', { key: 'err', className: 'iwb-live-err' }, job.error) : null,

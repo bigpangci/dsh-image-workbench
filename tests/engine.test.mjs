@@ -200,6 +200,10 @@ test('outfit layering: per-shot text/reference overrides role outfit, inherit/ro
 
     const preview = previewProjectBatch(project.id, shots.map((s) => s.id))
     assert.equal(preview.items.every((it) => it.ok), true)
+    const paramOverride = previewProjectBatch(project.id, [shots[0].id], { aspect: '16:9', resolution: '2K' })
+    assert.equal(paramOverride.items[0].ok, true)
+    assert.equal(paramOverride.items[0].aspect, '16:9')
+    assert.equal(paramOverride.items[0].resolution, '2K')
     assert.equal(preview.items[0].outfit.mode, 'text')
     assert.ok(preview.items[0].apiPrompt.includes('统一白衬衫'))
     assert.equal(preview.items[1].outfit.text, '蓝色泳衣外搭白衬衫')
@@ -270,6 +274,26 @@ test('planGeneration exposes prompt quality warnings and watermark reminder', as
     assert.ok(codes.includes('sign_text_risk'))
     assert.ok(codes.includes('watermark_on'))
     assert.equal(codes.includes('style_conflict'), false) // 未设定纪实项目风格时不误报冲突
+  })
+})
+
+test('planGeneration passes scene project type into prompt quality warnings', async () => {
+  await withMock(async () => {
+    const project = createProject({
+      name: '东京风光', type: 'scene',
+      styleKeywords: '电影感、电影级大片、浅景深',
+    })
+    const shot = addShots(project.id, [{
+      title: '东京塔夜景', mode: 'free', style: 'film',
+      prompt: '东京塔远景，电影感大片，电影级光影，浅景深，城市夜景',
+    }]).shots[0]
+    const plan = planGeneration({
+      mode: 'free', prompt: shot.prompt, projectId: project.id, shotId: shot.id, refs: [],
+    })
+    const cliche = plan.warnings.find((w) => w.code === 'ai_cliche')
+    assert.ok(cliche)
+    assert.match(cliche.message, /建筑|街道材质/)
+    assert.equal(cliche.message.includes('皮肤'), false)
   })
 })
 

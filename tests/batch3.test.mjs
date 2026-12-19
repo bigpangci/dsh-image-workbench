@@ -15,7 +15,7 @@ import {
   __setDshHomeForTest, __setRootForTest, clearStorageCache, ensureDirs, outputsRoot, storageInfo, studioRoot, workbenchRoot,
 } from '../lib/paths.js'
 import {
-  createProject, getProjectsLoadWarning, invalidateProjectsCache, listProjects,
+  addShots, createProject, getProjectsLoadWarning, invalidateProjectsCache, listProjects, updateShot,
 } from '../lib/projects.js'
 import { updateStorageSettings } from '../lib/storage.js'
 import { __clearTaskCacheForTest, getTask, saveTask } from '../lib/tasks.js'
@@ -71,6 +71,12 @@ test('backup includes projects and templates, and imports merge them with confli
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: '霓虹项目', brief: '雨夜街道', styleKeywords: '霓虹,胶片' }),
     }).then((r) => r.json())
+    const finalShot = addShots(project.project.id, [{ title: '街角定稿', prompt: '雨夜街角霓虹' }]).shots[0]
+    appendHistory({ id: 'final-backup-hist', status: 'done', prompt: '雨夜街角霓虹', files: ['final-backup.png'] })
+    writeFileSync(path.join(outputsRoot(), 'final-backup.png'), PNG_1X1)
+    updateShot(project.project.id, finalShot.id, {
+      historyId: 'final-backup-hist', candidateHistoryIds: ['final-backup-hist'], finalHistoryId: 'final-backup-hist',
+    })
     const template = await fetch(`${base}/api/image-workbench/templates`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: '霓虹提示词', prompt: '雨夜霓虹街道，电影感' }),
@@ -87,6 +93,10 @@ test('backup includes projects and templates, and imports merge them with confli
     const manifest = JSON.parse(files.get('manifest.json').toString('utf8'))
     assert.equal(manifest.includes.includes('projects'), true)
     assert.equal(manifest.includes.includes('templates'), true)
+    assert.equal(manifest.includes.includes('final-outputs'), true)
+    assert.equal(manifest.includes.includes('final-history'), true)
+    assert.equal(files.has('outputs/final-backup.png'), true)
+    assert.match(files.get('history.jsonl').toString('utf8'), /final-backup-hist/)
     assert.equal(getConfig().providers['ark-seedream'].apiKey || '', '')
 
     const imported = importBackupZip(buf)
@@ -113,6 +123,13 @@ test('retention cleanup prunes old history/tasks while keeping favorites and run
     const oldAbs = path.join(outputsRoot(), oldRel)
     writeFileSync(oldAbs, PNG_1X1)
     appendHistory({ id: 'old-h', status: 'done', prompt: '旧图', files: [oldRel], createdAt: oldIso })
+    const finalRel = 'old-final.png'
+    const finalAbs = path.join(outputsRoot(), finalRel)
+    writeFileSync(finalAbs, PNG_1X1)
+    appendHistory({ id: 'old-final', status: 'done', prompt: '项目定稿图', files: [finalRel], createdAt: oldIso })
+    const project = createProject({ name: '定稿保护项目' })
+    const shot = addShots(project.id, [{ title: '镜头 1', prompt: '定稿图', mode: 'free' }]).shots[0]
+    updateShot(project.id, shot.id, { historyId: 'old-final', finalHistoryId: 'old-final', status: 'done' })
     appendHistory({ id: 'fav-h', status: 'done', prompt: '收藏图', createdAt: oldIso })
     appendHistory({ id: 'run-h', status: 'running', prompt: '运行图', createdAt: oldIso })
     appendHistory({ id: 'new-h', status: 'done', prompt: '新图', createdAt: new Date().toISOString() })
@@ -123,11 +140,14 @@ test('retention cleanup prunes old history/tasks while keeping favorites and run
 
     const result = cleanupMaintenance({ mode: 'expired', historyDays: 30, tasksDays: 30 })
     assert.equal(result.retention.history.pruned, 1)
+    assert.equal(result.retention.history.skippedProtected, 1)
     assert.equal(result.retention.tasks.pruned, 1)
     assert.equal(result.retention.history.freedBytes >= PNG_1X1.length, true)
     assert.equal(result.freedBytes >= PNG_1X1.length, true)
     assert.equal(existsSync(oldAbs), false)
     assert.equal(findHistory('old-h'), null)
+    assert.ok(findHistory('old-final'))
+    assert.equal(existsSync(finalAbs), true)
     assert.ok(findHistory('fav-h'))
     assert.equal(findHistory('run-h').status, 'running')
     assert.ok(findHistory('new-h'))

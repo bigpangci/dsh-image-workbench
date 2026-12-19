@@ -14,7 +14,7 @@ import { tmpRoot, outputsRoot, studioRoot, workbenchRoot } from '../lib/paths.js
 import { MAX_TOTAL_REF_BYTES, estimateDataUrlBytes, resolveRef, resolveRefMeta, saveTempRef } from '../lib/refs.js'
 import { createRole, getRole, roleLibraryText } from '../lib/roles.js'
 import { addRoleRef } from '../lib/roles.js'
-import { addShots, createProject, getProject } from '../lib/projects.js'
+import { addShots, createProject, getProject, updateProject, updateShot } from '../lib/projects.js'
 import { saveEntry } from '../lib/library.js'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk,
@@ -365,6 +365,13 @@ test('project batch generate previews shots, maps project cast refs, rejects inv
       assert.equal(wardrobePreview.refsCount, 2)
       assert.ok(preview.confirmToken)
       assert.equal(preview.budget.known !== undefined, true)
+      const overridePreview = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate/preview`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ shotIds: [shots[0].id], aspect: '16:9', resolution: '2K', sessionId: 'batch-sess' }),
+      }).then((r) => r.json())
+      assert.equal(overridePreview.ok, true)
+      assert.equal(overridePreview.items[0].aspect, '16:9')
+      assert.equal(overridePreview.items[0].resolution, '2K')
 
       const noToken = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/batch-generate`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
@@ -413,6 +420,40 @@ test('project batch generate previews shots, maps project cast refs, rejects inv
       assert.equal(syncedShot.refs[0].type, 'library')
       assert.equal(syncedShot.refs[0].category, 'outfits')
       assert.equal(syncedShot.refs[0].role, 'scene')
+
+      const fixedRef = { type: 'library', category: baseEntry.category, id: baseEntry.id, file: baseEntry.cover, role: 'scene', label: baseEntry.name }
+      updateProject(draftProject.id, { refs: [fixedRef] })
+      const filteredRes = await fetch(`${base}/api/image-workbench/workbench/generate/preview`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          projectId: draftProject.id, shotId: draftShot.id, mode: 'free', prompt: '街角',
+          refs: [fixedRef],
+        }),
+      })
+      assert.equal(filteredRes.status, 200)
+      assert.equal(getProject(draftProject.id).shots[0].refs.length, 0)
+
+      const fixedProject = createProject({ name: '固定参考项目', refs: [fixedRef] })
+      const fixedShot = addShots(fixedProject.id, [{ title: '固定参考镜头', prompt: '街角', mode: 'free' }]).shots[0]
+      const fixedPreview = await fetch(`${base}/api/image-workbench/projects/${encodeURIComponent(fixedProject.id)}/batch-generate/preview`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ shotIds: [fixedShot.id], sessionId: 'batch-sess' }),
+      }).then((r) => r.json())
+      assert.equal(fixedPreview.ok, true)
+      assert.equal(fixedPreview.items[0].ok, true)
+      assert.equal(fixedPreview.items[0].refsCount, 1)
+
+      appendHistory({ id: 'final-protect-hist', status: 'done', prompt: '定稿保护', files: ['final-protect.png'] })
+      writeFileSync(path.join(outputsRoot(), 'final-protect.png'), PNG_1X1)
+      updateShot(draftProject.id, draftShot.id, {
+        historyId: 'final-protect-hist', candidateHistoryIds: ['final-protect-hist'], finalHistoryId: 'final-protect-hist',
+      })
+      const blockedDelete = await fetch(`${base}/api/image-workbench/history/final-protect-hist`, { method: 'DELETE' })
+      assert.equal(blockedDelete.status, 409)
+      const blockedBody = await blockedDelete.json()
+      assert.match(blockedBody.error, /定稿/)
+      assert.match(blockedBody.error, /参考同步/)
+      assert.ok(findHistory('final-protect-hist'))
     })
   } finally {
     await mock.close()

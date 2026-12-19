@@ -9,6 +9,7 @@ export function dataWarningsOf(state) {
   const out = []
   if (state && typeof state.projectsWarning === 'string' && state.projectsWarning.trim()) out.push(state.projectsWarning.trim())
   if (state && typeof state.templatesWarning === 'string' && state.templatesWarning.trim()) out.push(state.templatesWarning.trim())
+  if (state && typeof state.projectTemplatesWarning === 'string' && state.projectTemplatesWarning.trim()) out.push(state.projectTemplatesWarning.trim())
   if (state && typeof state.preferencesWarning === 'string' && state.preferencesWarning.trim()) out.push(state.preferencesWarning.trim())
   return out
 }

@@ -2,18 +2,40 @@
 import { apiDelete, apiGet, apiPost, apiPut, cx, hasFileDrop, isImageFile, readDroppedFiles } from '../shared/api.js'
 import { CATS, CAT_LABELS, LIB_ASSET_TYPES, LIB_PAGE_SIZE, LIB_SORT_OPTIONS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
-import { libraryFilePath, libraryKey, libraryPath } from '../shared/paths.js'
+import { historyImagePath, libraryFilePath, libraryKey, libraryPath } from '../shared/paths.js'
+import { shotReviewScore, shotStageOf } from '../shared/project-model.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { AssetWorkspace } from './AssetWorkspace.js'
 import { AddMaterialModal, AssetEditModal } from './HistoryModals.js'
 
+function sourceText(source) {
+  if (!source || typeof source !== 'object') return ''
+  const parts = []
+  if (source.projectName) parts.push(source.projectName + (source.shotTitle ? ' · ' + source.shotTitle : ''))
+  else if (source.projectId) parts.push('项目 ' + source.projectId)
+  else if (source.shotTitle) parts.push(source.shotTitle)
+  if (source.historyId) parts.push('历史 ' + String(source.historyId).slice(0, 10))
+  return parts.join(' · ')
+}
+
+function splitStyleKeywords(value) {
+  return String(value || '').split(/[、,，;；\/|\n]+/).map(function (s) { return s.trim() }).filter(Boolean).slice(0, 6)
+}
+
+function shortHistoryId(id) {
+  const s = String(id || '')
+  return s.length > 12 ? s.slice(0, 12) : s
+}
+
 function AssetLibraryWorkspace(props) {
   const toast = props.toast
   const onChanged = props.onChanged
   const onAnalyzeReference = props.onAnalyzeReference
   const history = props.history || []
+  const projects = Array.isArray(props.projects) ? props.projects : []
+  const roles = Array.isArray(props.roles) ? props.roles : []
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [tag, setTag] = useState('')
@@ -43,6 +65,13 @@ function AssetLibraryWorkspace(props) {
   const [extractOpen, setExtractOpen] = useState(false)
   const [reextractState, setReextractState] = useState(null)
   const [dragOver, setDragOver] = useState(false)
+  const [activeTab, setActiveTab] = useState('assets')
+  const [workRecords, setWorkRecords] = useState({})
+  const [selectedSeriesId, setSelectedSeriesId] = useState('')
+  const [selectedWorkKey, setSelectedWorkKey] = useState('')
+  const [workQuery, setWorkQuery] = useState('')
+  const [workRoleFilter, setWorkRoleFilter] = useState('')
+  const [workBusy, setWorkBusy] = useState('')
   const querySeq = useRef(0)
   const detailSeq = useRef(0)
   const dragDepth = useRef(0)
@@ -459,9 +488,461 @@ function AssetLibraryWorkspace(props) {
     })
   }
 
+  const seriesList = useMemo(function () {
+    return projects.filter(function (project) { return project && project.id }).map(function (project) {
+      const shots = Array.isArray(project.shots) ? project.shots : []
+      const works = []
+      shots.forEach(function (shot, index) {
+        if (!shot || !shot.finalHistoryId) return
+        if (shotStageOf(shot).key !== 'final') return
+        works.push({
+          key: String(project.id) + ':' + String(shot.id || index) + ':' + String(shot.finalHistoryId),
+          project: project,
+          shot: shot,
+          shotIndex: index,
+          historyId: shot.finalHistoryId,
+        })
+      })
+      return { project: project, shots: shots, works: works, finalizedCount: works.length, totalShots: shots.length }
+    })
+  }, [projects])
+
+  const workIdsKey = useMemo(function () {
+    const ids = []
+    seriesList.forEach(function (series) {
+      series.works.forEach(function (entry) { if (ids.indexOf(entry.historyId) < 0) ids.push(entry.historyId) })
+    })
+    return ids.sort().join(',')
+  }, [seriesList])
+
+  useEffect(function () {
+    let alive = true
+    if (!workIdsKey) { setWorkRecords({}); return function () { alive = false } }
+    if (activeTab !== 'works') return function () { alive = false }
+    apiGet('/history?ids=' + encodeURIComponent(workIdsKey)).then(function (r) {
+      if (!alive) return
+      const map = {}
+      ;(r && Array.isArray(r.items) ? r.items : []).forEach(function (rec) { if (rec && rec.id) map[rec.id] = rec })
+      setWorkRecords(map)
+    }).catch(function () { /* 作品历史读取失败不阻塞素材库 */ })
+    return function () { alive = false }
+  }, [workIdsKey, activeTab])
+
+  function projectRoleNames(project) {
+    const ids = project && Array.isArray(project.characterIds) ? project.characterIds : []
+    return ids.map(function (id) {
+      const role = roles.find(function (r) { return r && r.id === id })
+      return role ? (role.name || '') : ''
+    }).filter(Boolean)
+  }
+
+  const workRoleOptions = useMemo(function () {
+    const seen = {}
+    const out = []
+    projects.forEach(function (project) {
+      const ids = project && Array.isArray(project.characterIds) ? project.characterIds : []
+      ids.forEach(function (id) {
+        if (!id || seen[id]) return
+        seen[id] = true
+        const role = roles.find(function (r) { return r && r.id === id })
+        if (role) out.push(role)
+      })
+    })
+    return out
+  }, [projects, roles])
+
+  const workQueryText = workQuery.trim().toLowerCase()
+  function matchesWorkRole(project) {
+    if (!workRoleFilter) return true
+    return !!(project && Array.isArray(project.characterIds) && project.characterIds.indexOf(workRoleFilter) >= 0)
+  }
+  function workHay(entry) {
+    return [
+      entry.project && entry.project.name,
+      entry.project && entry.project.styleKeywords,
+      entry.shot && entry.shot.title,
+      entry.shot && entry.shot.prompt,
+      entry.shot && entry.shot.description,
+      entry.historyId,
+    ].join(' ').toLowerCase()
+  }
+  function matchesWorkQuery(entry) {
+    return !workQueryText || workHay(entry).indexOf(workQueryText) >= 0
+  }
+  const filteredSeriesList = seriesList.filter(function (series) {
+    if (!matchesWorkRole(series.project)) return false
+    if (!workQueryText) return true
+    const projectHay = [series.project.name, series.project.styleKeywords].concat(projectRoleNames(series.project)).join(' ').toLowerCase()
+    if (projectHay.indexOf(workQueryText) >= 0) return true
+    return series.works.some(matchesWorkQuery)
+  })
+  const favoriteWorks = []
+  seriesList.forEach(function (series) {
+    series.works.forEach(function (entry) {
+      const rec = workRecords[entry.historyId]
+      if (rec && rec.favorite === true) favoriteWorks.push(entry)
+    })
+  })
+  const filteredFavoriteWorks = favoriteWorks.filter(function (entry) {
+    return matchesWorkRole(entry.project) && matchesWorkQuery(entry)
+  })
+  const activeSeries = selectedSeriesId && selectedSeriesId !== '__favorites__'
+    ? seriesList.find(function (series) { return series.project.id === selectedSeriesId }) || null
+    : null
+  const currentWorks = selectedSeriesId === '__favorites__'
+    ? filteredFavoriteWorks
+    : (activeSeries ? activeSeries.works.filter(matchesWorkQuery) : [])
+  const selectedWork = currentWorks.find(function (entry) { return entry.key === selectedWorkKey }) || currentWorks[0] || null
+  const totalWorksCount = seriesList.reduce(function (n, series) { return n + series.finalizedCount }, 0)
+
+  async function toggleWorkFavorite(entry) {
+    if (!entry || workBusy) return
+    const rec = workRecords[entry.historyId]
+    if (!rec) { if (toast) toast('历史记录尚未加载，请稍后再试', 'info'); return }
+    const busyKey = 'fav:' + entry.historyId
+    setWorkBusy(busyKey)
+    try {
+      const r = await apiPost('/history/' + encodeURIComponent(entry.historyId) + '/favorite', { favorite: !(rec.favorite === true) })
+      const updated = r && r.record ? r.record : Object.assign({}, rec, { favorite: !(rec.favorite === true) })
+      setWorkRecords(function (prev) {
+        return Object.assign({}, prev, { [entry.historyId]: Object.assign({}, prev[entry.historyId] || rec, updated) })
+      })
+      if (toast) toast(updated.favorite ? '已收藏作品' : '已取消收藏', 'success')
+    } catch (e) {
+      if (toast) toast('收藏失败：' + String((e && e.message) || e), 'error')
+    } finally { setWorkBusy('') }
+  }
+
+  async function unfinalizeWork(entry) {
+    if (!entry || workBusy) return
+    const busyKey = 'unfinal:' + entry.shot.id
+    setWorkBusy(busyKey)
+    try {
+      await apiPut('/projects/' + encodeURIComponent(entry.project.id) + '/shots/' + encodeURIComponent(entry.shot.id), { finalHistoryId: '' })
+      if (props.onRefreshProjects) await props.onRefreshProjects()
+      if (toast) toast('已取消定稿，镜头回到分镜制作 / 待审片', 'info')
+    } catch (e) {
+      if (toast) toast('取消定稿失败：' + String((e && e.message) || e), 'error')
+    } finally { setWorkBusy('') }
+  }
+
+  function openWorkGallery(entry) {
+    if (!entry || !entry.historyId) return
+    const list = currentWorks.length ? currentWorks : [entry]
+    const found = list.findIndex(function (item) { return item.key === entry.key })
+    const items = list.map(function (item) {
+      const no = String(item.shotIndex + 1).padStart(2, '0')
+      return {
+        path: historyImagePath(item.historyId, 0),
+        caption: [no, item.shot.title || '未命名镜头', item.project.name || ''].filter(Boolean).join(' · '),
+      }
+    })
+    const index = found >= 0 ? found : 0
+    if (props.onOpenGallery) props.onOpenGallery(items, index)
+    else if (props.onOpenImage && items[index]) props.onOpenImage(items[index].path, items[index].caption)
+  }
+
+  function relationNode(key, title, sub, variant, tooltip) {
+    return h('div', { key: key, className: cx('iwb-work-relation-node', variant && 'is-' + variant), title: tooltip || title }, [
+      h('div', { key: 't', className: 'iwb-work-relation-node-title' }, title),
+      h('div', { key: 's', className: 'iwb-work-relation-node-sub' }, sub),
+    ])
+  }
+
+  function relationPanel(entry) {
+    if (!entry) return null
+    const rec = workRecords[entry.historyId] || null
+    const score = shotReviewScore(rec)
+    const no = String(entry.shotIndex + 1).padStart(2, '0')
+    const title = entry.shot.title || '未命名镜头'
+    const roleNames = projectRoleNames(entry.project)
+    const refs = rec && Array.isArray(rec.requestRefs) ? rec.requestRefs : (rec && Array.isArray(rec.refs) ? rec.refs : [])
+    const refText = refs.length ? '参考 ' + refs.length + ' 张' : (roleNames.length ? '角色：' + roleNames.join('、') : '无参考记录')
+    const favBusy = workBusy === 'fav:' + entry.historyId
+    const unfinalBusy = workBusy === 'unfinal:' + entry.shot.id
+    const hid = entry.historyId
+    return h('section', { key: 'relation', className: 'iwb-works-card iwb-work-relation' }, [
+      h('div', { key: 'head', className: 'iwb-work-relation-head' }, [
+        h('div', { key: 't', className: 'iwb-work-relation-title-wrap' }, [
+          h('div', { key: 'a', className: 'iwb-work-relation-title' }, '作品关系'),
+          h('div', { key: 'b', className: 'iwb-work-relation-sub' }, [no, title, score !== null ? '评图 ' + score : ''].filter(Boolean).join(' · ')),
+        ]),
+        h('div', { key: 'acts', className: 'iwb-work-relation-actions' }, [
+          h('button', {
+            key: 'preview', type: 'button', className: 'iwb-btn small', disabled: (!props.onOpenGallery && !props.onOpenImage) || !hid,
+            onClick: function () { openWorkGallery(entry) },
+          }, '预览'),
+          h('button', {
+            key: 'download', type: 'button', className: 'iwb-btn small', disabled: !rec || !props.onDownloadHistory,
+            onClick: function () { if (props.onDownloadHistory && rec) props.onDownloadHistory(rec) },
+          }, '下载'),
+          h('button', {
+            key: 'fav', type: 'button', className: 'iwb-btn small', disabled: !rec || !!favBusy,
+            onClick: function () { toggleWorkFavorite(entry) },
+          }, rec && rec.favorite ? '取消收藏' : '收藏'),
+          h('button', {
+            key: 'asset', type: 'button', className: 'iwb-btn small', disabled: !rec || !props.onSaveAsset,
+            title: '保存为可复用素材（会记录来源）',
+            onClick: function () { if (props.onSaveAsset) props.onSaveAsset(rec) },
+          }, '存为素材'),
+          h('button', {
+            key: 'unfinal', type: 'button', className: 'iwb-btn small danger', disabled: !!unfinalBusy || !hid,
+            onClick: function () { unfinalizeWork(entry) },
+          }, unfinalBusy ? '处理中…' : '取消定稿'),
+        ]),
+      ]),
+      h('div', { key: 'chain', className: 'iwb-work-relation-chain' }, [
+        relationNode('src', '参考素材 / 角色', refText),
+        h('span', { key: 'a1', className: 'iwb-work-relation-arrow' }, '→'),
+        relationNode('result', '生成结果 ' + shortHistoryId(hid), rec && rec.model ? rec.model : '历史记录', null, hid),
+        h('span', { key: 'a2', className: 'iwb-work-relation-arrow' }, '→'),
+        relationNode('shot', '镜头 ' + no + ' 定稿', 'finalHistoryId = ' + shortHistoryId(hid), 'accent', hid),
+        h('span', { key: 'a3', className: 'iwb-work-relation-arrow' }, '→'),
+        relationNode('work', '系列作品', (entry.project.name || '未命名项目') + ' / ' + no, 'success'),
+        h('span', { key: 'a4', className: 'iwb-work-relation-arrow' }, '→'),
+        relationNode('asset', '存为素材', '可复用副本 + 来源'),
+      ]),
+      h('div', { key: 'note', className: 'iwb-work-relation-note' }, '取消定稿只移除作品引用，不删除历史图片；存为素材会复制一份并记录来源'),
+    ])
+  }
+
+  function workCard(entry, opts, selected) {
+    const rec = workRecords[entry.historyId] || null
+    const score = shotReviewScore(rec)
+    const title = entry.shot.title || '未命名镜头'
+    const no = String(entry.shotIndex + 1).padStart(2, '0')
+    const meta = [
+      score !== null ? '评图 ' + score : '未评图',
+      entry.shot.updatedAt ? formatTime(entry.shot.updatedAt) + ' 定稿' : '',
+    ].filter(Boolean).join(' · ')
+    function select() { setSelectedWorkKey(entry.key) }
+    return h('article', {
+      key: entry.key, tabIndex: 0,
+      className: cx('iwb-work-card', selected && 'active'),
+      onClick: select,
+      onKeyDown: function (ev) {
+        if (ev.target !== ev.currentTarget) return
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select() }
+      },
+    }, [
+      h('button', {
+        key: 'thumb', type: 'button', className: 'iwb-work-thumb', title: '预览大图', 'aria-label': '预览 ' + title,
+        onClick: function (ev) { ev.stopPropagation(); select(); openWorkGallery(entry) },
+      }, [
+        h(Img, { key: 'im', path: historyImagePath(entry.historyId, 0), alt: title }),
+        h('span', { key: 'badge', className: 'iwb-work-final-badge' }, '已定稿'),
+        h('span', { key: 'hint', className: 'iwb-work-thumb-hint' }, '点击预览'),
+      ]),
+      h('div', { key: 'title', className: 'iwb-work-title', title: title }, [
+        h('span', { key: 'no', className: 'iwb-work-index' }, no),
+        h('span', { key: 't', className: 'iwb-work-title-text' }, title),
+      ]),
+      h('div', { key: 'meta', className: 'iwb-work-meta' }, meta),
+      h('div', { key: 'badges', className: 'iwb-work-badges' }, [
+        opts && opts.seriesName ? h('span', { key: 'series', className: 'iwb-pill' }, opts.seriesName) : null,
+        h('span', { key: 'shot', className: 'iwb-pill' }, '镜头 ' + no),
+      ].filter(Boolean)),
+    ])
+  }
+
+  function seriesOverviewCard(series) {
+    const first = series.works[0]
+    const roleNames = projectRoleNames(series.project)
+    const chips = splitStyleKeywords(series.project.styleKeywords).slice(0, 2).concat(roleNames.slice(0, 1).map(function (n) { return '角色：' + n }))
+    function select() { setSelectedSeriesId(series.project.id); setSelectedWorkKey('') }
+    return h('div', {
+      key: series.project.id, role: 'button', tabIndex: 0, className: 'iwb-works-series-card',
+      onClick: select,
+      onKeyDown: function (ev) {
+        if (ev.target !== ev.currentTarget) return
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select() }
+      },
+    }, [
+      h('div', { key: 'cover', className: 'iwb-works-series-cover' }, first
+        ? h(Img, { key: 'im', path: historyImagePath(first.historyId, 0), alt: series.project.name || '系列封面' })
+        : h(Icon, { key: 'ph', name: 'image', size: 22 })),
+      h('div', { key: 'title', className: 'iwb-works-series-card-title', title: series.project.name || '' }, series.project.name || '未命名项目'),
+      h('div', { key: 'meta', className: 'iwb-works-series-card-meta' }, '已定稿 ' + series.finalizedCount + ' / 镜头 ' + series.totalShots),
+      h('div', { key: 'chips', className: 'iwb-works-chips' }, chips.map(function (label, i) {
+        return h('span', { key: 'c' + i, className: 'iwb-pill' }, label)
+      })),
+    ])
+  }
+
+  function seriesHeadNode(series) {
+    const roleNames = projectRoleNames(series.project)
+    const chips = splitStyleKeywords(series.project.styleKeywords).concat(roleNames.map(function (n) { return '角色：' + n }))
+    return h('section', { key: 'series-head', className: 'iwb-works-card iwb-works-series-head' }, [
+      h('div', { key: 'main', className: 'iwb-works-series-main' }, [
+        h('div', { key: 'title', className: 'iwb-works-series-title' }, series.project.name || '未命名项目'),
+        h('div', { key: 'chips', className: 'iwb-works-chips' }, chips.map(function (label, i) {
+          return h('span', { key: 'c' + i, className: 'iwb-pill' }, label)
+        })),
+      ]),
+      h('div', { key: 'side', className: 'iwb-works-series-side' }, [
+        h('div', { key: 'prog', className: 'iwb-works-progress' }, '已定稿 ' + series.finalizedCount + ' / 镜头 ' + series.totalShots),
+        h('button', {
+          key: 'open', type: 'button', className: 'iwb-btn small', disabled: !props.onOpenProject,
+          onClick: function () { if (props.onOpenProject) props.onOpenProject(series.project) },
+        }, '打开项目'),
+      ]),
+    ])
+  }
+
+  const worksMainChildren = []
+  if (selectedSeriesId === '__favorites__') {
+    worksMainChildren.push(h('section', { key: 'fav-head', className: 'iwb-works-card iwb-works-series-head' }, [
+      h('div', { key: 'main', className: 'iwb-works-series-main' }, [
+        h('div', { key: 'title', className: 'iwb-works-series-title' }, '收藏作品'),
+        h('div', { key: 'sub', className: 'iwb-works-series-sub' }, '来自各项目系列的已收藏定稿'),
+      ]),
+      h('div', { key: 'prog', className: 'iwb-works-progress' }, filteredFavoriteWorks.length + ' 张'),
+    ]))
+    if (filteredFavoriteWorks.length) {
+      worksMainChildren.push(h('div', { key: 'grid', className: 'iwb-works-grid' }, filteredFavoriteWorks.map(function (entry) {
+        return workCard(entry, { seriesName: entry.project.name || '未命名项目' }, selectedWork && selectedWork.key === entry.key)
+      })))
+      if (selectedWork) worksMainChildren.push(relationPanel(selectedWork))
+    } else {
+      worksMainChildren.push(h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '26px 12px' } }, [
+        h(Icon, { key: 'i', name: 'star', size: 26 }),
+        h('div', { key: 'a' }, '还没有收藏作品'),
+        h('div', { key: 'b', className: 'iwb-empty-sub' }, '在作品关系面板点击「收藏」，即可把喜欢的定稿集中到这里。'),
+      ]))
+    }
+  } else if (activeSeries) {
+    worksMainChildren.push(seriesHeadNode(activeSeries))
+    if (currentWorks.length) {
+      worksMainChildren.push(h('div', { key: 'grid', className: 'iwb-works-grid' }, currentWorks.map(function (entry) {
+        return workCard(entry, null, selectedWork && selectedWork.key === entry.key)
+      })))
+      if (selectedWork) worksMainChildren.push(relationPanel(selectedWork))
+    } else {
+      worksMainChildren.push(h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '26px 12px' } }, [
+        h(Icon, { key: 'i', name: 'image', size: 26 }),
+        h('div', { key: 'a' }, activeSeries.finalizedCount ? '当前筛选条件下没有作品' : '该系列还没有定稿作品'),
+        h('div', { key: 'b', className: 'iwb-empty-sub' }, activeSeries.finalizedCount ? '清空搜索或角色筛选后查看全部定稿。' : '打开项目工作区，把候选结果设为定稿后会出现在这里。'),
+        activeSeries.finalizedCount ? null : h('button', {
+          key: 'open', type: 'button', className: 'iwb-btn small primary',
+          disabled: !props.onOpenProject,
+          onClick: function () { if (props.onOpenProject) props.onOpenProject(activeSeries.project) },
+        }, '打开项目'),
+      ]))
+    }
+  } else {
+    worksMainChildren.push(h('section', { key: 'all-head', className: 'iwb-works-card iwb-works-series-head' }, [
+      h('div', { key: 'main', className: 'iwb-works-series-main' }, [
+        h('div', { key: 'title', className: 'iwb-works-series-title' }, '全部系列'),
+        h('div', { key: 'sub', className: 'iwb-works-series-sub' }, '定稿作品按项目系列与镜头顺序归档'),
+      ]),
+      h('div', { key: 'prog', className: 'iwb-works-progress' }, filteredSeriesList.length + ' 个系列 · ' + totalWorksCount + ' 张定稿'),
+    ]))
+    if (filteredSeriesList.length) {
+      worksMainChildren.push(h('div', { key: 'series-grid', className: 'iwb-works-series-grid' }, filteredSeriesList.map(seriesOverviewCard)))
+    } else {
+      worksMainChildren.push(h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '26px 12px' } }, [
+        h(Icon, { key: 'i', name: 'layers', size: 26 }),
+        h('div', { key: 'a' }, projects.length ? '没有匹配的系列' : '还没有项目系列'),
+        h('div', { key: 'b', className: 'iwb-empty-sub' }, projects.length ? '清空搜索或角色筛选后重试。' : '在项目工作区创建项目并把候选设为定稿后，系列作品会显示在这里。'),
+      ]))
+    }
+  }
+
+  const worksView = h('div', { key: 'works', className: 'iwb-works-layout' }, [
+    h('aside', { key: 'side', className: 'iwb-side iwb-works-side' }, [
+      h('div', { key: 'head', className: 'iwb-side-head' }, [
+        h('div', { key: 't' }, [
+          h('div', { key: 'a', className: 'iwb-side-title' }, '作品'),
+          h('div', { key: 'b', className: 'iwb-side-sub' }, '按项目系列归档'),
+        ]),
+      ]),
+      h('div', { key: 'list', className: 'iwb-works-side-list' }, [
+        h('button', {
+          key: 'all', type: 'button', className: cx('iwb-works-nav-item', !selectedSeriesId && 'active'),
+          onClick: function () { setSelectedSeriesId(''); setSelectedWorkKey('') },
+        }, [
+          h('span', { key: 'main', className: 'iwb-works-nav-main' }, [
+            h('span', { key: 'n', className: 'iwb-works-nav-name' }, '全部系列'),
+            h('span', { key: 'm', className: 'iwb-works-nav-meta' }, totalWorksCount + ' 张定稿'),
+          ]),
+          h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(filteredSeriesList.length)),
+        ]),
+      ].concat(filteredSeriesList.map(function (series) {
+        return h('button', {
+          key: series.project.id, type: 'button',
+          className: cx('iwb-works-nav-item', selectedSeriesId === series.project.id && 'active'),
+          onClick: function () { setSelectedSeriesId(series.project.id); setSelectedWorkKey('') },
+        }, [
+          h('span', { key: 'main', className: 'iwb-works-nav-main' }, [
+            h('span', { key: 'n', className: 'iwb-works-nav-name', title: series.project.name || '' }, series.project.name || '未命名项目'),
+            h('span', { key: 'm', className: 'iwb-works-nav-meta' }, '已定稿 ' + series.finalizedCount + ' / 镜头 ' + series.totalShots),
+          ]),
+          h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(series.finalizedCount)),
+        ])
+      })).concat([
+        h('button', {
+          key: 'fav', type: 'button', className: cx('iwb-works-nav-item', selectedSeriesId === '__favorites__' && 'active'),
+          onClick: function () { setSelectedSeriesId('__favorites__'); setSelectedWorkKey('') },
+        }, [
+          h('span', { key: 'main', className: 'iwb-works-nav-main' }, [
+            h('span', { key: 'n', className: 'iwb-works-nav-name' }, '收藏'),
+            h('span', { key: 'm', className: 'iwb-works-nav-meta' }, '已收藏的定稿'),
+          ]),
+          h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(favoriteWorks.length)),
+        ]),
+        workRoleOptions.length ? h('div', { key: 'roles', className: 'iwb-works-side-roles' }, [
+          h('div', { key: 't', className: 'iwb-works-side-roles-title' }, '关联角色'),
+          h('div', { key: 'chips', className: 'iwb-works-side-roles-list' }, workRoleOptions.map(function (role) {
+            const active = workRoleFilter === role.id
+            return h('button', {
+              key: role.id, type: 'button', className: cx('iwb-chip', active && 'active'),
+              onClick: function () {
+                setWorkRoleFilter(active ? '' : role.id)
+                setSelectedSeriesId('')
+                setSelectedWorkKey('')
+              },
+            }, role.name || '未命名角色')
+          })),
+        ]) : null,
+      ])),
+    ]),
+    h('main', { key: 'main', className: 'iwb-canvas iwb-works-main' },
+      h('div', { key: 'scroll', className: 'iwb-works-scroll' }, worksMainChildren)),
+  ])
+
+  const modeBar = h('div', { key: 'modebar', className: 'iwb-asset-modebar' }, [
+    h('div', { key: 'tabs', className: 'iwb-asset-mode-tabs' }, [
+      h('button', {
+        key: 'assets', type: 'button', className: cx('iwb-asset-mode-btn', activeTab === 'assets' && 'active'),
+        onClick: function () { setActiveTab('assets') },
+      }, '素材库'),
+      h('button', {
+        key: 'works', type: 'button', className: cx('iwb-asset-mode-btn', activeTab === 'works' && 'active'),
+        onClick: function () { setActiveTab('works') },
+      }, '作品' + (totalWorksCount ? ' (' + totalWorksCount + ')' : '')),
+    ]),
+    activeTab === 'works' ? h(SearchInput, {
+      key: 'search', className: 'iwb-works-search', value: workQuery, placeholder: '搜索系列 / 作品…',
+      onChange: function (e) { setWorkQuery(e.target.value) },
+      onClear: function () { setWorkQuery('') },
+    }) : null,
+  ])
+
   const totalAll = CATS.reduce(function (n, c) { return n + (Number(counts[c]) || 0) }, 0)
   const detailImages = (detail && detail.images) || []
   const activeDetailFile = detail ? (detailFile || detail.cover || (detailImages[0] && detailImages[0].file) || '') : ''
+
+  function openDetailGallery(entry, file) {
+    if (!entry) return
+    const imgs = Array.isArray(entry.images) ? entry.images : []
+    const items = (imgs.length ? imgs : [{ file: file || entry.cover || '' }]).map(function (img) {
+      return { path: libraryFilePath(entry, img.file), caption: entry.name || '素材预览' }
+    })
+    const target = libraryFilePath(entry, file || entry.cover || (imgs[0] && imgs[0].file) || '')
+    const idx = Math.max(0, items.findIndex(function (it) { return it.path === target }))
+    if (props.onOpenGallery) props.onOpenGallery(items, idx)
+    else if (props.onOpenImage) props.onOpenImage(target, entry.name)
+  }
 
   const detailPanel = detailLoading && !detail
     ? h('div', { className: 'iwb-empty', style: { margin: 'auto' } }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取素材详情…'])
@@ -485,7 +966,7 @@ function AssetLibraryWorkspace(props) {
         h('div', { key: 'body', className: 'iwb-lib-detail-body' }, [
           h('button', {
             key: 'mainimg', type: 'button', className: 'iwb-lib-detail-img', title: '点击放大查看',
-            onClick: function () { if (props.onOpenImage && activeDetailFile) props.onOpenImage(libraryFilePath(detail, activeDetailFile), detail.name) },
+            onClick: function () { if (activeDetailFile) openDetailGallery(detail, activeDetailFile) },
           }, h(Img, { key: 'im', path: libraryFilePath(detail, activeDetailFile), alt: detail.name })),
           detailImages.length > 1 ? h('div', { key: 'thumbs', className: 'iwb-lib-gallery' }, detailImages.map(function (img) {
             const active = img.file === activeDetailFile
@@ -498,6 +979,7 @@ function AssetLibraryWorkspace(props) {
               h('span', { key: 'upd' }, '更新 ' + (formatTime(detail.updatedAt) || '—')),
             ]),
             detail.lastUsedAt ? h('div', { key: 'used', className: 'iwb-lib-meta-row' }, '最近使用 ' + formatTime(detail.lastUsedAt)) : null,
+            detail.source ? h('div', { key: 'source', className: 'iwb-lib-source' }, '来源：' + sourceText(detail.source)) : null,
             h('div', { key: 'tags', className: 'iwb-lib-detail-tags' }, detail.tags && detail.tags.length
               ? detail.tags.map(function (t) { return h('span', { key: t, className: 'iwb-chip' }, t) })
               : [h('span', { key: 'none', className: 'iwb-empty-sub' }, '暂无标签')]),
@@ -542,7 +1024,8 @@ function AssetLibraryWorkspace(props) {
         ]),
       ])
 
-  return h('div', {
+  const assetView = h('div', {
+    key: 'assets',
     className: 'iwb-library-layout',
     onDragEnter: onDragEnter,
     onDragOver: onDragOver,
@@ -655,6 +1138,7 @@ function AssetLibraryWorkspace(props) {
                       h('span', { key: 'cat', className: 'iwb-pill' }, catLabel),
                       typeLabel ? h('span', { key: 'type', className: 'iwb-pill' }, typeLabel) : null,
                     ].concat((item.tags || []).slice(0, 2).map(function (t, i) { return h('span', { key: 't' + i, className: 'iwb-lib-card-tag' }, t) }))),
+                    item.source ? h('div', { key: 'source', className: 'iwb-lib-card-source', title: sourceText(item.source) }, '来源：' + sourceText(item.source)) : null,
                   ]),
                 ])
               })),
@@ -693,6 +1177,10 @@ function AssetLibraryWorkspace(props) {
           onRoleCreated: props.onRoleCreated,
         })),
       ])) : null,
+  ])
+  return h('div', { key: 'asset-page', className: 'iwb-asset-page' }, [
+    modeBar,
+    activeTab === 'works' ? worksView : assetView,
   ])
 }
 

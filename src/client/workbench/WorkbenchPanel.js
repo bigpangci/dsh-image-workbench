@@ -159,6 +159,26 @@ function WorkbenchPanel(props) {
   const toastTimer = useRef(null)
   const lightboxRef = useRef(null)
   useDialogA11y(!!lightbox, function () { setLightbox(null) }, lightboxRef)
+  useEffect(function () {
+    if (!lightbox) return undefined
+    const items = Array.isArray(lightbox.items) ? lightbox.items : []
+    if (items.length < 2) return undefined
+    function onKey(ev) {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+      ev.preventDefault()
+      const delta = ev.key === 'ArrowRight' ? 1 : -1
+      setLightbox(function (prev) {
+        if (!prev || !Array.isArray(prev.items) || prev.items.length < 2) return prev
+        const count = prev.items.length
+        const cur = Math.max(0, Math.min(count - 1, Number(prev.index) || 0))
+        const nextIdx = (cur + delta + count) % count
+        const item = prev.items[nextIdx] || {}
+        return Object.assign({}, prev, { index: nextIdx, path: item.path || '', caption: item.caption || '' })
+      })
+    }
+    window.addEventListener('keydown', onKey)
+    return function () { window.removeEventListener('keydown', onKey) }
+  }, [lightbox])
 
   const showToast = useCallback(function (message, kind) {
     setToast({ message: String(message || ''), kind: kind || 'info' })
@@ -923,6 +943,11 @@ function WorkbenchPanel(props) {
   const stableBatchReview = useStableCallback(function (records, force) { return runBatchReview(records, force) })
   const stableCloseBatchReview = useStableCallback(function () { setReviewBatchState(null) })
   const stableSelectProject = useStableCallback(function (id) { selectProject(id) })
+  const stableOpenWorkProject = useStableCallback(function (project) {
+    if (!project || !project.id) return
+    selectProject(project.id)
+    setWorkspace('project')
+  })
   const stableOpenProjectModal = useStableCallback(function () { setShowProjectModal(true) })
   const stableApplyProjectShot = useStableCallback(function (project, shot) { applyProjectShot(project, shot) })
   const stableAssistPrompt = useStableCallback(function (iteration, goal) {
@@ -957,6 +982,13 @@ function WorkbenchPanel(props) {
   })
   const stableOnShelfError = useStableCallback(function (message) { showToast(message, 'error') })
   const stableOnOpenImage = useStableCallback(function (path, caption, ref) { setLightbox({ path: path, caption: caption, ref: ref || null }) })
+  const stableOpenGallery = useStableCallback(function (items, index, ref) {
+    if (!Array.isArray(items) || !items.length) return
+    const list = items.map(function (it) { return { path: (it && it.path) || '', caption: (it && it.caption) || '' } })
+    const idx = Math.max(0, Math.min(list.length - 1, Number(index) || 0))
+    const item = list[idx] || {}
+    setLightbox({ path: item.path || '', caption: item.caption || '', ref: ref || null, items: list, index: idx })
+  })
   const stableCloseConfig = useStableCallback(function () { setShowConfig(false) })
   const stableOnRoleCreated = useStableCallback(function () { refreshRoles() })
   const stableOnRoleMutation = useStableCallback(applyRoleMutation)
@@ -988,7 +1020,8 @@ function WorkbenchPanel(props) {
   const simpleMode = mode !== 'free'
   const shelfVisible = !simpleMode || (modeDef.slots || []).some(function (s) { return s !== 'base' && s !== 'extra' && s !== 'character' })
 
-  return h('div', { className: 'iwb-root' }, [
+  return h('div', { className: 'iwb-root iwb-main-root' }, [
+    h('div', { key: 'shell', className: 'iwb-root-shell' }, [
     renderWorkbenchTopbar({ activeTasks, budgetInfo, hasKey, loadAll, onOpenBudget: stableOpenBudget, onOpenSearch: stableOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
     dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     draftChange ? h('div', { key: 'agent-draft-banner', className: 'iwb-agent-draft-banner' }, [
@@ -1005,6 +1038,8 @@ function WorkbenchPanel(props) {
       key: 'project-workspace',
       projects: projects,
       roles: roles,
+      aspects: aspects,
+      resolutions: resolutions,
       activeId: projectId,
       onSelectProject: stableSelectProject,
       onProjectsChanged: handleProjectsChanged,
@@ -1012,7 +1047,9 @@ function WorkbenchPanel(props) {
       onApplyShot: stableApplyProjectShot,
       onRefreshProjects: refreshProjects,
       onOpenImage: stableOnOpenImage,
+      onOpenGallery: stableOpenGallery,
       onDownloadHistory: stableDownloadHistory,
+      onSaveAsset: stableOpenSaveAsset,
       onApplyReviewPrompt: applyReviewPrompt,
       onRetryReviewSuggestion: stableRetrySuggestion,
       assistAvailable: !!(options.promptAssist && options.promptAssist.available),
@@ -1027,11 +1064,18 @@ function WorkbenchPanel(props) {
       h(AssetLibraryWorkspace, {
         key: 'library',
         history: history,
+        projects: projects,
+        roles: roles,
         toast: showToast,
         onChanged: stableRefreshAssetLists,
+        onRefreshProjects: refreshProjects,
+        onOpenProject: stableOpenWorkProject,
+        onSaveAsset: stableOpenSaveAsset,
+        onDownloadHistory: stableDownloadHistory,
         onUseEntry: stableUseLibraryEntry,
         onRoleCreated: stableOnRoleCreated,
         onOpenImage: stableOnOpenImage,
+        onOpenGallery: stableOpenGallery,
         onAnalyzeReference: stableAnalyzeReference,
       }),
     ]) : h(React.Fragment, { key: 'role-workspace' }, [
@@ -1053,6 +1097,7 @@ function WorkbenchPanel(props) {
         onAnalyzeReference: stableAnalyzeReference,
         toast: showToast,
       }),
+    ]),
     ]),
     ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist: options.promptAssist || null, promptViewRecord, refAnalyzeState, refBatchState, setRefBatchState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, sessionId: activeSessionId, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableAnalyzeReference, stableAnalyzeRefs, stableRetrySuggestion, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast }),
     draftDiffOpen && draftChange ? h(DraftDiffModal, {

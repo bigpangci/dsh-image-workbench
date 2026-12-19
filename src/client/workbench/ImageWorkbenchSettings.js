@@ -6,6 +6,7 @@ import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
 import { BudgetSettingsCard } from '../modals/BudgetModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
+import { OrganizeAdminCard } from './OrganizeAdminCard.js'
 import { useWorkbenchSettings } from './useWorkbenchSettings.js'
 
 function ImageWorkbenchSettings() {
@@ -125,6 +126,71 @@ function ImageWorkbenchSettings() {
         ]),
       ]),
     ]),
+    h('section', { key: 'organize', className: 'iwb-settings-card' }, [
+      h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
+        h('div', { key: 't', className: 'iwb-settings-card-title' }, [h(Icon, { key: 'i', name: 'layers', size: 15 }), '自动整理与归档']),
+        h('span', { key: 's', className: 'iwb-settings-card-sub' }, draft && draft.autoOrganizeAfterGenerate ? '已开启' : '默认关闭'),
+      ]),
+      h('div', { key: 'body', className: 'iwb-settings-card-body' }, [
+        draft ? h('label', { key: 'master', className: 'iwb-settings-check' }, [
+          h('input', { type: 'checkbox', checked: !!draft.autoOrganizeAfterGenerate, onChange: function (e) { updateDraft({ autoOrganizeAfterGenerate: e.target.checked }) } }),
+          '生成完成后自动整理结果（不删除原图、不额外调用模型；默认关闭）',
+        ]) : null,
+        draft && draft.autoOrganizeAfterGenerate ? h('div', { key: 'sub', className: 'iwb-settings-grid2' }, [
+          h('label', { key: 'tag', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: draft.autoOrganizeTag !== false, onChange: function (e) { updateDraft({ autoOrganizeTag: e.target.checked }) } }),
+            '自动标签与分类建议',
+          ]),
+          h('label', { key: 'dup', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: draft.autoOrganizeDuplicate !== false, onChange: function (e) { updateDraft({ autoOrganizeDuplicate: e.target.checked }) } }),
+            '重复 / 同参数检测（只标记）',
+          ]),
+          h('label', { key: 'thumb', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: draft.autoOrganizeThumbnail !== false, onChange: function (e) { updateDraft({ autoOrganizeThumbnail: e.target.checked }) } }),
+            '生成缩略图 / 近似图索引',
+          ]),
+          h('label', { key: 'project', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: draft.autoOrganizeProject !== false, onChange: function (e) { updateDraft({ autoOrganizeProject: e.target.checked }) } }),
+            '回填项目镜头候选结果',
+          ]),
+          h('label', { key: 'fav', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: !!draft.autoOrganizeFavorite, onChange: function (e) { updateDraft({ autoOrganizeFavorite: e.target.checked }) } }),
+            '高分自动收藏（需 AI 评图分数）',
+          ]),
+          h('label', { key: 'final', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: !!draft.autoOrganizeFinal, onChange: function (e) { updateDraft({ autoOrganizeFinal: e.target.checked }) } }),
+            '高分自动设为项目镜头定稿（不覆盖已有定稿）',
+          ]),
+          h('label', { key: 'lib', className: 'iwb-settings-check' }, [
+            h('input', { type: 'checkbox', checked: !!draft.autoOrganizeLibrary, onChange: function (e) { updateDraft({ autoOrganizeLibrary: e.target.checked }) } }),
+            '自动归档到本地素材库',
+          ]),
+          h('label', { key: 'score', className: 'iwb-settings-check' }, [
+            h('span', { key: 'l' }, '高分阈值'),
+            h('input', {
+              key: 'i', type: 'number', min: 50, max: 100, className: 'iwb-input', style: { width: 84 },
+              value: draft.autoOrganizeFavoriteScore || 85,
+              onChange: function (e) { updateDraft({ autoOrganizeFavoriteScore: Number(e.target.value) || 85 }) },
+            }),
+          ]),
+          h('label', { key: 'cat', className: 'iwb-settings-check' }, [
+            h('span', { key: 'l' }, '素材归档分类'),
+            h('select', {
+              key: 's', className: 'iwb-input', style: { width: 140 },
+              value: draft.autoOrganizeLibraryCategory || '',
+              onChange: function (e) { updateDraft({ autoOrganizeLibraryCategory: e.target.value }) },
+            }, [['', '自动判断'], ['outfits', '服饰'], ['scenes', '场景'], ['props', '道具'], ['hairs', '发型'], ['poses', '姿势']].map(function (opt) {
+              return h('option', { key: opt[0], value: opt[0] }, opt[1])
+            })),
+          ]),
+        ]) : null,
+        h('div', { key: 'hint', className: 'iwb-settings-hint' }, '自动整理只复制到素材库或修改标签 / 收藏 / 项目关联，不移动或删除原始输出；可在生成结果卡片「更多操作 → 撤销自动整理」撤销。'),
+        h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
+          h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: !!busy, onClick: saveModel }, busy === 'model' ? '保存中…' : '保存自动整理设置'),
+        ]),
+      ]),
+    ]),
+    h(OrganizeAdminCard, { key: 'organize-admin' }),
     h('section', { key: 'storage', className: 'iwb-settings-card' }, [
       h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
         h('div', { key: 't', className: 'iwb-settings-card-title' }, [h(Icon, { key: 'i', name: 'folder', size: 15 }), '存储位置']),

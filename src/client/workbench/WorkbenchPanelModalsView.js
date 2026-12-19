@@ -8,8 +8,58 @@ import { ReferenceBatchModal } from '../modals/ReferenceBatchModal.js'
 import { cx } from '../shared/api.js'
 import { ZoomableImage } from '../shared/gallery.js'
 import { h } from '../shared/react.js'
-import { Icon } from '../shared/ui.js'
+import { Icon, Img } from '../shared/ui.js'
 import { BatchReviewModal, CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
+
+function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze) {
+  if (!lightbox) return null
+  const items = Array.isArray(lightbox.items) && lightbox.items.length
+    ? lightbox.items
+    : [{ path: lightbox.path || '', caption: lightbox.caption || '' }]
+  const index = Math.max(0, Math.min(items.length - 1, Number(lightbox.index) || 0))
+  const current = items[index] || {}
+  const path = current.path || ''
+  const caption = current.caption || ''
+  function setIndex(next) {
+    if (items.length < 2) return
+    const i = (next + items.length) % items.length
+    const item = items[i] || {}
+    setLightbox(Object.assign({}, lightbox, { items: items, index: i, path: item.path || '', caption: item.caption || '' }))
+  }
+  return h('div', {
+    className: 'iwb-lightbox', ref: lightboxRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': '图片预览',
+    onMouseDown: function (e) { if (e.target === e.currentTarget) setLightbox(null) },
+  }, [
+    lightbox.ref && typeof runReferenceAnalyze === 'function' ? h('button', {
+      key: 'analyze', type: 'button', className: 'iwb-btn small iwb-lightbox-analyze',
+      onClick: function () { const ref = lightbox.ref; setLightbox(null); runReferenceAnalyze(ref) },
+    }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解']) : null,
+    items.length > 1 ? h('button', {
+      key: 'prev', type: 'button', className: 'iwb-lightbox-nav prev', 'aria-label': '上一张', title: '上一张（←）',
+      onClick: function () { setIndex(index - 1) },
+    }, h(Icon, { name: 'chevronLeft', size: 22 })) : null,
+    items.length > 1 ? h('button', {
+      key: 'next', type: 'button', className: 'iwb-lightbox-nav next', 'aria-label': '下一张', title: '下一张（→）',
+      onClick: function () { setIndex(index + 1) },
+    }, h(Icon, { name: 'chevronRight', size: 22 })) : null,
+    h('div', { key: 'in', className: 'iwb-lightbox-inner' }, [
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lightbox-close', 'aria-label': '关闭图片预览', title: '关闭（Esc）', onClick: function () { setLightbox(null) } }, h(Icon, { name: 'x', size: 20 })),
+      h(ZoomableImage, { key: 'im', path: path, alt: caption || '', kind: 'app' }),
+      caption || items.length > 1 ? h('div', { key: 'caprow', className: 'iwb-lightbox-caprow' }, [
+        caption ? h('div', { key: 'cap', className: 'iwb-lightbox-cap' }, caption) : null,
+        items.length > 1 ? h('span', { key: 'cnt', className: 'iwb-lightbox-counter' }, (index + 1) + ' / ' + items.length) : null,
+      ]) : null,
+      items.length > 1 ? h('div', { key: 'strip', className: 'iwb-lightbox-strip' }, items.map(function (it, i) {
+        return h('button', {
+          key: i, type: 'button',
+          className: cx('iwb-lightbox-strip-item', i === index && 'active'),
+          title: (it && it.caption) || ('第 ' + (i + 1) + ' 张'),
+          onClick: function () { setIndex(i) },
+        }, h(Img, { key: 'im', path: (it && it.path) || '', alt: (it && it.caption) || '' }))
+      })) : null,
+    ]),
+  ])
+}
 
 function renderWorkbenchModals(v) {
   const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableApplyProjectShot, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
@@ -133,20 +183,7 @@ function renderWorkbenchModals(v) {
       toast: showToast,
     }),
     toast ? h('div', { key: 'toast', className: cx('iwb-toast', toast.kind) }, toast.message) : null,
-    lightbox ? h('div', {
-      key: 'lb', className: 'iwb-lightbox', ref: lightboxRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': '图片预览',
-      onMouseDown: function (e) { if (e.target === e.currentTarget) setLightbox(null) },
-    }, [
-      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lightbox-close', 'aria-label': '关闭图片预览', onClick: function () { setLightbox(null) } }, h(Icon, { name: 'x', size: 20 })),
-      lightbox.ref && typeof runReferenceAnalyze === 'function' ? h('button', {
-        key: 'analyze', type: 'button', className: 'iwb-btn small iwb-lightbox-analyze',
-        onClick: function () { const ref = lightbox.ref; setLightbox(null); runReferenceAnalyze(ref) },
-      }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解']) : null,
-      h('div', { key: 'in', className: 'iwb-lightbox-inner' }, [
-        h(ZoomableImage, { key: 'im', path: lightbox.path || '', alt: lightbox.caption || '', kind: 'app' }),
-        lightbox.caption ? h('div', { key: 'cap', className: 'iwb-lightbox-cap' }, lightbox.caption) : null,
-      ]),
-    ]) : null
+    renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
   ]
 }
 

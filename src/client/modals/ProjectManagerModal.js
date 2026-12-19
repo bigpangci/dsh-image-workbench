@@ -1,8 +1,8 @@
 // 项目 / Style Bible / 分镜管理弹窗。
 import { apiDelete, apiGet, apiPost, apiPut, cx } from '../shared/api.js'
-import { ASPECTS, FALLBACK_MODES, MODE_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
+import { ASPECTS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { OutfitControl } from '../shared/outfit-controls.js'
-import { emptyProjectDraft, projectDraftOf, projectPayloadOf } from '../shared/project-model.js'
+import { emptyProjectDraft, normalizeProjectType, projectDraftOf, projectPayloadOf } from '../shared/project-model.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
 import { ProjectAssistModal } from './ProjectAssistModal.js'
@@ -68,6 +68,7 @@ function ProjectManagerModal(props) {
   async function saveProject() {
     if (busy) return
     if (!String(d.name || '').trim()) { setError('项目名称不能为空'); return }
+    const requestedType = normalizeProjectType(d.type)
     setBusy('save'); setError('')
     try {
       const body = Object.assign({}, projectPayloadOf(d), { characterIds: castIds.slice() })
@@ -78,10 +79,15 @@ function ProjectManagerModal(props) {
       if (saved) {
         setSelectedId(saved.id)
         setNewMode(false)
-        setDraft(projectDraftOf(saved))
+        const returnedType = normalizeProjectType(saved.type)
+        setDraft(returnedType !== requestedType ? Object.assign({}, projectDraftOf(saved), { type: requestedType }) : projectDraftOf(saved))
         syncCast(saved)
         refresh(r.items || [], null)
-        if (props.toast) props.toast('已保存项目「' + saved.name + '」', 'success')
+        if (returnedType !== requestedType) {
+          const message = '项目类型未写入：当前 DSH 后台可能仍在运行旧版插件，请完全退出并重启 DSH 后再保存'
+          setError(message)
+          if (props.toast) props.toast(message, 'error')
+        } else if (props.toast) props.toast('已保存项目「' + saved.name + '」', 'success')
       }
     } catch (e) { setError('保存失败：' + String(e.message || e)) } finally { setBusy('') }
   }
@@ -209,6 +215,13 @@ function ProjectManagerModal(props) {
       h('div', { key: 'right', className: 'iwb-project-editor' }, [
         error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
         h('div', { key: 'core', className: 'iwb-project-basic-grid' }, [
+          h('label', { key: 'type', className: 'iwb-project-field' }, [
+            h('span', { key: 'l', className: 'iwb-field-label' }, '项目类型'),
+            h('select', {
+              key: 'in', className: 'iwb-input', value: d.type || 'general',
+              onChange: function (e) { update('type', e.target.value) },
+            }, PROJECT_TYPES.map(function (t) { return h('option', { key: t.value, value: t.value }, t.label + ' · ' + t.summary) })),
+          ]),
           field('name', '项目名称', { placeholder: '例如：雨夜侦探分镜' }),
           field('styleKeywords', '风格关键词', { placeholder: '例如：电影感、暗调、雨夜霓虹、胶片颗粒' }),
           field('brief', '项目目标 / 简介', { multiline: true, rows: 3, wide: true, placeholder: '这组图要表达什么、使用场景、交付目标；也是 AI 生成设定与分镜的主要依据' }),

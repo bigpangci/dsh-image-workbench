@@ -99,6 +99,7 @@ test('P2 result actions: save history image to library and set as role reference
     assert.ok(entry)
     assert.equal(entry.name, '银裙素材')
     assert.equal(entry.images.length, 1)
+    assert.equal(entry.source.historyId, 'p2-result-h1')
 
     const role = createRole({ name: 'P2 角色', appearance: '银发少女' })
     const ref = await fetch(`${base}/api/image-workbench/roles/${encodeURIComponent(role.id)}/refs/from-history`, {

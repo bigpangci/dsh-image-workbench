@@ -189,6 +189,7 @@ function renderCreateWorkspace(v) {
           onReuseParams: stableReuseParams,
           onRetry: stableRetryHistory,
           onRetrySuggestion: stableRetryHistory,
+          autoThumb: !(config && config.defaults && config.defaults.autoOrganizeThumbnail === false),
           busy: busy,
           query: historyQuery,
           onQueryChange: setHistoryQuery,

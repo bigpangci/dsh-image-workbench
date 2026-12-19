@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
+import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, outfitSummaryOf, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
-import { emptyProjectDraft, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotStageOf } from '../src/client/shared/project-model.js'
+import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
 import { formatBytes, providerConfigPatch, providerDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
 import {
@@ -102,9 +102,13 @@ test('format helpers group library items, compute aspect shape and describe role
 
 test('project helpers keep only known draft fields and serialize string values', () => {
   assert.deepEqual(emptyProjectDraft(), {
-    name: '', brief: '', styleKeywords: '', palette: '', lighting: '',
-    camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '',
+    type: 'general', name: '', brief: '', styleKeywords: '', palette: '', lighting: '',
+    camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '', refs: [],
   })
+  assert.equal(normalizeProjectType('scene'), 'scene')
+  assert.equal(normalizeProjectType('unknown'), 'general')
+  assert.equal(projectDraftOf({ type: 'product' }).type, 'product')
+  assert.equal(projectPayloadOf({ type: 'character', name: '角色项目' }).type, 'character')
   const draft = projectDraftOf({ name: '雨夜侦探', palette: '青蓝', extra: '忽略' })
   assert.equal(draft.name, '雨夜侦探')
   assert.equal(draft.palette, '青蓝')
@@ -113,6 +117,10 @@ test('project helpers keep only known draft fields and serialize string values',
   const withOutfit = projectPayloadOf({ name: '雨夜侦探', outfitMode: 'reference', outfit: '白色连衣裙', outfitRef: { type: 'library', category: 'outfits', id: 'o1', name: '白裙' } })
   assert.equal(withOutfit.outfitMode, 'reference')
   assert.equal(withOutfit.outfitRef.id, 'o1')
+  const sourceRefs = [{ type: 'library', category: 'scenes', id: 's1', file: '01.png', role: 'scene', label: '街角' }]
+  const withRefs = projectPayloadOf({ name: '雨夜侦探', refs: sourceRefs })
+  assert.deepEqual(withRefs.refs, sourceRefs)
+  assert.notEqual(withRefs.refs[0], sourceRefs[0])
   assert.equal(outfitSummaryOf('text', '白 T 恤', null, '跟随项目'), '文字：白 T 恤')
   assert.equal(outfitSummaryOf('reference', '', { name: '泳装' }, '跟随项目'), '参考图：泳装')
   assert.equal(outfitSummaryOf('inherit', '', null, '跟随项目'), '跟随项目')
@@ -126,6 +134,70 @@ test('shot stage derives from status and finalHistoryId, candidate ids keep fina
   assert.equal(shotStageOf({ status: 'done' }).label, '待审片')
   assert.equal(shotStageOf({ status: 'done', finalHistoryId: 'h1' }).label, '已定稿')
   assert.deepEqual(shotCandidateIdsOf({ historyId: 'h2', candidateHistoryIds: ['h2', 'h1'], finalHistoryId: 'h1' }), ['h1', 'h2'])
+})
+
+test('style packages map to known presets and style keywords normalize consistently', () => {
+  const values = new Set(STYLE_PRESETS.map((x) => x.value))
+  assert.ok(STYLE_PACKAGES.length >= 10)
+  for (const pkg of STYLE_PACKAGES) {
+    assert.ok(values.has(pkg.value), pkg.value)
+    assert.ok(pkg.label && pkg.summary && pkg.keywords && pkg.palette)
+  }
+  assert.deepEqual(splitStyleKeywords('电影感、雨夜霓虹, 胶片颗粒'), ['电影感', '雨夜霓虹', '胶片颗粒'])
+  assert.equal(normalizeStyleKeywords(['电影感', '雨夜霓虹、电影感', ' 冷青蓝 ']), '电影感、雨夜霓虹、冷青蓝')
+  assert.equal(normalizeStyleKeywords([]), '')
+})
+
+test('project shot buckets separate finalized shots and final list markdown includes key metadata', () => {
+  const shots = [
+    { id: 's1', title: '街角', status: 'planned', prompt: '雨夜街角' },
+    { id: 's2', title: '天台', status: 'done', finalHistoryId: 'h2', prompt: '天台对峙', aspect: '16:9' },
+    { id: 's3', title: '追逐', status: 'done', historyId: 'h3', prompt: '雨夜追逐' },
+  ]
+  const buckets = projectShotBuckets(shots)
+  assert.deepEqual(buckets.active.map((shot) => shot.id), ['s1', 's3'])
+  assert.deepEqual(buckets.finalized.map((shot) => shot.id), ['s2'])
+  assert.equal(shotReviewScore({ review: { overall: '91' } }), 91)
+  assert.equal(shotReviewScore({}), null)
+  const md = buildProjectFinalListMarkdown(
+    { name: '雨夜侦探', brief: '雨夜  分镜', styleKeywords: '电影感' },
+    buckets.finalized,
+    { h2: { id: 'h2', review: { overall: 91 } } },
+    '2026-01-02 10:00',
+  )
+  assert.match(md, /# 雨夜侦探 · 定稿清单/)
+  assert.match(md, /- 风格关键词：电影感/)
+  assert.match(md, /- 导出时间：2026-01-02 10:00/)
+  assert.match(md, /- 已定稿镜头：1 个/)
+  assert.match(md, /## 01 天台/)
+  assert.match(md, /- AI 评图：91 分/)
+  assert.match(md, /- 画幅：16:9/)
+  assert.ok(md.includes(historyImagePath('h2', 0)))
+  assert.match(md, /天台对峙/)
+
+  const brief = buildProjectBriefMarkdown({
+    type: 'character', name: '雨夜侦探', brief: '一套角色分镜', styleKeywords: '电影感',
+    palette: '青蓝', lighting: '侧逆光', camera: '35mm', composition: '三分法', avoid: '不要文字',
+    outfitMode: 'reference', outfitRef: { type: 'library', category: 'outfits', id: 'o1', label: '黑色风衣' },
+    characterIds: ['role-1', 'role-missing'],
+    refs: [{ type: 'library', category: 'scenes', id: 's1', label: '雨夜街角' }],
+  }, shots, {
+    roles: [{ id: 'role-1', name: '主角' }],
+    exportedAtText: '2026-01-02 10:00',
+  })
+  assert.match(brief, /# 雨夜侦探 · 创作 Brief/)
+  assert.match(brief, /- 项目类型：角色 \/ 人物/)
+  assert.match(brief, /- 镜头数量：3 个（已定稿 1，制作中 2）/)
+  assert.match(brief, /一套角色分镜/)
+  assert.match(brief, /- 配色：青蓝/)
+  assert.match(brief, /- 项目服装：参考图：黑色风衣/)
+  assert.match(brief, /- 主角/)
+  assert.match(brief, /已失效角色 role-missing/)
+  assert.match(brief, /- 1\. 雨夜街角（scenes）/)
+  assert.match(brief, /### 02 天台 · 已定稿/)
+  assert.match(brief, /- 画幅：16:9/)
+  assert.match(brief, /- 定稿结果：h2/)
+  assert.match(brief, /天台对峙/)
 })
 
 test('config helpers normalize provider defaults and coerce editable numeric fields', () => {

@@ -46,6 +46,25 @@ test('saveEntry writes folder, entry.json and image files; scanAll sees it', () 
   } finally { cleanupRoot(dir) }
 })
 
+test('saveEntry stores provenance source and keeps it across scan and update', () => {
+  const dir = makeTempRoot()
+  try {
+    const saved = saveEntry({
+      category: 'scenes', name: '雨夜街道', images: [{ name: '街道', dataUrl }],
+      source: { historyId: 'h-work-1', projectId: 'p1', shotId: 's1', projectName: '雨夜侦探', shotTitle: '街角相遇' },
+    })
+    assert.equal(saved.source.historyId, 'h-work-1')
+    assert.equal(saved.source.projectName, '雨夜侦探')
+    const found = getEntry('scenes', saved.id)
+    assert.equal(found.source.shotTitle, '街角相遇')
+    const listed = scanAll(true).scenes.find((e) => e.id === saved.id)
+    assert.equal(listed.source.projectId, 'p1')
+    const updated = updateEntry('scenes', saved.id, { name: '雨夜街道 2' })
+    assert.equal(updated.source.historyId, 'h-work-1')
+    assert.equal(JSON.parse(readFileSync(path.join(categoryDir('scenes'), saved.id, 'entry.json'), 'utf8')).source.shotId, 's1')
+  } finally { cleanupRoot(dir) }
+})
+
 test('saveEntry supports new hair/pose categories and deduplicates names', () => {
   const dir = makeTempRoot()
   try {

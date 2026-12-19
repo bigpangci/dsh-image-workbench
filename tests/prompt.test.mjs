@@ -129,6 +129,32 @@ test('prompt quality flags style conflict, sign text risk and missing character 
   assert.deepEqual(safe, [])
 })
 
+test('scene prompt quality ignores film preset wording and gives environment-specific advice', () => {
+  // 场景 / 环境项目选 film 画风时，预设自带的「电影感 / 浅景深 / 电影级」不应单独触发 AI 大片提示；
+  // 用户实际画面里只多了一个「大片」时应通过检查。
+  const filmPresetNoise = analyzePromptQuality({
+    mode: 'free',
+    projectType: 'scene',
+    prompt: '东京塔远景大片，浅景深，城市夜景，街道招牌文字虚化不可辨',
+    styleText: '电影感剧照，浅景深，电影级打光',
+    projectStyle: '风格关键词：电影感、浅景深、东京夜景；光线：自然光与霓虹混合；镜头：35mm 平视；避免：不要文字',
+  })
+  assert.deepEqual(filmPresetNoise, [])
+
+  // 画面描述和项目设定里确实堆了 4 个以上大片词时仍应提示，但建议必须是场景向的，不能要求补皮肤纹理。
+  const sceneCliche = analyzePromptQuality({
+    mode: 'free',
+    projectType: 'scene',
+    prompt: '东京塔远景，电影感大片，电影级光影，浅景深，城市夜景',
+    styleText: '电影感剧照，浅景深，电影级打光',
+    projectStyle: '风格关键词：电影感、东京夜景；镜头：35mm 浅景深；避免：不要文字',
+  })
+  assert.equal(sceneCliche.length, 1)
+  assert.equal(sceneCliche[0].code, 'ai_cliche')
+  assert.match(sceneCliche[0].message, /建筑|街道材质/)
+  assert.equal(sceneCliche[0].message.includes('皮肤'), false)
+})
+
 test('buildPrompts emits truncation warnings when compacting drops content', () => {
   const longPrompt = '窗边的少女，'.repeat(40)
   const out = buildPrompts({
