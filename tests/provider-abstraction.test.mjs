@@ -42,24 +42,26 @@ test('HTTP config exposes provider descriptors and switches activeProvider gener
     const saved = await fetch(`${base}/api/image-workbench/config`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        activeProvider: 'test-provider',
-        providers: {
-          'test-provider': {
-            baseUrl: 'https://provider.example/v1',
-            apiKey: 'test-secret-1234',
-            apiKeyEnv: 'TEST_PROVIDER_KEY',
-            model: 'test-model-2',
-            timeoutSec: 999,
-            retry: 9,
-            concurrency: 8,
-          },
-        },
+        activePresetId: 'preset-test',
+        presets: [{
+          id: 'preset-test',
+          name: 'Test 预设',
+          providerId: 'test-provider',
+          baseUrl: 'https://provider.example/v1',
+          apiKey: 'test-secret-1234',
+          apiKeyEnv: 'TEST_PROVIDER_KEY',
+          model: 'test-model-2',
+          timeoutSec: 999,
+          retry: 9,
+          concurrency: 8,
+        }],
         defaults: { promptMaxChars: 420 },
       }),
     }).then((r) => r.json())
     assert.equal(saved.ok, true)
-    assert.equal(saved.config.activeProvider, 'test-provider')
-    const p = saved.config.providers['test-provider']
+    assert.equal(saved.config.activePresetId, 'preset-test')
+    const p = saved.config.presets.find((item) => item.id === 'preset-test')
+    assert.equal(p.providerId, 'test-provider')
     assert.equal(p.model, 'test-model-2')
     assert.equal(p.timeoutSec, 120)
     assert.equal(p.retry, 4)
@@ -70,12 +72,13 @@ test('HTTP config exposes provider descriptors and switches activeProvider gener
 
     const state = await fetch(`${base}/api/image-workbench/state`).then((r) => r.json())
     assert.equal(state.providerId, 'test-provider')
-    assert.equal(state.config.activeProvider, 'test-provider')
+    assert.equal(state.presetId, 'preset-test')
+    assert.equal(state.config.activePresetId, 'preset-test')
     assert.equal(state.providers.some((x) => x.id === 'test-provider'), true)
 
     const probe = await fetch(`${base}/api/image-workbench/config/test`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ patch: { activeProvider: 'test-provider', providers: { 'test-provider': { model: 'test-model-3' } } }, probe: false }),
+      body: JSON.stringify({ preset: { id: 'preset-test', providerId: 'test-provider', model: 'test-model-3' }, probe: false }),
     }).then((r) => r.json())
     assert.equal(probe.ok, true)
     assert.match(probe.message || '', /配置格式有效|通过/)

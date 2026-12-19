@@ -121,7 +121,7 @@ test('backup import validates the whole archive before mutating config, roles or
       () => importBackupZip(zip),
       (e) => e.status === 400 && /role\.json 损坏/.test(e.message),
     )
-    assert.equal(getConfig().providers['ark-seedream'].model, 'before-model')
+    assert.equal(getConfig().presets[0].model, 'before-model')
     assert.equal(existsSync(path.join(workbenchRoot(), 'roles', 'role-import-a')), false)
     assert.equal(existsSync(path.join(categoryDir('outfits'), 'first')), false)
   } finally { cleanupRoot(dir) }

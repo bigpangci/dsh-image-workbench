@@ -1,4 +1,4 @@
-// Provider / 存储配置草稿转换（纯函数）。
+// Provider 预设 / 存储配置草稿转换（纯函数）。
 import { ASPECTS, RESOLUTIONS } from './constants.js'
 
 const PROVIDER_FIELD_LABELS = {
@@ -19,14 +19,19 @@ const PROVIDER_FIELD_HINTS = {
   timeoutSec: '单次请求超时时间',
   retry: '仅对 429 / 5xx 等可重试错误生效；网络超时可能已扣费',
   concurrency: '多张生成时同时请求的数量',
-  pricePerImage: '填写 Provider 单张生成价格；填 0 表示未配置，不参与预算拦截（仅提示提示词与张数）',
+  pricePerImage: '填写该预设单张生成价格；填 0 表示未配置，不参与预算拦截（仅提示提示词与张数）',
   priceCurrency: '预算与消费统计使用的币种，默认 CNY；与单价币种一致时才会按金额拦截',
 }
 
-function providerDraftConfig(cfg, providerId, desc) {
+function presetEnvName(id) {
+  const safe = String(id || '').replace(/[^A-Za-z0-9]/g, '_').toUpperCase()
+  return ('IWB_PRESET_' + (safe || 'MODEL')).slice(0, 80)
+}
+
+function presetDraftConfig(cfg, preset, desc) {
   const c = cfg || {}
-  const pid = providerId || c.activeProvider || 'ark-seedream'
-  const p = (c.providers && c.providers[pid]) || {}
+  const p = preset || {}
+  const pid = p.providerId || 'ark-seedream'
   const providerDefaults = (desc && desc.defaults) || {}
   const cap = (desc && desc.capabilities) || {}
   const d = c.defaults || {}
@@ -50,11 +55,10 @@ function providerDraftConfig(cfg, providerId, desc) {
   const resolution = pick(d.resolution, resolutions, '1K')
   const aspect = pick(d.aspect, aspects, '3:4')
   const outputFormat = pick(d.outputFormat, formats, 'png')
-  let background = pick(d.background, usableBackgrounds, 'opaque')
-  if (background === 'transparent' && outputFormat !== 'png' && formats.indexOf('png') >= 0) {
-    // 透明背景需要 PNG；只在默认生成参数里联动，不改变 Provider 配置。
-  }
+  const background = pick(d.background, usableBackgrounds, 'opaque')
   return {
+    id: p.id || '',
+    name: p.name || (desc && desc.label) || '新模型预设',
     providerId: pid,
     apiKey: '',
     hasKey: !!p.hasKey,
@@ -86,6 +90,23 @@ function providerDraftConfig(cfg, providerId, desc) {
   }
 }
 
+function newPresetDraft(id, providerId, desc, cfg) {
+  const pid = providerId || 'ark-seedream'
+  const providerDefaults = (desc && desc.defaults) || {}
+  const envName = presetEnvName(id)
+  const draft = presetDraftConfig(cfg, {
+    id: id,
+    name: '新模型预设',
+    providerId: pid,
+    hasKey: false,
+    apiKeyEnv: envName,
+    keySource: 'none',
+    keyHint: '',
+  }, desc)
+  if (!Object.hasOwn(providerDefaults, 'apiKeyEnv')) delete draft.configValues.apiKeyEnv
+  return draft
+}
+
 function providerConfigPatch(d, desc) {
   const out = {}
   const defs = (desc && desc.defaults) || {}
@@ -105,6 +126,16 @@ function providerConfigPatch(d, desc) {
     }
   })
   out.apiKey = d && d.apiKey ? d.apiKey : ''
+  return out
+}
+
+function presetConfigPatch(d, desc) {
+  const out = Object.assign({}, providerConfigPatch(d, desc), {
+    id: d && d.id ? d.id : '',
+    name: d && typeof d.name === 'string' ? d.name.trim() : '',
+    providerId: d && d.providerId ? d.providerId : 'ark-seedream',
+  })
+  if (d && d.clearKey) out.clearKey = true
   return out
 }
 
@@ -133,13 +164,11 @@ function defaultsPatch(d) {
   }
 }
 
-function draftPatch(d, desc) {
+function presetTestPayload(d, desc) {
   return {
-    activeProvider: d.providerId,
-    providers: { [d.providerId]: providerConfigPatch(d, desc) },
+    preset: presetConfigPatch(d, desc),
     defaults: defaultsPatch(d),
-    clearKey: !!d.clearKey,
-    clearKeyProvider: d.providerId,
+    probe: !!(d && d.probe),
   }
 }
 
@@ -173,4 +202,7 @@ function storageSourceLabel(info) {
   return '默认位置'
 }
 
-export { PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, providerDraftConfig, providerConfigPatch, defaultsPatch, draftPatch, storageToDraft, formatBytes, storageSourceLabel }
+export {
+  PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, presetDraftConfig, newPresetDraft, providerConfigPatch,
+  presetConfigPatch, defaultsPatch, presetTestPayload, presetEnvName, storageToDraft, formatBytes, storageSourceLabel,
+}

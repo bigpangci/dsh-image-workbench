@@ -10,7 +10,9 @@ export function createWorkbenchMiscActions(ctx) {
   function onSavedConfig(cfg) {
     setState(function (prev) {
       if (!prev) return prev
-      const nextId = (cfg && cfg.activeProvider) || prev.providerId
+      const activeId = (cfg && cfg.activePresetId) || prev.presetId || ''
+      const preset = ((cfg && cfg.presets) || []).find(function (p) { return p.id === activeId }) || ((cfg && cfg.presets) || [])[0] || null
+      const nextId = (preset && preset.providerId) || prev.providerId
       const desc = (prev.providers || []).find(function (p) { return p.id === nextId }) || {}
       const cap = desc.capabilities || {}
       const fallbackBackgrounds = cap.supportsTransparent === false
@@ -25,7 +27,7 @@ export function createWorkbenchMiscActions(ctx) {
         maxRefs: Math.max(1, Math.round(Number(cap.maxRefs) || MAX_REFS)),
         maxImagesPerRequest: Math.max(1, Math.round(Number(cap.maxImagesPerRequest) || 1)),
       })
-      return Object.assign({}, prev, { config: cfg, providerId: nextId, options: nextOptions })
+      return Object.assign({}, prev, { config: cfg, presetId: activeId, providerId: nextId, options: nextOptions })
     })
   }
 

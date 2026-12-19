@@ -49,6 +49,7 @@ function HistoryCard(props) {
   const usageLine = resultUsageText(r)
   const metaLine = [
     formatTime(r.updatedAt || r.createdAt),
+    r.presetName ? ' · ' + r.presetName : '',
     r.model ? ' · ' + r.model : '',
     r.resolution ? ' · ' + r.resolution : '',
     r.aspect ? ' · ' + r.aspect : '',

@@ -4,7 +4,7 @@ import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTa
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, outfitSummaryOf, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
-import { formatBytes, providerConfigPatch, providerDraftConfig } from '../src/client/shared/config-model.js'
+import { formatBytes, presetConfigPatch, presetDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
 import {
   ROLE_ELEMENT_FIELDS,
@@ -168,7 +168,7 @@ test('format helpers group library items, compute aspect shape and describe role
 test('project helpers keep only known draft fields and serialize string values', () => {
   assert.deepEqual(emptyProjectDraft(), {
     type: 'general', name: '', brief: '', styleKeywords: '', palette: '', lighting: '',
-    camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '', refs: [],
+    camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '', defaultPresetId: '', refs: [],
   })
   assert.equal(normalizeProjectType('scene'), 'scene')
   assert.equal(normalizeProjectType('unknown'), 'general')
@@ -273,11 +273,11 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
       backgrounds: ['opaque', 'transparent'], supportsTransparent: false,
     },
   }
-  const draft = providerDraftConfig({
-    activeProvider: 'p',
+  const draft = presetDraftConfig({
     defaults: { resolution: '4K', aspect: '3:4', background: 'transparent', watermark: false },
-    providers: { p: { hasKey: true, model: 'custom-model' } },
-  }, 'p', desc)
+  }, { id: 'p1', name: '主模型', providerId: 'p', hasKey: true, keyHint: '••••1234', model: 'custom-model' }, desc)
+  assert.equal(draft.id, 'p1')
+  assert.equal(draft.name, '主模型')
   assert.equal(draft.providerId, 'p')
   assert.equal(draft.hasKey, true)
   assert.equal(draft.configValues.baseUrl, 'https://api.example')
@@ -288,10 +288,14 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(draft.background, 'opaque')
   assert.equal(draft.watermark, false)
 
-  const patch = providerConfigPatch({
+  const patch = presetConfigPatch({
+    id: 'p1', name: '主模型', providerId: 'p',
     configValues: { timeoutSec: '45', retry: 'bad', baseUrl: 'https://x', model: 123 },
     apiKey: 'secret',
   }, { defaults: { timeoutSec: 30, retry: 2, baseUrl: '', model: '' } })
+  assert.equal(patch.id, 'p1')
+  assert.equal(patch.name, '主模型')
+  assert.equal(patch.providerId, 'p')
   assert.equal(patch.timeoutSec, 45)
   assert.equal(patch.retry, 2)
   assert.equal(patch.baseUrl, 'https://x')

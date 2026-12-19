@@ -417,8 +417,8 @@ test('http handler: state, config, upload-ref, compose, file endpoints', async (
     try {
       const state = await fetch(`${base}/api/image-workbench/state`).then((r) => r.json())
       assert.equal(state.providerId, 'ark-seedream')
-      assert.equal(state.config.providers['ark-seedream'].hasKey, true)
-      assert.equal(state.config.providers['ark-seedream'].apiKey, '')
+      assert.equal(state.config.presets[0].hasKey, true)
+      assert.equal(state.config.presets[0].apiKey, '')
       assert.ok(Array.isArray(state.options.modes))
       assert.equal(state.options.modes.length, 5)
       assert.equal(state.options.modes.some((m) => m.id === 'sheet'), false)
@@ -428,7 +428,7 @@ test('http handler: state, config, upload-ref, compose, file endpoints', async (
       assert.equal(state.options.rolePrompts.consistency.length, 2)
 
       const cfg = await fetch(`${base}/api/image-workbench/config`).then((r) => r.json())
-      assert.equal(cfg.config.providers['ark-seedream'].model, 'ep-test')
+      assert.equal(cfg.config.presets[0].model, 'ep-test')
 
       const test = await fetch(`${base}/api/image-workbench/config/test`, {
         method: 'POST', headers: { 'content-type': 'application/json' },

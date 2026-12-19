@@ -221,10 +221,13 @@ function RightbarWorkbench(props) {
 
   const defaults = (state && state.config && state.config.defaults) || {}
   const options = (state && state.options) || {}
-  const providerId = (state && state.providerId) || 'ark-seedream'
+  const presets = (state && state.config && Array.isArray(state.config.presets)) ? state.config.presets : []
+  const activePresetId = (state && state.presetId) || (state && state.config && state.config.activePresetId) || (presets[0] && presets[0].id) || ''
+  const activePreset = presets.find(function (p) { return p.id === activePresetId }) || presets[0] || null
+  const providerId = (activePreset && activePreset.providerId) || (state && state.providerId) || 'ark-seedream'
   const providerInfo = (state && state.providers && state.providers.find(function (p) { return p.id === providerId })) || {}
-  const providerCfg = (state && state.config && state.config.providers && state.config.providers[providerId]) || {}
-  const providerLabel = providerInfo.label || '当前 Provider'
+  const providerCfg = activePreset || {}
+  const providerLabel = (activePreset && activePreset.name) || providerInfo.label || '当前 Provider'
   const hasKey = !!providerCfg.hasKey
   const noKey = !!state && !hasKey
   const aspects = Array.isArray(options.aspects) && options.aspects.length ? options.aspects : ASPECTS
@@ -301,6 +304,7 @@ function RightbarWorkbench(props) {
       count: nextCount,
       background: transparent ? 'transparent' : (defaults.background || 'opaque'),
       watermark: defaults.watermark !== false,
+      presetId: activePresetId || '',
       refs: [],
     }
     setJob({ id: '', status: 'submitting', stage: '准备提示词…', items: [], count: nextCount })

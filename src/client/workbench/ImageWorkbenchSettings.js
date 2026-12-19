@@ -1,6 +1,7 @@
 // 设置页中的图片工作台配置。
 import { cx } from '../shared/api.js'
 import { formatBytes, storageSourceLabel } from '../shared/config-model.js'
+import { ModelPresetPanel } from './ModelPresetPanel.js'
 import { ASPECTS, RESOLUTIONS } from '../shared/constants.js'
 import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
@@ -12,12 +13,12 @@ import { useWorkbenchSettings } from './useWorkbenchSettings.js'
 function ImageWorkbenchSettings() {
   const ws = useWorkbenchSettings({ active: true })
   const {
-    config, providers, draft, desc, defs, configKeys, providerId, storageDraft: storage, stats,
+    draft, desc, storageDraft: storage, stats,
     loading, error, configWarning, dataWarnings,
     modelResult, storageResult, busy,
     historyDays, setHistoryDays, tasksDays, setTasksDays, retentionArmed, setRetentionArmed,
-    updateDraft, updateConfigValue, switchProvider,
-    saveModel, testModel, updateStorage, saveStorage, runRetentionCleanup,
+    updateDraft,
+    updateStorage, saveStorage, runRetentionCleanup,
   } = ws
   const backupRef = useRef(null)
   const [showPreferences, setShowPreferences] = useState(false)
@@ -30,7 +31,6 @@ function ImageWorkbenchSettings() {
   const roleAssist = stateOptions.roleAssist || null
   const visionAssist = stateOptions.visionAssist || null
   const creativeSkills = Array.isArray(stateOptions.creativeSkills) ? stateOptions.creativeSkills : []
-  const testConnection = function () { return testModel(false) }
 
   if (loading && !draft) {
     return h('div', { className: 'iwb-settings-page' }, h('div', { className: 'iwb-settings-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '读取配置中…']))
@@ -64,38 +64,7 @@ function ImageWorkbenchSettings() {
         h('span', { key: 's', className: 'iwb-settings-card-sub' }, draft && draft.hasKey ? ('Key ' + (draft.keyHint || '已保存')) : '未配置 Key'),
       ]),
       h('div', { key: 'body', className: 'iwb-settings-card-body' }, [
-        h(Field, { key: 'provider', label: '生图 Provider' },
-          h('select', {
-            className: 'iwb-input', value: providerId, onChange: function (e) { switchProvider(e.target.value) },
-          }, providers.map(function (p) { return h('option', { key: p.id, value: p.id }, p.label || p.id) }))),
-        draft ? h(Field, { key: 'key', label: 'API Key', hint: draft.hasKey ? '已保存；留空不修改。来源：' + (draft.keySource || '本地') : '还没有配置 Key' },
-          h('div', { key: 'krow', className: 'iwb-settings-inline' }, [
-            h('input', {
-              key: 'i', type: 'password', className: 'iwb-input', value: draft.apiKey || '',
-              placeholder: draft.hasKey ? '已保存，留空不修改' : '输入 API Key',
-              onChange: function (e) { updateDraft({ apiKey: e.target.value, clearKey: false }) },
-            }),
-            draft.hasKey ? h('button', {
-              key: 'c', type: 'button', className: cx('iwb-btn small', draft.clearKey && 'danger'),
-              onClick: function () { updateDraft({ clearKey: !draft.clearKey, apiKey: '' }) },
-            }, draft.clearKey ? '将清除' : '清除 Key') : null,
-          ])) : null,
-        draft && configKeys.length ? h('div', { key: 'fields', className: 'iwb-settings-grid2' }, configKeys.map(function (key) {
-          const value = (draft.configValues || {})[key]
-          const def = defs[key]
-          if (typeof def === 'boolean') {
-            return h('label', { key: key, className: 'iwb-settings-check' }, [
-              h('input', { type: 'checkbox', checked: !!value, onChange: function (e) { updateConfigValue(key, e.target.checked) } }),
-              key,
-            ])
-          }
-          if (def && typeof def === 'object') return null
-          return h(Field, { key: key, label: key }, h('input', {
-            type: typeof def === 'number' ? 'number' : 'text', className: 'iwb-input',
-            value: value === undefined || value === null ? '' : String(value),
-            onChange: function (e) { updateConfigValue(key, typeof def === 'number' ? Number(e.target.value) : e.target.value) },
-          }))
-        })) : null,
+        h(ModelPresetPanel, { key: 'presets', ws: ws }),
         draft ? h('div', { key: 'defaults', className: 'iwb-settings-grid2' }, [
           h(Field, { key: 'aspect', label: '默认画幅' }, h('select', { className: 'iwb-input', value: draft.aspect, onChange: function (e) { updateDraft({ aspect: e.target.value }) } },
             (desc && desc.capabilities && desc.capabilities.aspects ? desc.capabilities.aspects : ASPECTS).map(function (a) { return h('option', { key: a, value: a }, a) }))),
@@ -120,10 +89,6 @@ function ImageWorkbenchSettings() {
             : ('AI 评图 / 参考图理解不可用：' + (visionAssist.visionReason || '当前对话模型不支持图片输入')))
           : 'AI 评图 / 参考图理解不可用：DSH 未选择对话模型') : null,
         creativeSkills.length ? h('div', { key: 'skills-status', className: 'iwb-settings-hint' }, 'DSH 创作 Skills 已注册：' + creativeSkills.map(function (s) { return s.name }).join(' · ')) : null,
-        h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
-          h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: !!busy, onClick: saveModel }, busy === 'model' ? '保存中…' : '保存模型配置'),
-          h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!busy, onClick: testConnection }, busy === 'test' ? '校验中…' : '测试连接'),
-        ]),
       ]),
     ]),
     h('section', { key: 'organize', className: 'iwb-settings-card' }, [

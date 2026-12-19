@@ -40,7 +40,7 @@ function GenerateConfirmModal(props) {
   collectWarnings(preview.warnings)
   for (const item of items) collectWarnings(item && item.warnings)
   const chips = []
-  if (preview.provider || preview.model) chips.push((preview.provider || '生图模型') + (preview.model ? ' · ' + preview.model : ''))
+  if (preview.presetName || preview.provider || preview.model) chips.push((preview.presetName ? preview.presetName + ' · ' : '') + (preview.provider || '生图模型') + (preview.model ? ' · ' + preview.model : ''))
   if (preview.aspect) chips.push('画幅 ' + preview.aspect)
   if (preview.resolution) chips.push('分辨率 ' + preview.resolution)
   if (preview.count) chips.push(String(preview.count) + ' 张')

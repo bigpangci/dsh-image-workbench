@@ -139,7 +139,7 @@ test('HTTP: streamed images support ETag/304 and file requests do not touch cred
     assert.equal(resolveCalls, 0)
 
     const state = await fetch(`${base}/api/image-workbench/state`).then((r) => r.json())
-    assert.equal(state.config.providers['ark-seedream'].hasKey, true)
+    assert.equal(state.config.presets[0].hasKey, true)
     assert.ok(resolveCalls >= 1)
   }, ctx)
 })
@@ -240,8 +240,8 @@ test('backup import merges roles/library with conflict rename and restores sanit
     assert.equal(imported.rolesImported, 1)
     assert.equal(imported.libraryImported, 1)
     assert.equal(imported.configImported, true)
-    assert.equal(getConfig().providers['ark-seedream'].model, 'ep-exported')
-    assert.equal(getConfig().providers['ark-seedream'].apiKey, 'secret-keep')
+    assert.equal(getConfig().presets[0].model, 'ep-exported')
+    assert.equal(getConfig().presets[0].apiKey, 'secret-keep')
 
     const roles = await fetch(`${base}/api/image-workbench/roles?summary=1&limit=10`).then((r) => r.json())
     assert.equal(roles.total, 2)
@@ -478,7 +478,7 @@ test('backup export returns a store ZIP with roles, library and sanitized config
     assert.ok(files.has(`roles/${role.id}/role.json`))
     const configText = files.get('config.sanitized.json').data.toString('utf8')
     assert.equal(configText.includes('secret-backup-key'), false)
-    assert.equal(JSON.parse(configText).providers['ark-seedream'].apiKey, '')
+    assert.equal(JSON.parse(configText).presets[0].apiKey, '')
     for (const entry of files.values()) {
       assert.equal(crc32(entry.data), entry.crc)
     }

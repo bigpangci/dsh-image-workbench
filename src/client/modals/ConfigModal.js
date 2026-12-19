@@ -1,10 +1,11 @@
 // 模型与存储配置弹窗。
 import { cx } from '../shared/api.js'
-import { PROVIDER_FIELD_HINTS, PROVIDER_FIELD_LABELS, formatBytes, storageSourceLabel } from '../shared/config-model.js'
+import { formatBytes, storageSourceLabel } from '../shared/config-model.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
 import { React, h, useRef, useState } from '../shared/react.js'
 import { Field, Icon, useDialogA11y } from '../shared/ui.js'
+import { ModelPresetPanel } from '../workbench/ModelPresetPanel.js'
 import { useWorkbenchSettings } from '../workbench/useWorkbenchSettings.js'
 import { BudgetModal } from './BudgetModal.js'
 import { PreferencesModal } from './PreferencesModal.js'
@@ -24,13 +25,13 @@ function ConfigModal(props) {
     onStorageSaved: props.onStorageSaved,
   })
   const {
-    draft, providerDrafts, loading, error: loadError, configWarning, dataWarnings,
+    draft, loading, error: loadError, configWarning, dataWarnings,
     modelResult: result, setModelResult: setResult,
     storageDraft, storageResult, setStorageResult,
     saving, testing, storageSaving, backupBusy, importBusy, busy,
     cleanupBusy, cleanupArmed, setCleanupArmed,
     historyDays, setHistoryDays, tasksDays, setTasksDays, retentionArmed, setRetentionArmed,
-    update, updateConfigValue, switchProvider,
+    update, updateDraft,
     updateStorage, resetStorageDefaults, saveStorage, runCleanup, runRetentionCleanup,
     importBackupFile, exportBackup,
   } = ws
@@ -50,12 +51,6 @@ function ConfigModal(props) {
     defaults: {},
     limits: {},
   }
-  const providerDefaults = (currentProvider && currentProvider.defaults) || {}
-  const providerConfigKeys = Object.keys(providerDefaults).filter(function (k) { return k !== 'apiKey' })
-  const basicProviderKeys = providerConfigKeys.filter(function (k) {
-    return typeof providerDefaults[k] === 'string' && k !== 'baseUrl' && k !== 'apiKeyEnv'
-  })
-  const advancedProviderKeys = providerConfigKeys.filter(function (k) { return basicProviderKeys.indexOf(k) < 0 })
   const cap = (currentProvider && currentProvider.capabilities) || {}
   const capResolutions = (Array.isArray(cap.resolutions) && cap.resolutions.length) ? cap.resolutions : RESOLUTIONS
   const capAspects = (Array.isArray(cap.aspects) && cap.aspects.length) ? cap.aspects : ASPECTS
@@ -65,81 +60,13 @@ function ConfigModal(props) {
     ? capBackgroundsRaw.filter(function (b) { return b !== 'transparent' })
     : capBackgroundsRaw
   const usableBackgrounds = capBackgrounds.length ? capBackgrounds : ['opaque']
-  const apiKeyEnvName = (draft && draft.configValues && draft.configValues.apiKeyEnv) || providerDefaults.apiKeyEnv || 'ARK_API_KEY'
-
-  function renderProviderField(key) {
-    if (!draft) return null
-    const defVal = providerDefaults[key]
-    const value = (draft.configValues && draft.configValues[key] !== undefined) ? draft.configValues[key] : defVal
-    const lim = (currentProvider.limits && currentProvider.limits[key]) || {}
-    const label = PROVIDER_FIELD_LABELS[key] || key
-    const hint = PROVIDER_FIELD_HINTS[key] || ''
-    if (typeof defVal === 'number') {
-      return h(Field, { key: key, label: label, hint: hint },
-        h('input', {
-          type: 'number', min: lim.min, max: lim.max, step: lim.step || 1, className: 'iwb-input',
-          value: value === undefined || value === null ? '' : value,
-          onChange: function (e) { updateConfigValue(key, e.target.value) },
-        }))
-    }
-    if (typeof defVal === 'boolean') {
-      return h(Field, { key: key, label: label, hint: hint },
-        h('select', { className: 'iwb-input', value: value ? '1' : '0', onChange: function (e) { updateConfigValue(key, e.target.value === '1') } },
-          [['1', '开启'], ['0', '关闭']].map(function (x) { return h('option', { key: x[0], value: x[0] }, x[1]) })))
-    }
-    if (defVal && typeof defVal === 'object') {
-      const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-      return h(Field, { key: key, label: label, hint: hint || 'JSON 配置' },
-        h('textarea', { className: 'iwb-textarea', rows: 2, value: text, onChange: function (e) { updateConfigValue(key, e.target.value) } }))
-    }
-    return h(Field, { key: key, label: label, hint: hint },
-      h('input', {
-        type: 'text', className: 'iwb-input',
-        value: value === undefined || value === null ? '' : String(value),
-        onChange: function (e) { updateConfigValue(key, e.target.value) },
-      }))
-  }
 
   const body = !draft
     ? h('div', { className: 'iwb-modal-loading' }, loadError || '读取配置中…')
     : h('div', { className: 'iwb-modal-body' }, [
       configWarning ? h('div', { key: 'config-warning', className: 'iwb-result-banner bad' }, configWarning) : null,
       dataWarnings && dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-result-banner bad' }, dataWarnings.join('；')) : null,
-      providerList.length > 1 ? h(Field, { key: 'provider-select', label: '当前生图 Provider', hint: '切换后保存即成为创作台默认使用的 Provider；每个 Provider 的配置独立保存' },
-        h('select', {
-          className: 'iwb-input', value: draft.providerId,
-          onChange: function (e) { switchProvider(e.target.value) },
-        }, providerList.map(function (p) { return h('option', { key: p.id, value: p.id }, p.label || p.id) }))) : null,
-      h('div', { key: 'provider', className: 'iwb-provider-card' }, [
-        h('div', { key: 'ic', className: 'iwb-provider-icon' }, h(Icon, { name: 'sparkles', size: 18 })),
-        h('div', { key: 'tx' }, [
-          h('div', { key: 't', className: 'iwb-provider-title' }, currentProvider.label || draft.providerId),
-          h('div', { key: 'd', className: 'iwb-provider-desc' }, currentProvider.description || '通过统一 Provider 接口接入生图模型。'),
-        ]),
-      ]),
-      h('div', { key: 'grid', className: 'iwb-config-grid iwb-config-grid-basic' }, [
-        h(Field, { key: 'key', label: 'API Key', hint: draft.keySource === 'dsh-credentials'
-          ? `当前使用 DSH 凭据存储 ${apiKeyEnvName}（${draft.keyHint}）；填写新 Key 会写入 DSH 凭据存储`
-          : draft.keySource === 'env'
-            ? `当前读取环境变量 ${apiKeyEnvName}（${draft.keyHint}）；填写 Key 会保存到 DSH 凭据存储或本地配置`
-            : (draft.hasKey ? `已保存 ${draft.keyHint}，留空保持不变；输入新 Key 会覆盖` : `填写对应服务商的 API Key，或设置环境变量 ${apiKeyEnvName}`) },
-          h('input', {
-            type: 'password', autoComplete: 'off', className: 'iwb-input',
-            value: draft.apiKey, disabled: !!draft.clearKey,
-            placeholder: draft.hasKey ? '留空保持不变' : ('输入 ' + (currentProvider.label || 'Provider') + ' API Key'),
-            onChange: function (e) { update('apiKey', e.target.value) },
-          })),
-        h('label', { key: 'clear', className: 'iwb-check-row' }, [
-          h('input', { key: 'i', type: 'checkbox', checked: !!draft.clearKey, onChange: function (e) { update('clearKey', e.target.checked) } }),
-          h('span', { key: 't' }, '清除已保存的 API Key'),
-        ]),
-      ].concat(basicProviderKeys.map(function (k) { return renderProviderField(k) }))),
-      h('details', { key: 'adv-conn', className: 'iwb-config-section' }, [
-        h('summary', { key: 's' }, '高级连接设置'),
-        h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, advancedProviderKeys.length
-          ? advancedProviderKeys.map(function (k) { return renderProviderField(k) })
-          : [h('div', { key: 'none', className: 'iwb-foot-note' }, '当前 Provider 没有额外连接设置')]),
-      ]),
+      h(ModelPresetPanel, { key: 'presets', ws: ws }),
       h('details', { key: 'adv-gen', className: 'iwb-config-section' }, [
         h('summary', { key: 's' }, '默认生成参数'),
         h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, [

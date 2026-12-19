@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { __setRootForTest, ensureDirs } from '../lib/paths.js'
-import { __resetConfigCacheForTest, loadConfig, updateConfig } from '../lib/config.js'
+import { __resetConfigCacheForTest, getConfig, loadConfig, updateConfig } from '../lib/config.js'
 import { invalidateLibrary } from '../lib/library.js'
 
 export const PNG_1X1 = Buffer.from(
@@ -35,18 +35,24 @@ export function cleanupRoot(dir) {
 
 /** 配置一个指向本地 mock Ark 服务的 Provider。 */
 export function configureMockProvider(baseUrl, extra = {}) {
+  const cfg = getConfig()
+  const preset = (cfg.presets || []).find((p) => p.providerId === 'ark-seedream') || (cfg.presets || [])[0] || null
+  const id = preset ? preset.id : 'preset-ark-seedream'
+  const { defaults: extraDefaults, ...presetExtra } = extra || {}
   updateConfig({
-    providers: {
-      'ark-seedream': {
-        baseUrl,
-        apiKey: 'test-key',
-        model: 'doubao-seedream-5-5-261028',
-        timeoutSec: 30,
-        retry: 0,
-        concurrency: 2,
-        ...extra,
-      },
-    },
+    activePresetId: id,
+    presets: [{
+      id,
+      name: (preset && preset.name) || 'Seedream 测试',
+      providerId: 'ark-seedream',
+      baseUrl,
+      apiKey: 'test-key',
+      model: 'doubao-seedream-5-5-261028',
+      timeoutSec: 30,
+      retry: 0,
+      concurrency: 2,
+      ...presetExtra,
+    }],
     defaults: {
       resolution: '1K',
       aspect: '3:4',
@@ -55,7 +61,7 @@ export function configureMockProvider(baseUrl, extra = {}) {
       watermark: false,
       promptMaxChars: 300,
       compactPrompt: true,
-      ...(extra.defaults || {}),
+      ...(extraDefaults || {}),
     },
   })
 }

@@ -52,6 +52,7 @@ function ProjectWorkspace(props) {
   const activeId = props.activeId || ''
   const aspectChoices = Array.isArray(props.aspects) && props.aspects.length ? props.aspects : ASPECTS
   const resolutionChoices = Array.isArray(props.resolutions) && props.resolutions.length ? props.resolutions : RESOLUTIONS
+  const presetChoices = Array.isArray(props.presets) ? props.presets : []
   const [selectedId, setSelectedId] = useState(activeId || '')
   const [draft, setDraft] = useState(emptyProjectDraft)
   const [draftProjectId, setDraftProjectId] = useState('')
@@ -2382,6 +2383,18 @@ function ProjectWorkspace(props) {
           field('name', '项目名称', { placeholder: '例如：雨夜侦探分镜', wide: true }),
           field('brief', '项目目标 / 简介', { multiline: true, rows: 3, wide: true, placeholder: '这组图要表达什么、使用场景、交付目标；也是 AI 生成设定与分镜的主要依据' }),
         ]),
+        presetChoices.length > 1 ? h('div', { key: 'preset-row', className: 'iwb-project-basic-grid' }, [
+          h('label', { key: 'model-preset', className: 'iwb-project-field' }, [
+            h('span', { key: 'l', className: 'iwb-field-label' }, '项目默认生图模型'),
+            h('select', {
+              key: 's', className: 'iwb-input', value: draft.defaultPresetId || '',
+              onChange: function (e) { updateField('defaultPresetId', e.target.value) },
+            }, [h('option', { key: '', value: '' }, '跟随全局默认模型')].concat(presetChoices.map(function (p) {
+              return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+            }))),
+            h('span', { key: 'h', className: 'iwb-foot-note' }, '项目批量生成、导演模式与未单独选择模型的镜头会使用该预设'),
+          ]),
+        ]) : null,
         styleBlockNode,
         projectRefsNode,
         h('details', { key: 'advanced', className: 'iwb-project-advanced' }, [

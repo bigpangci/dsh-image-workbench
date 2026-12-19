@@ -2417,4 +2417,26 @@
       .iwb-root .iwb-chip:active:not(:disabled),
       .iwb-root .iwb-ws-btn:active { transform: none !important; }
     }
+    .iwb-preset-panel { display: flex; flex-direction: column; gap: 12px; }
+    .iwb-preset-section { display: flex; flex-direction: column; gap: 8px; }
+    .iwb-preset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .iwb-preset-head-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--iwb-text-sm); font-weight: 600; color: var(--iwb-text); }
+    .iwb-preset-new { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .iwb-preset-list { display: flex; flex-direction: column; gap: 6px; }
+    .iwb-preset-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-md); background: var(--iwb-surface-2); cursor: pointer; transition: border-color var(--iwb-duration-fast) var(--iwb-ease-standard), background var(--iwb-duration-fast) var(--iwb-ease-standard); }
+    .iwb-preset-item:hover { border-color: var(--iwb-line-2); }
+    .iwb-preset-item.active { border-color: var(--iwb-accent); background: var(--iwb-accent-soft); }
+    .iwb-preset-item.default .iwb-preset-item-name { color: var(--iwb-text); }
+    .iwb-preset-item-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .iwb-preset-item-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--iwb-text-sm); font-weight: 600; }
+    .iwb-preset-item-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .iwb-preset-item-meta { font-size: var(--iwb-text-2xs); color: var(--iwb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .iwb-preset-item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .iwb-preset-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .iwb-preset-key-pill { padding: 2px 7px; border: 1px solid var(--iwb-line); border-radius: 99px; font-size: var(--iwb-text-2xs); color: var(--iwb-ok); background: var(--iwb-surface-2); }
+    .iwb-preset-key-pill.warn { color: var(--iwb-warn); }
+    .iwb-preset-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+    .iwb-model-preset-row { margin-top: -4px; }
+    .iwb-project-field { display: flex; flex-direction: column; gap: 5px; }
+    .iwb-project-field .iwb-foot-note { margin-top: 0; }
     

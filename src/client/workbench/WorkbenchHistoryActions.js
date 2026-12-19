@@ -5,7 +5,7 @@ import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 import { historyImagePath } from '../shared/paths.js'
 
 export function createWorkbenchHistoryActions(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast } = ctx
   function reuseRecord(record) {
     if (!record || !record.files || !record.files[0]) return
     if (mode !== 'edit' || editKind !== 'edit') {
@@ -80,6 +80,7 @@ export function createWorkbenchHistoryActions(ctx) {
     })
     if (record.aspect && aspects.indexOf(record.aspect) >= 0) setAspect(record.aspect)
     if (record.resolution && resolutions.indexOf(record.resolution) >= 0) setResolution(record.resolution)
+    if (record.presetId && Array.isArray(presets) && presets.some(function (p) { return p.id === record.presetId }) && typeof setModelPresetId === 'function') setModelPresetId(record.presetId)
     setTransparent(record.background === 'transparent' && options.supportsTransparent !== false)
     setWorkspace('create')
     showToast(

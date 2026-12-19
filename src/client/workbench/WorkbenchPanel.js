@@ -88,6 +88,7 @@ function WorkbenchPanel(props) {
   const [style, setStyle] = useState('')
   const [aspect, setAspect] = useState('3:4')
   const [resolution, setResolution] = useState('1K')
+  const [modelPresetId, setModelPresetId] = useState('')
   const [count, setCount] = useState(1)
   const [transparent, setTransparent] = useState(false)
   const [slots, setSlots] = useState(emptySlots)
@@ -241,15 +242,28 @@ function WorkbenchPanel(props) {
   }, [activeShotId, projectId, workspace, activeRefsSig])
   const refCount = activeRefs.length
   const config = state && state.config
-  const providerId = (state && state.providerId) || 'ark-seedream'
-  const providerCfg = (config && config.providers && config.providers[providerId]) || {}
+  const presets = (config && Array.isArray(config.presets)) ? config.presets : []
+  const activePresetId = (state && state.presetId) || (config && config.activePresetId) || (presets[0] && presets[0].id) || ''
+  const selectedPreset = presets.find(function (p) { return p.id === modelPresetId }) || presets.find(function (p) { return p.id === activePresetId }) || presets[0] || null
+  const effectivePresetId = selectedPreset ? selectedPreset.id : ''
+  const providerId = (selectedPreset && selectedPreset.providerId) || (state && state.providerId) || 'ark-seedream'
+  const providerCfg = selectedPreset || {}
   const defaults = (config && config.defaults) || {}
   const providerInfo = (state && state.providers && state.providers.find(function (p) { return p.id === providerId })) || {}
   const providerCap = (providerInfo && providerInfo.capabilities) || {}
-  const options = (state && state.options) || {}
+  const rawOptions = (state && state.options) || {}
+  const options = Object.assign({}, rawOptions, {
+    resolutions: Array.isArray(providerCap.resolutions) && providerCap.resolutions.length ? providerCap.resolutions : rawOptions.resolutions,
+    aspects: Array.isArray(providerCap.aspects) && providerCap.aspects.length ? providerCap.aspects : rawOptions.aspects,
+    outputFormats: Array.isArray(providerCap.outputFormats) && providerCap.outputFormats.length ? providerCap.outputFormats : rawOptions.outputFormats,
+    backgrounds: Array.isArray(providerCap.backgrounds) && providerCap.backgrounds.length ? providerCap.backgrounds : rawOptions.backgrounds,
+    supportsTransparent: providerCap.supportsTransparent !== undefined ? providerCap.supportsTransparent !== false : rawOptions.supportsTransparent,
+    maxRefs: Number(providerCap.maxRefs) || rawOptions.maxRefs,
+    maxImagesPerRequest: Number(providerCap.maxImagesPerRequest) || rawOptions.maxImagesPerRequest,
+  })
   const selectedProject = useMemo(function () { return (projects || []).find(function (p) { return p.id === projectId }) || null }, [projects, projectId])
   const maxRefs = Math.max(1, Math.round(Number(options.maxRefs || providerCap.maxRefs) || MAX_REFS))
-  const providerLabel = providerInfo.label || '当前 Provider'
+  const providerLabel = (selectedPreset && selectedPreset.name) || providerInfo.label || '当前 Provider'
   const aspects = Array.isArray(options.aspects) && options.aspects.length ? options.aspects : ASPECTS
   const aspectLabels = options.aspectLabels || ASPECT_LABELS
   const resolutions = Array.isArray(options.resolutions) && options.resolutions.length ? options.resolutions : RESOLUTIONS
@@ -524,9 +538,10 @@ function WorkbenchPanel(props) {
       projectId: projectId,
       shotId: activeShotId,
       aspect: aspect,
+      presetId: effectivePresetId,
       refs: activeRefs.map(refPayload),
     })
-  }, [effectiveMode, prompt, requirement, style, projectId, activeShotId, aspect, activeRefs])
+  }, [effectiveMode, prompt, requirement, style, projectId, activeShotId, aspect, effectivePresetId, activeRefs])
 
   useEffect(function () {
     let alive = true
@@ -669,7 +684,7 @@ function WorkbenchPanel(props) {
     } finally { setDraftUndoBusy(false) }
   }
 
-  const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, shotId: activeShotId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
+  const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, presetId: effectivePresetId, shotId: activeShotId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
   const { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, uploadFiles, generate, cancel } = createActions
 
   function useLibraryEntryInCreate(entry) {
@@ -805,7 +820,7 @@ function WorkbenchPanel(props) {
     return function () { alive = false; clearTimeout(timer) }
   }, [job && job.id, job && job.status, refreshHistory, refreshRecentHistory, showToast, activeSessionId, activeShotId, projectId])
 
-  const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast })
+  const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast })
   const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord } = historyActions
   const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
@@ -1045,10 +1060,11 @@ function WorkbenchPanel(props) {
       }, draftUndoBusy ? '撤销中…' : (draftChange.kind === 'undo' ? '继续撤销' : '撤销')) : null,
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭草稿变更提示', onClick: function () { setDraftChange(null) } }, h(Icon, { name: 'x', size: 12 })),
     ]) : null,
-    workspace === 'create' ? renderCreateWorkspace({ MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'project' ? h(ProjectWorkspace, {
+    workspace === 'create' ? renderCreateWorkspace({ MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'project' ? h(ProjectWorkspace, {
       key: 'project-workspace',
       projects: projects,
       roles: roles,
+      presets: presets,
       aspects: aspects,
       resolutions: resolutions,
       activeId: projectId,

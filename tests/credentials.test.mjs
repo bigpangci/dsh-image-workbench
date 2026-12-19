@@ -55,15 +55,17 @@ test('DSH credentials service resolves and stores API key without config plainte
   const prevEnv = process.env.ARK_API_KEY
   delete process.env.ARK_API_KEY
   try {
+    const cfg0 = getConfig()
+    const presetId = cfg0.presets[0].id
     updateConfig({
-      providers: { 'ark-seedream': { baseUrl: 'https://example.test/api/v3', model: 'ep-dsh', apiKey: '' } },
+      presets: [{ id: presetId, name: 'DSH 预设', providerId: 'ark-seedream', baseUrl: 'https://example.test/api/v3', model: 'ep-dsh', apiKey: '', apiKeyEnv: 'ARK_API_KEY' }],
     })
     const service = createMockService({ ARK_API_KEY: 'dsh-key-5555' })
     const handler = createHandler({ credentials: service })
 
     await withServer(handler, async (base) => {
       const state = await fetch(`${base}/api/image-workbench/state`).then((r) => r.json())
-      const p = state.config.providers['ark-seedream']
+      const p = state.config.presets.find((item) => item.id === presetId)
       assert.equal(p.apiKey, '')
       assert.equal(p.hasKey, true)
       assert.equal(p.keySource, 'dsh-credentials')
@@ -81,23 +83,25 @@ test('DSH credentials service resolves and stores API key without config plainte
       const saved = await fetch(`${base}/api/image-workbench/config`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          providers: { 'ark-seedream': { apiKey: 'dsh-new-9999', baseUrl: 'https://example.test/api/v3', model: 'ep-dsh', timeoutSec: 30, retry: 0, concurrency: 1 } },
+          activePresetId: presetId,
+          presets: [{ id: presetId, name: 'DSH 预设', providerId: 'ark-seedream', apiKey: 'dsh-new-9999', baseUrl: 'https://example.test/api/v3', model: 'ep-dsh', timeoutSec: 30, retry: 0, concurrency: 1, apiKeyEnv: 'ARK_API_KEY' }],
           defaults: { resolution: '1K', aspect: '3:4', outputFormat: 'png', background: 'opaque', watermark: false, promptMaxChars: 300, compactPrompt: true },
         }),
       }).then((r) => r.json())
       assert.equal(saved.ok, true)
-      assert.equal(saved.config.providers['ark-seedream'].keySource, 'dsh-credentials')
-      assert.equal(saved.config.providers['ark-seedream'].keyHint, '••••9999')
+      const savedP = saved.config.presets.find((item) => item.id === presetId)
+      assert.equal(savedP.keySource, 'dsh-credentials')
+      assert.equal(savedP.keyHint, '••••9999')
       assert.equal(service.store.get('ARK_API_KEY'), 'dsh-new-9999')
       const disk = JSON.parse(readFileSync(configPath(), 'utf8'))
-      assert.equal(disk.providers['ark-seedream'].apiKey, '')
+      assert.equal(disk.presets.find((item) => item.id === presetId).apiKey, '')
 
       // 清除：unset 凭据，同时清空本地配置
       const cleared = await fetch(`${base}/api/image-workbench/config`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clearKey: true }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ presets: [{ id: presetId, clearKey: true }] }),
       }).then((r) => r.json())
       assert.equal(cleared.ok, true)
-      assert.equal(cleared.config.providers['ark-seedream'].hasKey, false)
+      assert.equal(cleared.config.presets.find((item) => item.id === presetId).hasKey, false)
       assert.equal(service.store.has('ARK_API_KEY'), false)
       assert.ok(service.calls.unset.includes('ARK_API_KEY'))
     })

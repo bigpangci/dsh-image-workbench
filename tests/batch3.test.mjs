@@ -97,7 +97,7 @@ test('backup includes projects and templates, and imports merge them with confli
     assert.equal(manifest.includes.includes('final-history'), true)
     assert.equal(files.has('outputs/final-backup.png'), true)
     assert.match(files.get('history.jsonl').toString('utf8'), /final-backup-hist/)
-    assert.equal(getConfig().providers['ark-seedream'].apiKey || '', '')
+    assert.equal((getConfig().presets.find((p) => p.providerId === 'ark-seedream') || {}).apiKey || '', '')
 
     const imported = importBackupZip(buf)
     assert.equal(imported.ok, true)

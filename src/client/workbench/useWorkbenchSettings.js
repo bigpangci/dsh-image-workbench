@@ -2,7 +2,7 @@
 // ConfigModal 与 ImageWorkbenchSettings 共用，避免两处设置入口行为分叉。
 import { apiGet, apiPost } from '../shared/api.js'
 import { API } from '../shared/constants.js'
-import { defaultsPatch, draftPatch, formatBytes, providerConfigPatch, providerDraftConfig, storageToDraft } from '../shared/config-model.js'
+import { defaultsPatch, formatBytes, newPresetDraft, presetConfigPatch, presetDraftConfig, presetTestPayload, storageToDraft } from '../shared/config-model.js'
 import { useCallback, useEffect, useRef, useState } from '../shared/react.js'
 
 export function dataWarningsOf(state) {
@@ -22,8 +22,10 @@ export function useWorkbenchSettings(options = {}) {
   const [config, setConfig] = useState(null)
   const [providers, setProviders] = useState([])
   const providersRef = useRef([])
-  const [providerDrafts, setProviderDrafts] = useState({})
-  const [draft, setDraft] = useState(null)
+  const [presetDrafts, setPresetDrafts] = useState([])
+  const presetDraftsRef = useRef([])
+  const [selectedPresetId, setSelectedPresetId] = useState('')
+  const [activePresetId, setActivePresetId] = useState('')
   const [storageDraft, setStorageDraft] = useState(null)
   const [stats, setStats] = useState(null)
   const [stateData, setStateData] = useState(null)
@@ -48,28 +50,28 @@ export function useWorkbenchSettings(options = {}) {
     setRetentionArmedState(value)
   }, [])
 
+  useEffect(function () {
+    presetDraftsRef.current = presetDrafts
+  }, [presetDrafts])
+
   const applyConfigResponse = useCallback(function (r, keepId) {
     const list = Array.isArray(r && r.providers) && r.providers.length ? r.providers : providersRef.current
     const cfg = (r && r.config) || {}
     setConfigWarning(r && typeof r.configWarning === 'string' ? r.configWarning : '')
-    const drafts = {}
-    for (const p of list) {
-      if (p && p.id) drafts[p.id] = providerDraftConfig(cfg, p.id, p)
-    }
-    const fallbackId = (list[0] && list[0].id) || 'ark-seedream'
-    const activeId = keepId && drafts[keepId] ? keepId : (cfg.activeProvider && drafts[cfg.activeProvider] ? cfg.activeProvider : (drafts[fallbackId] ? fallbackId : Object.keys(drafts)[0]))
-    if (activeId && !drafts[activeId]) {
-      const desc = list.find(function (p) { return p && p.id === activeId }) || null
-      drafts[activeId] = providerDraftConfig(cfg, activeId, desc)
-    }
+    const descOf = function (providerId) { return list.find(function (p) { return p && p.id === providerId }) || null }
+    const drafts = (Array.isArray(cfg.presets) ? cfg.presets : []).map(function (p) {
+      return presetDraftConfig(cfg, p, descOf(p.providerId))
+    })
+    const fallbackId = drafts[0] ? drafts[0].id : ''
+    const activeId = cfg.activePresetId && drafts.some(function (d) { return d.id === cfg.activePresetId }) ? cfg.activePresetId : fallbackId
+    const nextSelected = keepId && drafts.some(function (d) { return d.id === keepId }) ? keepId : activeId
     providersRef.current = list
+    presetDraftsRef.current = drafts
     setConfig(cfg)
     setProviders(list)
-    setProviderDrafts(drafts)
-    setDraft(function (prev) {
-      if (!activeId || !drafts[activeId]) return null
-      return Object.assign({}, drafts[activeId], { probe: prev ? !!prev.probe : false })
-    })
+    setPresetDrafts(drafts)
+    setActivePresetId(activeId)
+    setSelectedPresetId(nextSelected)
   }, [])
 
   const load = useCallback(function () {
@@ -103,6 +105,7 @@ export function useWorkbenchSettings(options = {}) {
     load()
   }, [active, load, setRetentionArmed])
 
+  const draft = presetDrafts.find(function (d) { return d.id === selectedPresetId }) || presetDrafts[0] || null
   const currentProvider = (providers || []).find(function (p) { return p && p.id === (draft && draft.providerId) }) || {
     id: draft && draft.providerId ? draft.providerId : '',
     label: draft && draft.providerId ? draft.providerId : 'Provider',
@@ -115,21 +118,44 @@ export function useWorkbenchSettings(options = {}) {
   const configKeys = Object.keys(providerDefaults).filter(function (k) { return k !== 'apiKey' && k !== 'apiKeyEnv' })
   const desc = (providers || []).find(function (p) { return p && p.id === (draft && draft.providerId) }) || null
   const defs = (desc && desc.defaults) || {}
+  const DEFAULT_KEYS = [
+    'resolution', 'aspect', 'outputFormat', 'background', 'watermark', 'promptMaxChars', 'compactPrompt',
+    'agentConfirmBeforeGenerate', 'autoReviewAfterGenerate', 'autoOrganizeAfterGenerate', 'autoOrganizeTag',
+    'autoOrganizeDuplicate', 'autoOrganizeThumbnail', 'autoOrganizeFavorite', 'autoOrganizeFavoriteScore',
+    'autoOrganizeProject', 'autoOrganizeFinal', 'autoOrganizeLibrary', 'autoOrganizeLibraryCategory', 'safetyIdentifier',
+  ]
+
+  function descOf(providerId) {
+    return (providersRef.current || []).find(function (p) { return p && p.id === providerId }) || null
+  }
 
   function update(key, value) {
-    setDraft(function (prev) {
-      if (!prev) return prev
-      const next = Object.assign({}, prev, { [key]: value })
-      setProviderDrafts(function (map) { return Object.assign({}, map, { [next.providerId]: next }) })
-      return next
-    })
+    if (!draft) return
+    if (DEFAULT_KEYS.indexOf(key) >= 0) {
+      setPresetDrafts(function (prev) {
+        return prev.map(function (d) { return Object.assign({}, d, { [key]: value }) })
+      })
+    } else {
+      setPresetDrafts(function (prev) {
+        return prev.map(function (d) { return d.id === draft.id ? Object.assign({}, d, { [key]: value }) : d })
+      })
+    }
   }
 
   function updateDraft(patch) {
     if (!draft) return
-    const next = Object.assign({}, draft, patch)
-    setDraft(next)
-    setProviderDrafts(function (prev) { return Object.assign({}, prev, { [next.providerId]: next }) })
+    const shared = {}
+    const own = {}
+    Object.keys(patch || {}).forEach(function (key) {
+      if (DEFAULT_KEYS.indexOf(key) >= 0) shared[key] = patch[key]
+      else own[key] = patch[key]
+    })
+    setPresetDrafts(function (prev) {
+      return prev.map(function (d) {
+        if (d.id === draft.id) return Object.assign({}, d, shared, own)
+        return Object.keys(shared).length ? Object.assign({}, d, shared) : d
+      })
+    })
   }
 
   function updateConfigValue(key, value) {
@@ -138,20 +164,83 @@ export function useWorkbenchSettings(options = {}) {
     updateDraft({ configValues: values })
   }
 
-  function switchProvider(providerId) {
-    if (!providerId) return
-    if (draft && draft.providerId === providerId) return
-    const map = Object.assign({}, providerDrafts)
-    if (draft) map[draft.providerId] = draft
-    let next = map[providerId]
-    if (!next && config) {
-      const p = (providersRef.current || []).find(function (row) { return row && row.id === providerId }) || null
-      next = providerDraftConfig(config, providerId, p)
-      map[providerId] = next
-    }
-    setProviderDrafts(map)
-    setDraft(next || null)
+  function selectPreset(id) {
+    if (!id) return
+    setSelectedPresetId(id)
     setModelResult(null)
+  }
+
+  function switchProvider(providerId) {
+    if (!draft || !providerId || draft.providerId === providerId) return
+    const nextDesc = descOf(providerId)
+    if (!nextDesc) return
+    const defsNext = nextDesc.defaults || {}
+    const values = {}
+    Object.keys(defsNext).forEach(function (key) {
+      if (key === 'apiKey') return
+      values[key] = defsNext[key]
+    })
+    if (Object.hasOwn(defsNext, 'apiKeyEnv')) values.apiKeyEnv = values.apiKeyEnv || ''
+    setPresetDrafts(function (prev) {
+      return prev.map(function (d) {
+        if (d.id !== draft.id) return d
+        return Object.assign({}, d, {
+          providerId: providerId,
+          apiKey: '',
+          hasKey: false,
+          keySource: 'none',
+          keyHint: '',
+          clearKey: false,
+          configValues: values,
+        })
+      })
+    })
+    setModelResult(null)
+  }
+
+  function addPreset(providerId) {
+    const pid = providerId || (providersRef.current[0] && providersRef.current[0].id) || 'ark-seedream'
+    const descNew = descOf(pid)
+    const id = 'preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+    const next = newPresetDraft(id, pid, descNew, config)
+    setPresetDrafts(function (prev) { return prev.concat([next]) })
+    setSelectedPresetId(id)
+    setModelResult(null)
+  }
+
+  function duplicatePreset(id) {
+    const src = presetDrafts.find(function (d) { return d.id === id })
+    if (!src) return
+    const newId = 'preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+    const copy = Object.assign({}, src, {
+      id: newId,
+      name: (src.name || '模型预设') + ' 副本',
+      apiKey: '',
+      clearKey: false,
+      probe: false,
+    })
+    setPresetDrafts(function (prev) { return prev.concat([copy]) })
+    setSelectedPresetId(newId)
+    setModelResult(null)
+  }
+
+  function removePreset(id) {
+    if (!id) return
+    if (presetDrafts.length <= 1) {
+      setModelResult({ ok: false, message: '至少保留一个模型预设' })
+      return
+    }
+    const next = presetDrafts.filter(function (d) { return d.id !== id })
+    setPresetDrafts(next)
+    if (selectedPresetId === id) setSelectedPresetId(next[0] ? next[0].id : '')
+    if (activePresetId === id) setActivePresetId(next[0] ? next[0].id : '')
+    setModelResult(null)
+  }
+
+  function setDefaultPreset(id) {
+    if (!id) return
+    setActivePresetId(id)
+    setModelResult({ ok: true, message: '已设为默认模型，点击「保存模型配置」后生效' })
   }
 
   async function saveModel() {
@@ -159,24 +248,20 @@ export function useWorkbenchSettings(options = {}) {
     setBusy('model')
     setModelResult(null)
     try {
-      const all = Object.assign({}, providerDrafts)
-      all[draft.providerId] = draft
-      const payloadProviders = {}
-      for (const [id, item] of Object.entries(all)) {
-        const pdesc = (providersRef.current || []).find(function (p) { return p && p.id === id }) || null
-        payloadProviders[id] = providerConfigPatch(item, pdesc)
-      }
-      const r = await apiPost('/config', {
-        activeProvider: draft.providerId,
-        providers: payloadProviders,
+      const list = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+      const ids = new Set(list.map(function (d) { return d.id }))
+      const removePresetIds = ((config && config.presets) || []).map(function (p) { return p.id }).filter(function (id) { return !ids.has(id) })
+      const payload = {
+        activePresetId: activePresetId && ids.has(activePresetId) ? activePresetId : (list[0] ? list[0].id : ''),
+        presets: list.map(function (d) { return presetConfigPatch(d, descOf(d.providerId)) }),
+        removePresetIds: removePresetIds,
         defaults: defaultsPatch(draft),
-        clearKey: !!draft.clearKey,
-        clearKeyProvider: draft.providerId,
-      })
-      applyConfigResponse(r, draft.providerId)
-      setModelResult({ ok: true, message: '模型配置已保存' })
+      }
+      const r = await apiPost('/config', payload)
+      applyConfigResponse(r, selectedPresetId || activePresetId)
+      setModelResult({ ok: true, message: '模型预设已保存' })
       if (onSaved && r && r.config) onSaved(r.config)
-      if (toast) toast('模型配置已保存', 'success')
+      if (toast) toast('模型预设已保存', 'success')
     } catch (e) {
       setModelResult({ ok: false, message: String((e && e.message) || e) })
     } finally { setBusy('') }
@@ -187,7 +272,7 @@ export function useWorkbenchSettings(options = {}) {
     setBusy('test')
     setModelResult(null)
     try {
-      const r = await apiPost('/config/test', { patch: draftPatch(draft, desc), probe: !!probe })
+      const r = await apiPost('/config/test', presetTestPayload(Object.assign({}, draft, { probe: !!probe }), desc))
       setModelResult(r)
     } catch (e) {
       setModelResult({ ok: false, message: String((e && e.message) || e) })
@@ -225,7 +310,7 @@ export function useWorkbenchSettings(options = {}) {
       setStorageResult({ ok: true, message: (migrated > 0 ? ('存储位置已更新，已安全迁移 ' + migrated + ' 项数据') : '存储位置已更新') + warns })
       try {
         const fresh = await apiGet('/config')
-        if (fresh && fresh.config) applyConfigResponse(fresh, draft ? draft.providerId : null)
+        if (fresh && fresh.config) applyConfigResponse(fresh, selectedPresetId || null)
       } catch { /* 存储已切换；配置读取失败不阻塞提示 */ }
       if (onStorageSaved) onStorageSaved(r)
       if (toast) toast('存储位置已更新', 'success')
@@ -354,7 +439,7 @@ export function useWorkbenchSettings(options = {}) {
   }
 
   return {
-    config, providers, providerDrafts, draft, storageDraft, stats, stateData,
+    config, providers, presetDrafts, selectedPresetId, activePresetId, draft, storageDraft, stats, stateData,
     loading, error, configWarning, dataWarnings: dataWarningsOf(stateData),
     modelResult, storageResult, setModelResult, setStorageResult,
     busy,
@@ -369,7 +454,8 @@ export function useWorkbenchSettings(options = {}) {
     retentionArmed, setRetentionArmed,
     providerId: (draft && draft.providerId) || '',
     desc, defs, configKeys, currentProvider, providerDefaults,
-    update, updateDraft, updateConfigValue, switchProvider,
+    update, updateDraft, updateConfigValue, selectPreset, switchProvider,
+    addPreset, duplicatePreset, removePreset, setDefaultPreset,
     saveModel, testModel,
     updateStorage, resetStorageDefaults, saveStorage,
     runCleanup, runRetentionCleanup,

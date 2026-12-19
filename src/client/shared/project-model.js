@@ -20,13 +20,13 @@ function projectDraftOf(project) {
     name: p.name || '', brief: p.brief || '', styleKeywords: p.styleKeywords || '', palette: p.palette || '',
     lighting: p.lighting || '', camera: p.camera || '', composition: p.composition || '', avoid: p.avoid || '',
     outfitMode: p.outfitMode || 'inherit', outfit: p.outfit || '', outfitRef: p.outfitRef || null,
-    notes: p.notes || '',
+    notes: p.notes || '', defaultPresetId: p.defaultPresetId || '',
     refs: cloneRefs(p.refs),
   }
 }
 
 function emptyProjectDraft() {
-  return { type: 'general', name: '', brief: '', styleKeywords: '', palette: '', lighting: '', camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '', refs: [] }
+  return { type: 'general', name: '', brief: '', styleKeywords: '', palette: '', lighting: '', camera: '', composition: '', avoid: '', outfitMode: 'inherit', outfit: '', outfitRef: null, notes: '', defaultPresetId: '', refs: [] }
 }
 
 /** 分镜镜头阶段：由现有 status + finalHistoryId 推导，不改变持久化状态枚举。 */
@@ -235,7 +235,7 @@ function buildProjectBriefMarkdown(project, shots, options) {
 function projectPayloadOf(draft) {
   const d = draft || {}
   const out = {}
-  ;['type', 'name', 'brief', 'styleKeywords', 'palette', 'lighting', 'camera', 'composition', 'avoid', 'outfitMode', 'outfit', 'notes'].forEach(function (k) {
+  ;['type', 'name', 'brief', 'styleKeywords', 'palette', 'lighting', 'camera', 'composition', 'avoid', 'outfitMode', 'outfit', 'notes', 'defaultPresetId'].forEach(function (k) {
     if (typeof d[k] === 'string') out[k] = d[k]
   })
   if (d.outfitRef !== undefined) out.outfitRef = d.outfitRef || null

@@ -192,7 +192,7 @@ test('P2 full backup exports and restores outputs and history', async () => {
     assert.equal(imported.libraryImported, 1)
     assert.equal(existsSync(path.join(outputsRoot(), '2026-05', 'full-backup.png')), true)
     assert.equal(findHistory('p2-full-h1').prompt, '完整备份测试')
-    assert.equal(getConfig().providers['ark-seedream'].apiKey, '')
+    assert.equal(getConfig().presets[0].apiKey, '')
   } finally {
     cleanupRoot(dir2)
   }

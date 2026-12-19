@@ -36,6 +36,8 @@ function PromptPanel(props) {
   const aspects = Array.isArray(props.aspects) && props.aspects.length ? props.aspects : ASPECTS
   const aspectLabels = props.aspectLabels || ASPECT_LABELS
   const providerLabel = props.providerLabel || '生图模型'
+  const presets = Array.isArray(props.presets) ? props.presets : []
+  const presetId = props.presetId || ''
   const project = props.project || null
   const projects = Array.isArray(props.projects) ? props.projects : []
   const templates = Array.isArray(props.templates) ? props.templates : []
@@ -421,6 +423,16 @@ function PromptPanel(props) {
   ]) : (composeLoading ? h('div', { key: 'cl', className: 'iwb-note' }, '组装提示词中…') : null)
 
   const assistantNode = chatState ? chatNode : (assistState ? assistNode : null)
+  const modelRow = presets.length > 1 ? h('div', { key: 'model-preset', className: 'iwb-project-row iwb-model-preset-row' }, [
+    h('span', { key: 'l', className: 'iwb-project-row-label' }, '模型'),
+    h('select', {
+      key: 's', className: 'iwb-input iwb-project-select', value: presetId, 'aria-label': '生图模型预设',
+      title: '本次生成使用的模型预设；不会修改全局默认',
+      onChange: function (e) { if (props.onSelectPreset) props.onSelectPreset(e.target.value) },
+    }, presets.map(function (p) {
+      return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+    })),
+  ]) : null
   const projectRow = h('div', { key: 'project', className: 'iwb-project-row' }, [
     h('span', { key: 'l', className: 'iwb-project-row-label' }, '项目'),
     h('select', {
@@ -441,6 +453,7 @@ function PromptPanel(props) {
     h('span', { key: 's', className: 'iwb-section-sub' }, providerLabel),
     ]),
     projectRow,
+    modelRow,
     assistantNode || h('div', { key: 'form', className: 'iwb-prompt-form' }, [
       editKindControl,
       h('section', { key: 'content', className: 'iwb-prompt-section iwb-prompt-content' }, [

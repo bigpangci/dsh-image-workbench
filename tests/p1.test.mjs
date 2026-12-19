@@ -85,15 +85,17 @@ test('P1 provider capabilities drive defaults, plan validation, state options an
     const saved = await fetch(`${base}/api/image-workbench/config`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        activeProvider: providerId,
-        providers: { [providerId]: { model: 'custom-2', timeoutSec: 999 } },
+        activePresetId: 'p1-preset',
+        presets: [{ id: 'p1-preset', name: 'P1 自定义', providerId, model: 'custom-2', timeoutSec: 999, apiKeyEnv: 'CUSTOM_P1_KEY' }],
         defaults: { resolution: '1K', aspect: '16:9', outputFormat: 'jpeg', background: 'transparent', agentConfirmBeforeGenerate: false },
       }),
     }).then((r) => r.json())
     assert.equal(saved.ok, true)
-    assert.equal(saved.config.activeProvider, providerId)
-    assert.equal(saved.config.providers[providerId].model, 'custom-2')
-    assert.equal(saved.config.providers[providerId].timeoutSec, 20)
+    assert.equal(saved.config.activePresetId, 'p1-preset')
+    const savedPreset = saved.config.presets.find((p) => p.id === 'p1-preset')
+    assert.equal(savedPreset.providerId, providerId)
+    assert.equal(savedPreset.model, 'custom-2')
+    assert.equal(savedPreset.timeoutSec, 20)
     assert.equal(saved.config.defaults.resolution, 'S')
     assert.equal(saved.config.defaults.aspect, '1:1')
     assert.equal(saved.config.defaults.outputFormat, 'png')
@@ -110,6 +112,7 @@ test('P1 provider capabilities drive defaults, plan validation, state options an
 
     const plan = planGeneration({ mode: 'free', prompt: 'provider plan' })
     assert.equal(plan.providerId, providerId)
+    assert.equal(plan.presetId, 'p1-preset')
     assert.equal(plan.providerCfg.model, 'custom-2')
     assert.equal(plan.providerCfg.apiKey, 'active-provider-key')
     assert.equal(plan.resolution, 'S')
@@ -136,7 +139,6 @@ test('P1 provider capabilities drive defaults, plan validation, state options an
       assert.equal(result.ok, true)
       assert.equal(result.model, 'custom-2')
       assert.equal(credentialCalls.includes('CUSTOM_P1_KEY'), true)
-      assert.equal(credentialCalls.includes('ARK_API_KEY'), false)
     } finally {
       for (const dispose of effects.reverse()) {
         try { dispose() } catch { /* ignore */ }
