@@ -4,7 +4,7 @@ import { resolveActiveSessionId, sessionJobKey, sleepMs } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, isAbortError, prepareReferenceDataUrl, taskStore, writeStoredJob } from '../shared/api.js'
 
 export function createRoleWorkspaceCoreActions(ctx) {
-  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
+  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
   async function loadRoleList(options) {
     const opts = options || {}
     const append = !!opts.append
@@ -624,6 +624,7 @@ export function createRoleWorkspaceCoreActions(ctx) {
         kind: kind,
         promptExtra: promptExtra || '',
         elementChanges: changes,
+        presetId: modelPresetId || undefined,
         sessionId: resolveActiveSessionId(),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')

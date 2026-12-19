@@ -36,6 +36,8 @@ function AssetLibraryWorkspace(props) {
   const history = props.history || []
   const projects = Array.isArray(props.projects) ? props.projects : []
   const roles = Array.isArray(props.roles) ? props.roles : []
+  const presets = Array.isArray(props.presets) ? props.presets : []
+  const activePresetId = props.activePresetId || ''
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [tag, setTag] = useState('')
@@ -1171,6 +1173,8 @@ function AssetLibraryWorkspace(props) {
         h('div', { key: 'body', className: 'iwb-extract-body' }, h(AssetWorkspace, {
           embedded: true,
           history: history,
+          presets: presets,
+          activePresetId: activePresetId,
           toast: toast,
           onRefresh: function () { notifyChanged() },
           onSaved: handleSavedAsset,

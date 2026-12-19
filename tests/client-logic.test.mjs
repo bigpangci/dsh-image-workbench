@@ -4,7 +4,7 @@ import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTa
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, outfitSummaryOf, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
-import { formatBytes, presetConfigPatch, presetDraftConfig } from '../src/client/shared/config-model.js'
+import { effectiveCapabilities, formatBytes, presetConfigPatch, presetDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
 import {
   ROLE_ELEMENT_FIELDS,
@@ -301,6 +301,23 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(patch.baseUrl, 'https://x')
   assert.equal(patch.apiKey, 'secret')
   assert.equal(formatBytes(1024 * 1024), '1.0 MB')
+
+  const capPatch = presetConfigPatch({
+    id: 'p1', name: '主模型', providerId: 'p',
+    configValues: { model: 'custom-model' },
+    capabilityOverrides: { resolutions: '1K, 2K', aspects: '1:1', supportsTransparent: '0', maxRefs: '2' },
+    apiKey: '',
+  }, desc)
+  assert.deepEqual(capPatch.capabilities, { resolutions: ['1K', '2K'], aspects: ['1:1'], supportsTransparent: false, maxRefs: 2 })
+  const eff = effectiveCapabilities({
+    resolutions: ['1K', '2K'], aspects: ['1:1', '3:4'], outputFormats: ['png', 'jpeg'],
+    backgrounds: ['opaque', 'transparent'], supportsTransparent: true, maxRefs: 10, maxImagesPerRequest: 1,
+  }, capPatch.capabilities)
+  assert.deepEqual(eff.resolutions, ['1K', '2K'])
+  assert.equal(eff.supportsTransparent, false)
+  assert.deepEqual(eff.backgrounds, ['opaque'])
+  assert.equal(eff.maxRefs, 2)
+  assert.equal(eff.maxImagesPerRequest, 1)
 })
 
 test('role lifecycle derives read-only progress from refs, consistency and manual status', () => {

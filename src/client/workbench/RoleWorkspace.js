@@ -21,6 +21,8 @@ function RoleWorkspace(props) {
   const onAnalyzeReference = props.onAnalyzeReference
   const toast = props.toast
   const providerLabel = props.providerLabel || '生图模型'
+  const presets = Array.isArray(props.presets) ? props.presets : []
+  const activePresetId = props.activePresetId || ''
   const rolePrompts = props.rolePrompts || null
   const assistInfo = props.roleAssist || { available: false, model: '', visionAvailable: false, visionReason: '' }
   const outfitEntries = (props.library && props.library.entries && props.library.entries.outfits) || []
@@ -53,6 +55,7 @@ function RoleWorkspace(props) {
   const [fieldAssistBusy, setFieldAssistBusy] = useState('')
   const [elementsOpen, setElementsOpen] = useState(false)
   const [genKind, setGenKind] = useState('')
+  const [modelPresetId, setModelPresetId] = useState('')
   const [createNameError, setCreateNameError] = useState(false)
   const rolePollTokenRef = useRef(0)
   const roleMountedRef = useRef(true)
@@ -126,7 +129,8 @@ function RoleWorkspace(props) {
     if (key === 'locks') return false
     return String(draft[key] || '') !== String(emptyBase[key] || '')
   }))
-  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
+  const rolePresetId = modelPresetId || activePresetId || (presets[0] && presets[0].id) || ''
+  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
   const { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, applyRoleAssistFields, runRoleAssist, runFieldAssist, applyElementChangesToRole, setRoleStatus, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration } = coreActions
 
   const visibleRoles = roles
@@ -252,7 +256,7 @@ function RoleWorkspace(props) {
   const referenceActions = createRoleWorkspaceReferenceActions({ actionBusy, applyRoleToList, elementChanges, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, setVersionDetail, setVersionDetailBusy, setVersionDetailError, setVersionSelected, toast, trashBusy, uploadRefRole, versionReqRef })
   const { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, adoptBestConsistencyBaseline, removeReference, compareVersion, selectVersion, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression } = referenceActions
 
-  const consistencyActions = createRoleWorkspaceConsistencyActions({ actionBusy, consistencyDrafts, consistencyNote, consistencyScenes, consistencyScore, genConfirm, providerLabel, refreshRoleData, runRoleJobFlow, selectedRole, setActionBusy, setConsistencyDrafts, setNote, toast })
+  const consistencyActions = createRoleWorkspaceConsistencyActions({ actionBusy, consistencyDrafts, consistencyNote, consistencyScenes, consistencyScore, genConfirm, modelPresetId: rolePresetId, providerLabel, refreshRoleData, runRoleJobFlow, selectedRole, setActionBusy, setConsistencyDrafts, setNote, toast })
   const { parseConsistencyScenes, consistencyAdviceFor, consistencyDraftOf, updateConsistencyDraft, saveConsistencyResult, requestConsistencyRun, runConsistency, rerunConsistencyScene, rerunFailedOrLow, saveConsistency, rollback } = consistencyActions
 
   const primaryRef = rolePrimaryRefOf(selectedRole)
@@ -381,6 +385,9 @@ function RoleWorkspace(props) {
     previewBusy,
     primaryRef,
     providerLabel,
+    presets,
+    modelPresetId: rolePresetId,
+    setModelPresetId,
     refBusy,
     refFileRef,
     removeDraftRef,

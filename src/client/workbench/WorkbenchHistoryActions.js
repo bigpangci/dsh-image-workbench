@@ -5,7 +5,7 @@ import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 import { historyImagePath } from '../shared/paths.js'
 
 export function createWorkbenchHistoryActions(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast } = ctx
   function reuseRecord(record) {
     if (!record || !record.files || !record.files[0]) return
     if (mode !== 'edit' || editKind !== 'edit') {
@@ -91,17 +91,31 @@ export function createWorkbenchHistoryActions(ctx) {
     )
   }
 
-  async function retryHistoryRecord(record, overridePrompt) {
+  async function retryHistoryRecord(record, overridePrompt, retryOptions) {
     if (!record) return
     if (job && (job.status === 'running' || job.status === 'submitting')) {
       showToast('已有生成任务进行中，请稍候', 'error')
       return
     }
+    const opts = retryOptions && typeof retryOptions === 'object' ? retryOptions : {}
     const promptOverride = typeof overridePrompt === 'string' && overridePrompt.trim() ? overridePrompt.trim().slice(0, 4000) : ''
+    const chosenPresetId = typeof opts.presetId === 'string' ? opts.presetId : ''
+    if (record.presetId && !chosenPresetId && Array.isArray(presets) && presets.length && !presets.some(function (p) { return p.id === record.presetId })) {
+      if (typeof onMissingPreset === 'function') {
+        onMissingPreset({
+          record: record,
+          overridePrompt: promptOverride,
+          missingPresetId: record.presetId || '',
+          missingPresetName: record.presetName || '',
+        })
+        return
+      }
+    }
     setJob({ id: '', status: 'submitting', stage: promptOverride ? '准备按建议重跑…' : '准备重试提示词…', items: [], count: 1 })
     try {
       const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', {
         sessionId: activeSessionId,
+        ...(chosenPresetId ? { presetId: chosenPresetId } : {}),
         ...(promptOverride ? { prompt: promptOverride } : {}),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
@@ -134,7 +148,17 @@ export function createWorkbenchHistoryActions(ctx) {
     } catch (e) {
       setJob(null)
       taskStore.set('create', null)
-      showToast('重试准备失败：' + String((e && e.message) || e), 'error')
+      const message = String((e && e.message) || e)
+      if (record.presetId && !chosenPresetId && message.indexOf('模型预设不存在') >= 0 && typeof onMissingPreset === 'function') {
+        onMissingPreset({
+          record: record,
+          overridePrompt: promptOverride,
+          missingPresetId: record.presetId || '',
+          missingPresetName: record.presetName || '',
+        })
+        return
+      }
+      showToast('重试准备失败：' + message, 'error')
     }
   }
   return { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord }

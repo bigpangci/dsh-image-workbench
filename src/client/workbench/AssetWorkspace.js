@@ -105,6 +105,9 @@ function AssetWorkspace(props) {
   const history = props.history || []
   const onRefresh = props.onRefresh
   const toast = props.toast
+  const assetPresets = Array.isArray(props.presets) ? props.presets : []
+  const [modelPresetId, setModelPresetId] = useState('')
+  const assetPresetId = modelPresetId || props.activePresetId || (assetPresets[0] && assetPresets[0].id) || ''
   const [source, setSource] = useState(null)
   const [assetType, setAssetType] = useState('outfitSet')
   const [boxes, setBoxes] = useState([])
@@ -380,6 +383,7 @@ function AssetWorkspace(props) {
         tags: meta.tags,
         description: meta.description,
         sourceName: source.name || '源图',
+        presetId: assetPresetId || undefined,
         sessionId: resolveActiveSessionId(),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
@@ -537,6 +541,13 @@ function AssetWorkspace(props) {
             }, t.label)
           })),
         ]),
+        assetPresets.length > 1 ? h(Field, { key: 'model-preset', label: '生图模型', hint: '本次 AI 提取使用的模型预设' },
+          h('select', {
+            className: 'iwb-input', value: assetPresetId,
+            onChange: function (e) { setModelPresetId(e.target.value) },
+          }, assetPresets.map(function (p) {
+            return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+          }))) : null,
         h(Field, { key: 'name', label: '素材名称', hint: typeDef.hint },
           h('input', { type: 'text', className: 'iwb-input', value: name, placeholder: '例如：学院制服套装', onChange: function (e) { setName(e.target.value) } })),
         source ? h('div', { key: 'role-asset', className: 'iwb-role-asset' }, [

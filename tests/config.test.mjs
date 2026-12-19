@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { cleanupRoot, makeTempRoot } from './helpers.mjs'
 import {
-  __resetConfigCacheForTest, applyConfigPatch, getConfig, getConfigLoadWarning, loadConfig, normalizeConfig, publicConfig,
+  __resetConfigCacheForTest, applyConfigPatch, capabilitiesOf, getConfig, getConfigLoadWarning, loadConfig, normalizeConfig, publicConfig,
   resolvePreset, resolveProviderConfig, resolveProviderKey, updateConfig, validateConfig,
 } from '../lib/config.js'
 import { registerProvider } from '../lib/providers/registry.js'
@@ -237,4 +237,36 @@ test('multi-provider config migrates and supports multiple presets with independ
     const removeAll = () => applyConfigPatch(getConfig(), { removePresetIds: getConfig().presets.map((p) => p.id) })
     assert.throws(removeAll, (e) => e.status === 400 && /至少保留一个/.test(e.message))
   } finally { cleanupRoot(dir) }
+})
+
+test('preset capability overrides only shrink provider capabilities', () => {
+  const base = capabilitiesOf(resolvePreset(normalizeConfig({}), '').provider)
+  assert.equal(base.supportsTransparent, true)
+  const cfg = normalizeConfig({
+    activePresetId: 'cap-preset',
+    presets: [{
+      id: 'cap-preset',
+      name: '能力限制',
+      providerId: 'ark-seedream',
+      capabilities: {
+        resolutions: ['1K'],
+        aspects: ['1:1', '9:16', '99:1'],
+        supportsTransparent: false,
+        maxRefs: 2,
+        maxImagesPerRequest: 99,
+      },
+    }],
+  })
+  const preset = cfg.presets.find((p) => p.id === 'cap-preset')
+  assert.deepEqual(preset.capabilities.resolutions, ['1K'])
+  assert.deepEqual(preset.capabilities.aspects, ['1:1', '9:16'])
+  assert.equal(preset.capabilities.supportsTransparent, false)
+  assert.equal(preset.capabilities.maxRefs, 2)
+  const resolved = resolvePreset(cfg, 'cap-preset')
+  assert.deepEqual(resolved.caps.resolutions, ['1K'])
+  assert.deepEqual(resolved.caps.aspects, ['1:1', '9:16'])
+  assert.equal(resolved.caps.supportsTransparent, false)
+  assert.equal(resolved.caps.backgrounds.includes('transparent'), false)
+  assert.equal(resolved.caps.maxRefs, 2)
+  assert.equal(validateConfig(cfg, { ARK_API_KEY: 'k' }, 'cap-preset').length, 0)
 })

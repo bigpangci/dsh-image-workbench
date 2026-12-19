@@ -271,6 +271,7 @@ function renderRoleIdentityHeader(v) {
 
 function renderNextStepBanner(v) {
   const { actionBusy, refBusy, refFileRef, roleMode, selectedRole, setRoleMode } = v
+  const rolePresets = Array.isArray(v.presets) ? v.presets : []
   if (!selectedRole) return null
   const lc = roleLifecycleOf(selectedRole)
   const locked = selectedRole.status === '已锁定'
@@ -396,6 +397,15 @@ function renderNextStepBanner(v) {
       h('span', { key: 't', className: 'iwb-role-next-title' }, title),
       hint ? h('span', { key: 'h', className: 'iwb-role-next-hint' }, hint) : null,
     ]),
+    rolePresets.length > 1 ? h('div', { key: 'model', className: 'iwb-role-next-model' }, [
+      h('span', { key: 'l', className: 'iwb-field-label' }, '生图模型'),
+      h('select', {
+        key: 's', className: 'iwb-input small', value: v.modelPresetId || '',
+        onChange: function (e) { if (typeof v.setModelPresetId === 'function') v.setModelPresetId(e.target.value) },
+      }, rolePresets.map(function (p) {
+        return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+      })),
+    ]) : null,
     actions ? h('div', { key: 'a', className: 'iwb-role-next-actions' }, actions) : null,
   ])
 }

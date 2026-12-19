@@ -3,6 +3,7 @@ import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { mainWorkbenchIntent, openMainWorkbenchFromRightbar, requestFillChat, resolveActiveSessionId, sessionContextStore, sessionJobKey, syncWorkbenchContext } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, apiDelete, apiGet, apiPost, cx, isAbortError, readStoredJob, taskStore, writeStoredJob } from '../shared/api.js'
 import { ASPECTS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
+import { effectiveCapabilities } from '../shared/config-model.js'
 import { baselineDefaultsForRecord, formatTime, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
 import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
@@ -226,15 +227,16 @@ function RightbarWorkbench(props) {
   const activePreset = presets.find(function (p) { return p.id === activePresetId }) || presets[0] || null
   const providerId = (activePreset && activePreset.providerId) || (state && state.providerId) || 'ark-seedream'
   const providerInfo = (state && state.providers && state.providers.find(function (p) { return p.id === providerId })) || {}
+  const providerCap = effectiveCapabilities((providerInfo && providerInfo.capabilities) || {}, activePreset && activePreset.capabilities)
   const providerCfg = activePreset || {}
   const providerLabel = (activePreset && activePreset.name) || providerInfo.label || '当前 Provider'
   const hasKey = !!providerCfg.hasKey
   const noKey = !!state && !hasKey
-  const aspects = Array.isArray(options.aspects) && options.aspects.length ? options.aspects : ASPECTS
-  const resolutions = Array.isArray(options.resolutions) && options.resolutions.length ? options.resolutions : RESOLUTIONS
+  const aspects = Array.isArray(providerCap.aspects) && providerCap.aspects.length ? providerCap.aspects : (Array.isArray(options.aspects) && options.aspects.length ? options.aspects : ASPECTS)
+  const resolutions = Array.isArray(providerCap.resolutions) && providerCap.resolutions.length ? providerCap.resolutions : (Array.isArray(options.resolutions) && options.resolutions.length ? options.resolutions : RESOLUTIONS)
   const styles = Array.isArray(options.styles) && options.styles.length ? options.styles : STYLE_PRESETS
   const styleGroups = options.styleGroups || STYLE_GROUP_LABELS
-  const supportsTransparent = options.supportsTransparent !== false
+  const supportsTransparent = providerCap.supportsTransparent !== undefined ? providerCap.supportsTransparent !== false : options.supportsTransparent !== false
   const assistInfo = options.promptAssist || { available: false, model: '' }
   const busy = !!(job && (job.status === 'running' || job.status === 'submitting'))
   const sessionStored = sessionId ? sessionContextStore.get(sessionId) : null
@@ -390,6 +392,10 @@ function RightbarWorkbench(props) {
 
   async function rerunWithSuggestion(record, promptOverride) {
     if (!record || busy || noKey) return
+    if (record.presetId && presets.length && !presets.some(function (p) { return p.id === record.presetId })) {
+      showToast('原模型预设已不存在，请打开完整工作台选择替代预设后重试', 'error')
+      return
+    }
     const override = String(promptOverride || (record.review && record.review.suggestedPrompt) || '').trim()
     const sid = sessionId || resolveActiveSessionId()
     setDetail(null)

@@ -2437,6 +2437,9 @@
     .iwb-preset-key-pill.warn { color: var(--iwb-warn); }
     .iwb-preset-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
     .iwb-model-preset-row { margin-top: -4px; }
+    .iwb-role-next-model { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+    .iwb-role-next-model .iwb-field-label { font-size: 10px; }
+    .iwb-preset-warning { padding: 7px 9px; border: 1px solid var(--iwb-warn); border-radius: var(--iwb-radius-md); background: var(--iwb-warn-soft); color: var(--iwb-warn); font-size: var(--iwb-text-2xs); line-height: 1.5; }
     .iwb-project-field { display: flex; flex-direction: column; gap: 5px; }
     .iwb-project-field .iwb-foot-note { margin-top: 0; }
     

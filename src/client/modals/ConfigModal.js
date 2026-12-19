@@ -1,6 +1,6 @@
 // 模型与存储配置弹窗。
 import { cx } from '../shared/api.js'
-import { formatBytes, storageSourceLabel } from '../shared/config-model.js'
+import { capabilityPatchOfDraft, effectiveCapabilities, formatBytes, storageSourceLabel } from '../shared/config-model.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
 import { React, h, useRef, useState } from '../shared/react.js'
@@ -51,7 +51,7 @@ function ConfigModal(props) {
     defaults: {},
     limits: {},
   }
-  const cap = (currentProvider && currentProvider.capabilities) || {}
+  const cap = effectiveCapabilities((currentProvider && currentProvider.capabilities) || {}, draft ? capabilityPatchOfDraft(draft) : null)
   const capResolutions = (Array.isArray(cap.resolutions) && cap.resolutions.length) ? cap.resolutions : RESOLUTIONS
   const capAspects = (Array.isArray(cap.aspects) && cap.aspects.length) ? cap.aspects : ASPECTS
   const capFormats = (Array.isArray(cap.outputFormats) && cap.outputFormats.length) ? cap.outputFormats : ['png', 'jpeg']

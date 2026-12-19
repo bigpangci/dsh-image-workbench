@@ -23,6 +23,69 @@ const PROVIDER_FIELD_HINTS = {
   priceCurrency: '预算与消费统计使用的币种，默认 CNY；与单价币种一致时才会按金额拦截',
 }
 
+function capabilityList(base, value) {
+  if (!Array.isArray(base) || !Array.isArray(value)) return null
+  const allowed = new Set(base)
+  const list = value.filter(function (v) { return typeof v === 'string' && allowed.has(v) })
+  return list.length ? list : null
+}
+
+function effectiveCapabilities(baseCap, override) {
+  const base = Object.assign({}, baseCap || {})
+  if (!override || typeof override !== 'object') return base
+  const out = Object.assign({}, base)
+  ;['resolutions', 'aspects', 'outputFormats', 'backgrounds'].forEach(function (key) {
+    const list = capabilityList(base[key], override[key])
+    if (list) out[key] = list
+  })
+  if (typeof override.supportsTransparent === 'boolean') {
+    out.supportsTransparent = base.supportsTransparent !== false && override.supportsTransparent !== false
+  }
+  if (out.supportsTransparent === false && Array.isArray(out.backgrounds)) {
+    const filtered = out.backgrounds.filter(function (b) { return b !== 'transparent' })
+    out.backgrounds = filtered.length ? filtered : ['opaque']
+  }
+  ;['maxRefs', 'maxImagesPerRequest', 'maxImageMB'].forEach(function (key) {
+    const n = Number(override[key])
+    const baseN = Number(base[key])
+    if (Number.isFinite(n) && n > 0) out[key] = Number.isFinite(baseN) && baseN > 0 ? Math.min(baseN, Math.round(n)) : Math.round(n)
+  })
+  return out
+}
+
+function capabilityOverridesOf(preset) {
+  const cap = preset && preset.capabilities && typeof preset.capabilities === 'object' ? preset.capabilities : {}
+  return {
+    resolutions: Array.isArray(cap.resolutions) ? cap.resolutions.join(', ') : '',
+    aspects: Array.isArray(cap.aspects) ? cap.aspects.join(', ') : '',
+    outputFormats: Array.isArray(cap.outputFormats) ? cap.outputFormats.join(', ') : '',
+    backgrounds: Array.isArray(cap.backgrounds) ? cap.backgrounds.join(', ') : '',
+    supportsTransparent: typeof cap.supportsTransparent === 'boolean' ? (cap.supportsTransparent ? '1' : '0') : '',
+    maxRefs: cap.maxRefs !== undefined && cap.maxRefs !== null ? String(cap.maxRefs) : '',
+    maxImagesPerRequest: cap.maxImagesPerRequest !== undefined && cap.maxImagesPerRequest !== null ? String(cap.maxImagesPerRequest) : '',
+  }
+}
+
+function capabilityPatchOfDraft(d) {
+  const src = (d && d.capabilityOverrides) || {}
+  const out = {}
+  const split = function (v) {
+    return String(v || '').split(/[,，\s]+/).map(function (x) { return x.trim() }).filter(Boolean)
+  }
+  ;['resolutions', 'aspects', 'outputFormats', 'backgrounds'].forEach(function (key) {
+    const list = split(src[key])
+    if (list.length) out[key] = list
+  })
+  if (src.supportsTransparent === '1') out.supportsTransparent = true
+  else if (src.supportsTransparent === '0') out.supportsTransparent = false
+  ;['maxRefs', 'maxImagesPerRequest'].forEach(function (key) {
+    if (String(src[key] ?? '').trim() === '') return
+    const n = Math.round(Number(src[key]))
+    if (Number.isFinite(n) && n > 0) out[key] = n
+  })
+  return out
+}
+
 function presetEnvName(id) {
   const safe = String(id || '').replace(/[^A-Za-z0-9]/g, '_').toUpperCase()
   return ('IWB_PRESET_' + (safe || 'MODEL')).slice(0, 80)
@@ -60,6 +123,7 @@ function presetDraftConfig(cfg, preset, desc) {
     id: p.id || '',
     name: p.name || (desc && desc.label) || '新模型预设',
     providerId: pid,
+    capabilityOverrides: capabilityOverridesOf(p),
     apiKey: '',
     hasKey: !!p.hasKey,
     keySource: p.keySource || 'none',
@@ -134,6 +198,7 @@ function presetConfigPatch(d, desc) {
     id: d && d.id ? d.id : '',
     name: d && typeof d.name === 'string' ? d.name.trim() : '',
     providerId: d && d.providerId ? d.providerId : 'ark-seedream',
+    capabilities: capabilityPatchOfDraft(d),
   })
   if (d && d.clearKey) out.clearKey = true
   return out
@@ -204,5 +269,6 @@ function storageSourceLabel(info) {
 
 export {
   PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, presetDraftConfig, newPresetDraft, providerConfigPatch,
-  presetConfigPatch, defaultsPatch, presetTestPayload, presetEnvName, storageToDraft, formatBytes, storageSourceLabel,
+  presetConfigPatch, defaultsPatch, presetTestPayload, presetEnvName, effectiveCapabilities, capabilityOverridesOf,
+  capabilityPatchOfDraft, storageToDraft, formatBytes, storageSourceLabel,
 }

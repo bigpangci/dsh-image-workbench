@@ -1,7 +1,7 @@
 // 生图模型预设管理：列表 / 新建 / 复制 / 删除 / 设为默认 / 编辑 / 测试连接。
 import { cx } from '../shared/api.js'
-import { PROVIDER_FIELD_HINTS, PROVIDER_FIELD_LABELS } from '../shared/config-model.js'
-import { h, useState } from '../shared/react.js'
+import { PROVIDER_FIELD_HINTS, PROVIDER_FIELD_LABELS, presetConfigPatch } from '../shared/config-model.js'
+import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
 
 const ADVANCED_KEYS = ['baseUrl', 'apiKeyEnv', 'timeoutSec', 'retry', 'concurrency']
@@ -10,6 +10,7 @@ function ModelPresetPanel(props) {
   const ws = props.ws
   const compact = props.compact === true
   const [newProviderId, setNewProviderId] = useState('')
+  const importRef = useRef(null)
   const draft = ws.draft
   const providers = ws.providers || []
   const drafts = ws.presetDrafts || []
@@ -25,6 +26,73 @@ function ModelPresetPanel(props) {
   const providerLabelOf = function (id) {
     const p = providers.find(function (x) { return x && x.id === id })
     return (p && p.label) || id || 'Provider'
+  }
+  const envCounts = {}
+  drafts.forEach(function (d) {
+    const env = String((d.configValues && d.configValues.apiKeyEnv) || '').trim()
+    if (env) envCounts[env] = (envCounts[env] || 0) + 1
+  })
+  const sharedEnvCount = draft ? (envCounts[String(apiKeyEnvName || '').trim()] || 0) : 0
+
+  function exportPresets() {
+    if (!drafts.length) return
+    const payload = {
+      format: 'dsh-image-workbench-presets',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      presets: drafts.map(function (d) {
+        const p = presetConfigPatch(d, ws.providers.find(function (x) { return x && x.id === d.providerId }) || null)
+        p.apiKey = ''
+        delete p.clearKey
+        return p
+      }),
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'dsh-image-workbench-presets.json'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(function () { try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ } }, 2000)
+  }
+
+  function importPresetFile(file) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = function () {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''))
+        const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.presets) ? parsed.presets : null)
+        if (!list) throw new Error('文件里没有 presets 列表')
+        ws.importPresets(list)
+      } catch (e) {
+        ws.setModelResult({ ok: false, message: '导入预设失败：' + String((e && e.message) || e) })
+      }
+    }
+    reader.onerror = function () { ws.setModelResult({ ok: false, message: '读取预设文件失败' }) }
+    reader.readAsText(file)
+  }
+
+  function capValue(key) {
+    return draft && draft.capabilityOverrides && draft.capabilityOverrides[key] !== undefined ? draft.capabilityOverrides[key] : ''
+  }
+
+  function updateCapability(key, value) {
+    if (!draft) return
+    const next = Object.assign({}, draft.capabilityOverrides || {}, { [key]: value })
+    ws.updateDraft({ capabilityOverrides: next })
+  }
+
+  function renderCapabilityField(key, label, hint, type) {
+    const value = capValue(key)
+    return h(Field, { key: key, label: label, hint: hint },
+      h('input', {
+        type: type || 'text', className: 'iwb-input', value: value,
+        min: type === 'number' ? 1 : undefined,
+        onChange: function (e) { updateCapability(key, e.target.value) },
+      }))
   }
 
   function renderField(key) {
@@ -69,6 +137,12 @@ function ModelPresetPanel(props) {
           onChange: function (e) { setNewProviderId(e.target.value) },
         }, providers.map(function (p) { return h('option', { key: p.id, value: p.id }, p.label || p.id) })) : null,
         h('button', { key: 'add', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy || !draft, onClick: function () { ws.addPreset(newProvider) } }, '新建预设'),
+        h('button', { key: 'export', type: 'button', className: 'iwb-btn small', disabled: !drafts.length, title: '导出预设配置（不含 API Key 明文）', onClick: exportPresets }, '导出预设'),
+        h('button', { key: 'import', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy, title: '从 JSON 导入预设配置（不会覆盖现有预设）', onClick: function () { if (importRef.current) importRef.current.click() } }, '导入预设'),
+        h('input', {
+          key: 'import-file', ref: importRef, type: 'file', accept: '.json,application/json', style: { display: 'none' },
+          onChange: function (e) { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) importPresetFile(file) },
+        }),
       ]),
     ]),
     h('div', { key: 'list', className: 'iwb-preset-list' }, drafts.length ? drafts.map(function (d) {
@@ -78,6 +152,8 @@ function ModelPresetPanel(props) {
       const price = Number(d.configValues && d.configValues.pricePerImage) > 0
         ? ('¥' + d.configValues.pricePerImage + ' / 张')
         : '未配置单价'
+      const envName = String((d.configValues && d.configValues.apiKeyEnv) || '').trim()
+      const envShared = envName && envCounts[envName] > 1
       return h('div', {
         key: d.id,
         className: cx('iwb-preset-item', selected && 'active', isDefault && 'default'),
@@ -96,6 +172,7 @@ function ModelPresetPanel(props) {
             model ? (' · ' + model) : '',
             ' · ' + price,
             d.hasKey ? (' · Key ' + (d.keyHint || '已保存')) : ' · 未配置 Key',
+            envShared ? ' · 凭据共用' : '',
           ]),
         ]),
         h('div', { key: 'acts', className: 'iwb-preset-item-actions' }, [
@@ -159,9 +236,30 @@ function ModelPresetPanel(props) {
         h('span', { key: 't' }, '清除该预设的 API Key'),
       ]),
     ].concat(basicKeys.map(function (k) { return renderField(k) }))),
+    sharedEnvCount > 1 ? h('div', { key: 'shared-env', className: 'iwb-preset-warning' }, '凭据名「' + apiKeyEnvName + '」正被 ' + sharedEnvCount + ' 个预设共用；填写新 Key 或清除 Key 会同时影响这些预设。') : null,
     advancedKeys.length ? h('details', { key: 'adv', className: 'iwb-config-section' }, [
       h('summary', { key: 's' }, '高级连接设置'),
       h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, advancedKeys.map(function (k) { return renderField(k) })),
+    ]) : null,
+    draft ? h('details', { key: 'cap', className: 'iwb-config-section' }, [
+      h('summary', { key: 's' }, '能力覆盖（可选 · 留空继承 Provider）'),
+      h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, [
+        renderCapabilityField('resolutions', '分辨率', '逗号分隔，例如 1K, 2K；只能缩小 Provider 支持范围'),
+        renderCapabilityField('aspects', '画幅', '逗号分隔，例如 1:1, 3:4, 16:9；只能缩小 Provider 支持范围'),
+        renderCapabilityField('outputFormats', '输出格式', '逗号分隔，例如 png, jpeg'),
+        renderCapabilityField('backgrounds', '背景类型', '逗号分隔，例如 opaque, transparent, auto'),
+        renderCapabilityField('maxRefs', '最大参考图数', '留空继承 Provider 上限', 'number'),
+        renderCapabilityField('maxImagesPerRequest', '单次请求张数', '留空继承 Provider 上限', 'number'),
+        h(Field, { key: 'supportsTransparent', label: '透明背景支持', hint: '可关闭 Provider 的透明能力；无法打开 Provider 本身不支持的能力' },
+          h('select', {
+            className: 'iwb-input', value: capValue('supportsTransparent'),
+            onChange: function (e) { updateCapability('supportsTransparent', e.target.value) },
+          }, [
+            h('option', { key: '', value: '' }, '继承 Provider'),
+            h('option', { key: '1', value: '1' }, '支持透明背景'),
+            h('option', { key: '0', value: '0' }, '不支持透明背景'),
+          ])),
+      ]),
     ]) : null,
     h('div', { key: 'actions', className: 'iwb-preset-editor-actions' }, [
       h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy, onClick: function () { ws.testModel(!!draft.probe) } }, ws.busy === 'test' ? '测试中…' : '测试连接'),

@@ -192,6 +192,10 @@ export function useWorkbenchSettings(options = {}) {
           keyHint: '',
           clearKey: false,
           configValues: values,
+          capabilityOverrides: {
+            resolutions: '', aspects: '', outputFormats: '', backgrounds: '',
+            supportsTransparent: '', maxRefs: '', maxImagesPerRequest: '',
+          },
         })
       })
     })
@@ -241,6 +245,51 @@ export function useWorkbenchSettings(options = {}) {
     if (!id) return
     setActivePresetId(id)
     setModelResult({ ok: true, message: '已设为默认模型，点击「保存模型配置」后生效' })
+  }
+
+  function importPresets(rawPresets) {
+    const list = Array.isArray(rawPresets) ? rawPresets : []
+    if (!list.length) {
+      setModelResult({ ok: false, message: '导入文件中没有模型预设' })
+      return 0
+    }
+    const current = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+    const usedIds = new Set(current.map(function (d) { return d.id }))
+    const usedNames = new Set(current.map(function (d) { return d.name }))
+    const added = []
+    list.forEach(function (raw) {
+      if (!raw || typeof raw !== 'object') return
+      const pid = typeof raw.providerId === 'string' ? raw.providerId : ''
+      const pdesc = descOf(pid)
+      if (!pdesc) return
+      let id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) && !usedIds.has(raw.id)
+        ? raw.id
+        : ('preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7))
+      while (usedIds.has(id)) id = 'preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+      usedIds.add(id)
+      const baseName = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : ((pdesc.label || pid) + ' 预设')
+      let name = baseName
+      let suffix = 1
+      while (usedNames.has(name)) {
+        suffix += 1
+        name = suffix === 2 ? baseName + '（导入）' : baseName + '（导入 ' + suffix + '）'
+      }
+      usedNames.add(name)
+      const draft = presetDraftConfig(config, Object.assign({}, raw, { id: id, name: name, hasKey: false, keySource: 'none', keyHint: '' }), pdesc)
+      draft.apiKey = ''
+      draft.clearKey = false
+      added.push(draft)
+    })
+    if (!added.length) {
+      setModelResult({ ok: false, message: '没有可导入的预设（Provider 不存在或文件格式无效）' })
+      return 0
+    }
+    const next = current.concat(added)
+    presetDraftsRef.current = next
+    setPresetDrafts(next)
+    setSelectedPresetId(added[0].id)
+    setModelResult({ ok: true, message: '已导入 ' + added.length + ' 个预设，请检查后保存模型配置' })
+    return added.length
   }
 
   async function saveModel() {
@@ -455,7 +504,7 @@ export function useWorkbenchSettings(options = {}) {
     providerId: (draft && draft.providerId) || '',
     desc, defs, configKeys, currentProvider, providerDefaults,
     update, updateDraft, updateConfigValue, selectPreset, switchProvider,
-    addPreset, duplicatePreset, removePreset, setDefaultPreset,
+    addPreset, duplicatePreset, removePreset, setDefaultPreset, importPresets,
     saveModel, testModel,
     updateStorage, resetStorageDefaults, saveStorage,
     runCleanup, runRetentionCleanup,

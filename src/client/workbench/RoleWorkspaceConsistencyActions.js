@@ -4,7 +4,7 @@ import { resolveActiveSessionId, sessionJobKey } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiPost, writeStoredJob } from '../shared/api.js'
 
 export function createRoleWorkspaceConsistencyActions(ctx) {
-  const { actionBusy, consistencyDrafts, consistencyNote, consistencyScenes, consistencyScore, genConfirm, providerLabel, refreshRoleData, runRoleJobFlow, selectedRole, setActionBusy, setConsistencyDrafts, setNote, toast } = ctx
+  const { actionBusy, consistencyDrafts, consistencyNote, consistencyScenes, consistencyScore, genConfirm, modelPresetId, providerLabel, refreshRoleData, runRoleJobFlow, selectedRole, setActionBusy, setConsistencyDrafts, setNote, toast } = ctx
   function parseConsistencyScenes() {
     return String(consistencyScenes || '').split(/\r?\n/).map(function (x) { return x.trim() }).filter(Boolean).slice(0, 3)
   }
@@ -63,7 +63,7 @@ export function createRoleWorkspaceConsistencyActions(ctx) {
     if (!selectedRole || actionBusy) return
     if (selectedRole.refs.length === 0) { toast('先添加至少一张参考图', 'error'); return }
     const roleId = selectedRole.id
-    const body = { merge: !!merge, sessionId: resolveActiveSessionId() }
+    const body = { merge: !!merge, sessionId: resolveActiveSessionId(), presetId: modelPresetId || undefined }
     if (Array.isArray(scenes) && scenes.length) body.prompts = scenes
     try {
       const previewRes = await apiPost('/roles/' + encodeURIComponent(roleId) + '/consistency/preview', body)

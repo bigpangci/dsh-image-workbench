@@ -127,6 +127,20 @@ test('model presets: per-generation override, confirm binding, history and proje
     assert.equal(batch.items[0].presetName, '备用 B')
     assert.equal(batch.successful[0].plan.presetId, idB)
     assert.equal(batch.successful[0].plan.providerCfg.model, 'model-b2')
+
+    // 原预设被删除后，重试默认报错；显式选择替代预设可继续预览
+    updateConfig({ removePresetIds: [idB] })
+    const missingRetry = await fetch(`${base}/api/image-workbench/history/${encodeURIComponent(record.id)}/retry/preview`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}),
+    })
+    assert.equal(missingRetry.status, 400)
+    assert.match(String((await missingRetry.json()).error || ''), /模型预设不存在/)
+    const replacementRetry = await fetch(`${base}/api/image-workbench/history/${encodeURIComponent(record.id)}/retry/preview`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ presetId: idA }),
+    }).then((r) => r.json())
+    assert.equal(replacementRetry.ok, true)
+    assert.equal(replacementRetry.preview.presetId, idA)
+    assert.equal(replacementRetry.preview.model, 'model-a')
   } finally {
     abortAllJobs()
     server.closeAllConnections?.()

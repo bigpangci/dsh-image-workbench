@@ -7,12 +7,14 @@ import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { ProjectManagerModal } from '../modals/ProjectManagerModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
+import { RetryPresetModal } from '../modals/RetryPresetModal.js'
 import { PromptDetailModal } from '../modals/PromptDetailModal.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, readStoredRolePlans, removeRoleItemsFromSlots, roleRefToSlotItem, roleSummaryOf, slotsHaveRoleRefs, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
 import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, requestFillChat, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, appBlobCache, cx, galleryBlobCache, isAbortError, prepareReferenceDataUrl, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, CATS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
+import { effectiveCapabilities } from '../shared/config-model.js'
 import { baselineDefaultsForRecord, groupLibraryItems, resultFileExt, roleUsageOfRecord, slotLabel } from '../shared/format.js'
 import { ZoomableImage, galRefDescription } from '../shared/gallery.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
@@ -119,6 +121,7 @@ function WorkbenchPanel(props) {
   const [refBatchState, setRefBatchState] = useState(null)
   const [draftChange, setDraftChange] = useState(null)
   const [draftDiffOpen, setDraftDiffOpen] = useState(false)
+  const [retryPresetRequest, setRetryPresetRequest] = useState(null)
   const [draftUndoBusy, setDraftUndoBusy] = useState(false)
   const [showPreferences, setShowPreferences] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
@@ -250,7 +253,7 @@ function WorkbenchPanel(props) {
   const providerCfg = selectedPreset || {}
   const defaults = (config && config.defaults) || {}
   const providerInfo = (state && state.providers && state.providers.find(function (p) { return p.id === providerId })) || {}
-  const providerCap = (providerInfo && providerInfo.capabilities) || {}
+  const providerCap = effectiveCapabilities((providerInfo && providerInfo.capabilities) || {}, selectedPreset && selectedPreset.capabilities)
   const rawOptions = (state && state.options) || {}
   const options = Object.assign({}, rawOptions, {
     resolutions: Array.isArray(providerCap.resolutions) && providerCap.resolutions.length ? providerCap.resolutions : rawOptions.resolutions,
@@ -820,7 +823,7 @@ function WorkbenchPanel(props) {
     return function () { alive = false; clearTimeout(timer) }
   }, [job && job.id, job && job.status, refreshHistory, refreshRecentHistory, showToast, activeSessionId, activeShotId, projectId])
 
-  const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast })
+  const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset: setRetryPresetRequest, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast })
   const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord } = historyActions
   const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
@@ -1093,6 +1096,8 @@ function WorkbenchPanel(props) {
         history: history,
         projects: projects,
         roles: roles,
+        presets: presets,
+        activePresetId: activePresetId,
         toast: showToast,
         onChanged: stableRefreshAssetLists,
         onRefreshProjects: refreshProjects,
@@ -1116,6 +1121,8 @@ function WorkbenchPanel(props) {
         rolesTotal: rolesTotal,
         onRoleMutation: stableOnRoleMutation,
         providerLabel: providerLabel,
+        presets: presets,
+        activePresetId: activePresetId,
         library: library,
         rolePrompts: options.rolePrompts || null,
         roleAssist: options.roleAssist || null,
@@ -1149,6 +1156,18 @@ function WorkbenchPanel(props) {
       toast: showToast,
       onSaved: refreshBudget,
       onClose: function () { setShowBudget(false); refreshBudget() },
+    }) : null,
+    retryPresetRequest ? h(RetryPresetModal, {
+      key: 'retry-preset',
+      request: retryPresetRequest,
+      presets: presets,
+      activePresetId: activePresetId,
+      onCancel: function () { setRetryPresetRequest(null) },
+      onConfirm: function (presetId) {
+        const req = retryPresetRequest
+        setRetryPresetRequest(null)
+        if (req) retryHistoryRecord(req.record, req.overridePrompt, { presetId: presetId })
+      },
     }) : null,
     h(GlobalSearchModal, {
       key: 'global-search',
