@@ -8,7 +8,7 @@ Two halves in one package:
 - **Host half** (`lib/*.js`, Node ESM): HTTP API, chat tools, in-process job queue, provider adapter, disk stores.
 - **Browser half** (`src/client/*.js` → built `lib/client.js`): modular React source bundled by esbuild into the single-file panel bundle DSH's module loader requires, three workspaces (图片创作 / 素材库 / 角色库).
 
-Version `0.29.0`, MIT.
+Version `0.30.0`, MIT.
 
 ## Architecture & Data Flow
 

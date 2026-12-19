@@ -4,15 +4,15 @@
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
-- 当前版本： `0.29.0`
-- 最后更新： `2026-12-18`
+- 当前版本： `0.30.0`
+- 最后更新： `2026-12-20`
 
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M44
-- 自动化测试：160 项全部通过（`npm test`）
-- 最新一轮：M44 自然语言检索与预算保护（`workbench_search` + `/search` + 全局搜索弹窗、角色版本基准、成本估算与消费账本、HTTP / Agent 双层预算闸门、DSH `ask_user_question` 超预算确认与 `budgetOverride` 令牌回退）；M43 Agent 草稿精细编辑与全局偏好（`refOps` 增删替换参考图 / 设置主角、`preview` / `undo`、diff 与冲突提示、草稿变更 banner / 差异弹窗 / 撤销、全局偏好存储与注入）；M42 评图与参考图增强（A/B 对比 AI 差异分析、最佳 / 问题图标记与按建议重跑、右侧栏 AI 评图、多参考图批量理解、素材库重新提取）与素材库 / 历史 / 大图 / 对比 / 角色参考入口；生成后自动评图、批量评图队列与汇总、Agent `image_review(historyIds)`）；M40 稳定性批次 2/2（标准备份纳入项目与提示词模板并支持导入回滚；完整备份恢复历史 / 任务时更新缓存；存储迁移覆盖历史回收站并提示旧分类自定义目录；按保留天数清理历史 / 任务与 UI 入口；旧素材目录配置、项目、模板按文件签名缓存；项目 / 模板损坏副本与 `/state` warning）；M39 稳定性批次 1/2（切会话重置草稿/槽位、上下文 `baseDraftRevision` 防覆盖、Agent 改 mode+roleIds 修正、隐藏页面暂停轮询、`/image` 预览 + confirm 令牌、Agent 生图确认默认开启、配置损坏副本与提示、`image_history` 历史查询工具、Skills 契约对齐）；M38 客户端源码拆分（`src/client/` → esbuild 单文件 `lib/client.js`，`tests/client-logic.test.mjs` 覆盖纯逻辑）；M37（0.28.0）DSH 创作导演能力：AI 评图、Agent 修改工作台草稿、内置创作 Skills、参考图 AI 理解、项目 Style Bible 与分镜镜头工作流
+- 已完成里程碑：M0–M58
+- 自动化测试：215 项全部通过（`npm test`）
+- 最新一轮：M57–M58 UI 自检修复与视觉 / 动效系统（结果卡片、角色参考图表头、项目滚动、Lightbox 说明、一致性缩略图、槽位统计、镜头编辑标签、项目未保存保护、菜单关闭、素材库空详情收起、AI 提取短命名、动效 token / 浅色主题、弹窗退场动画、槽位拖入、Toast / 复制反馈、骨架屏、减少动效与真实 DSH 桌面端复验）；M45–M56 角色库双模式、项目迁移与模板、自动整理归档、会话搜索、导演模式与 DSH 原生 Goal / Plan / Subagents
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
 
@@ -599,21 +599,25 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ## 九、后续可选工作
 
-完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.29.0 / M44`）。摘要：
+完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.30.0 / M58`）。摘要：
 
-### 已部分完成，待继续
+### 已完成（M45–M58）
 
-- 创作导演模式深度编排：接入 DSH Goal / Plan / Todo / Subagents / Agent Team，完成分镜 → 批量生成 → 评图 → 重跑闭环
+- 角色库参考图 / 提示词双模式与引导式详情
+- 单项目导出 / 导入、项目模板、失效引用清理与 Brief 导出
+- 自动后处理与归档、历史会话搜索联动、导演模式与 DSH 原生 Goal / Plan / Subagents
+- UI 自检修复、视觉与动效系统、真实 DSH 桌面端复验
 
 ### 未开始
 
-- 自动后处理与归档（打标、去重、自动收藏、缩略图）
-- 历史会话搜索联动
 - Schedule 定时创作（低优先级）
-- 单项目导入导出与项目模板
+- Provider 能力扩展：mask 局部重绘与更多生图模型适配器
+- 可选打磨：AI 标签、整理记录聚合、孤立缩略图清理 / 全量重建索引
 
 ### 待验证
 
+- 真实付费导演闭环（确认生成后激活 Goal、低分重跑，需要用户同意一次付费调用）
+- 真实 DSH Agent 会话下的 `workbench_draft_update` 实时同步与 `storyboard_manage` 全流程
 - 真实 Seedream 5.5 冒烟（需要用户提供 ARK Key；配置后运行 `npm run smoke -- --probe`）
 
 ### 功能向
