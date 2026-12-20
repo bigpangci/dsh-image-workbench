@@ -106,6 +106,9 @@ test('role locks, prompt preview, dead legacy fields and outfit safety', () => {
 
     const wardrobe = resolveRef({ type: 'role', roleId: role.id, role: 'character' }, 'character', { mode: 'wardrobe' })
     assert.doesNotMatch(wardrobe.description, /学院制服|默认服饰/)
+    const wardrobeRoleOnly = resolveRef({ type: 'role', roleId: role.id, role: 'character' }, 'character', { mode: 'wardrobe', wardrobeNoBase: true })
+    assert.doesNotMatch(wardrobeRoleOnly.description, /学院制服|默认服饰/)
+    assert.match(wardrobeRoleOnly.description, /姿势与构图可参考角色参考图/)
     const character = resolveRef({ type: 'role', roleId: role.id, role: 'character' }, 'character', { mode: 'character' })
     assert.match(character.description, /学院制服/)
   } finally { cleanupRoot(dir) }

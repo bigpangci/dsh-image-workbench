@@ -24,7 +24,7 @@ function renderPromptExtraField(v) {
 }
 
 function renderRoleAssistBar(v, opts) {
-  const { assistInfo, creating, roleAssistBusy, roleAssistNote, roleAssistScope, runRoleAssist, selectedRole } = v
+  const { assistInfo, creating, roleAssistBusy, roleAssistNote, roleAssistScope, roleAssistFeedback, roleAssistUndo, setRoleAssistFeedback, undoRoleAssist, runRoleAssist, selectedRole } = v
 
   const options = opts || {}
   const info = assistInfo
@@ -68,6 +68,33 @@ function renderRoleAssistBar(v, opts) {
       }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 帮写 / 润色'),
     ]),
     hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', scopedNote && 'ok') }, hint) : null,
+    h('div', { key: 'feedback', className: 'iwb-role-assist-feedback-row' }, [
+      h('input', {
+        key: 'in', type: 'text', className: 'iwb-input small',
+        value: roleAssistFeedback || '',
+        placeholder: '对 AI 结果不满意？告诉它哪里需要改…',
+        disabled: busy || locked || !info.available,
+        'aria-label': '告诉角色 AI 助手怎么调整',
+        onChange: function (e) { if (typeof setRoleAssistFeedback === 'function') setRoleAssistFeedback(e.target.value) },
+        onKeyDown: function (e) {
+          if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault()
+            const text = String(roleAssistFeedback || '').trim()
+            if (text) runRoleAssist('refine', text)
+          }
+        },
+      }),
+      h('button', {
+        key: 'send', type: 'button', className: 'iwb-btn tiny',
+        disabled: busy || locked || !info.available || !String(roleAssistFeedback || '').trim(),
+        onClick: function () { runRoleAssist('refine', roleAssistFeedback) },
+      }, busy ? '调整中…' : '继续优化'),
+      roleAssistUndo ? h('button', {
+        key: 'undo', type: 'button', className: 'iwb-btn tiny',
+        disabled: busy, title: '撤销最近一次 AI 修改，恢复草稿字段',
+        onClick: function () { if (typeof undoRoleAssist === 'function') undoRoleAssist() },
+      }, '撤销 AI 修改') : null,
+    ]),
   ])
 }
 

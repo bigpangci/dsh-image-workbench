@@ -105,6 +105,35 @@ test('startJob: count 2 produces 2 independent requests and 2 results', async ()
   })
 })
 
+test('planGeneration wardrobe accepts role reference as base when no original image is uploaded', async () => {
+  await withMock(async ({ mock }) => {
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const role = createRole({ name: '换装角色', appearance: '黑长直少女' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    addRoleRef(role.id, { label: '全身图', refRole: '全身', dataUrl })
+    const outfit = saveTempRef({ name: '包臀裙.png', dataUrl })
+    const body = {
+      mode: 'wardrobe', prompt: '换上这套衣服', aspect: '1:1', resolution: '1K', count: 1,
+      refs: [
+        { type: 'role', roleId: role.id, role: 'character' },
+        { type: 'upload', tmpId: outfit.id, role: 'outfit', label: outfit.name },
+      ],
+    }
+    const plan = planGeneration(body)
+    assert.equal(plan.refs.some((r) => r.role === 'base'), false)
+    assert.equal(plan.refs.filter((r) => r.role === 'character').length, 2)
+    assert.equal(plan.refs.some((r) => r.role === 'outfit'), true)
+    assert.match(plan.fullPrompt, /保持角色参考图中的长相/)
+    assert.match(plan.fullPrompt, /姿势与构图可自然参考角色参考图/)
+    assert.doesNotMatch(plan.fullPrompt, /保持人物长相、姿势、镜头和背景不变/)
+    const jobId = startJob(body)
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(mock.requests.length, 1)
+    assert.match(mock.requests[0].body.prompt, /保持角色特征|保持角色参考/)
+  })
+})
+
 test('planGeneration validates required slots and refs max', async () => {
   await withMock(async () => {
     assert.throws(() => planGeneration({ mode: 'edit', prompt: '换成红色', refs: [] }), /原图/)

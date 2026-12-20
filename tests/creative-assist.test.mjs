@@ -16,7 +16,7 @@ import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
 import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects } from '../lib/projects.js'
 import { planGeneration } from '../lib/engine.js'
 import { refinePrompt } from '../lib/prompt-assist.js'
-import { assistProject, suggestProjectStyle, __test as projectAssistTest } from '../lib/project-assist.js'
+import { assistProject, assistProjectShot, auditProjectStoryboard, suggestProjectStyle, __test as projectAssistTest } from '../lib/project-assist.js'
 import { createRole } from '../lib/roles.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { outputsRoot } from '../lib/paths.js'
@@ -32,9 +32,11 @@ function mockContext(output, extra = {}) {
   const llm = {
     async resolveModelInfo() { return extra.modelInfo || { inputModalities: ['text', 'image'] } },
     stream(options) {
+      const index = calls.length
       calls.push(options)
+      const text = Array.isArray(extra.outputs) ? extra.outputs[Math.min(index, extra.outputs.length - 1)] : output
       return (async function* () {
-        yield { type: 'text-delta', index: 0, text: output }
+        yield { type: 'text-delta', index: 0, text: text }
         yield { type: 'finish', reason: { kind: 'stop' } }
       })()
     },
@@ -305,12 +307,172 @@ test('project AI assist asks for per-shot outfits and keeps role default outfit 
   } finally { cleanupRoot(dir) }
 })
 
+test('project shot assist continues existing shots and supports append-only mode and feedback refinement', async () => {
+  const dir = makeTempRoot()
+  try {
+    const role = createRole({ name: '宁宁', appearance: '黑色长发、红瞳', defaultOutfit: '银白色珠饰礼服' })
+    const existingShots = [
+      { title: '街角相遇', prompt: '雨夜街角，宁宁撑黑伞回头', mode: 'character', aspect: '16:9', resolution: '1K', outfit: '黑色风衣' },
+      { title: '追踪脚步', prompt: '宁宁沿着湿漉漉的巷子快步追踪', mode: 'character', outfit: '黑色风衣' },
+    ]
+    const shotMock = mockContext(JSON.stringify({
+      shot: { title: '巷口线索', prompt: '宁宁蹲在巷口查看地上的反光碎片，雨水打湿风衣下摆，霓虹倒映在积水中', mode: 'character', aspect: '16:9', resolution: '1K', style: '', outfit: '湿透的黑色风衣' },
+      notes: '紧接追踪镜头，补一个发现线索的动作特写',
+    }))
+    const shotRes = await assistProjectShot(shotMock.ctx, {
+      name: '雨夜侦探', type: 'storyboard', brief: '雨夜追查线索的悬疑短剧分镜',
+      styleKeywords: '雨夜霓虹', characterIds: [role.id], shotCount: 1,
+      existingShots,
+      instruction: '紧接上一镜，补一个发现线索的特写',
+    })
+    assert.equal(shotRes.ok, true)
+    assert.equal(shotRes.shot.title, '巷口线索')
+    assert.equal(shotRes.shot.outfitMode, 'text')
+    assert.equal(shotRes.shot.outfit, '湿透的黑色风衣')
+    assert.equal(shotRes.existingShotsCount, 2)
+    assert.equal(Array.isArray(shotRes.shot.warnings), true)
+    const shotUserText = shotMock.calls[0].messages[0].content[0].text
+    assert.match(shotUserText, /【已有镜头（按顺序共 2 个/)
+    assert.match(shotUserText, /1\. 街角相遇/)
+    assert.match(shotUserText, /2\. 追踪脚步/)
+    assert.match(shotUserText, /【本次镜头要求】紧接上一镜/)
+    assert.match(shotUserText, /名字：宁宁/)
+    assert.match(shotMock.calls[0].system, /新镜头接在最后一个镜头之后继续推进/)
+    assert.match(shotMock.calls[0].system, /多轮调整/)
+
+    const refineMock = mockContext(JSON.stringify({
+      shot: { title: '巷口线索', prompt: '低机位贴近积水的巷口，宁宁蹲下拾起反光碎片，低机位构图与雨夜霓虹倒影', mode: 'character', aspect: '16:9', resolution: '1K', outfit: '湿透的黑色风衣' },
+      notes: '按反馈改成低机位并保留线索动作',
+    }))
+    const refined = await assistProjectShot(refineMock.ctx, {
+      name: '雨夜侦探', type: 'storyboard', brief: '雨夜追查线索的悬疑短剧分镜',
+      existingShots,
+      messages: [
+        { role: 'assistant', content: JSON.stringify(shotRes.shot) },
+        { role: 'user', content: '改成低机位，保留蹲下拾取线索的动作' },
+      ],
+    })
+    assert.equal(refined.ok, true)
+    assert.match(refined.shot.prompt, /低机位/)
+    assert.equal(refineMock.calls[0].messages.length, 3)
+    assert.equal(refineMock.calls[0].messages[1].role, 'assistant')
+    assert.deepEqual(refineMock.calls[0].messages[1].source, { kind: 'model', provider: 'deepseek-official', model: 'deepseek-vision' })
+    assert.match(refineMock.calls[0].messages[1].content[0].text, /巷口线索/)
+    assert.equal(refineMock.calls[0].messages[2].role, 'user')
+    assert.match(refineMock.calls[0].messages[0].content[0].text, /在上一版镜头基础上定向修改/)
+    await assert.rejects(
+      assistProjectShot(refineMock.ctx, { name: '雨夜侦探', messages: [{ role: 'assistant', content: '上一版' }] }),
+      (e) => e.status === 400,
+    )
+
+    const appendMock = mockContext(JSON.stringify({
+      project: { styleKeywords: '不应写入的设定' },
+      shots: [{ title: '天台对峙', prompt: '天台边缘，宁宁与神秘人对峙，雨后城市灯光在背后铺开', mode: 'character', aspect: '16:9', resolution: '1K', outfit: '湿透的黑色风衣' }],
+      notes: '接在追踪镜头之后，补一个对峙转折',
+    }))
+    const appendRes = await assistProject(appendMock.ctx, {
+      name: '雨夜侦探', brief: '雨夜追查线索的悬疑短剧分镜',
+      existingShots, appendOnly: true, shotCount: 1, extra: '补一个天台对峙的转折镜头',
+    })
+    assert.equal(appendRes.ok, true)
+    assert.equal(appendRes.suggestion.appendOnly, true)
+    assert.deepEqual(appendRes.suggestion.project, {})
+    assert.equal(appendRes.suggestion.shots.length, 1)
+    assert.equal(appendRes.suggestion.shots[0].title, '天台对峙')
+    assert.equal(appendRes.existingShotsCount, 2)
+    const appendUserText = appendMock.calls[0].messages[0].content[0].text
+    assert.match(appendUserText, /1\. 街角相遇/)
+    assert.match(appendUserText, /请只生成 1 个新的续写分镜镜头/)
+    assert.match(appendUserText, /补充要求：补一个天台对峙的转折镜头/)
+    assert.match(appendMock.calls[0].system, /已有镜头续写/)
+
+    const project = createProject({
+      name: '已保存项目', brief: '雨夜追查线索', type: 'storyboard',
+      shots: existingShots,
+    })
+    const savedMock = mockContext(JSON.stringify({
+      shots: [{ title: '续写镜头', prompt: '接在天台对峙之后，宁宁站在天台边缘收起黑伞', mode: 'character' }],
+      notes: '读取已保存项目镜头',
+    }))
+    const savedRes = await assistProject(savedMock.ctx, {
+      projectId: project.id, appendOnly: true, shotCount: 1,
+      messages: [
+        { role: 'assistant', content: '{"shots":[{"title":"上一版"}]}' },
+        { role: 'user', content: '把动作改成收起黑伞' },
+      ],
+    })
+    assert.equal(savedRes.ok, true)
+    const savedUserText = savedMock.calls[0].messages[0].content[0].text
+    assert.match(savedUserText, /1\. 街角相遇/)
+    assert.deepEqual(savedMock.calls[0].messages[1].source, { kind: 'model', provider: 'deepseek-official', model: 'deepseek-vision' })
+    assert.match(savedMock.calls[0].messages[1].content[0].text, /上一版/)
+    assert.match(savedMock.calls[0].messages[2].content[0].text, /收起黑伞/)
+    assert.match(savedUserText, /在上一版建议基础上定向修改/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project storyboard audit reports issues, reads shot reviews, and maps shot suggestions by index', async () => {
+  const dir = makeTempRoot()
+  try {
+    const project = createProject({
+      name: '雨夜侦探', brief: '雨夜追查线索的悬疑短剧分镜', type: 'storyboard',
+      shots: [
+        { title: '街角相遇', prompt: '雨夜街角，主角撑黑伞回头', historyId: 'hist-audit-1' },
+        { title: '巷口线索', prompt: '主角蹲在巷口查看积水碎片', historyId: 'hist-audit-2' },
+      ],
+    })
+    appendHistory({
+      id: 'hist-audit-1', status: 'done', model: 'm', files: ['2026-12/a.png'],
+      review: { overall: 68, issues: ['发型与角色设定不一致'], suggestions: ['固定中分低发髻'], suggestedPrompt: '雨夜街角，中分低发髻主角撑黑伞回头' },
+    })
+    const mock = mockContext(JSON.stringify({
+      summary: '两个镜头动作重复，且角色发型不连续', score: 72,
+      issues: [{ type: 'repeat_action', severity: 'high', shotIndexes: [1, 2], message: '两个镜头都在回头', suggestion: '把第二镜改成蹲下查看线索' }],
+      shotSuggestions: [
+        { index: 2, action: 'rewrite', prompt: '雨夜巷口，中分低发髻主角蹲下查看积水中的反光碎片，低机位构图', outfit: '湿透的黑色风衣', reason: '修正动作重复与发型锚点' },
+        { index: 1, action: 'keep', prompt: '', reason: '保留开场' },
+      ],
+      notes: '优先修正第二镜头',
+    }))
+    const result = await auditProjectStoryboard(mock.ctx, { projectId: project.id, instruction: '重点检查重复动作' })
+    assert.equal(result.ok, true)
+    assert.equal(result.audit.score, 72)
+    assert.equal(result.audit.issues[0].type, 'repeat_action')
+    assert.deepEqual(result.audit.issues[0].shotIndexes, [1, 2])
+    assert.equal(result.audit.shotSuggestions.length, 2)
+    assert.equal(result.audit.shotSuggestions[0].shotId, project.shots[1].id)
+    assert.equal(result.audit.shotSuggestions[0].action, 'rewrite')
+    assert.equal(result.audit.shotSuggestions[0].outfit, '湿透的黑色风衣')
+    assert.equal(result.audit.shotSuggestions[1].action, 'keep')
+    const userText = mock.calls[0].messages[0].content[0].text
+    assert.match(userText, /已有镜头最近评图/)
+    assert.match(userText, /发型与角色设定不一致/)
+    assert.match(userText, /【本次重点关注】重点检查重复动作/)
+    assert.match(mock.calls[0].system, /分镜一致性审查助手/)
+    await assert.rejects(auditProjectStoryboard(mock.ctx, { name: '空项目', existingShots: [] }), (e) => e.status === 400)
+
+    const retryMock = mockContext('', {
+      outputs: [
+        '{"summary":"被截断的输出"',
+        JSON.stringify({ audit: { summary: '重试成功', score: 81, issues: [], shotSuggestions: [], notes: '' } }),
+      ],
+    })
+    const retried = await auditProjectStoryboard(retryMock.ctx, { name: '雨夜侦探', existingShots: [{ id: 's1', title: '镜头一', prompt: '雨夜街角' }] })
+    assert.equal(retried.ok, true)
+    assert.equal(retried.audit.summary, '重试成功')
+    assert.equal(retried.audit.score, 81)
+    assert.equal(retryMock.calls.length, 2)
+    assert.match(retryMock.calls[1].messages[2].content[0].text, /不是合法 JSON/)
+  } finally { cleanupRoot(dir) }
+})
+
 test('project assist HTTP endpoint returns normalized suggestion and rejects empty input', async () => {
   const dir = makeTempRoot()
   try {
     const mock = mockContext(JSON.stringify({
       project: { styleKeywords: '电影感', palette: '青蓝' },
       shots: [{ title: '镜头一', prompt: '雨夜街头，主角撑伞前行', mode: 'free', aspect: '4:3', resolution: '1K' }],
+      shot: { title: '新增镜头', prompt: '雨夜街头，主角在屋檐下回头', mode: 'free', aspect: '4:3', resolution: '1K' },
       notes: '已补全',
     }))
     const handler = createHandler(mock.ctx)
@@ -332,6 +494,29 @@ test('project assist HTTP endpoint returns normalized suggestion and rejects emp
       assert.equal(data.suggestion.project.styleKeywords, '电影感')
       assert.equal(data.suggestion.shots.length, 1)
       assert.equal(data.suggestion.shots[0].title, '镜头一')
+      const shotRes = await fetch(`${base}/api/image-workbench/projects/shots/assist`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: '雨夜侦探', brief: '悬疑短剧分镜',
+          existingShots: [{ title: '镜头一', prompt: '雨夜街头，主角撑伞前行' }],
+        }),
+      })
+      assert.equal(shotRes.status, 200)
+      const shotData = await shotRes.json()
+      assert.equal(shotData.ok, true)
+      assert.equal(shotData.shot.title, '新增镜头')
+      assert.equal(shotData.existingShotsCount, 1)
+      const auditRes = await fetch(`${base}/api/image-workbench/projects/audit`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: '雨夜侦探', brief: '悬疑短剧分镜',
+          existingShots: [{ id: 's1', title: '镜头一', prompt: '雨夜街头，主角撑伞前行' }],
+        }),
+      })
+      assert.equal(auditRes.status, 200)
+      const auditData = await auditRes.json()
+      assert.equal(auditData.ok, true)
+      assert.equal(auditData.shotCount, 1)
     } finally {
       server.closeAllConnections?.()
       await new Promise((resolve) => server.close(resolve))

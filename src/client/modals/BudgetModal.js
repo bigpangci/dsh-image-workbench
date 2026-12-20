@@ -19,13 +19,20 @@ function formOf(settings) {
   }
 }
 
-function limitSummary(settings) {
+function hasBudgetLimits(settings) {
+  const s = settings || {}
+  return Number(s.requestLimit) > 0 || Number(s.sessionLimit) > 0 || Number(s.projectLimit) > 0
+}
+
+function limitSummary(settings, pricing) {
   const s = settings || {}
   const parts = []
   if (Number(s.requestLimit) > 0) parts.push('单次 ≤ ' + moneyText(s.requestLimit))
   if (Number(s.sessionLimit) > 0) parts.push('会话 ≤ ' + moneyText(s.sessionLimit))
   if (Number(s.projectLimit) > 0) parts.push('项目 ≤ ' + moneyText(s.projectLimit))
-  return parts.length ? parts.join(' · ') + ' ' + (s.currency || 'CNY') : '未设置上限（仅显示估算费用）'
+  if (parts.length) return parts.join(' · ') + ' ' + (s.currency || 'CNY')
+  if (pricing && pricing.configured === false) return '未设置上限 · 未配置模型单价（未启用费用保护）'
+  return '未设置上限（仅显示估算，不拦截）'
 }
 
 function BudgetModal(props) {
@@ -45,6 +52,7 @@ function BudgetModal(props) {
     const params = []
     if (props.sessionId) params.push('sessionId=' + encodeURIComponent(props.sessionId))
     if (props.projectId) params.push('projectId=' + encodeURIComponent(props.projectId))
+    if (props.presetId) params.push('presetId=' + encodeURIComponent(props.presetId))
     return params.length ? '?' + params.join('&') : ''
   }
 
@@ -63,11 +71,14 @@ function BudgetModal(props) {
     if (!open) return
     setMessage('')
     load()
-  }, [open, props.sessionId, props.projectId])
+  }, [open, props.sessionId, props.projectId, props.presetId])
 
   if (!open) return null
   const summary = (data && data.summary) || { total: 0, sessionSpent: 0, projectSpent: 0, recent: [], currency: form.currency }
   const recent = Array.isArray(summary.recent) ? summary.recent : []
+  const pricing = data && data.pricing ? data.pricing : null
+  const pricingOff = !!(pricing && pricing.configured === false)
+  const limitsOff = !hasBudgetLimits(form)
 
   function update(key, value) {
     setForm(function (prev) { return Object.assign({}, prev, { [key]: value }) })
@@ -83,6 +94,7 @@ function BudgetModal(props) {
       const r = await apiPut('/budget', Object.assign({}, form, {
         sessionId: props.sessionId || '',
         projectId: props.projectId || '',
+        presetId: props.presetId || '',
       }))
       setData(r)
       setForm(formOf(r && r.settings))
@@ -108,9 +120,23 @@ function BudgetModal(props) {
       ]),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭预算设置', disabled: saving, onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
-    h('div', { key: 'body', className: 'iwb-modal-body iwb-budget-body' }, [
+     h('div', { key: 'body', className: 'iwb-modal-body iwb-budget-body' }, [
       loading && !data ? h('div', { key: 'loading', className: 'iwb-modal-loading' }, '读取预算信息中…') : null,
       data && data.warning ? h('div', { key: 'warn', className: 'iwb-result-banner bad' }, data.warning) : null,
+      pricingOff ? h('div', { key: 'pricing-warn', className: 'iwb-budget-warning' }, [
+        h(Icon, { key: 'i', name: 'gear', size: 14 }),
+        h('div', { key: 'tx' }, [
+          h('div', { key: 't', className: 'iwb-budget-warning-t' }, '未启用费用保护：当前模型未配置单张价格'),
+          h('div', { key: 's', className: 'iwb-budget-warning-s' }, '费用估算与预算拦截不会生效。请到「模型设置 → 高级连接设置」填写单张价格' + (pricing.presetName ? '（' + pricing.presetName + '）' : '') + '，并设置至少一个预算上限。'),
+        ]),
+      ]) : null,
+      data && !pricingOff && limitsOff ? h('div', { key: 'limit-warn', className: 'iwb-budget-warning soft' }, [
+        h(Icon, { key: 'i', name: 'gear', size: 14 }),
+        h('div', { key: 'tx' }, [
+          h('div', { key: 't', className: 'iwb-budget-warning-t' }, '尚未设置预算上限'),
+          h('div', { key: 's', className: 'iwb-budget-warning-s' }, '已配置模型单价，但未设置任何上限：本次只显示估算费用，不会拦截。设置单次、会话或项目上限后才会按金额保护。'),
+        ]),
+      ]) : null,
       data ? h('div', { key: 'stats', className: 'iwb-budget-stats' }, [
         h('div', { key: 'total', className: 'iwb-budget-stat' }, [
           h('div', { key: 'l', className: 'iwb-budget-stat-label' }, '累计消费'),
@@ -158,7 +184,7 @@ function BudgetModal(props) {
       message ? h('div', { key: 'msg', className: 'iwb-result-banner ok' }, message) : null,
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('div', { key: 'hint', className: 'iwb-foot-note' }, limitSummary(form)),
+      h('div', { key: 'hint', className: 'iwb-foot-note' }, limitSummary(form, pricing)),
       h('div', { key: 'actions', className: 'iwb-row' }, [
         h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: saving, onClick: onClose }, '关闭'),
         h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: saving || loading, onClick: save }, saving ? '保存中…' : '保存预算设置'),
@@ -184,11 +210,12 @@ function BudgetSettingsCard() {
     h('section', { key: 'card', className: 'iwb-settings-card' }, [
       h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
         h('div', { key: 't', className: 'iwb-settings-card-title' }, [h(Icon, { key: 'i', name: 'tasks', size: 15 }), '预算与消费']),
-        h('span', { key: 's', className: 'iwb-settings-card-sub' }, settings ? limitSummary(settings) : '读取中…'),
+        h('span', { key: 's', className: 'iwb-settings-card-sub' }, settings ? limitSummary(settings, data.pricing) : '读取中…'),
       ]),
       h('div', { key: 'body', className: 'iwb-settings-card-body' }, [
         error ? h('div', { key: 'e', className: 'iwb-settings-hint' }, '读取预算失败：' + error) : null,
         data && data.warning ? h('div', { key: 'w', className: 'iwb-settings-hint' }, data.warning) : null,
+        data && data.pricing && data.pricing.configured === false ? h('div', { key: 'poff', className: 'iwb-settings-hint iwb-budget-off-hint' }, '当前模型未配置单张价格，费用估算和预算拦截未启用') : null,
         summary ? h('div', { key: 'stats', className: 'iwb-settings-hint' }, '累计消费 ' + moneyText(summary.total) + ' ' + (summary.currency || 'CNY') + ' · 共 ' + (summary.count || 0) + ' 条记录') : null,
         h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
           h('button', { key: 'open', type: 'button', className: 'iwb-btn small', onClick: function () { setOpen(true) } }, '设置预算与查看消费'),

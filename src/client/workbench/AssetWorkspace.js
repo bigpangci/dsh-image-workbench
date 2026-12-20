@@ -478,7 +478,7 @@ function AssetWorkspace(props) {
               h('div', { key: 'th', className: 'iwb-asset-thumb' }, h(Img, { path: historyImagePath(r.id, 0), alt: r.prompt || '' })),
               h('div', { key: 'm', className: 'iwb-asset-meta' }, [
                 h('div', { key: 'n', className: 'iwb-asset-name', title: r.prompt || '生成结果' }, r.prompt || '生成结果'),
-                h('div', { key: 't', className: 'iwb-asset-tag' }, formatTime(r.updatedAt || r.createdAt)),
+                h('div', { key: 't', className: 'iwb-asset-tag' }, formatTime(r.createdAt || r.updatedAt)),
               ]),
             ])
           }),

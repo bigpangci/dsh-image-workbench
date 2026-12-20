@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
-import { startAssetExtractJob } from '../lib/asset-actions.js'
+import { ASSET_EXTRACT_TYPES, previewAssetExtract, startAssetExtractJob } from '../lib/asset-actions.js'
 import { abortAllJobs, getJob } from '../lib/engine.js'
 import { getEntry, imagePath, scanAll } from '../lib/library.js'
 import { createHandler } from '../lib/http.js'
@@ -152,6 +152,24 @@ test('POST /library/extract: preview must be confirmed before starting job', asy
       await new Promise((resolve) => server.close(resolve))
     }
   })
+})
+
+test('transparent extract preview uses transparent wording and no duplicate base label for every asset type', () => {
+  const dir = makeTempRoot()
+  try {
+    configureMockProvider('http://127.0.0.1:1/api/v3')
+    for (const type of Object.keys(ASSET_EXTRACT_TYPES)) {
+      const out = previewAssetExtract({ dataUrl, type, background: 'transparent', sourceName: 'result.png' })
+      assert.equal(out.preview.background, 'transparent', type)
+      assert.equal(/纯色背景/.test(out.preview.apiPrompt), false, type)
+      assert.match(out.preview.apiPrompt, /透明背景/, type)
+      assert.doesNotMatch(out.preview.apiPrompt, /原图·(原图|源图)/, type)
+    }
+    const opaque = previewAssetExtract({ dataUrl, type: 'outfit', background: 'opaque', sourceName: 'result.png' })
+    assert.match(opaque.preview.apiPrompt, /纯色背景/)
+  } finally {
+    cleanupRoot(dir)
+  }
 })
 
 test('asset extract fails cleanly when API key missing', async () => {

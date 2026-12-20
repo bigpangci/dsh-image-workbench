@@ -80,17 +80,18 @@ function SlotGrid(props) {
     const requiredDone = required.filter(function (s) { return (slots[s] || []).length > 0 })
     const requiredMissing = required.filter(function (s) { return !(slots[s] || []).length })
     const anyDone = requiredAny.filter(function (s) { return (slots[s] || []).length > 0 })
-    if (requiredAny.length) {
-      headerSub = anyDone.length
-        ? '已选择：' + anyDone.map(slotLabel).join('、')
-        : '至少选择 1 个：' + requiredAny.map(slotLabel).join(' / ')
-    } else if (required.length) {
-      headerSub = requiredMissing.length
+    const parts = []
+    if (required.length) {
+      parts.push(requiredMissing.length
         ? '必填 ' + requiredDone.length + '/' + required.length + ' · 缺少：' + requiredMissing.map(slotLabel).join('、')
-        : '必填已完成 ' + requiredDone.length + '/' + required.length
-    } else {
-      headerSub = '可选参考'
+        : '必填已完成 ' + requiredDone.length + '/' + required.length)
     }
+    if (requiredAny.length) {
+      parts.push(anyDone.length
+        ? '已选：' + anyDone.map(slotLabel).join('、')
+        : '还需选择：' + requiredAny.map(slotLabel).join(' / '))
+    }
+    headerSub = parts.length ? parts.join(' · ') : '可选参考'
     if (optionalCount) headerSub += ' · 可选已选 ' + optionalCount + ' 张'
   }
 
@@ -104,7 +105,8 @@ function SlotGrid(props) {
     const activeCount = allRefs.filter(function (ref) { return selectedIds[ref.id] }).length
     const smartIds = smartRoleRefsClient(role, modeDef.id || '').map(function (ref) { return ref.id })
     const smartSame = activeCount === smartIds.length && smartIds.every(function (id) { return selectedIds[id] })
-    const allSame = allRefs.length > 0 && activeCount === allRefs.length
+    const conventionalRefs = allRefs.filter(function (ref) { return !roleRefIsSheetClient(ref) })
+    const allSame = conventionalRefs.length > 0 && conventionalRefs.every(function (ref) { return selectedIds[ref.id] })
     const isMainRole = roleBindings[0] === roleId
     return h('div', { key: 'role-binding:' + roleId, className: 'iwb-role-binding' }, [
       h('div', { key: 'hd', className: 'iwb-role-binding-head' }, [
@@ -126,7 +128,7 @@ function SlotGrid(props) {
           }, '智能推荐'),
           h('button', {
             key: 'all', type: 'button', className: cx('iwb-role-bind-action', allSame && 'active'),
-            title: '启用该角色全部参考图（受单次参考图上限约束）',
+            title: '启用该角色全部常规参考图（不含转面板 / 表情等特殊用途设定图，受单次参考图上限约束）',
             onClick: function (ev) { ev.stopPropagation(); props.onApplyRoleSelection && props.onApplyRoleSelection(roleId, 'all') },
           }, '全部'),
           h('button', {
@@ -135,7 +137,7 @@ function SlotGrid(props) {
           }, h(Icon, { name: 'x', size: 12 })),
         ]),
       ]),
-      h('div', { key: 'note', className: 'iwb-role-binding-note' }, (isMainRole ? '主角优先作为画面主体；' : '') + '点击缩略图切换本次是否使用，不会删除角色资产'),
+      h('div', { key: 'note', className: 'iwb-role-binding-note' }, (isMainRole ? '主角优先作为画面主体；' : '') + '点击缩略图切换本次是否使用；转面板 / 表情设定图属于特殊用途，启用前会二次确认'),
       h('div', { key: 'grid', className: 'iwb-role-binding-grid' }, allRefs.map(function (ref) {
         const on = !!selectedIds[ref.id]
         const sheet = roleRefIsSheetClient(ref)
@@ -155,7 +157,7 @@ function SlotGrid(props) {
             h(Img, { key: 'i', path: roleRefPath(roleId, ref.id), alt: ref.label || ref.refRole || role.name || '' }),
             h('span', { key: 'chk', className: 'iwb-role-binding-check' }, on ? h(Icon, { name: 'check', size: 10 }) : null),
             ref.primary ? h('span', { key: 'p', className: 'iwb-role-binding-primary' }, '主') : null,
-            sheet ? h('span', { key: 's', className: 'iwb-role-binding-sheet' }, '设定图') : null,
+            sheet ? h('span', { key: 's', className: 'iwb-role-binding-sheet' }, '特殊参考') : null,
           ]),
           h('div', { key: 'meta', className: 'iwb-role-binding-meta' }, [
             h('span', { key: 'l', className: 'iwb-role-binding-label' }, ref.label || ref.refRole || '参考图'),
@@ -216,7 +218,7 @@ function SlotGrid(props) {
       role: 'button',
       tabIndex: 0,
       'aria-pressed': targetSlot === slot,
-      'aria-label': def.label + '参考槽位' + (isReq ? '（必填）' : '') + (list.length ? '，已放 ' + list.length + ' 张' : ''),
+      'aria-label': def.label + '参考槽位' + (required.indexOf(slot) >= 0 ? '（必填）' : (requiredAny.indexOf(slot) >= 0 ? '（任选）' : '')) + (list.length ? '，已放 ' + list.length + ' 张' : ''),
       className: cx('iwb-slot', targetSlot === slot && 'active', simple && isReq && 'required', compactEmpty && 'compact', dragSlot === slot && 'drop-target'),
       title: compactEmpty ? '点击选中槽位，再从左侧添加素材，或直接拖入图片' : '可点击选中，也可直接拖入图片',
       onClick: function () { setTargetSlot(slot) },

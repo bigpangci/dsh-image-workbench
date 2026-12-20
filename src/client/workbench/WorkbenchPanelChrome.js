@@ -5,12 +5,20 @@ import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, budgetInfo, hasKey, loadAll, onOpenBudget, onOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
+  const { activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget, onOpenHistory, onOpenSearch, onOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
   const summary = budgetInfo && budgetInfo.summary ? budgetInfo.summary : null
   const budgetValue = summary && Number(summary.sessionSpent) > 0
     ? Number(summary.sessionSpent).toFixed(2)
     : (summary && Number(summary.total) > 0 ? Number(summary.total).toFixed(2) : '')
-  const budgetLabel = budgetValue ? ('已用 ' + budgetValue + ' ' + (summary.currency || 'CNY')) : '预算'
+  const pricing = budgetInfo && budgetInfo.pricing ? budgetInfo.pricing : null
+  const budgetSettings = budgetInfo && budgetInfo.settings ? budgetInfo.settings : null
+  const hasBudgetLimit = !!(budgetSettings && (Number(budgetSettings.requestLimit) > 0 || Number(budgetSettings.sessionLimit) > 0 || Number(budgetSettings.projectLimit) > 0))
+  const pricingOff = !!(pricing && pricing.configured === false)
+  const protectionOff = !!(pricing && (pricing.configured === false || (budgetSettings && !hasBudgetLimit)))
+  const budgetLabel = budgetValue ? ('已用 ' + budgetValue + ' ' + (summary.currency || 'CNY')) : (protectionOff ? '预算 · 未启用保护' : '预算')
+  const budgetTitle = protectionOff
+    ? '预算与消费（' + (pricingOff ? '当前模型未配置单张价格' : '未设置预算上限') + '，费用保护未启用）'
+    : '预算与消费（会话 / 项目消费统计与预算上限）'
   return h('header', { key: 'top', className: 'iwb-topbar' }, [
         h('div', { key: 'brand', className: 'iwb-brand' }, [
           h('div', { key: 'logo', className: 'iwb-logo' }, h(Icon, { name: 'sparkles', size: 20 })),
@@ -49,12 +57,28 @@ function renderWorkbenchTopbar(v) {
               'aria-label': '全局搜索',
               onClick: onOpenSearch,
             }, [h(Icon, { key: 'i', name: 'search', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-search-open-label' }, '搜索')]) : null,
+            onOpenHistory ? h('button', {
+              key: 'history', type: 'button', className: 'iwb-btn iwb-history-open',
+              title: '生成历史（全局，包含图片创作 / 项目 / 角色库的生成结果）',
+              'aria-label': '生成历史',
+              onClick: onOpenHistory,
+            }, [
+              h(Icon, { key: 'i', name: 'image', size: 14 }),
+              h('span', { key: 't', className: 'iwb-top-label iwb-history-open-label' }, '历史'),
+              Number(historyTotal) > 0 ? h('span', { key: 'c', className: 'iwb-task-count' }, String(historyTotal)) : null,
+            ]) : null,
             onOpenBudget ? h('button', {
-              key: 'budget', type: 'button', className: 'iwb-btn iwb-budget-open',
-              title: '预算与消费（会话 / 项目消费统计与预算上限）',
-              'aria-label': '预算与消费',
+              key: 'budget', type: 'button', className: cx('iwb-btn iwb-budget-open', protectionOff && 'is-off'),
+              title: budgetTitle,
+              'aria-label': protectionOff ? '预算与消费（费用保护未启用）' : '预算与消费',
               onClick: onOpenBudget,
             }, [h(Icon, { key: 'i', name: 'tasks', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-budget-open-label' }, budgetLabel)]) : null,
+            onOpenUsage ? h('button', {
+              key: 'usage', type: 'button', className: 'iwb-btn iwb-usage-open',
+              title: '模型用量（按模型 / 按天统计生成张数与时间）',
+              'aria-label': '模型用量',
+              onClick: onOpenUsage,
+            }, [h(Icon, { key: 'i', name: 'chart', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-usage-open-label' }, '用量')]) : null,
             h('button', {
               key: 'rightbar', type: 'button', className: 'iwb-btn iwb-rb-open',
               title: '在右侧栏打开图片工作台，边聊边看',

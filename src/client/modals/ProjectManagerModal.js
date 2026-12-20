@@ -1,5 +1,6 @@
 // 项目 / Style Bible / 分镜管理弹窗。
 import { apiDelete, apiGet, apiPost, apiPut, cx } from '../shared/api.js'
+import { readCompareContext } from '../shared/ai-assist.js'
 import { ASPECTS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { OutfitControl } from '../shared/outfit-controls.js'
 import { emptyProjectDraft, normalizeProjectType, projectDraftOf, projectPayloadOf } from '../shared/project-model.js'
@@ -92,37 +93,119 @@ function ProjectManagerModal(props) {
     } catch (e) { setError('保存失败：' + String(e.message || e)) } finally { setBusy('') }
   }
   async function applyModalAssist(base, suggestion) {
-    const next = Object.assign({}, d, base || {}, (suggestion && suggestion.project) || {})
-    if (!String(next.name || '').trim()) throw new Error('项目名称不能为空')
     const shotList = suggestion && Array.isArray(suggestion.shots) ? suggestion.shots : []
+    const appendOnly = !!(suggestion && suggestion.appendOnly) && !!selectedId && !newMode
+    const next = Object.assign({}, d, base || {}, (suggestion && suggestion.project) || {})
+    if (!appendOnly && !String(next.name || '').trim()) throw new Error('项目名称不能为空')
+    if (appendOnly && !shotList.length) throw new Error('AI 没有返回可追加的镜头')
     if (busy) throw new Error('当前有操作正在进行，请稍后再试')
     setBusy('assist')
     setError('')
     try {
-      const body = Object.assign({}, projectPayloadOf(next), { characterIds: castIds.slice() })
-      const r = selectedId && !newMode
-        ? await apiPut('/projects/' + encodeURIComponent(selectedId), body)
-        : await apiPost('/projects', body)
-      const saved = r && r.project
-      if (!saved) throw new Error('接口没有返回项目信息')
-      const beforeShots = Array.isArray(saved.shots) ? saved.shots.length : 0
-      let finalProject = saved
+      let finalProject = current
+      let beforeShots = current && Array.isArray(current.shots) ? current.shots.length : 0
+      let r = null
+      if (!appendOnly) {
+        const body = Object.assign({}, projectPayloadOf(next), { characterIds: castIds.slice() })
+        r = selectedId && !newMode
+          ? await apiPut('/projects/' + encodeURIComponent(selectedId), body)
+          : await apiPost('/projects', body)
+        const saved = r && r.project
+        if (!saved) throw new Error('接口没有返回项目信息')
+        finalProject = saved
+        beforeShots = Array.isArray(saved.shots) ? saved.shots.length : 0
+      }
       if (shotList.length) {
-        const sres = await apiPost('/projects/' + encodeURIComponent(saved.id) + '/shots', { shots: shotList })
+        const sres = await apiPost('/projects/' + encodeURIComponent(finalProject.id) + '/shots', { shots: shotList })
         if (sres && sres.project) finalProject = sres.project
       }
       setSelectedId(finalProject.id)
       setNewMode(false)
       setDraft(projectDraftOf(finalProject))
       syncCast(finalProject)
-      refresh(r.items || [], null)
+      if (r) refresh(r.items || [], null)
+      else if (props.onRefreshProjects) await props.onRefreshProjects()
       const addedCount = Math.max(0, (Array.isArray(finalProject.shots) ? finalProject.shots.length : beforeShots) - beforeShots)
-      if (props.toast) props.toast('已应用 AI 建议：更新项目设定' + (addedCount ? '并添加 ' + addedCount + ' 个镜头' : ''), 'success')
+      if (props.toast) {
+        props.toast(appendOnly
+          ? ('已追加 ' + addedCount + ' 个 AI 分镜镜头')
+          : ('已应用 AI 建议：更新项目设定' + (addedCount ? '并添加 ' + addedCount + ' 个镜头' : '')), 'success')
+      }
       return finalProject
     } catch (e) {
       setError('应用 AI 建议失败：' + String((e && e.message) || e))
       throw e
     } finally { setBusy('') }
+  }
+
+  async function applyModalAudit(audit) {
+    if (!selectedId || newMode) throw new Error('请先保存或打开一个已有项目')
+    const list = audit && Array.isArray(audit.shotSuggestions)
+      ? audit.shotSuggestions.filter(function (s) { return s && s.action === 'rewrite' && s.shotId && s.prompt })
+      : []
+    if (!list.length) return current
+    if (busy) throw new Error('当前有操作正在进行，请稍后再试')
+    setBusy('audit-apply')
+    setError('')
+    try {
+      let finalProject = current
+      for (const item of list) {
+        const patch = { prompt: item.prompt }
+        if (item.outfit) { patch.outfitMode = 'text'; patch.outfit = item.outfit; patch.outfitRef = null }
+        const r = await apiPut('/projects/' + encodeURIComponent(selectedId) + '/shots/' + encodeURIComponent(item.shotId), patch)
+        if (r && r.project) finalProject = r.project
+      }
+      if (finalProject) {
+        setDraft(projectDraftOf(finalProject))
+        syncCast(finalProject)
+        const nextItems = (Array.isArray(props.projects) ? props.projects : []).map(function (p) { return p && p.id === finalProject.id ? finalProject : p })
+        refresh(nextItems, null)
+      }
+      if (props.toast) props.toast('已采用 ' + list.length + ' 条分镜体检建议', 'success')
+      return finalProject
+    } catch (e) {
+      setError('采用分镜体检建议失败：' + String((e && e.message) || e))
+      throw e
+    } finally { setBusy('') }
+  }
+
+  async function sendModalDirector(payload) {
+    if (!selectedId || newMode || !current) throw new Error('请先打开一个已有项目')
+    let targetProject = current
+    if (payload && payload.tab === 'shots' && payload.result && payload.result.shots && payload.result.shots.length) {
+      const base = payload.form ? { name: String(payload.form.name || '').trim(), brief: String(payload.form.brief || '').trim(), styleKeywords: String(payload.form.styleKeywords || '').trim() } : {}
+      targetProject = await applyModalAssist(base, payload.result)
+    }
+    const lines = []
+    if (payload && payload.tab === 'audit' && payload.audit) {
+      lines.push('根据分镜体检结论继续批量生成与评审')
+      if (payload.audit.summary) lines.push(String(payload.audit.summary).slice(0, 240))
+      if (Array.isArray(payload.audit.issues)) {
+        for (const issue of payload.audit.issues.slice(0, 5)) if (issue && issue.message) lines.push(String(issue.message).slice(0, 160))
+      }
+    } else if (payload && payload.result && payload.result.notes) {
+      lines.push(String(payload.result.notes).slice(0, 240))
+    }
+    const goal = lines.filter(Boolean).join('；').slice(0, 1200) || targetProject.brief || targetProject.name || ''
+    const r = await apiPost('/director/runs', { projectId: targetProject.id, goal: goal })
+    if (!r || !r.run) throw new Error('接口没有返回导演计划')
+    if (props.toast) props.toast('导演计划已创建；可在项目页「更多 → 导演模式」查看', 'success')
+    return r.run
+  }
+
+  function applyModalStyle(option) {
+    if (!option) return
+    setDraft(function (prev) {
+      return Object.assign({}, prev || emptyProjectDraft(), {
+        styleKeywords: option.keywords || '',
+        palette: option.palette || '',
+        lighting: option.lighting || '',
+        camera: option.camera || '',
+        composition: option.composition || '',
+        avoid: option.avoid || '',
+      })
+    })
+    if (props.toast) props.toast('已应用 AI 推荐风格「' + (option.name || '方案') + '」', 'success')
   }
 
   async function activateProject(project) {
@@ -356,7 +439,8 @@ function ProjectManagerModal(props) {
     key: 'assist',
     open: open && assistOpen,
     initial: { name: d.name || '', brief: d.brief || '', styleKeywords: d.styleKeywords || '' },
-    context: Object.assign({}, d, { characterIds: castIds.slice() }),
+    context: Object.assign({}, d, { characterIds: castIds.slice(), recentCompare: readCompareContext().slice(0, 1200) }),
+    existingShots: current && Array.isArray(current.shots) ? current.shots : [],
     castNames: castIds.map(function (id) {
       const role = (Array.isArray(props.roles) ? props.roles : []).find(function (r) { return r && r.id === id })
       return role ? (role.name || '') : ''
@@ -366,6 +450,9 @@ function ProjectManagerModal(props) {
     assistModel: props.assistModel,
     onClose: function () { setAssistOpen(false) },
     onApply: applyModalAssist,
+    onApplyStyle: applyModalStyle,
+    onApplyAudit: applyModalAudit,
+    onSendDirector: sendModalDirector,
   })])
 }
 

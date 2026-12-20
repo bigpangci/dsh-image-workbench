@@ -3,6 +3,7 @@ import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { ProjectAssistModal } from '../modals/ProjectAssistModal.js'
 import { DirectorModal } from '../modals/DirectorModal.js'
 import { apiDelete, apiGet, apiPost, apiPut, cx, prepareReferenceDataUrl } from '../shared/api.js'
+import { aiThreadStorageKey, dropAiThread, readAiThread, readCompareContext, reviewContextText, writeAiThread } from '../shared/ai-assist.js'
 import { API, ASPECT_LABELS, ASPECTS, CATS, CAT_LABELS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PACKAGES, STYLE_PRESETS } from '../shared/constants.js'
 import { formatTime, outfitSummaryOf } from '../shared/format.js'
 import { OutfitControl } from '../shared/outfit-controls.js'
@@ -16,10 +17,6 @@ import { CompareModal } from './HistoryModals.js'
 const SHOT_ACTION_PRESETS = ['对峙', '回头', '奔跑', '坐姿', '站立', '行走', '低头', '交谈', '战斗', '拥抱']
 const SHOT_SCENE_PRESETS = ['雨夜街道', '天台', '地铁', '咖啡馆', '室内', '森林', '废墟', '海边']
 const SHOT_CAMERA_PRESETS = ['特写', '近景', '中景', '全景', '低机位', '俯拍', '过肩镜头', '三分法', '中心构图']
-const STYLE_AI_MEDIA = ['真实照片', '电影剧照', '动漫插画', '3D 手办', '水彩手绘', '不限']
-const STYLE_AI_PURPOSES = ['故事分镜', '角色展示', '海报 / 封面', '商品图', '其他']
-const STYLE_AI_MOODS = ['温暖治愈', '冷峻悬疑', '复古怀旧', '热血未来', '清新日常']
-
 function emptyShotDraft() {
   return { title: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '', outfitMode: 'inherit', outfit: '', outfitRef: null }
 }
@@ -62,6 +59,12 @@ function ProjectWorkspace(props) {
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [armedShotId, setArmedShotId] = useState('')
   const [shotDraft, setShotDraft] = useState(emptyShotDraft)
+  const [shotAddAiInstruction, setShotAddAiInstruction] = useState('')
+  const [shotAddAiBusy, setShotAddAiBusy] = useState(false)
+  const [shotAddAiNote, setShotAddAiNote] = useState('')
+  const [shotAddAiError, setShotAddAiError] = useState('')
+  const [shotAddAiHistory, setShotAddAiHistory] = useState([])
+  const [shotAddAiFeedback, setShotAddAiFeedback] = useState('')
   const [records, setRecords] = useState({})
   const [reviewBusy, setReviewBusy] = useState(false)
   const [reviewStage, setReviewStage] = useState('')
@@ -79,7 +82,9 @@ function ProjectWorkspace(props) {
   const [compareA, setCompareA] = useState(null)
   const [compareB, setCompareB] = useState(null)
   const [assistOpen, setAssistOpen] = useState(false)
+  const [assistTab, setAssistTab] = useState('shots')
   const [addShotOpen, setAddShotOpen] = useState(false)
+  const [shotAddError, setShotAddError] = useState('')
   const [castBusy, setCastBusy] = useState(false)
   const [castIds, setCastIds] = useState([])
   const [roleToAdd, setRoleToAdd] = useState('')
@@ -96,16 +101,14 @@ function ProjectWorkspace(props) {
   const [styleRefBusy, setStyleRefBusy] = useState(false)
   const [styleRefError, setStyleRefError] = useState('')
   const [styleRefResult, setStyleRefResult] = useState(null)
-  const [styleAiOpen, setStyleAiOpen] = useState(false)
-  const [styleAiForm, setStyleAiForm] = useState({ medium: '电影剧照', purpose: '故事分镜', mood: '冷峻悬疑', extra: '' })
-  const [styleAiBusy, setStyleAiBusy] = useState(false)
-  const [styleAiError, setStyleAiError] = useState('')
-  const [styleAiOptions, setStyleAiOptions] = useState([])
   const [styleReuseOpen, setStyleReuseOpen] = useState(false)
   const [projectRefUploading, setProjectRefUploading] = useState(false)
   const [shotAssistSelections, setShotAssistSelections] = useState({})
   const [shotAssistCustom, setShotAssistCustom] = useState({})
   const [shotAiDraft, setShotAiDraft] = useState({})
+  const [shotAiHistory, setShotAiHistory] = useState({})
+  const [shotAiFeedback, setShotAiFeedback] = useState({})
+  const [shotAiError, setShotAiError] = useState({})
   const [assistBusy, setAssistBusy] = useState('')
   const [posePicker, setPosePicker] = useState(null)
   const [projectTemplates, setProjectTemplates] = useState([])
@@ -128,9 +131,10 @@ function ProjectWorkspace(props) {
   const [importBusy, setImportBusy] = useState(false)
   const [importResult, setImportResult] = useState(null)
   const [directorOpen, setDirectorOpen] = useState(false)
+  const [directorSelectId, setDirectorSelectId] = useState('')
   const anyModalOpen = !!(
     batchPreview || addShotOpen || reviewModal || compareA || compareB || assistOpen ||
-    stylePresetPending || styleRefOpen || styleAiOpen || styleReuseOpen || posePicker ||
+    stylePresetPending || styleRefOpen || styleReuseOpen || posePicker ||
     templatesOpen || templateSaveOpen || exportOpen || importResult || directorOpen
   )
   useEffect(function () {
@@ -146,7 +150,6 @@ function ProjectWorkspace(props) {
   const batchPreviewSeq = useRef(0)
   const stylePresetDialogRef = useRef(null)
   const styleRefDialogRef = useRef(null)
-  const styleAiDialogRef = useRef(null)
   const styleReuseDialogRef = useRef(null)
   const poseDialogRef = useRef(null)
   const templatesDialogRef = useRef(null)
@@ -161,7 +164,6 @@ function ProjectWorkspace(props) {
   useDialogA11y(!!addShotOpen, closeAddShot, addDialogRef)
   useDialogA11y(!!stylePresetPending, function () { setStylePresetPending(null) }, stylePresetDialogRef)
   useDialogA11y(styleRefOpen, function () { if (!styleRefBusy) setStyleRefOpen(false) }, styleRefDialogRef)
-  useDialogA11y(styleAiOpen, function () { if (!styleAiBusy) setStyleAiOpen(false) }, styleAiDialogRef)
   useDialogA11y(styleReuseOpen, function () { setStyleReuseOpen(false) }, styleReuseDialogRef)
   useDialogA11y(!!posePicker, function () { setPosePicker(null) }, poseDialogRef)
   useDialogA11y(templatesOpen, function () { if (!templateUseBusy) setTemplatesOpen(false) }, templatesDialogRef)
@@ -304,6 +306,19 @@ function ProjectWorkspace(props) {
   }, [anyModalOpen])
 
   useEffect(function () {
+    if (!addShotOpen) return
+    const thread = addShotAiThreadKey()
+    writeAiThread(thread.key, {
+      projectId: thread.projectId,
+      shotDraft: shotDraft,
+      shotAddAiInstruction: shotAddAiInstruction,
+      shotAddAiNote: shotAddAiNote,
+      shotAddAiHistory: shotAddAiHistory,
+      shotAddAiFeedback: shotAddAiFeedback,
+    })
+  }, [addShotOpen, selectedId, newMode, shotDraft, shotAddAiInstruction, shotAddAiNote, shotAddAiHistory, shotAddAiFeedback])
+
+  useEffect(function () {
     if (typeof window === 'undefined' || !projectDirty) return undefined
     const handler = function (ev) {
       ev.preventDefault()
@@ -336,10 +351,8 @@ function ProjectWorkspace(props) {
     setStyleRefBusy(false)
     setStyleRefError('')
     setStyleRefResult(null)
-    setStyleAiOpen(false)
-    setStyleAiBusy(false)
-    setStyleAiError('')
-    setStyleAiOptions([])
+    setAssistOpen(false)
+    setAssistTab('shots')
     setStyleReuseOpen(false)
     setShotAssistSelections({})
     setShotAssistCustom({})
@@ -492,27 +505,35 @@ function ProjectWorkspace(props) {
   }
 
   async function applyProjectAssist(base, suggestion) {
-    const nextDraft = Object.assign({}, draft, base || {}, (suggestion && suggestion.project) || {})
-    if (!String(nextDraft.name || '').trim()) throw new Error('项目名称不能为空')
     const shotList = suggestion && Array.isArray(suggestion.shots) ? suggestion.shots : []
+    const appendOnly = !!(suggestion && suggestion.appendOnly) && !!selected && !newMode
+    const nextDraft = Object.assign({}, draft, base || {}, (suggestion && suggestion.project) || {})
+    if (!appendOnly && !String(nextDraft.name || '').trim()) throw new Error('项目名称不能为空')
+    if (appendOnly && !shotList.length) throw new Error('AI 没有返回可追加的镜头')
     if (busy) throw new Error('当前有操作正在进行，请稍后再试')
     setBusy('assist')
     setError('')
     try {
-      const body = Object.assign(projectPayloadOf(nextDraft), { characterIds: castIds.slice() })
-      const r = selected && !newMode
-        ? await apiPut('/projects/' + encodeURIComponent(selected.id), body)
-        : await apiPost('/projects', body)
-      const saved = r && r.project
-      if (!saved) throw new Error('接口没有返回项目信息')
-      const beforeShots = Array.isArray(saved.shots) ? saved.shots.length : 0
-      let finalProject = saved
+      let finalProject = selected
+      let beforeShots = selected && Array.isArray(selected.shots) ? selected.shots.length : 0
+      let savedResponse = null
+      if (!appendOnly) {
+        const body = Object.assign(projectPayloadOf(nextDraft), { characterIds: castIds.slice() })
+        savedResponse = selected && !newMode
+          ? await apiPut('/projects/' + encodeURIComponent(selected.id), body)
+          : await apiPost('/projects', body)
+        const saved = savedResponse && savedResponse.project
+        if (!saved) throw new Error('接口没有返回项目信息')
+        finalProject = saved
+        beforeShots = Array.isArray(saved.shots) ? saved.shots.length : 0
+      }
       if (shotList.length) {
-        const sres = await apiPost('/projects/' + encodeURIComponent(saved.id) + '/shots', { shots: shotList })
+        const sres = await apiPost('/projects/' + encodeURIComponent(finalProject.id) + '/shots', { shots: shotList })
         if (sres && sres.project) finalProject = sres.project
       }
       if (props.onRefreshProjects) await props.onRefreshProjects()
-      else if (props.onProjectsChanged && r.items) props.onProjectsChanged(r.items, null)
+      else if (appendOnly) replaceProject(finalProject)
+      else if (props.onProjectsChanged && savedResponse && savedResponse.items) props.onProjectsChanged(savedResponse.items, null)
       setNewMode(false)
       setSelectedId(finalProject.id)
       setDraftProjectId(finalProject.id)
@@ -521,12 +542,77 @@ function ProjectWorkspace(props) {
       setDeleteArmed(false)
       const addedCount = Math.max(0, (Array.isArray(finalProject.shots) ? finalProject.shots.length : beforeShots) - beforeShots)
       if (addedCount) setActiveTab('shots')
-      toast('已应用 AI 建议：更新项目设定' + (addedCount ? '并添加 ' + addedCount + ' 个镜头' : ''), 'success')
+      toast(appendOnly
+        ? ('已追加 ' + addedCount + ' 个 AI 分镜镜头')
+        : ('已应用 AI 建议：更新项目设定' + (addedCount ? '并追加 ' + addedCount + ' 个镜头' : '')), 'success')
       return finalProject
     } catch (e) {
       setError('应用 AI 建议失败：' + String((e && e.message) || e))
       throw e
     } finally { setBusy('') }
+  }
+
+  async function applyProjectAudit(audit) {
+    if (!selected || newMode) throw new Error('请先保存或打开一个已有项目')
+    const list = audit && Array.isArray(audit.shotSuggestions)
+      ? audit.shotSuggestions.filter(function (s) { return s && s.action === 'rewrite' && s.shotId && s.prompt })
+      : []
+    if (!list.length) { toast('没有可应用的分镜改写建议', 'info'); return selected }
+    if (busy) throw new Error('当前有操作正在进行，请稍后再试')
+    setBusy('audit-apply')
+    setError('')
+    try {
+      let finalProject = selected
+      for (const item of list) {
+        const patch = { prompt: item.prompt }
+        if (item.outfit) { patch.outfitMode = 'text'; patch.outfit = item.outfit; patch.outfitRef = null }
+        const r = await apiPut('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(item.shotId), patch)
+        if (r && r.project) finalProject = r.project
+      }
+      replaceProject(finalProject)
+      if (props.onRefreshProjects) await props.onRefreshProjects()
+      toast('已采用 ' + list.length + ' 条分镜体检建议', 'success')
+      return finalProject
+    } catch (e) {
+      setError('采用分镜体检建议失败：' + String((e && e.message) || e))
+      throw e
+    } finally { setBusy('') }
+  }
+
+  async function sendProjectAssistToDirector(payload) {
+    if (!selected || newMode) throw new Error('请先打开一个已有项目')
+    const info = payload && typeof payload === 'object' ? payload : {}
+    let targetProject = selected
+    if (info.tab === 'shots' && info.result && info.result.shots && info.result.shots.length) {
+      const base = info.form ? {
+        name: String(info.form.name || '').trim(),
+        brief: String(info.form.brief || '').trim(),
+        styleKeywords: String(info.form.styleKeywords || '').trim(),
+      } : {}
+      targetProject = await applyProjectAssist(base, info.result)
+    }
+    const goalLines = []
+    if (info.tab === 'audit' && info.audit) {
+      const audit = info.audit
+      goalLines.push('根据分镜体检结论继续批量生成与评审')
+      if (audit.summary) goalLines.push(String(audit.summary).slice(0, 240))
+      if (Array.isArray(audit.issues)) {
+        for (const issue of audit.issues.slice(0, 5)) {
+          if (issue && issue.message) goalLines.push(String(issue.message).slice(0, 160))
+        }
+      }
+      if (audit.notes) goalLines.push(String(audit.notes).slice(0, 200))
+    } else if (info.tab === 'shots' && info.result) {
+      if (info.result.notes) goalLines.push(String(info.result.notes).slice(0, 240))
+      if (info.form && info.form.brief) goalLines.push(String(info.form.brief).slice(0, 600))
+    }
+    const goal = goalLines.filter(Boolean).join('；').slice(0, 1200) || targetProject.brief || targetProject.name || ''
+    const r = await apiPost('/director/runs', { projectId: targetProject.id, goal: goal })
+    if (!r || !r.run) throw new Error('接口没有返回导演计划')
+    setDirectorSelectId(r.run.id)
+    setDirectorOpen(true)
+    toast('已将项目交给 Director', 'success')
+    return r.run
   }
 
   function setActiveProject() {
@@ -555,34 +641,168 @@ function ProjectWorkspace(props) {
     } finally { setBusy('') }
   }
 
+  function resetAddShotAi() {
+    setShotAddAiInstruction('')
+    setShotAddAiBusy(false)
+    setShotAddAiNote('')
+    setShotAddAiError('')
+    setShotAddAiHistory([])
+    setShotAddAiFeedback('')
+  }
+
+  function compactShotForAi(shot) {
+    return {
+      id: shot && shot.id || '',
+      title: shot && shot.title || '',
+      prompt: shot && (shot.prompt || shot.description) || '',
+      mode: shot && shot.mode || '',
+      aspect: shot && shot.aspect || '',
+      resolution: shot && shot.resolution || '',
+      style: shot && shot.style || '',
+      outfit: shot && shot.outfit || '',
+    }
+  }
+
+  function shotAssistContext() {
+    const existingShots = selected && Array.isArray(selected.shots) ? selected.shots.map(compactShotForAi) : []
+    return {
+      projectId: selected && !newMode ? selected.id : '',
+      type: draft.type || 'general',
+      name: draft.name || '',
+      brief: draft.brief || '',
+      styleKeywords: draft.styleKeywords || '',
+      palette: draft.palette || '',
+      lighting: draft.lighting || '',
+      camera: draft.camera || '',
+      composition: draft.composition || '',
+      avoid: draft.avoid || '',
+      outfit: draft.outfit || '',
+      notes: draft.notes || '',
+      characterIds: castIds.slice(),
+      existingShots: existingShots,
+    }
+  }
+
+  function applyShotSuggestionToDraft(shot) {
+    if (!shot) return
+    setShotDraft(function (prev) {
+      const base = Object.assign({}, prev || emptyShotDraft())
+      const next = Object.assign({}, base, {
+        title: String(shot.title || base.title || ''),
+        prompt: String(shot.prompt || base.prompt || ''),
+        mode: shot.mode || base.mode || 'free',
+        aspect: shot.aspect || base.aspect || '',
+        resolution: shot.resolution || base.resolution || '',
+        style: shot.style !== undefined ? String(shot.style || '') : (base.style || ''),
+        requirement: shot.requirement !== undefined ? String(shot.requirement || '') : (base.requirement || ''),
+      })
+      if (shot.outfitMode === 'text' || shot.outfit) {
+        next.outfitMode = 'text'
+        next.outfit = String(shot.outfit || '')
+        next.outfitRef = null
+      }
+      return next
+    })
+  }
+
+  async function generateAddShotAi(instruction, messages) {
+    if (shotAddAiBusy) return
+    const history = Array.isArray(messages) ? messages : []
+    const followUp = history.length > 0
+    const text = String(instruction !== undefined ? instruction : (followUp ? shotAddAiFeedback : shotAddAiInstruction) || '').trim()
+    if (followUp && !text) return
+    setShotAddAiBusy(true)
+    setShotAddAiError('')
+    try {
+      const body = Object.assign({}, shotAssistContext(), {
+        instruction: followUp ? '' : text,
+      })
+      const baseHistory = followUp ? history.slice() : []
+      if (followUp) {
+        // 以当前表单（包含用户手动修改）作为上一版基准，避免“继续反馈”把手改内容覆盖掉。
+        const snapshot = compactShotForAi(shotDraft)
+        if (snapshot.prompt) {
+          let lastAssistant = -1
+          for (let i = baseHistory.length - 1; i >= 0; i--) {
+            if (baseHistory[i] && baseHistory[i].role === 'assistant') { lastAssistant = i; break }
+          }
+          if (lastAssistant >= 0) baseHistory[lastAssistant] = { role: 'assistant', content: JSON.stringify({ shot: snapshot }) }
+          else baseHistory.push({ role: 'assistant', content: JSON.stringify({ shot: snapshot }) })
+        }
+        body.messages = baseHistory.concat([{ role: 'user', content: text }])
+      }
+      const r = await apiPost('/projects/shots/assist', body)
+      const shot = r && r.shot ? r.shot : null
+      if (!shot || !shot.prompt) throw new Error('接口没有返回镜头建议')
+      applyShotSuggestionToDraft(shot)
+      setShotAddAiNote((r && r.notes) || '')
+      setShotAddAiHistory(followUp
+        ? baseHistory.concat([{ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify({ shot: shot }) }])
+        : [{ role: 'assistant', content: JSON.stringify({ shot: shot }) }])
+      setShotAddAiFeedback('')
+    } catch (e) {
+      setShotAddAiError(String((e && e.message) || e))
+    } finally { setShotAddAiBusy(false) }
+  }
+
+  function refineAddShotAi(feedback) {
+    if (!shotAddAiHistory.length) return
+    const text = String(feedback !== undefined ? feedback : shotAddAiFeedback || '').trim()
+    if (!text) return
+    generateAddShotAi(text, shotAddAiHistory)
+  }
+
+  function addShotAiThreadKey() {
+    const projectId = selected && !newMode ? selected.id : 'new'
+    return { projectId: projectId, key: aiThreadStorageKey('add-shot', projectId) }
+  }
+
   function openAddShot() {
     if (busy || !selected) return
-    setShotDraft(defaultShotDraftForType())
+    const thread = addShotAiThreadKey()
+    const saved = readAiThread(thread.key)
     setError('')
+    setShotAddError('')
+    setShotAddAiError('')
+    setShotAddAiBusy(false)
+    if (saved && saved.projectId === thread.projectId && saved.shotDraft) {
+      setShotDraft(Object.assign(defaultShotDraftForType(), saved.shotDraft || {}))
+      setShotAddAiInstruction(String(saved.shotAddAiInstruction || ''))
+      setShotAddAiNote(String(saved.shotAddAiNote || ''))
+      setShotAddAiHistory(Array.isArray(saved.shotAddAiHistory) ? saved.shotAddAiHistory : [])
+      setShotAddAiFeedback(String(saved.shotAddAiFeedback || ''))
+    } else {
+      resetAddShotAi()
+      setShotDraft(defaultShotDraftForType())
+    }
     setAddShotOpen(true)
   }
 
   function closeAddShot() {
-    if (busy === 'shot-add') return
+    if (busy === 'shot-add' || shotAddAiBusy) return
+    setShotAddError('')
     setAddShotOpen(false)
   }
 
   async function addShot() {
-    if (!selected || busy) return
+    if (!selected || busy || shotAddAiBusy) return
     if (!String(shotDraft.title || shotDraft.prompt || '').trim()) {
-      setError('镜头至少需要标题或提示词')
+      setShotAddError('镜头至少需要标题或提示词')
       return
     }
     setBusy('shot-add')
-    setError('')
+    setShotAddError('')
     try {
       const r = await apiPost('/projects/' + encodeURIComponent(selected.id) + '/shots', { shots: [shotDraft] })
       if (r && r.project) replaceProject(r.project)
+      dropAiThread(addShotAiThreadKey().key)
       setShotDraft(defaultShotDraftForType())
+      resetAddShotAi()
+      setShotAddError('')
       setAddShotOpen(false)
       toast('已添加镜头', 'success')
     } catch (e) {
-      setError('添加镜头失败：' + String((e && e.message) || e))
+      setShotAddError('添加镜头失败：' + String((e && e.message) || e))
     } finally { setBusy('') }
   }
 
@@ -1103,32 +1323,8 @@ function ProjectWorkspace(props) {
   }
 
   function openStyleAi() {
-    setStyleAiError('')
-    setStyleAiOptions([])
-    setStyleAiOpen(true)
-  }
-
-  async function runStyleAiSuggest() {
-    if (styleAiBusy) return
-    setStyleAiBusy(true)
-    setStyleAiError('')
-    setStyleAiOptions([])
-    try {
-      const r = await apiPost('/projects/style-suggest', {
-        name: draft.name || '',
-        brief: draft.brief || '',
-        purpose: styleAiForm.purpose || '',
-        medium: styleAiForm.medium || '',
-        mood: styleAiForm.mood || '',
-        extra: styleAiForm.extra || '',
-        projectId: selected && !newMode ? selected.id : '',
-      })
-      const options = r && Array.isArray(r.options) ? r.options : []
-      if (!options.length) throw new Error('接口没有返回风格建议')
-      setStyleAiOptions(options)
-    } catch (e) {
-      setStyleAiError('AI 推荐失败：' + String((e && e.message) || e))
-    } finally { setStyleAiBusy(false) }
+    setAssistTab('style')
+    setAssistOpen(true)
   }
 
   function applyStyleAiOption(option) {
@@ -1141,7 +1337,6 @@ function ProjectWorkspace(props) {
       composition: option.composition || '',
       avoid: option.avoid || '',
     }, 'replace')
-    setStyleAiOpen(false)
     toast('已应用 AI 推荐风格「' + (option.name || '方案') + '」', 'success')
   }
 
@@ -1207,6 +1402,34 @@ function ProjectWorkspace(props) {
     return parts.join('，')
   }
 
+  function clearShotAiFor(shotId) {
+    if (!shotId) return
+    setShotAiDraft(function (prev) {
+      if (!prev[shotId]) return prev
+      const next = Object.assign({}, prev)
+      delete next[shotId]
+      return next
+    })
+    setShotAiHistory(function (prev) {
+      if (!prev[shotId]) return prev
+      const next = Object.assign({}, prev)
+      delete next[shotId]
+      return next
+    })
+    setShotAiFeedback(function (prev) {
+      if (!prev[shotId]) return prev
+      const next = Object.assign({}, prev)
+      delete next[shotId]
+      return next
+    })
+    setShotAiError(function (prev) {
+      if (!prev[shotId]) return prev
+      const next = Object.assign({}, prev)
+      delete next[shotId]
+      return next
+    })
+  }
+
   function saveShotPromptFromAssist(shot, text, mode) {
     const value = String(text || '').trim()
     if (!shot || !value) return
@@ -1217,37 +1440,83 @@ function ProjectWorkspace(props) {
     } else {
       putShot(shot.id, { prompt: value }, '已替换镜头描述')
     }
-    setShotAiDraft(function (prev) {
+    clearShotAiFor(shot.id)
+  }
+
+  async function aiRewriteShot(shot, goal, options) {
+    if (!shot || assistBusy) return
+    const opts = options && typeof options === 'object' ? options : {}
+    const fresh = opts.fresh === true
+    const feedback = String(goal || '').trim()
+    const sel = assistSelectionsOf(shot)
+    const source = composeShotAssist(shot, sel) || shot.prompt || shot.description || shot.title || ''
+    if (!String(source || '').trim()) { toast('请先选择分镜辅助标签或填写画面描述', 'info'); return }
+    const draft = String(shotAiDraft[shot.id] || '').trim()
+    const prior = (!fresh && draft)
+      ? (Array.isArray(shotAiHistory[shot.id]) && shotAiHistory[shot.id].length
+        ? shotAiHistory[shot.id]
+        : [{ role: 'assistant', content: draft }])
+      : []
+    const followUp = !!(prior.length && !fresh)
+    const instruction = feedback || (draft ? '请继续优化上一版，使画面描述更准确、更符合当前分镜。' : '优化分镜画面描述，补充动作、场景、构图与镜头语言')
+    const messages = followUp
+      ? (prior[prior.length - 1] && prior[prior.length - 1].role === 'user'
+        ? prior.slice(0, -1).concat([{ role: 'user', content: instruction }])
+        : prior.concat([{ role: 'user', content: instruction }]))
+      : undefined
+    setAssistBusy('ai:' + shot.id)
+    setShotAiError(function (prev) {
       if (!prev[shot.id]) return prev
       const next = Object.assign({}, prev)
       delete next[shot.id]
       return next
     })
-  }
-
-  async function aiRewriteShot(shot, goal) {
-    if (!shot || assistBusy) return
-    const sel = assistSelectionsOf(shot)
-    const source = shotAiDraft[shot.id] || composeShotAssist(shot, sel) || shot.prompt || shot.description || shot.title || ''
-    if (!String(source || '').trim()) { toast('请先选择分镜辅助标签或填写画面描述', 'info'); return }
-    setAssistBusy('ai:' + shot.id)
     try {
-      const r = await apiPost('/prompt/assist', {
+      const body = {
         prompt: source,
         mode: shot.mode || 'free',
         aspect: shot.aspect || '',
         resolution: shot.resolution || '',
         style: shot.style || '',
         projectId: selected && !newMode ? selected.id : '',
-        goal: goal || '优化分镜画面描述，补充动作、场景、构图与镜头语言',
-      })
+        shotId: shot.id || '',
+        recentReview: (function () {
+          const rec = shot.finalHistoryId ? records[shot.finalHistoryId] : (shot.historyId ? records[shot.historyId] : null)
+          return reviewContextText(rec && rec.review).slice(0, 1600)
+        })(),
+        recentCompare: readCompareContext().slice(0, 1200),
+        goal: followUp ? '' : (feedback || '根据当前分镜标签、角色与项目风格补全画面描述'),
+      }
+      if (followUp) body.messages = messages
+      const r = await apiPost('/prompt/assist', body)
       const next = r && r.prompt ? String(r.prompt).trim() : ''
       if (!next) throw new Error('接口没有返回提示词')
       setShotAiDraft(function (prev) { return Object.assign({}, prev, { [shot.id]: next }) })
-      toast('已生成 AI 改写建议，可插入或替换提示词', 'success')
+      setShotAiHistory(function (prev) {
+        return Object.assign({}, prev, {
+          [shot.id]: followUp ? messages.concat([{ role: 'assistant', content: next }]) : [{ role: 'assistant', content: next }],
+        })
+      })
+      setShotAiFeedback(function (prev) {
+        if (!prev[shot.id]) return prev
+        const nextMap = Object.assign({}, prev)
+        delete nextMap[shot.id]
+        return nextMap
+      })
+      toast(followUp ? '已按你的反馈更新 AI 建议' : '已生成 AI 改写建议，可插入或替换提示词', 'success')
     } catch (e) {
-      toast('AI 改写失败：' + String((e && e.message) || e), 'error')
+      const msg = String((e && e.message) || e)
+      setShotAiError(function (prev) { return Object.assign({}, prev, { [shot.id]: msg }) })
+      toast('AI 改写失败：' + msg, 'error')
     } finally { setAssistBusy('') }
+  }
+
+  function aiRefineShot(shot) {
+    if (!shot || assistBusy) return
+    if (!String(shotAiDraft[shot.id] || '').trim()) { toast('先点 AI 帮写生成一版建议，再继续调整', 'info'); return }
+    const text = String(shotAiFeedback[shot.id] || '').trim()
+    if (!text) { toast('告诉 AI 哪里需要调整', 'info'); return }
+    aiRewriteShot(shot, text)
   }
 
   const ASSET_REF_ROLE = { poses: 'pose', scenes: 'scene', props: 'prop', outfits: 'outfit', hairs: 'extra' }
@@ -1485,7 +1754,11 @@ function ProjectWorkspace(props) {
       outfit: shotEditDraft.outfit || '',
       outfitRef: shotEditDraft.outfitRef || null,
     }, '已保存镜头修改')
-    if (ok) setEditingShotId('')
+    if (ok) {
+      // 手动编辑后会成为新的基线，清掉旧 AI 线程，避免下次继续优化回退到手改前。
+      clearShotAiFor(shot.id)
+      setEditingShotId('')
+    }
   }
 
   async function reloadRecords(ids) {
@@ -1785,6 +2058,9 @@ function ProjectWorkspace(props) {
     const composedAssist = composeShotAssist(shot, assistSel)
     const previewText = shotAiDraft[shot.id] || composedAssist || shot.prompt || shot.description || ''
     const canApplyPreview = !!(shotAiDraft[shot.id] || composedAssist)
+    const shotAiFeedbackText = shotAiFeedback[shot.id] || ''
+    const shotAiLog = (Array.isArray(shotAiHistory[shot.id]) ? shotAiHistory[shot.id] : [])
+      .filter(function (m) { return m && m.role === 'user' && m.content }).slice(-3)
     const styleSummary = normalizeStyleKeywords([draft.styleKeywords])
     const editField = function (key, label, placeholder) {
       return h('label', { key: key, className: 'iwb-project-field' }, [
@@ -1972,7 +2248,7 @@ function ProjectWorkspace(props) {
                 h('button', {
                   key: 'ai', type: 'button', className: 'iwb-btn tiny',
                   disabled: !!assistBusy || shotBusy,
-                  onClick: function () { aiRewriteShot(shot, '根据当前分镜标签、角色与项目风格补全画面描述') },
+                  onClick: function () { aiRewriteShot(shot, '根据当前分镜标签、角色与项目风格补全画面描述', { fresh: true }) },
                 }, assistBusy === 'ai:' + shot.id ? '生成中…' : 'AI 帮写'),
               ]),
               h('div', { key: 'text', className: 'iwb-shot-assist-preview-text' }, previewText || '（暂无描述，选择标签或点 AI 帮写）'),
@@ -1980,6 +2256,31 @@ function ProjectWorkspace(props) {
                 castNames.length ? '角色：' + castNames.join(' / ') : '',
                 styleSummary ? '风格：' + styleSummary : '',
               ].filter(Boolean).join(' · ')),
+              shotAiLog.length ? h('div', { key: 'ai-log', className: 'iwb-shot-ai-log' }, shotAiLog.map(function (m, i) {
+                return h('div', { key: i, className: 'iwb-shot-ai-log-item' }, '你：' + m.content)
+              })) : null,
+              h('div', { key: 'ai-refine', className: 'iwb-shot-ai-refine' }, [
+                h('input', {
+                  type: 'text', className: 'iwb-input small',
+                  value: shotAiFeedbackText,
+                  placeholder: shotAiDraft[shot.id] ? '哪里不满意？告诉 AI 怎么改…' : '先点 AI 帮写，再在这里继续调整',
+                  disabled: !!assistBusy || shotBusy,
+                  'aria-label': '告诉 AI 怎么调整分镜描述',
+                  onChange: function (e) {
+                    const value = e.target.value
+                    setShotAiFeedback(function (prev) { return Object.assign({}, prev, { [shot.id]: value }) })
+                  },
+                  onKeyDown: function (e) {
+                    if (e.key === 'Enter') { e.preventDefault(); aiRefineShot(shot) }
+                  },
+                }),
+                h('button', {
+                  key: 'send', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!assistBusy || shotBusy || !shotAiDraft[shot.id] || !shotAiFeedbackText.trim(),
+                  onClick: function () { aiRefineShot(shot) },
+                }, '继续优化'),
+              ]),
+              shotAiError[shot.id] ? h('div', { key: 'ai-err', className: 'iwb-shot-ai-error' }, shotAiError[shot.id]) : null,
               h('div', { key: 'acts', className: 'iwb-row iwb-shot-assist-actions' }, [
                 h('button', {
                   key: 'insert', type: 'button', className: 'iwb-btn tiny primary',
@@ -2373,8 +2674,8 @@ function ProjectWorkspace(props) {
             h('button', {
               key: 'ai', type: 'button', className: 'iwb-btn small primary',
               disabled: !!busy || props.assistAvailable === false,
-              title: '根据项目目标与关键词，让 AI 补全风格设定并生成分镜镜头',
-              onClick: function () { setAssistOpen(true) },
+              title: '打开项目 AI 助手：分镜策划 / 续写 / 风格推荐',
+              onClick: function () { setAssistTab('shots'); setAssistOpen(true) },
             }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 生成设定与分镜']),
           ]),
         ]),
@@ -2543,6 +2844,12 @@ function ProjectWorkspace(props) {
               onClick: openAddShot,
             }, [h(Icon, { key: 'i', name: 'plus', size: 12 }), '添加镜头']),
             h('button', {
+              key: 'audit', type: 'button', className: 'iwb-btn small',
+              disabled: !!busy || !shots.length || props.assistAvailable === false,
+              title: 'AI 分镜体检：检查重复动作 / 场景 / 构图、角色连续性、节奏与风格冲突',
+              onClick: function () { setAssistTab('audit'); setAssistOpen(true) },
+            }, [h(Icon, { key: 'i', name: 'layers', size: 12 }), 'AI 体检']),
+            h('button', {
               key: 'batch', type: 'button', className: 'iwb-btn small',
               disabled: !!batchBusy || !!batchPreview || reviewBusy || !batchTargets.length,
               title: '按待生成 / 失败镜头列表批量生成；先预览提示词、费用与错误，再统一确认',
@@ -2575,7 +2882,7 @@ function ProjectWorkspace(props) {
             : h('div', { key: 'filtered-empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, '当前筛选条件下没有镜头'))
           : h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, shots.length
             ? [h('div', { key: 'a' }, '所有镜头都已定稿'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '可在「定稿管理」查看或取消定稿；也可以继续添加新镜头。')]
-            : [h('div', { key: 'a' }, '还没有镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击右上方「添加镜头」逐个填写，或用「AI 生成设定与分镜」一次生成分镜清单。')]),
+            : [h('div', { key: 'a' }, '还没有镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击「添加镜头」可手动填写或用 AI 结合项目续写；也可用「AI 生成设定与分镜」一次生成分镜清单。')]),
       ])
     }
     mainContent = h(React.Fragment, null, [
@@ -2669,6 +2976,21 @@ function ProjectWorkspace(props) {
     ]),
   ])) : null
 
+  const addShotExistingCount = selected && Array.isArray(selected.shots) ? selected.shots.length : 0
+  const addShotAiHasResult = shotAddAiHistory.length > 0
+  const addShotAiLog = shotAddAiHistory.filter(function (m) { return m && m.role === 'user' && m.content }).slice(-3)
+  const addShotAiDirections = addShotExistingCount
+    ? [
+      ['紧接着上一镜', '紧接最后一个镜头的结尾继续推进剧情，保持人物、场景与情绪连贯'],
+      ['补一个细节特写', '接在现有镜头之后，补一个细节或情绪特写镜头，推进节奏'],
+      ['换个场景推进', '接在现有镜头之后，切换到新的场景继续推进剧情'],
+      ['反转 / 收尾', '接在现有镜头之后，设计一个反转或收尾镜头'],
+    ]
+    : [
+      ['开场建立', '作为第一个镜头，建立项目的主要环境、氛围与主体'],
+      ['主体亮相', '作为第一个镜头，突出主角或商品主体的外观与特征'],
+      ['动作开场', '作为第一个镜头，用明确动作快速抓住注意力'],
+    ]
   const shotAddModal = addShotOpen ? h('div', {
     key: 'shot-add-modal', className: 'iwb-modal-overlay',
     onMouseDown: function (e) { if (e.target === e.currentTarget) closeAddShot() },
@@ -2679,14 +3001,87 @@ function ProjectWorkspace(props) {
     h('div', { key: 'head', className: 'iwb-modal-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', id: 'iwb-shot-add-title', className: 'iwb-modal-title' }, '添加镜头'),
-        h('div', { key: 'b', className: 'iwb-modal-sub' }, '填写画面描述与参数，镜头会加入当前项目；之后可随时编辑。'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '填写画面描述与参数，或让 AI 结合项目设定与现有镜头续写；镜头会加入当前项目。'),
       ]),
       h('button', {
         key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭添加镜头',
-        disabled: busy === 'shot-add', onClick: closeAddShot, title: '关闭',
+        disabled: busy === 'shot-add' || shotAddAiBusy, onClick: closeAddShot, title: '关闭',
       }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-shot-modal-body' }, [
+      h('div', { key: 'ai', className: 'iwb-shot-ai-box' }, [
+        h('div', { key: 'head', className: 'iwb-shot-ai-head' }, [
+          h('span', { key: 't', className: 'iwb-shot-ai-title' }, [
+            h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
+            'AI 生成这个镜头',
+          ]),
+          h('span', { key: 'h', className: 'iwb-foot-hint' }, addShotExistingCount
+            ? ('结合项目设定与现有 ' + addShotExistingCount + ' 个镜头续写')
+            : '结合项目设定生成首版镜头'),
+        ]),
+        h('div', { key: 'chips', className: 'iwb-shot-ai-chips' }, addShotAiDirections.map(function (g) {
+          return h('button', {
+            key: g[0], type: 'button', className: 'iwb-chip',
+            disabled: shotAddAiBusy || !!busy,
+            title: addShotAiHasResult ? '基于当前 AI 建议按这个方向继续调整' : '按这个方向生成镜头',
+            onClick: function () {
+              if (addShotAiHasResult) refineAddShotAi(g[1])
+              else {
+                setShotAddAiInstruction(g[1])
+                generateAddShotAi(g[1], [])
+              }
+            },
+          }, g[0])
+        })),
+        h('div', { key: 'compose', className: 'iwb-shot-ai-compose' }, [
+          h('input', {
+            key: 'in', type: 'text', className: 'iwb-input',
+            value: shotAddAiInstruction,
+            placeholder: addShotExistingCount
+              ? '可选：这个镜头想拍什么？例如：紧接着上一镜，补一个发现线索的特写'
+              : '可选：第一个镜头想拍什么？',
+            disabled: shotAddAiBusy || !!busy,
+            'aria-label': 'AI 生成镜头的方向要求',
+            onChange: function (e) { setShotAddAiInstruction(e.target.value) },
+            onKeyDown: function (e) {
+              if (e.key === 'Enter' && !e.isComposing) {
+                e.preventDefault()
+                generateAddShotAi(shotAddAiInstruction, [])
+              }
+            },
+          }),
+          h('button', {
+            key: 'go', type: 'button', className: 'iwb-btn primary small',
+            disabled: shotAddAiBusy || !!busy,
+            onClick: function () { generateAddShotAi(shotAddAiInstruction, []) },
+          }, shotAddAiBusy ? '生成中…' : (addShotAiHasResult ? '重新生成' : 'AI 生成镜头')),
+        ]),
+        shotAddAiError ? h('div', { key: 'err', className: 'iwb-validation' }, shotAddAiError) : null,
+        addShotAiHasResult ? h(React.Fragment, { key: 'result' }, [
+          addShotAiLog.length ? h('div', { key: 'log', className: 'iwb-shot-ai-log' }, addShotAiLog.map(function (m, i) {
+            return h('div', { key: i, className: 'iwb-shot-ai-log-item' }, '你：' + m.content)
+          })) : null,
+          shotAddAiNote ? h('div', { key: 'note', className: 'iwb-foot-hint' }, 'AI 说明：' + shotAddAiNote) : null,
+          h('div', { key: 'refine', className: 'iwb-shot-ai-refine' }, [
+            h('input', {
+              key: 'in', type: 'text', className: 'iwb-input',
+              value: shotAddAiFeedback,
+              placeholder: '对生成结果不满意？告诉 AI 哪里需要改…',
+              disabled: shotAddAiBusy || !!busy,
+              'aria-label': 'AI 镜头调整意见',
+              onChange: function (e) { setShotAddAiFeedback(e.target.value) },
+              onKeyDown: function (e) {
+                if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); refineAddShotAi() }
+              },
+            }),
+            h('button', {
+              key: 'send', type: 'button', className: 'iwb-btn small',
+              disabled: shotAddAiBusy || !!busy || !shotAddAiFeedback.trim(),
+              onClick: function () { refineAddShotAi() },
+            }, '继续优化'),
+          ]),
+        ]) : null,
+      ]),
       shotTemplates.length ? h('div', { key: 'templates', className: 'iwb-shot-template-block' }, [
         h('div', { key: 'l', className: 'iwb-field-label' }, '镜头模板（' + projectTypeDef.label + '）'),
         h('div', { key: 'chips', className: 'iwb-shot-template-chips' }, shotTemplates.map(function (tpl) {
@@ -2773,12 +3168,12 @@ function ProjectWorkspace(props) {
           })
         },
       }),
-      error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
+      shotAddError ? h('div', { key: 'err', className: 'iwb-validation' }, shotAddError) : null,
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('span', { key: 'hint', className: 'iwb-foot-hint' }, '添加镜头不会触发生成或计费'),
-      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy === 'shot-add', onClick: closeAddShot }, '取消'),
-      h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: !!busy, onClick: addShot }, busy === 'shot-add' ? '添加中…' : '添加镜头'),
+      h('span', { key: 'hint', className: 'iwb-foot-hint' }, 'AI 只生成文本建议，不调用生图模型计费；添加镜头也不会触发生成或计费'),
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy === 'shot-add' || shotAddAiBusy, onClick: closeAddShot }, '取消'),
+      h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: !!busy || shotAddAiBusy, onClick: addShot }, busy === 'shot-add' ? '添加中…' : '添加镜头'),
     ]),
   ])) : null
 
@@ -2886,75 +3281,6 @@ function ProjectWorkspace(props) {
         key: 'apply', type: 'button', className: 'iwb-btn primary', disabled: !styleRefResult || styleRefBusy,
         onClick: applyStyleRefResult,
       }, '应用到项目风格'),
-    ]),
-  ])) : null
-
-  const styleAiModal = styleAiOpen ? h('div', {
-    key: 'style-ai-modal', className: 'iwb-modal-overlay',
-    onMouseDown: function (e) { if (e.target === e.currentTarget && !styleAiBusy) setStyleAiOpen(false) },
-  }, h('div', { className: 'iwb-modal iwb-style-modal', ref: styleAiDialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-style-ai-title' }, [
-    h('div', { key: 'head', className: 'iwb-modal-head' }, [
-      h('div', { key: 't' }, [
-        h('div', { key: 'a', id: 'iwb-style-ai-title', className: 'iwb-modal-title' }, 'AI 帮我选风格'),
-        h('div', { key: 'b', className: 'iwb-modal-sub' }, '不用懂术语，回答几个简单问题，让 AI 推荐 2–3 套风格方案'),
-      ]),
-      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭 AI 风格推荐', disabled: styleAiBusy, onClick: function () { setStyleAiOpen(false) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
-    ]),
-    h('div', { key: 'body', className: 'iwb-modal-body iwb-style-ai-body' }, [
-      h('div', { key: 'form', className: 'iwb-style-ai-grid' }, [
-        h('label', { key: 'medium', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '想要真实照片还是画出来的感觉？'),
-          h('select', {
-            key: 's', className: 'iwb-input', value: styleAiForm.medium,
-            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { medium: e.target.value }) }) },
-          }, STYLE_AI_MEDIA.map(function (x) { return h('option', { key: x, value: x }, x) })),
-        ]),
-        h('label', { key: 'purpose', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '这是用来做什么的？'),
-          h('select', {
-            key: 's', className: 'iwb-input', value: styleAiForm.purpose,
-            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { purpose: e.target.value }) }) },
-          }, STYLE_AI_PURPOSES.map(function (x) { return h('option', { key: x, value: x }, x) })),
-        ]),
-        h('label', { key: 'mood', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '想要什么氛围？'),
-          h('select', {
-            key: 's', className: 'iwb-input', value: styleAiForm.mood,
-            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { mood: e.target.value }) }) },
-          }, STYLE_AI_MOODS.map(function (x) { return h('option', { key: x, value: x }, x) })),
-        ]),
-        h('label', { key: 'extra', className: 'iwb-project-field iwb-project-field-wide' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '补充要求（可选）'),
-          h('textarea', {
-            key: 't', className: 'iwb-textarea', rows: 2, value: styleAiForm.extra,
-            placeholder: '例如：雨夜城市、霓虹灯、主角是银发少女，但不要太恐怖',
-            onChange: function (e) { setStyleAiForm(function (p) { return Object.assign({}, p, { extra: e.target.value }) }) },
-          }),
-        ]),
-      ]),
-      styleAiError ? h('div', { key: 'err', className: 'iwb-validation' }, styleAiError) : null,
-      h('div', { key: 'run-row', className: 'iwb-row' }, [
-        h('button', { key: 'run', type: 'button', className: 'iwb-btn primary', disabled: styleAiBusy || props.assistAvailable === false, onClick: runStyleAiSuggest }, styleAiBusy ? 'AI 正在推荐…' : 'AI 推荐风格'),
-        h('span', { key: 'hint', className: 'iwb-foot-hint' }, '只生成文本风格建议，不会调用生图模型计费'),
-      ]),
-      styleAiOptions.length ? h('div', { key: 'options', className: 'iwb-style-ai-options' }, styleAiOptions.map(function (option, index) {
-        return h('article', { key: index, className: 'iwb-style-option-card' }, [
-          h('div', { key: 'head', className: 'iwb-style-preset-head' }, [
-            h('span', { key: 'n', className: 'iwb-style-preset-name' }, option.name || ('方案 ' + (index + 1))),
-            h('button', { key: 'apply', type: 'button', className: 'iwb-btn small primary', onClick: function () { applyStyleAiOption(option) } }, '应用这套风格'),
-          ]),
-          option.summary ? h('div', { key: 's', className: 'iwb-style-preset-summary' }, option.summary) : null,
-          option.keywords ? h('div', { key: 'k', className: 'iwb-style-preset-meta' }, '风格关键词：' + option.keywords) : null,
-          option.palette ? h('div', { key: 'p', className: 'iwb-style-preset-meta' }, '配色：' + option.palette) : null,
-          option.lighting ? h('div', { key: 'l', className: 'iwb-style-preset-meta' }, '光线：' + option.lighting) : null,
-          option.camera ? h('div', { key: 'c', className: 'iwb-style-preset-meta' }, '镜头：' + option.camera) : null,
-          option.avoid ? h('div', { key: 'a', className: 'iwb-style-preset-meta' }, '避免项：' + option.avoid) : null,
-        ])
-      })) : null,
-    ]),
-    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('span', { key: 'hint', className: 'iwb-foot-hint' }, '应用到项目后仍可在风格标签和更多设定中手动修改'),
-      h('button', { key: 'close', type: 'button', className: 'iwb-btn', disabled: styleAiBusy, onClick: function () { setStyleAiOpen(false) } }, '关闭'),
     ]),
   ])) : null
 
@@ -3262,7 +3588,6 @@ function ProjectWorkspace(props) {
     shotAddModal,
     stylePresetModal,
     styleRefModal,
-    styleAiModal,
     styleReuseModal,
     poseModal,
     templatesModal,
@@ -3273,10 +3598,11 @@ function ProjectWorkspace(props) {
       key: 'director-modal',
       open: directorOpen && !!selected && !newMode,
       project: selected,
+      selectRunId: directorSelectId,
       sessionId: props.sessionId || '',
       toast: toast,
       onRefreshProjects: props.onRefreshProjects,
-      onClose: function () { setDirectorOpen(false) },
+      onClose: function () { setDirectorOpen(false); setDirectorSelectId('') },
     }),
     reviewModal ? h(ImageReviewModal, {
       key: 'project-review',
@@ -3286,6 +3612,11 @@ function ProjectWorkspace(props) {
       onApplyPrompt: function (prompt) {
         setReviewModal(null)
         if (props.onApplyReviewPrompt) props.onApplyReviewPrompt(prompt)
+      },
+      onApplySuggestionEdit: function (prompt) {
+        const rec = reviewModal.record
+        setReviewModal(null)
+        if (props.onApplyReviewSuggestionEdit) props.onApplyReviewSuggestionEdit(rec, prompt)
       },
       onRetrySuggestion: function (prompt) {
         const rec = reviewModal.record
@@ -3303,14 +3634,19 @@ function ProjectWorkspace(props) {
     h(ProjectAssistModal, {
       key: 'project-assist',
       open: assistOpen,
+      initialTab: assistTab,
       initial: { name: draft.name || '', brief: draft.brief || '', styleKeywords: draft.styleKeywords || '' },
-      context: Object.assign({}, draft, { characterIds: castIds.slice() }),
+      context: Object.assign({}, draft, { characterIds: castIds.slice(), recentCompare: readCompareContext().slice(0, 1200) }),
+      existingShots: selected && !newMode && Array.isArray(selected.shots) ? selected.shots : [],
       castNames: castNames,
       projectId: selected && !newMode ? selected.id : '',
       assistAvailable: props.assistAvailable,
       assistModel: props.assistModel,
       onClose: function () { setAssistOpen(false) },
       onApply: applyProjectAssist,
+      onApplyStyle: applyStyleAiOption,
+      onApplyAudit: applyProjectAudit,
+      onSendDirector: sendProjectAssistToDirector,
     }),
   ])
 }

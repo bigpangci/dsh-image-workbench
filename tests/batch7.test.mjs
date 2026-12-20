@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 
 import { apply } from '../lib/index.js'
-import { __resetBudgetForTest, getBudgetSettings, updateBudgetSettings } from '../lib/budget.js'
+import { __resetBudgetForTest, getBudgetSettings, pricingStatus, updateBudgetSettings } from '../lib/budget.js'
 import { getConfig, updateConfig } from '../lib/config.js'
 import { __resetContextForTest, setWorkbenchContext } from '../lib/context.js'
 import { getJob } from '../lib/engine.js'
@@ -161,6 +161,10 @@ test('budget estimates cost, requires explicit override, blocks over limit and p
         sessionId: 'sess-budget', mode: 'free', prompt: '预算测试两张',
         aspect: '1:1', resolution: '1K', count: 2,
       }
+      const budgetReport = await fetch(`${base}/api/image-workbench/budget?sessionId=sess-budget`).then((r) => r.json())
+      assert.equal(budgetReport.pricing.configured, true)
+      assert.equal(budgetReport.pricing.unitPrice, 2)
+      assert.equal(budgetReport.pricing.currency, 'CNY')
       const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, payload).then((r) => r.json())
       assert.equal(preview.ok, true)
       assert.equal(preview.preview.cost.known, true)
@@ -216,6 +220,60 @@ test('budget estimates cost, requires explicit override, blocks over limit and p
   } finally {
     await mock.close()
     __resetBudgetForTest()
+    cleanupRoot(dir)
+  }
+})
+
+test('budget report exposes missing pricing and explicitly disables cost protection', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    await withServer(async ({ base }) => {
+      const report = await fetch(`${base}/api/image-workbench/budget`).then((r) => r.json())
+      assert.equal(report.pricing.configured, false)
+      assert.equal(report.pricing.unitPrice, 0)
+      assert.ok(report.pricing.presetName.length > 0)
+      const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, {
+        sessionId: 'sess-no-price', mode: 'free', prompt: '未配置价格预算测试', aspect: '1:1', resolution: '1K', count: 1,
+      }).then((r) => r.json())
+      assert.equal(preview.ok, true)
+      assert.equal(preview.budget.status, 'unknown')
+      assert.equal(preview.budget.known, false)
+      assert.equal(preview.budget.amount, null)
+      assert.match(preview.budget.message, /未启用费用保护/)
+      assert.deepEqual(preview.budget.limits, { currency: 'CNY', requestLimit: 0, sessionLimit: 0, projectLimit: 0 })
+    })
+  } finally {
+    await mock.close()
+    __resetBudgetForTest()
+    cleanupRoot(dir)
+  }
+})
+
+test('budget pricing status follows the requested preset', async () => {
+  const dir = makeTempRoot()
+  try {
+    configureMockProvider('http://127.0.0.1:1/api/v3', { pricePerImage: 1, priceCurrency: 'CNY' })
+    const cfg = getConfig()
+    const base = cfg.presets[0]
+    updateConfig({
+      activePresetId: base.id,
+      presets: [
+        base,
+        Object.assign({}, base, { id: 'preset-price-5', name: '价格 5 预设', pricePerImage: 5, priceCurrency: 'CNY' }),
+      ],
+    })
+    assert.equal(pricingStatus('').unitPrice, 1)
+    assert.equal(pricingStatus('preset-price-5').configured, true)
+    assert.equal(pricingStatus('preset-price-5').unitPrice, 5)
+    await withServer(async ({ base: httpBase }) => {
+      const report = await fetch(`${httpBase}/api/image-workbench/budget?presetId=preset-price-5`).then((r) => r.json())
+      assert.equal(report.pricing.configured, true)
+      assert.equal(report.pricing.unitPrice, 5)
+      assert.equal(report.pricing.presetName, '价格 5 预设')
+    })
+  } finally {
     cleanupRoot(dir)
   }
 })

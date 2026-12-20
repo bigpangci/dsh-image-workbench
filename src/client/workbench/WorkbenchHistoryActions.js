@@ -5,16 +5,21 @@ import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 import { historyImagePath } from '../shared/paths.js'
 
 export function createWorkbenchHistoryActions(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, setWorkspace, showToast } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts } = ctx
+  function saveStyleDraft(modeId, value) {
+    if (typeof setStyleDrafts !== 'function') return
+    setStyleDrafts(function (prev) { return Object.assign({}, prev, { [modeId]: String(value || '') }) })
+  }
   function reuseRecord(record) {
     if (!record || !record.files || !record.files[0]) return
     if (mode !== 'edit' || editKind !== 'edit') {
       setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
       const def = findModeDef(modes, 'edit')
+      saveStyleDraft(effectiveMode, style)
       setEditKind('edit')
       setMode('edit')
       setPrompt(drafts.edit !== undefined ? drafts.edit : (def.prompt || ''))
-      setStyle('')
+      setStyle(styleDrafts && styleDrafts.edit !== undefined ? styleDrafts.edit : '')
     }
     const ref = {
       uid: 'history:' + record.id + ':0',
@@ -27,6 +32,7 @@ export function createWorkbenchHistoryActions(ctx) {
     }
     setSlots(function (prev) { return Object.assign({}, prev, { base: [Object.assign({}, ref, { role: 'base' })] }) })
     setTargetSlot('base')
+    setWorkspace('create')
     showToast('已放入「原图」槽位，可以继续修改', 'success')
   }
 
@@ -66,10 +72,12 @@ export function createWorkbenchHistoryActions(ctx) {
     const legacySheet = rawMode === 'sheet'
     const nextMode = rawMode === 'style' ? 'edit' : (isSelectableMode(rawMode) && !legacySheet ? rawMode : 'free')
     setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
+    saveStyleDraft(effectiveMode, style)
     setEditKind(rawMode === 'style' ? 'style' : 'edit')
     setMode(nextMode)
     setPrompt(record.prompt || '')
     setStyle(record.style || '')
+    saveStyleDraft(rawMode === 'style' ? 'style' : nextMode, record.style || '')
     setRequirementEdits(function (prev) {
       const next = Object.assign({}, prev)
       const reqKey = rawMode === 'style' ? 'style' : nextMode

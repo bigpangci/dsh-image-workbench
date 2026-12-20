@@ -6,7 +6,7 @@ import { baselineDefaultsForRecord, resultFileExt, roleUsageOfRecord } from '../
 import { historyImagePath } from '../shared/paths.js'
 
 export function createWorkbenchMiscActions(ctx) {
-  const { applyRoleMutation, baselineBusyRef, compareA, countRefsInSlots, drafts, effectiveMode, findModeDef, loadAll, maxRefs, mode, modes, prompt, refreshLibrary, roleAssociated, roleRefsForSlots, saveRolePlanForMode, setCompareA, setCompareB, setDrafts, setEditKind, setMode, setPrompt, setRoleRefTarget, setSlots, setState, setStyle, setTargetSlot, setWorkspace, showToast, slots, slotsRef } = ctx
+  const { applyRoleMutation, baselineBusyRef, compareA, countRefsInSlots, drafts, effectiveMode, findModeDef, loadAll, maxRefs, mode, modes, prompt, refreshLibrary, roleAssociated, roleRefsForSlots, saveRolePlanForMode, setCompareA, setCompareB, setDrafts, setEditKind, setMode, setPrompt, setRoleRefTarget, setSlots, setState, setStyle, setStyleDrafts, setTargetSlot, setWorkspace, showToast, slots, slotsRef, style, styleDrafts } = ctx
   function onSavedConfig(cfg) {
     setState(function (prev) {
       if (!prev) return prev
@@ -60,11 +60,14 @@ export function createWorkbenchMiscActions(ctx) {
     }
     if (mode !== 'character') {
       setDrafts(function (prevDrafts) { return Object.assign({}, prevDrafts, { [mode]: prompt }) })
+      if (typeof setStyleDrafts === 'function') {
+        setStyleDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: String(style || '') }) })
+      }
       const def = findModeDef(modes, 'character')
       setMode('character')
       setEditKind('edit')
       setPrompt(drafts.character !== undefined ? drafts.character : (def.prompt || ''))
-      setStyle('')
+      setStyle(styleDrafts && styleDrafts.character !== undefined ? styleDrafts.character : '')
     }
     slotsRef.current = next
     setSlots(next)

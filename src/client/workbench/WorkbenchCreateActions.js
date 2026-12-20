@@ -1,13 +1,13 @@
 // 工作台参考选择、对话带入与生成动作：从 WorkbenchPanel 拆出的闭包工厂。
 import { requestFillChat, sessionJobKey } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, apiPost, prepareReferenceDataUrl, taskStore, writeStoredJob } from '../shared/api.js'
-import { slotLabel } from '../shared/format.js'
+import { resultChatIntent, slotLabel } from '../shared/format.js'
 import { galRefDescription } from '../shared/gallery.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
 import { refPayload } from '../shared/slots.js'
 
 export function createWorkbenchCreateActions(ctx) {
-  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, genConfirm, job, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
+  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, modeLabel, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
   function pickHistoryEntry(record, index) {
     if (!record || !record.files || !record.files[index]) {
       showToast('这条生成结果没有可用图片', 'error')
@@ -95,14 +95,25 @@ export function createWorkbenchCreateActions(ctx) {
       showToast('当前环境无法切换对话面板，请手动复制提示词', 'error')
       return
     }
+    if (typeof flushContext === 'function') flushContext()
     requestFillChat(pending, openConversation)
   }
 
-  function fillCurrentToChat() {
+  function fillCurrentToChat(mode) {
+    const full = mode === 'full'
     const specs = activeRefs.filter(function (r) { return r.path }).map(function (r, i) {
       return { path: r.path, name: (r.role || 'ref') + '-' + (i + 1) + '-' + (r.name || 'image') }
     })
-    const text = (composition && composition.fullPrompt) || prompt || ''
+    const rawPrompt = String(prompt || '').trim()
+    const briefMode = modeLabel || (effectiveMode === 'free' ? '自由创作' : effectiveMode)
+    const text = full
+      ? ((composition && composition.fullPrompt) || rawPrompt)
+      : [
+        '用当前工作台草稿继续创作' + (effectiveMode && effectiveMode !== 'free' && briefMode ? '（模式：' + briefMode + '）' : '') + (rawPrompt ? '：' + rawPrompt : ''),
+        specs.length
+          ? '已附带 ' + specs.length + ' 张工作台参考图；请先读取工作台上下文，保持角色、参考图、画风与参数一致。'
+          : '请先读取工作台上下文，保持当前模式、画风与参数一致。',
+      ].join('\n')
     startFillChat({ text: text, fileSpecs: specs })
   }
 
@@ -111,8 +122,7 @@ export function createWorkbenchCreateActions(ctx) {
     const specs = record.files && record.files[0]
       ? [{ path: historyImagePath(record.id, 0), name: 'result-' + String(record.id).slice(-8) }]
       : []
-    const text = record.fullPrompt || record.apiPrompt || record.prompt || ''
-    startFillChat({ text: text, fileSpecs: specs })
+    startFillChat({ text: resultChatIntent(record), fileSpecs: specs })
   }
 
   async function uploadFiles(files, forcedSlot) {

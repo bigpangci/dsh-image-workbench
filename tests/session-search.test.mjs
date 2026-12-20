@@ -96,6 +96,30 @@ test('session search and history trace integrate with ctx.sessionQuery', async (
   })
 })
 
+test('session search degrades gracefully when ctx rejects undeclared sessionQuery access', async () => {
+  const ctx = {}
+  Object.defineProperty(ctx, 'sessionQuery', {
+    get() { throw new Error('cannot get property "sessionQuery" without inject') },
+  })
+  await withServer(ctx, async ({ base }) => {
+    appendHistory({
+      id: 'hist-throw-session', sessionId: 'sess-throw', status: 'done', prompt: '未声明服务测试', files: [], refs: [],
+    })
+    const search = await fetch(`${base}/api/image-workbench/sessions/search?q=${encodeURIComponent('未声明')}`).then((r) => r.json())
+    assert.equal(search.ok, false)
+    assert.equal(search.unavailable, true)
+    assert.equal(search.items.length, 0)
+    assert.doesNotMatch(search.message, /sessionQuery|inject|cannot get/i)
+    const trace = await fetch(`${base}/api/image-workbench/sessions/trace`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ historyId: 'hist-throw-session' }),
+    }).then((r) => r.json())
+    assert.equal(trace.ok, false)
+    assert.equal(trace.unavailable, true)
+    assert.doesNotMatch(trace.message, /sessionQuery|inject|cannot get/i)
+  })
+})
+
 test('session search degrades gracefully when sessionQuery is unavailable', async () => {
   await withServer({}, async ({ base }) => {
     appendHistory({ id: 'hist-no-session', status: 'done', prompt: '无会话记录', files: [], refs: [] })

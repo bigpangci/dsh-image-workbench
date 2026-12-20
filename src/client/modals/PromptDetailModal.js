@@ -16,7 +16,7 @@ function PromptDetailModal(props) {
   if (record.model) chips.push(record.model)
   if (record.aspect) chips.push('画幅 ' + record.aspect)
   if (record.resolution) chips.push('分辨率 ' + record.resolution)
-  chips.push(formatTime(record.updatedAt || record.createdAt))
+  chips.push(formatTime(record.createdAt || record.updatedAt))
   const fullPrompt = record.fullPrompt || ''
   const apiPrompt = record.apiPrompt || ''
   return h('div', {

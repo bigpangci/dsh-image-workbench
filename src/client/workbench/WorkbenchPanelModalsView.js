@@ -24,7 +24,13 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
     if (items.length < 2) return
     const i = (next + items.length) % items.length
     const item = items[i] || {}
-    setLightbox(Object.assign({}, lightbox, { items: items, index: i, path: item.path || '', caption: item.caption || '' }))
+    setLightbox(Object.assign({}, lightbox, {
+      items: items,
+      index: i,
+      path: item.path || '',
+      caption: item.caption || '',
+      ref: Object.prototype.hasOwnProperty.call(item, 'ref') ? (item.ref || null) : lightbox.ref,
+    }))
   }
   return h('div', {
     className: 'iwb-lightbox', ref: lightboxRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': '图片预览',
@@ -43,8 +49,13 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
       onClick: function () { setIndex(index + 1) },
     }, h(Icon, { name: 'chevronRight', size: 22 })) : null,
     h('div', { key: 'in', className: 'iwb-lightbox-inner' }, [
-      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lightbox-close', 'aria-label': '关闭图片预览', title: '关闭（Esc）', onClick: function () { setLightbox(null) } }, h(Icon, { name: 'x', size: 20 })),
-      h(ZoomableImage, { key: 'im', path: path, alt: caption || '', kind: 'app' }),
+      h(ZoomableImage, {
+        key: 'im', path: path, alt: caption || '', kind: 'app',
+        corner: h('button', {
+          key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lightbox-close',
+          'aria-label': '关闭图片预览', title: '关闭（Esc）', onClick: function () { setLightbox(null) },
+        }, h(Icon, { name: 'x', size: 20 })),
+      }),
       caption || items.length > 1 ? h('div', { key: 'caprow', className: 'iwb-lightbox-caprow' }, [
         caption ? h('div', { key: 'cap', className: 'iwb-lightbox-cap' }, caption) : null,
         items.length > 1 ? h('span', { key: 'cnt', className: 'iwb-lightbox-counter' }, (index + 1) + ' / ' + items.length) : null,
@@ -55,14 +66,14 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
           className: cx('iwb-lightbox-strip-item', i === index && 'active'),
           title: (it && it.caption) || ('第 ' + (i + 1) + ' 张'),
           onClick: function () { setIndex(i) },
-        }, h(Img, { key: 'im', path: (it && it.path) || '', alt: (it && it.caption) || '' }))
+        }, h(Img, { key: 'im', path: (it && (it.thumb || it.path)) || '', alt: (it && it.caption) || '' }))
       })) : null,
     ]),
   ])
 }
 
 function renderWorkbenchModals(v) {
-  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableApplyProjectShot, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
+  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableApplyProjectShot, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
   return [
     h(MemoConfigModal, {
       key: 'config',
@@ -142,6 +153,10 @@ function renderWorkbenchModals(v) {
       onClose: function () { setReviewState(null) },
       onRun: function () { runImageReview(reviewState.record, true) },
       onApplyPrompt: applyReviewPrompt,
+      onApplySuggestionEdit: function (prompt) {
+        const record = reviewState.record
+        if (applyReviewSuggestionEdit) applyReviewSuggestionEdit(record, prompt)
+      },
       onRetrySuggestion: function (prompt) {
         const record = reviewState.record
         setReviewState(null)

@@ -410,6 +410,8 @@ function ZoomableImage(props) {
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
+  const [imgBox, setImgBox] = useState(null)
+  const [imgLoadTick, setImgLoadTick] = useState(0)
   const wrapRef = useRef(null)
   const imgRef = useRef(null)
   const scaleRef = useRef(1)
@@ -468,8 +470,41 @@ function ZoomableImage(props) {
     setScale(1)
     setOffset({ x: 0, y: 0 })
     setDragging(false)
+    setImgBox(null)
     dragRef.current = null
   }, [path])
+
+  useEffect(function () {
+    if (!url) { setImgBox(null); return undefined }
+    const wrap = wrapRef.current
+    function measure() {
+      const img = imgRef.current
+      if (!wrap || !img) return
+      const w = img.offsetWidth
+      const h = img.offsetHeight
+      if (!w || !h) return
+      const left = Math.max(0, (wrap.clientWidth - w) / 2)
+      const top = Math.max(0, (wrap.clientHeight - h) / 2)
+      setImgBox(function (prev) {
+        if (prev && Math.abs(prev.left - left) < 1 && Math.abs(prev.top - top) < 1 && prev.width === w && prev.height === h) return prev
+        return { left: left, top: top, width: w, height: h }
+      })
+    }
+    measure()
+    let raf = 0
+    if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(measure)
+    let observer = null
+    if (wrap && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure)
+      observer.observe(wrap)
+    }
+    if (typeof window !== 'undefined') window.addEventListener('resize', measure)
+    return function () {
+      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf)
+      if (observer) observer.disconnect()
+      if (typeof window !== 'undefined') window.removeEventListener('resize', measure)
+    }
+  }, [url, imgLoadTick])
 
   useEffect(function () {
     const wrap = wrapRef.current
@@ -522,9 +557,18 @@ function ZoomableImage(props) {
     url
       ? h('img', {
         key: 'img', ref: imgRef, src: url, alt: props.alt || '', className: 'iwb-zoom-img', draggable: false,
+        onLoad: function () { setImgLoadTick(function (v) { return v + 1 }) },
         style: { transform: 'translate(' + offset.x.toFixed(2) + 'px,' + offset.y.toFixed(2) + 'px) scale(' + scale + ')' },
       })
-      : h('div', { key: 'loading', className: 'iwb-zoom-loading' }, '图片加载中…'),
+       : h('div', { key: 'loading', className: 'iwb-zoom-loading' }, '图片加载中…'),
+    props.corner ? h('div', {
+      key: 'corner', className: 'iwb-zoom-corner',
+      style: scale > 1.001 || !imgBox
+        ? { right: 10, top: 10 }
+        : { left: Math.max(0, imgBox.left + imgBox.width - 10), top: Math.max(0, imgBox.top + 10), transform: 'translateX(-100%)' },
+      onPointerDown: function (ev) { ev.stopPropagation() },
+      onDoubleClick: function (ev) { ev.stopPropagation() },
+    }, props.corner) : null,
     h('div', {
       key: 'tools', className: 'iwb-zoom-tools',
       onPointerDown: function (ev) { ev.stopPropagation() },

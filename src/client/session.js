@@ -391,8 +391,9 @@ function syncWorkbenchContext(payload, explicitSessionId) {
     const sessionId = explicitSessionId !== undefined ? String(explicitSessionId || '') : resolveActiveSessionId()
     const prev = sessionId ? (sessionContextStore.get(sessionId) || {}) : {}
     const merged = sessionId ? Object.assign({}, prev, payload) : payload
-    if (sessionId) sessionContextStore.set(sessionId, merged)
+    if (sessionId) sessionContextStore.set(sessionId, Object.assign({}, merged, { _localAt: Date.now() }))
     const body = Object.assign({ sessionId: sessionId }, merged)
+    delete body._localAt
     if (!Object.prototype.hasOwnProperty.call(body, 'baseDraftRevision')) {
       body.baseDraftRevision = Number(prev.draftRevision) || 0
     }

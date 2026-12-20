@@ -53,7 +53,7 @@ test('buildPrompts: full prompt includes aspect/style/refs; compact respects max
   assert.equal(out.validation.ok, true)
   assert.ok(out.fullPrompt.includes('【画幅：3:4】'))
   assert.ok(out.fullPrompt.includes('日系二次元插画'))
-  assert.ok(out.fullPrompt.includes('图1（原图·原图）'))
+  assert.ok(out.fullPrompt.includes('图1（原图）'))
   assert.equal(out.compacted, true)
   assert.ok(out.apiPrompt.length <= 120, `apiPrompt length ${out.apiPrompt.length} > 120`)
   assert.ok(out.apiPrompt.includes('3:4'))
@@ -72,6 +72,26 @@ test('edit and wardrobe accept an optional character reference', () => {
   assert.equal(out.validation.ok, true)
   assert.ok(out.fullPrompt.includes('图2（角色·小鱼）：蓝发少女'))
   assert.ok(out.refs.some((r) => r.role === 'character'))
+})
+
+test('wardrobe allows role reference instead of base and adapts requirement', () => {
+  const outfit = { role: 'outfit', label: '包臀裙', description: '黑色包臀裙' }
+  const role = { role: 'character', label: '网红1', description: '黑长直少女' }
+  const missing = validateMode('wardrobe', { base: [], character: [], outfit: [outfit] })
+  assert.equal(missing.ok, false)
+  assert.ok(missing.errors.some((e) => e.includes('原图') && e.includes('角色')))
+  assert.equal(validateMode('wardrobe', { character: [role], outfit: [outfit] }).ok, true)
+
+  const roleOnly = buildPrompts({ mode: 'wardrobe', prompt: '换上这套衣服', refs: [role, outfit], maxChars: 600 })
+  assert.equal(roleOnly.validation.ok, true)
+  assert.match(roleOnly.fullPrompt, /保持角色参考图中的长相/)
+  assert.doesNotMatch(roleOnly.fullPrompt, /保持人物长相、姿势、镜头和背景不变/)
+  const withBase = buildPrompts({
+    mode: 'wardrobe', prompt: '换上这套衣服',
+    refs: [{ role: 'base', label: '原图', description: '街拍人物' }, role, outfit], maxChars: 600,
+  })
+  assert.equal(withBase.validation.ok, true)
+  assert.match(withBase.fullPrompt, /保持人物长相、姿势、镜头和背景不变/)
 })
 
 test('buildPrompts accepts flat refs and reports empty prompt', () => {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { cleanupRoot, makeTempRoot } from './helpers.mjs'
-import { appendHistory, countHistory, findHistory, readHistory } from '../lib/history.js'
+import { appendHistory, countHistory, findHistory, readHistory, setHistoryFavorite } from '../lib/history.js'
 
 test('history supports offset pagination, count and lookup', () => {
   const dir = makeTempRoot()
@@ -23,5 +23,17 @@ test('history supports offset pagination, count and lookup', () => {
     assert.deepEqual(ids.sort(), ['h1', 'h2', 'h3', 'h4', 'h5'])
     assert.equal(findHistory('h5').status, 'failed')
     assert.equal(findHistory('missing'), null)
+  } finally { cleanupRoot(dir) }
+})
+
+test('history keeps generation order after favorite or review updates', () => {
+  const dir = makeTempRoot()
+  try {
+    appendHistory({ id: 'old', status: 'done', prompt: '旧图', createdAt: '2026-01-01T00:00:00.000Z' })
+    appendHistory({ id: 'new', status: 'done', prompt: '新图', createdAt: '2026-01-02T00:00:00.000Z' })
+    setHistoryFavorite('old', true)
+    appendHistory({ id: 'old', review: { overall: 95, issues: [] } })
+    assert.deepEqual(readHistory(10, 0).map((item) => item.id), ['new', 'old'])
+    assert.equal(findHistory('old').createdAt, '2026-01-01T00:00:00.000Z')
   } finally { cleanupRoot(dir) }
 })

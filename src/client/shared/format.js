@@ -150,4 +150,35 @@ function outfitSummaryOf(mode, outfit, ref, inheritLabel) {
   return inheritLabel || '跟随项目'
 }
 
-export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf }
+function resultChatIntent(record) {
+  if (!record || typeof record !== 'object') return ''
+  const prompt = String(record.prompt || '').trim()
+  return [
+    '用这条生成结果继续创作' + (prompt ? '：' + prompt : ''),
+    '已附带结果图；请先读取工作台上下文，保持原模式、画风与参数一致。',
+  ].join('\n')
+}
+
+function friendlyTaskError(raw) {
+  const detail = String(raw || '').trim()
+  if (!detail) return { summary: '', detail: '', requestId: '' }
+  const lower = detail.toLowerCase()
+  const ridMatch = /request\s*id\s*[:：]?\s*([A-Za-z0-9-]{6,})/i.exec(detail)
+  const requestId = ridMatch ? ridMatch[1] : ''
+  let summary = ''
+  if (/copyright|版权|知识产权/.test(lower)) summary = '可能涉及版权或内容限制，请调整提示词或参考图后重试'
+  else if (/sensitive|moderation|safety|内容安全|审核|违规/.test(lower)) summary = '内容可能触发安全审核，请调整提示词或参考图后重试'
+  else if (/rate limit|too many requests|429|频繁|限流/.test(lower)) summary = '请求过于频繁，请稍后重试'
+  else if (/timeout|timed out|超时/.test(lower)) summary = '请求超时，请稍后重试'
+  else if (/invalid api key|unauthorized|401|api key.*(无效|过期)/.test(lower)) summary = 'API Key 无效或已过期，请检查模型设置'
+  else if (/quota|balance|余额|配额|402/.test(lower)) summary = '账户余额不足或配额用尽，请检查模型账户'
+  else if (/403|forbidden|permission|权限/.test(lower)) summary = '没有权限或请求被拒绝，请检查模型配置后重试'
+  else if (/fetch failed|network|econn|网络|socket/.test(lower)) summary = '网络连接失败，请检查网络或接口地址'
+  else if (/502|503|504|500|upstream|网关|暂时不可用|服务繁忙/.test(lower)) summary = '上游服务暂时不可用，请稍后重试'
+  else if (/请求参数|400|invalid|参数有误/.test(lower)) summary = '请求参数有误，请检查模型设置与提示词后重试'
+  else if (/[\u4e00-\u9fff]/.test(detail) && !requestId && detail.length <= 120) summary = detail
+  else summary = '生成失败，请展开技术详情查看原始错误，或调整后重试'
+  return { summary, detail, requestId }
+}
+
+export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf, friendlyTaskError, resultChatIntent }

@@ -43,6 +43,12 @@ function DirectorModal(props) {
       if (selectId) {
         const picked = items.find((x) => x.id === selectId)
         if (picked) setRun(picked)
+        else {
+          try {
+            const one = await apiGet('/director/runs/' + encodeURIComponent(selectId))
+            if (one && one.run) setRun(one.run)
+          } catch (e) { /* 计划刚创建但尚未出现在列表时忽略 */ }
+        }
       } else if (!run && items.length) {
         const active = items.find((x) => !['completed', 'cancelled'].includes(x.status))
         setRun(active || items[0])
@@ -62,8 +68,8 @@ function DirectorModal(props) {
     setBudgetAccepted(false)
     setGoal(project.brief || project.name || '')
     setMaxRetries(1)
-    loadRuns('')
-  }, [open, project && project.id])
+    loadRuns(props.selectRunId || '')
+  }, [open, project && project.id, props.selectRunId])
 
   useEffect(function () {
     if (!open || !run || !run.id) return undefined
@@ -94,7 +100,7 @@ function DirectorModal(props) {
     setError('')
     try {
       const r = await apiPost('/director/runs', {
-        projectId: project.id, goal: String(goal || '').trim() || project.brief || project.name || '',
+        projectId: project.id, goal: String(props.initialGoal || goal || '').trim() || project.brief || project.name || '',
         maxRetries: Number(maxRetries) || 0,
       })
       if (r && r.run) {

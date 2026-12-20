@@ -20,7 +20,7 @@ function PromptExecutionList(props) {
         h('span', { key: 'l' }, title || '实际发送给模型的提示词'),
         p.compacted ? h('span', { key: 'c', className: 'iwb-pill' }, '已压缩') : null,
       ]) : null,
-      !title ? h('div', { key: 'l', className: 'iwb-prompt-exec-label' }, '实际发送给模型的提示词') : null,
+      !title && !p.compacted ? h('div', { key: 'l', className: 'iwb-prompt-exec-label' }, '实际发送给模型的提示词') : null,
       h('pre', { key: 'p', className: 'iwb-prompt-pre iwb-prompt-exec-pre' }, actual || '（空）'),
       showFull ? h('details', { key: 'd', className: 'iwb-prompt-exec-details' }, [
         h('summary', { key: 's' }, '完整提示词（压缩前）'),

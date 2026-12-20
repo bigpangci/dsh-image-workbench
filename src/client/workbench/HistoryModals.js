@@ -1,12 +1,13 @@
 // 历史结果相关弹窗（存素材、转角色参考、对比、任务中心、模板等）。
 import { apiPost, cx, fileToDataUrl, hasFileDrop, isImageFile, readDroppedFiles } from '../shared/api.js'
+import { saveCompareContext } from '../shared/ai-assist.js'
 import { formatBytes } from '../shared/config-model.js'
 import { ASSET_SAVE_CATEGORIES, CATS, CAT_LABELS, JOB_KIND_LABELS, ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
-import { baselineDefaultsForRecord, fileKeyOf, formatDurationMs, formatTime, resultUsageText } from '../shared/format.js'
+import { baselineDefaultsForRecord, fileKeyOf, formatDurationMs, formatTime, friendlyTaskError, resultUsageText } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
 import { PromptExecutionList } from '../shared/prompt-display.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
-import { Field, Icon, Img, useDialogA11y } from '../shared/ui.js'
+import { Field, Icon, Img, useCopyFeedback, useDialogA11y } from '../shared/ui.js'
 
 function SaveHistoryAssetModal(props) {
   const record = props.record
@@ -167,7 +168,9 @@ function CompareModal(props) {
     setDiff({ busy: true, result: null, error: '' })
     try {
       const r = await apiPost('/history/compare', { aId: a.id, bId: b.id })
-      setDiff({ busy: false, result: r && r.comparison ? r.comparison : null, error: '' })
+      const comparison = r && r.comparison ? r.comparison : null
+      if (comparison) saveCompareContext(comparison)
+      setDiff({ busy: false, result: comparison, error: '' })
     } catch (e) {
       setDiff({ busy: false, result: null, error: String((e && e.message) || e) })
     }
@@ -177,7 +180,7 @@ function CompareModal(props) {
     return h('div', { key: label, className: 'iwb-compare-col' }, [
       h('div', { key: 'h', className: 'iwb-row' }, [
         h('span', { key: 'l', className: 'iwb-pill ok' }, label),
-        h('span', { key: 't', className: 'iwb-foot-hint' }, formatTime(record.updatedAt || record.createdAt)),
+        h('span', { key: 't', className: 'iwb-foot-hint' }, formatTime(record.createdAt || record.updatedAt)),
       ]),
       h('div', { key: 'im', className: 'iwb-compare-img' }, h(Img, { path: path, alt: record.prompt || label })),
       h('div', { key: 'p', className: 'iwb-compare-prompt' }, record.prompt || '（无提示词）'),
@@ -334,6 +337,7 @@ function TaskCenterModal(props) {
   const jobs = Array.isArray(props.jobs) ? props.jobs : []
   const onClose = props.onClose
   const dialogRef = useRef(null)
+  const copyFeedback = useCopyFeedback(1400)
   useDialogA11y(open, onClose, dialogRef)
   if (!open) return null
   function statusLabel(status) {
@@ -349,6 +353,7 @@ function TaskCenterModal(props) {
         const isAsset = job.kind === 'asset-extract'
         const running = job.status === 'running'
         const dir = job.director && typeof job.director === 'object' ? job.director : null
+        const errInfo = job.error ? friendlyTaskError(job.error) : null
         return h('div', { key: job.id, className: 'iwb-task-row' }, [
           h('div', { key: 'main', className: 'iwb-task-main' }, [
             h('div', { key: 'top', className: 'iwb-row' }, [
@@ -373,7 +378,20 @@ function TaskCenterModal(props) {
               dir ? '导演计划 ' + dir.runId : '',
               job.sessionId ? '会话 ' + String(job.sessionId).slice(-8) : '',
             ].filter(Boolean).join(' · ')),
-            job.error ? h('div', { key: 'err', className: 'iwb-live-err' }, job.error) : null,
+            errInfo ? h('div', { key: 'err', className: 'iwb-live-err iwb-task-error' }, [
+              h('div', { key: 'msg', className: 'iwb-task-error-msg' }, errInfo.summary || job.error),
+              errInfo.detail && errInfo.detail !== errInfo.summary ? h('details', { key: 'tech', className: 'iwb-task-error-details' }, [
+                h('summary', { key: 's' }, '技术详情'),
+                h('div', { key: 'tools', className: 'iwb-task-error-tools' }, [
+                  errInfo.requestId ? h('span', { key: 'rid', className: 'iwb-task-error-rid' }, 'Request ID: ' + errInfo.requestId) : null,
+                  h('button', {
+                    key: 'copy', type: 'button', className: 'iwb-btn tiny',
+                    onClick: function () { copyFeedback.copy('job:' + job.id, errInfo.detail) },
+                  }, copyFeedback.copied === 'job:' + job.id ? '已复制' : '复制原始错误'),
+                ]),
+                h('pre', { key: 'pre', className: 'iwb-task-error-pre' }, errInfo.detail),
+              ]) : null,
+            ]) : null,
             (Array.isArray(job.prompts) && job.prompts.length) || job.apiPrompt || job.fullPrompt || job.prompt ? h('details', { key: 'prompt', className: 'iwb-task-prompt' }, [
               h('summary', { key: 's', className: 'iwb-task-prompt-summary' }, [
                 '本次执行提示词',

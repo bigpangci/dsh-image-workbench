@@ -8,7 +8,7 @@ const IMAGE_WORKBENCH_TAB_ID = 'dsh-image-workbench'
 const IMAGE_WORKBENCH_TAB_KIND = 'image-workbench'
 
 const SLOT_DEFS = {
-  base: { label: '原图', hint: '要修改 / 换装 / 重绘的原图' },
+  base: { label: '原图', hint: '被修改 / 换装 / 重绘的底图；换装时可关联角色代替' },
   character: { label: '角色', hint: '固定人物长相与特征' },
   outfit: { label: '服饰', hint: '服装、配饰参考' },
   pose: { label: '姿势', hint: '动作与构图参考' },
@@ -22,7 +22,7 @@ const SLOT_ORDER = ['base', 'character', 'outfit', 'pose', 'scene', 'prop', 'ext
 const FALLBACK_MODES = {
   free: { id: 'free', label: '自由创作', icon: 'sparkles', goal: '从零开始，自由组合本地库、上传素材', slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: [], promptLabel: '画面描述', prompt: '窝在卧室的床上看手机，午后阳光从窗帘缝隙照进来，氛围慵懒放松', button: '直接生成', showStyles: true },
   edit: { id: 'edit', label: '局部修改', icon: 'edit', goal: '只改指定局部内容（背景 / 物件 / 细节），其余保持不变', slots: ['base', 'character', 'extra'], required: ['base'], promptLabel: '修改描述', prompt: '把原图里的背景换成海边日落，人物姿势和服装保持不变', button: '生成编辑图', showStyles: false },
-  wardrobe: { id: 'wardrobe', label: '换装', icon: 'shirt', goal: '保持人物长相、姿势与构图，只替换服装', slots: ['base', 'character', 'outfit', 'scene', 'extra'], required: ['base', 'outfit'], promptLabel: '换装要求', prompt: '保持人物长相、姿势、镜头和背景不变，把衣服换成参考图中的服饰，注意服装材质与褶皱自然', button: '换装生成', showStyles: false },
+  wardrobe: { id: 'wardrobe', label: '换装', icon: 'shirt', goal: '给人物换上指定服饰：有原图时保持姿势与构图，关联角色时可直接用角色参考', slots: ['base', 'character', 'outfit', 'scene', 'extra'], required: ['outfit'], requiredAny: ['base', 'character'], promptLabel: '换装要求', prompt: '把人物换成参考图中的服饰，保持人物长相与体型一致，注意服装材质与褶皱自然', button: '换装生成', showStyles: false },
   character: { id: 'character', label: '角色出演', icon: 'user', goal: '固定角色长相与设定，让角色进入新的场景与姿势', slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: ['character'], promptLabel: '画面描述', prompt: '让角色出现在新的场景中，保持角色长相、发型和标志性特征一致，动作自然放松', button: '角色生成', showStyles: true },
   pose: { id: 'pose', label: '姿势复刻', icon: 'pose', goal: '复刻参考图中的动作、构图和镜头，人物与服装按你的设定', slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'], required: ['pose'], promptLabel: '画面描述', prompt: '保持人物长相和服装设定，按姿势参考图中的动作与镜头构图重新绘制，场景氛围保持一致', button: '姿势生成', showStyles: true },
   // 旧版设定图模式：仅保留给旧历史 / 旧项目 / 旧模板做显式兼容，不出现在模式栏或新入口。

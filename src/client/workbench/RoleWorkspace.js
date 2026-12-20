@@ -3,6 +3,7 @@ import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, emptyRoleElementEdits, normalizeLocksClient, roleBaselineSourceLabel, roleConsistencyStateOf, roleDraftIsDirty, roleKindLabel, roleElementChangesOf, rolePrimaryRefOf, roleSummaryOf, roleToDraft } from '../roles/role-model.js'
 import { resolveActiveSessionId, sessionJobKey, sleepMs, syncWorkbenchContext } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPatch, apiPost, apiPut, cx, isAbortError, prepareReferenceDataUrl, readStoredJob, taskStore, writeStoredJob } from '../shared/api.js'
+import { aiThreadStorageKey, readAiThread, writeAiThread } from '../shared/ai-assist.js'
 import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
 import { baselineDefaultsForPrompt, formatTime } from '../shared/format.js'
 import { historyImagePath, roleRefPath } from '../shared/paths.js'
@@ -77,6 +78,15 @@ function RoleWorkspace(props) {
   const [roleAssistBusy, setRoleAssistBusy] = useState('')
   const [roleAssistNote, setRoleAssistNote] = useState('')
   const [roleAssistScope, setRoleAssistScope] = useState('')
+  const [roleAssistFeedback, setRoleAssistFeedback] = useState('')
+  const [roleAssistUndo, setRoleAssistUndo] = useState(null)
+  const roleAssistThreadKey = aiThreadStorageKey('role-assist', creating ? 'new' : (selectedRole && selectedRole.id) || 'none')
+  const roleAssistKeyRef = useRef(roleAssistThreadKey)
+  const roleAssistSkipSaveRef = useRef(true)
+  if (roleAssistKeyRef.current !== roleAssistThreadKey) {
+    roleAssistKeyRef.current = roleAssistThreadKey
+    roleAssistSkipSaveRef.current = true
+  }
   const [roleModule, setRoleModule] = useState('dossier')
   const [assetFilter, setAssetFilter] = useState('all')
   const [adjustOpen, setAdjustOpen] = useState(false)
@@ -130,7 +140,7 @@ function RoleWorkspace(props) {
     return String(draft[key] || '') !== String(emptyBase[key] || '')
   }))
   const rolePresetId = modelPresetId || activePresetId || (presets[0] && presets[0].id) || ''
-  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
+  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
   const { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, applyRoleAssistFields, runRoleAssist, runFieldAssist, applyElementChangesToRole, setRoleStatus, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration } = coreActions
 
   const visibleRoles = roles
@@ -169,6 +179,33 @@ function RoleWorkspace(props) {
     const timer = setTimeout(function () { loadRoleList({}) }, 250)
     return function () { clearTimeout(timer) }
   }, [search, filter])
+
+  useEffect(function () {
+    const saved = readAiThread(roleAssistThreadKey)
+    if (saved && typeof saved === 'object') {
+      setRoleAssistScope(saved.scope === 'consistency' ? 'consistency' : 'elements')
+      setRoleAssistNote(typeof saved.note === 'string' ? saved.note : '')
+      setRoleAssistFeedback(typeof saved.feedback === 'string' ? saved.feedback : '')
+      setRoleAssistUndo(saved.undo && typeof saved.undo === 'object' ? saved.undo : null)
+    } else {
+      setRoleAssistScope('')
+      setRoleAssistNote('')
+      setRoleAssistFeedback('')
+      setRoleAssistUndo(null)
+    }
+  }, [roleAssistThreadKey])
+
+  useEffect(function () {
+    if (roleAssistSkipSaveRef.current) { roleAssistSkipSaveRef.current = false; return }
+    if (!creating && !selectedRole) return
+    writeAiThread(roleAssistThreadKey, {
+      scope: roleAssistScope,
+      note: roleAssistNote,
+      feedback: roleAssistFeedback,
+      undo: roleAssistUndo,
+      savedAt: new Date().toISOString(),
+    })
+  }, [roleAssistThreadKey, roleAssistScope, roleAssistNote, roleAssistFeedback, roleAssistUndo])
 
   useEffect(function () {
     setConsistencyDrafts({})
@@ -400,6 +437,16 @@ function RoleWorkspace(props) {
     roleAssistBusy,
     roleAssistNote,
     roleAssistScope,
+    roleAssistFeedback,
+    roleAssistUndo,
+    setRoleAssistFeedback,
+    undoRoleAssist: function () {
+      if (!roleAssistUndo) return
+      setDraft(Object.assign({}, roleAssistUndo))
+      setRoleAssistUndo(null)
+      setRoleAssistNote('已撤销最近一次 AI 修改')
+      if (toast) toast('已撤销 AI 修改', 'info')
+    },
     roleDirty,
     roleJob,
     roleListBusy,

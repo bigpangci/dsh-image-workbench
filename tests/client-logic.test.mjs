@@ -1,8 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
+import {
+  AI_ASSIST_GOALS, aiThreadStorageKey, applyPromptSuggestion, comparisonContextText, compactAiHistory,
+  dropAiThread, extractPromptCandidates, promptApplyLabel, promptContextItems, readAiThread, readCompareContext, readRefAnalysisCache,
+  refAnalysisContextText, reviewContextText, saveCompareContext, saveRefAnalysisCache, writeAiThread,
+} from '../src/client/shared/ai-assist.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
-import { aspectBox, baselineRefRoleForPrompt, clipText, groupLibraryItems, outfitSummaryOf, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
+import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
+import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
+import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey } from '../src/client/shared/style-drafts.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
 import { effectiveCapabilities, formatBytes, presetConfigPatch, presetDraftConfig } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
@@ -28,6 +35,197 @@ import {
   smartRoleRefsClient,
   sortedRoleRefsClient,
 } from '../src/client/roles/role-model.js'
+
+test('shared AI assistant helpers summarize context, apply prompts and trim history', () => {
+  assert.ok(AI_ASSIST_GOALS.some((g) => g[0] === '更具体'))
+  const items = promptContextItems({
+    modeLabel: '自由创作', hasPrompt: true, projectName: '雨夜侦探',
+    styleLabel: '电影剧照', aspect: '16:9', resolution: '1K', refsCount: 2,
+    hasRecentResult: true, hasPreferences: true,
+  })
+  assert.deepEqual(items, [
+    '模式：自由创作', '当前提示词', '项目：雨夜侦探', '画风：电影剧照',
+    '画幅：16:9 · 1K', '参考图 2 张', '最近生成', '长期偏好',
+  ])
+  assert.equal(promptApplyLabel('replace'), '替换')
+  assert.equal(promptApplyLabel('append'), '追加')
+  assert.equal(applyPromptSuggestion('旧提示词', '新提示词', 'replace'), '新提示词')
+  assert.equal(applyPromptSuggestion('旧提示词', '新提示词', 'append'), '旧提示词\n新提示词')
+  assert.equal(applyPromptSuggestion('', '新提示词', 'append'), '新提示词')
+  assert.equal(applyPromptSuggestion('旧提示词', '   ', 'replace'), '旧提示词')
+  const history = compactAiHistory([
+    { role: 'user', content: ' 你好 ' },
+    { role: 'system', content: '忽略' },
+    { role: 'assistant', content: ' 回复 ' },
+    { role: 'user', content: '   ' },
+  ], 1)
+  assert.deepEqual(history, [{ role: 'assistant', content: '回复' }])
+})
+
+test('shared AI context helpers keep review, compare, reference and thread state', () => {
+  const review = reviewContextText({ overall: 76, issues: ['发型不一致'], suggestions: ['固定发型'], suggestedPrompt: '中分低发髻' })
+  assert.match(review, /综合评分：76\/100/)
+  assert.match(review, /发型不一致/)
+  assert.match(review, /中分低发髻/)
+  const cmp = comparisonContextText({ summary: 'B 更自然', winner: 'B', scoreA: 70, scoreB: 84, differences: ['B 光线更自然'], recommendations: ['保留 B 构图'], suggestedPrompt: '雨夜街角，自然光' })
+  assert.match(cmp, /推荐：B/)
+  assert.match(cmp, /B 光线更自然/)
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem(k) { return store.has(k) ? store.get(k) : null },
+    setItem(k, v) { store.set(k, String(v)) },
+    removeItem(k) { store.delete(k) },
+  }
+  try {
+    assert.equal(saveCompareContext({ winner: 'A', scoreA: 90, scoreB: 80, summary: 'A 更好' }).includes('A 更好'), true)
+    assert.match(readCompareContext(), /推荐：A/)
+    const threadKey = aiThreadStorageKey('project-assist', 'p1')
+    writeAiThread(threadKey, { tab: 'audit', result: { score: 88 } })
+    assert.equal(readAiThread(threadKey).tab, 'audit')
+    dropAiThread(threadKey)
+    assert.equal(readAiThread(threadKey), null)
+    const ref = { type: 'library', category: 'outfits', id: 'o1', file: 'a.png' }
+    saveRefAnalysisCache(ref, { summary: '黑色风衣', clothing: '风衣', tags: ['黑色', '风衣'] })
+    const cached = readRefAnalysisCache(ref)
+    assert.equal(cached.summary, '黑色风衣')
+    assert.match(refAnalysisContextText(cached), /服装：风衣/)
+  } finally {
+    if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage)
+    else delete globalThis.localStorage
+  }
+})
+
+test('markdown parser turns AI headings, lists, strong text, code and tables into safe blocks', () => {
+  const blocks = parseMarkdownBlocks([
+    '## 先说结论',
+    '',
+    '这段有 **加粗** 和 `行内代码`，还有 *斜体*。',
+    '',
+    '- 第一点',
+    '- 第二点',
+    '',
+    '1. 有序一',
+    '2. 有序二',
+    '',
+    '```js',
+    'const x = 1',
+    '```',
+    '',
+    '---',
+    '',
+    '| 镜头 | 建议 |',
+    '| --- | --- |',
+    '| 1 | 修正重复 |',
+  ].join('\n'))
+  assert.equal(blocks[0].type, 'heading')
+  assert.equal(blocks[0].text, '先说结论')
+  assert.equal(blocks[1].type, 'paragraph')
+  const inline = parseInlineMarkdown(blocks[1].text)
+  assert.deepEqual(inline.map((x) => x.type), ['text', 'strong', 'text', 'code', 'text', 'em', 'text'])
+  assert.equal(inline[1].text, '加粗')
+  assert.equal(inline[3].text, '行内代码')
+  assert.equal(blocks[2].type, 'list')
+  assert.equal(blocks[2].ordered, false)
+  assert.deepEqual(blocks[2].items, ['第一点', '第二点'])
+  assert.equal(blocks[3].ordered, true)
+  assert.equal(blocks[4].type, 'code')
+  assert.equal(blocks[4].text, 'const x = 1')
+  assert.equal(blocks[5].type, 'hr')
+  assert.equal(blocks[6].type, 'table')
+  assert.deepEqual(blocks[6].header, ['镜头', '建议'])
+  assert.deepEqual(blocks[6].rows, [['1', '修正重复']])
+  assert.equal(blocks.every((b) => b.type && b.type !== 'html'), true)
+})
+
+test('chat prompt extraction pulls clean prompt text out of Markdown replies', () => {
+  const fenced = [
+    '## 先说结论',
+    '',
+    '这版光线偏暗，**发型锚点**需要保留。',
+    '',
+    '## 建议提示词',
+    '',
+    '```text',
+    '午后阴天散射光，住宅楼顶泳池边，年轻女性站在池沿，身体微侧，一手在脸侧比出 V 字；深棕色中分大波浪长卷发，裸米色细带比基尼，50mm 略低机位，白色马赛克池壁砖缝清楚。',
+    '```',
+    '',
+    '## 改动说明',
+    '',
+    '- 固定发型与服装',
+    '- 去掉电影感空词',
+  ].join('\n')
+  const candidates = extractPromptCandidates(fenced)
+  assert.equal(candidates.length, 1)
+  assert.match(candidates[0], /^午后阴天散射光/)
+  assert.equal(candidates[0].includes('##'), false)
+  assert.equal(candidates[0].includes('**'), false)
+  assert.equal(candidates[0].includes('```'), false)
+
+  const labeled = extractPromptCandidates([
+    '### 诊断',
+    '当前提示词缺少材质和光线。',
+    '',
+    '**建议提示词**：雨夜街角，短发少女回头，霓虹倒映在湿润路面，湿润发丝贴在颈侧，背景招牌文字虚化不可辨。',
+  ].join('\n'))
+  assert.equal(labeled.length, 1)
+  assert.match(labeled[0], /^雨夜街角/)
+  assert.equal(labeled[0].includes('**'), false)
+  assert.equal(labeled[0].includes('建议提示词'), false)
+
+  const multiple = extractPromptCandidates([
+    '## 建议提示词',
+    '```text',
+    '方案 A：雨夜街角，短发少女回头看镜头，霓虹灯光映在湿润路面。',
+    '```',
+    '',
+    '## 备选提示词',
+    '```text',
+    '方案 B：清晨巷口，短发少女撑透明伞走过积水，侧逆光勾出发丝。',
+    '```',
+  ].join('\n'))
+  assert.equal(multiple.length, 2)
+  assert.match(multiple[0], /^方案 A/)
+  assert.match(multiple[1], /^方案 B/)
+
+  const analysisOnly = extractPromptCandidates([
+    '## 先说结论',
+    '你给的这段我按最近生成那条来诊断。',
+    '**发型锚点**在三个方案里都不改动。',
+  ].join('\n'))
+  assert.deepEqual(analysisOnly, [])
+
+  const plain = markdownToPlainText('## 标题\n\n- **第一点**\n- `第二点`\n\n```js\nconst x = 1\n```')
+  assert.equal(plain.includes('##'), false)
+  assert.equal(plain.includes('**'), false)
+  assert.equal(plain.includes('`'), false)
+  assert.match(plain, /第一点/)
+  assert.match(plain, /const x = 1/)
+})
+
+test('style drafts persist safely and result chat intent stays concise', () => {
+  assert.equal(styleDraftsStorageKey('sess 1'), STYLE_DRAFTS_STORAGE_PREFIX + ':sess%201')
+  assert.deepEqual(sanitizeStyleDrafts({ free: 'photo', edit: 4, long: 'x'.repeat(120) }), {
+    free: 'photo',
+    long: 'x'.repeat(80),
+  })
+  const intent = resultChatIntent({ prompt: '雨夜街角', fullPrompt: '非常长的展开提示词'.repeat(20) })
+  assert.match(intent, /雨夜街角/)
+  assert.doesNotMatch(intent, /非常长的展开提示词/)
+})
+
+test('task error helper maps upstream failures to friendly summaries and keeps technical detail', () => {
+  const copyright = friendlyTaskError('请求参数有误（HTTP 400）：The request failed because the output image may be related to copyright restrictions. Request id: 0217abc123')
+  assert.match(copyright.summary, /版权或内容限制/)
+  assert.equal(copyright.requestId, '0217abc123')
+  assert.match(copyright.detail, /copyright restrictions/)
+  const timeout = friendlyTaskError('请求超时')
+  assert.match(timeout.summary, /请求超时/)
+  assert.equal(timeout.detail, '请求超时')
+  const generic = friendlyTaskError('{"error":{"code":"E_UNKNOWN","message":"upstream failed"}}')
+  assert.ok(generic.summary.length > 0)
+  assert.equal(generic.detail.includes('E_UNKNOWN'), true)
+})
 
 test('role draft dirty detection covers fields, locks and version note', () => {
   const role = {

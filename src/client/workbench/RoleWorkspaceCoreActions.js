@@ -4,7 +4,7 @@ import { resolveActiveSessionId, sessionJobKey, sleepMs } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, isAbortError, prepareReferenceDataUrl, taskStore, writeStoredJob } from '../shared/api.js'
 
 export function createRoleWorkspaceCoreActions(ctx) {
-  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
+  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
   async function loadRoleList(options) {
     const opts = options || {}
     const append = !!opts.append
@@ -216,9 +216,12 @@ export function createRoleWorkspaceCoreActions(ctx) {
     setRoleAssistBusy(action)
     setRoleAssistNote('')
     setRoleAssistScope('')
+    if (typeof setRoleAssistUndo === 'function') setRoleAssistUndo(null)
+    const beforeDraft = Object.assign({}, draft)
     try {
       const res = await apiPost('/roles/assist', payload)
       const updatedCount = applyRoleAssistFields(res && res.fields)
+      if (updatedCount && typeof setRoleAssistUndo === 'function') setRoleAssistUndo(beforeDraft)
       const note = (res && res.notes) || (action === 'extract' ? '已根据参考图提取设定，请检查后保存' : '已整理外观与视觉锚点，请检查后保存')
       setRoleAssistNote(note)
       setRoleAssistScope(scope === 'consistency' ? 'consistency' : 'elements')

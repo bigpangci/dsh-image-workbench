@@ -1,11 +1,21 @@
 // 工作台角色槽位 / 模式切换控制器：从 WorkbenchPanel 拆出的闭包工厂。
-import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, removeRoleItemsFromSlots, roleRefToSlotItem, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
+import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, removeRoleItemsFromSlots, roleRefIsSheetClient, roleRefToSlotItem, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
 import { FALLBACK_MODES, SLOT_ORDER, isSelectableMode } from '../shared/constants.js'
 import { activeRefsOf } from '../shared/slots.js'
 import { draftChangeTouchesRefs, draftChangeTouchesRoles, slotsFromContextRefs } from './AgentDraftRefs.js'
 
 export function createWorkbenchRoleSlots(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setTargetSlot, setTransparent, showToast, slots, slotsRef, targetSlot } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, requestSpecialRefConfirm, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setModelPresetId, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setStyleDrafts, setTargetSlot, setTransparent, showToast, slots, slotsRef, style, styleDrafts, targetSlot } = ctx
+
+  function saveStyleForMode(modeId, value) {
+    if (typeof setStyleDrafts !== 'function') return
+    setStyleDrafts(function (prev) { return Object.assign({}, prev, { [modeId]: String(value || '') }) })
+  }
+
+  function styleForMode(modeId) {
+    return styleDrafts && styleDrafts[modeId] !== undefined ? styleDrafts[modeId] : ''
+  }
+
   function restoreRolePlan(modeId, opts) {
     const o = opts || {}
     const targetMode = modeId || effectiveMode
@@ -103,12 +113,16 @@ export function createWorkbenchRoleSlots(ctx) {
       const nextReq = ctx.requirement || (legacySheet ? (FALLBACK_MODES.sheet.requirement || '') : '')
       setRequirementEdits(function (prev) { return Object.assign({}, prev, { [nextMode]: nextReq }) })
     }
-    if (typeof ctx.style === 'string') setStyle(ctx.style)
+    if (typeof ctx.style === 'string') {
+      setStyle(ctx.style)
+      saveStyleForMode(nextMode, ctx.style)
+    }
     if (ctx.aspect && aspects.indexOf(ctx.aspect) >= 0) setAspect(ctx.aspect)
     if (ctx.resolution && resolutions.indexOf(ctx.resolution) >= 0) setResolution(ctx.resolution)
     if (Number(ctx.count) > 0) setCount(Math.max(1, Math.min(4, Number(ctx.count))))
     if (typeof ctx.transparent === 'boolean') setTransparent(ctx.transparent)
     if (typeof ctx.projectId === 'string') setProjectId(ctx.projectId)
+    if (typeof ctx.presetId === 'string' && typeof setModelPresetId === 'function') setModelPresetId(ctx.presetId)
     const refsChanged = draftChangeTouchesRefs(change)
     if (refsChanged && Array.isArray(ctx.refs)) {
       const def = findModeDef(modes, nextMode)
@@ -169,9 +183,10 @@ export function createWorkbenchRoleSlots(ctx) {
         const editDef = findModeDef(modes, 'edit')
         const nextSlots = prepareRoleSlotsForMode('edit', editDef, prevSlots)
         setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
+        saveStyleForMode(effectiveMode, style)
         setEditKind('edit')
         setPrompt(drafts.edit !== undefined ? drafts.edit : (editDef.prompt || ''))
-        setStyle('')
+        setStyle(styleForMode('edit'))
         if (nextSlots !== prevSlots) {
           slotsRef.current = nextSlots
           setSlots(nextSlots)
@@ -187,6 +202,7 @@ export function createWorkbenchRoleSlots(ctx) {
     const prevSlots = slotsRef.current || slots
     saveRolePlanForMode(effectiveMode, prevSlots)
     setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
+    saveStyleForMode(effectiveMode, style)
     const def = findModeDef(modes, nextId)
     const nextSlots = prepareRoleSlotsForMode(nextId, def, prevSlots)
     if (nextSlots !== prevSlots) {
@@ -197,7 +213,7 @@ export function createWorkbenchRoleSlots(ctx) {
     setEditKind('edit')
     setMode(nextId)
     setPrompt(drafts[nextId] !== undefined ? drafts[nextId] : (def.prompt || ''))
-    setStyle('')
+    setStyle(nextId === effectiveMode ? style : styleForMode(nextId))
     const list = def.slots || []
     const reqs = def.required || []
     const missing = reqs.find(function (s) { return !(nextSlots[s] && nextSlots[s].length) })
@@ -217,9 +233,10 @@ export function createWorkbenchRoleSlots(ctx) {
       saveRolePlanForMode(nextMode, nextSlots)
     }
     setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
+    saveStyleForMode(effectiveMode, style)
     setEditKind(nextKind)
     setPrompt(drafts[nextMode] !== undefined ? drafts[nextMode] : (nextDef.prompt || ''))
-    setStyle('')
+    setStyle(styleForMode(nextMode))
   }
 
   function applyShotRefs(modeId, refs) {
@@ -336,7 +353,7 @@ export function createWorkbenchRoleSlots(ctx) {
     return SLOT_ORDER.reduce(function (n, s) { return n + ((slotMap[s] || []).length) }, 0)
   }
 
-  function toggleRoleRef(roleId, ref) {
+  function toggleRoleRef(roleId, ref, opts) {
     const role = (roles || []).find(function (r) { return r.id === roleId })
     if (!role || !ref || !ref.id) return
     const prev = slotsRef.current || slots
@@ -354,6 +371,14 @@ export function createWorkbenchRoleSlots(ctx) {
       showToast('参考图最多 ' + maxRefs + ' 张，请先移除其他参考或关闭部分勾选', 'error')
       return
     }
+    if (roleRefIsSheetClient(ref) && !(opts && opts.confirmed)) {
+      if (typeof requestSpecialRefConfirm === 'function') {
+        requestSpecialRefConfirm(roleId, role, ref, function () { toggleRoleRef(roleId, ref, { confirmed: true }) })
+      } else {
+        showToast('特殊用途参考请在角色库中单独管理', 'info')
+      }
+      return
+    }
     const slot = roleSlotOf(roleId, prev)
     const item = roleRefToSlotItem(role, ref, slot)
     const next = normalizeRoleMainInSlots(appendRoleItemToSlots(prev, roleId, slot, item))
@@ -367,7 +392,20 @@ export function createWorkbenchRoleSlots(ctx) {
     const slot = roleSlotOf(roleId, prev)
     const all = sortedRoleRefsClient(role)
     if (!all.length) return
-    let chosen = selection === 'all' ? all.slice() : smartRoleRefsClient(role, modeDef.id || effectiveMode)
+    let chosen
+    if (selection === 'all') {
+      chosen = all.filter(function (ref) { return !roleRefIsSheetClient(ref) })
+      if (!chosen.length) {
+        showToast('该角色只有转面板 / 表情等特殊用途参考，请逐个确认启用或在角色库调整', 'info')
+        return
+      }
+    } else {
+      chosen = smartRoleRefsClient(role, modeDef.id || effectiveMode).filter(function (ref) { return !roleRefIsSheetClient(ref) })
+      if (!chosen.length) {
+        showToast('该角色只有转面板 / 表情等特殊用途参考，请点击对应缩略图确认启用', 'info')
+        return
+      }
+    }
     const currentRoleTotal = SLOT_ORDER.reduce(function (n, s) {
       return n + (prev[s] || []).filter(function (x) { return x && x.type === 'role' && x.roleId === roleId }).length
     }, 0)

@@ -9,7 +9,7 @@ import { imageReviewTool } from '../lib/creative-tools.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { createHandler } from '../lib/http.js'
 import { outputsRoot, workbenchRoot } from '../lib/paths.js'
-import { analyzeReference } from '../lib/reference-assist.js'
+import { analyzeReference, lookupReferenceAnalysis } from '../lib/reference-assist.js'
 import { configureAutoReview, resetAutoReviewForTest, startReviewBatch } from '../lib/review-queue.js'
 import { startTaskJob, waitForJob } from '../lib/engine.js'
 import { PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot } from './helpers.mjs'
@@ -101,6 +101,8 @@ test('reference analysis caches by image and context, with force refresh', async
     const differentContext = await analyzeReference(mock.ctx, { ...input, prompt: '换一个目标' })
     assert.equal(differentContext.cached, false)
     assert.equal(mock.calls.length, 2)
+    const cachedBySource = lookupReferenceAnalysis({ dataUrl })
+    assert.equal(cachedBySource && cachedBySource.summary, '室内柔光人像')
 
     const forced = await analyzeReference(mock.ctx, { ...input, force: true })
     assert.equal(forced.cached, false)

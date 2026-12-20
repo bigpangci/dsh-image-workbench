@@ -5,7 +5,7 @@ import { React, h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
 function renderCreateWorkspace(v) {
-  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
   const modeIdOf = function (m) { return m && typeof m === 'object' ? (m.id || '') : String(m || '') }
   const createGroupIds = ['free', 'character', 'pose']
   const editGroupIds = ['edit', 'wardrobe']
@@ -149,6 +149,7 @@ function renderCreateWorkspace(v) {
           onGenerate: stableGenerate,
           onCancel: stableCancel,
           onFillChat: stableFillCurrentToChat,
+          onFillChatFull: stableFillCurrentChatFull,
           maxRefs: maxRefs,
           config: config,
           presets: presets,
@@ -166,6 +167,11 @@ function renderCreateWorkspace(v) {
           styles: options.styles || STYLE_PRESETS,
           styleGroups: options.styleGroups || STYLE_GROUP_LABELS,
           promptAssist: options.promptAssist || null,
+          assistContext: {
+            refsCount: refCount,
+            hasRecentResult: !!(history && history.length),
+            hasPreferences: true,
+          },
           project: selectedProject,
           projects: projects,
           onSelectProject: stableSelectProject,
@@ -179,41 +185,7 @@ function renderCreateWorkspace(v) {
           onDeleteTemplate: stableDeleteTemplate,
         }),
       ]),
-        h(MemoResultsPanel, {
-          key: 'results',
-          history: historyView,
-          job: job,
-          onReuse: stableReuseRecord,
-          onFillChat: stableFillRecordToChat,
-          onOpenImage: stableOnOpenImage,
-          onRefresh: refreshHistory,
-          onFavorite: stableToggleFavorite,
-          onDelete: stableDeleteHistory,
-          onReuseParams: stableReuseParams,
-          onRetry: stableRetryHistory,
-          onRetrySuggestion: stableRetryHistory,
-          autoThumb: !(config && config.defaults && config.defaults.autoOrganizeThumbnail === false),
-          busy: busy,
-          query: historyQuery,
-          onQueryChange: setHistoryQuery,
-          favoriteOnly: historyFavOnly,
-          onFavoriteOnlyChange: setHistoryFavOnly,
-          loading: historyLoading,
-          total: historyTotal,
-          hasMore: historyMore,
-          loadingMore: historyLoadingMore,
-          onLoadMore: loadMoreHistory,
-          onDownload: stableDownloadHistory,
-          onSaveAsset: stableOpenSaveAsset,
-          onUseAsRoleRef: stableOpenRoleRef,
-          onSetBaseline: stableSetHistoryBaseline,
-          onCompare: stableCompareHistory,
-          onViewPrompt: stableViewPrompt,
-          onReview: stableOpenReview,
-          onAnalyzeReference: stableAnalyzeReference,
-          onBatchReview: stableBatchReview,
-          compareAId: compareA ? compareA.id : '',
-        }),
+        h(MemoResultsPanel, Object.assign({ key: 'results', collapsible: true }, v.resultsProps || {})),
       ])
 }
 

@@ -23,6 +23,8 @@ const GROUPS = [
   ['sessions', 'DSH 历史会话'],
 ]
 
+let sessionUnavailableCache = false
+
 const EXAMPLES = [
   '上次那张蓝色和服雨景',
   '还没用过的服装素材',
@@ -57,12 +59,14 @@ function GlobalSearchModal(props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [sessionUnavailable, setSessionUnavailable] = useState(function () { return sessionUnavailableCache })
   useDialogA11y(open, onClose, dialogRef)
 
   useEffect(function () {
     if (!open) return
     setFilter('all')
     setError('')
+    setSessionUnavailable(sessionUnavailableCache)
     const timer = setTimeout(function () {
       if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus()
     }, 30)
@@ -88,9 +92,9 @@ function GlobalSearchModal(props) {
       if (props.sessionId) url += '&sessionId=' + encodeURIComponent(props.sessionId)
       if (props.projectId) url += '&projectId=' + encodeURIComponent(props.projectId)
       const localPromise = sessionsOnly ? Promise.resolve(null) : apiGet(url)
-      const sessionPromise = (filter === 'all' || sessionsOnly)
-        ? apiPost('/sessions/search', { query: q, sessionId: props.sessionId || '', limit: 8 }).catch(function (e) {
-          return { ok: false, unavailable: true, items: [], message: String((e && e.message) || e) }
+      const sessionPromise = ((filter === 'all' || sessionsOnly) && !sessionUnavailable)
+        ? apiPost('/sessions/search', { query: q, sessionId: props.sessionId || '', limit: 8 }).catch(function () {
+          return { ok: false, unavailable: true, items: [], message: '会话搜索暂不可用，请稍后重试' }
         })
         : Promise.resolve(null)
       Promise.all([localPromise, sessionPromise]).then(function (pair) {
@@ -98,12 +102,23 @@ function GlobalSearchModal(props) {
         const base = pair[0] || { groups: {}, totals: {}, parsed: { tokens: [] } }
         const sessionResult = pair[1]
         if (sessionResult) {
+          if (sessionResult.unavailable) {
+            sessionUnavailableCache = true
+            setSessionUnavailable(true)
+            if (filter === 'sessions') {
+              setFilter('all')
+              return
+            }
+          } else if (sessionResult.ok) {
+            sessionUnavailableCache = false
+            setSessionUnavailable(false)
+          }
           base.groups = Object.assign({}, base.groups || {})
           base.totals = Object.assign({}, base.totals || {})
           const items = sessionResult.ok && Array.isArray(sessionResult.items) ? sessionResult.items : []
           base.groups.sessions = items
           base.totals.sessions = items.length
-          if (!sessionResult.ok) base.sessionMessage = sessionResult.message || '会话搜索暂不可用'
+          if (!sessionResult.ok) base.sessionMessage = sessionResult.message || '当前环境未启用 DSH 会话搜索，请使用历史 / 素材范围查找'
         }
         setResult(base)
       }).catch(function (e) {
@@ -115,13 +130,16 @@ function GlobalSearchModal(props) {
       })
     }, 220)
     return function () { clearTimeout(timer) }
-  }, [open, query, filter, props.sessionId, props.projectId])
+  }, [open, query, filter, props.sessionId, props.projectId, sessionUnavailable])
 
   if (!open) return null
   const groups = (result && result.groups) || {}
   const totals = (result && result.totals) || {}
   const totalCount = Object.keys(totals).reduce(function (n, k) { return n + (Number(totals[k]) || 0) }, 0)
-  const showGroups = filter === 'all' ? GROUPS : GROUPS.filter(function (g) { return g[0] === filter })
+  const filters = sessionUnavailable ? FILTERS.filter(function (f) { return f[0] !== 'sessions' }) : FILTERS
+  const showGroups = filter === 'all'
+    ? GROUPS.filter(function (g) { return !(sessionUnavailable && g[0] === 'sessions') })
+    : GROUPS.filter(function (g) { return g[0] === filter })
 
   async function runAction(item, fn) {
     if (!fn || busyId) return
@@ -240,7 +258,7 @@ function GlobalSearchModal(props) {
         }),
         query ? h('button', { key: 'clear', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '清空搜索', onClick: function () { setQuery('') } }, h(Icon, { name: 'x', size: 12 })) : null,
       ]),
-      h('div', { key: 'filters', className: 'iwb-search-filters' }, FILTERS.map(function (f) {
+      h('div', { key: 'filters', className: 'iwb-search-filters' }, filters.map(function (f) {
         return h('button', {
           key: f[0], type: 'button',
           className: cx('iwb-chip iwb-search-filter', filter === f[0] && 'active'),

@@ -1,13 +1,13 @@
 # 后续待办与路线图（Roadmap）
 
-本文档记录已完成能力与后续待办建议。当前基线：**0.31.0 / M59（测试 219 项）**。
+本文档记录已完成能力与后续待办建议。当前基线：**0.32.0 / M60（测试 225 项）**。
 
 > 状态说明：
 > - **已完成**：核心链路已落地并通过自动化 / 真实 DSH 验收。
 > - **未开始 / 待评估**：尚未实现或价值 / 时机靠后。
 > - **低优先级**：能力可行但优先级靠后。
 
-## 已完成基线（0.31.0）
+## 已完成基线（0.32.0）
 
 - AI 评图（手动触发、结构化评分、问题与建议提示词、写回历史、Agent `image_review`）
 - Agent 反向修改工作台草稿（`workbench_draft_update`、前端轮询同步、不触发付费生成）
@@ -31,6 +31,7 @@
 - M54–M56 导演模式与真实 DSH 验收：`director_manage` 支持 `shots` 直接建镜头、`name`、`aspect` / `resolution` 默认值并拒绝未知参数；原生 Goal 默认 `goalMode:"paused"`（用户确认生成后激活，支持显式 `goalMode:"active"`），沿用会话 Goal 标注「沿用 Goal」且不误暂停 / 完成；Plan mode 从 `agent.ctx` 读取 agent 作用域服务；评图输出预算提高、JSON 解析失败自动重试一次，评图失败进入 `review_failed` 并提供弹窗「重新评图」/ `action:"review"`；真实 DSH headless 与桌面端复验 Plan mode、原生 Goal、子 Agent 403 拦截、旧计划重新评图（4 镜平均 85 / 1 镜 87）
 - M57–M58 UI 自检与视觉 / 动效系统（0.30.0）：完成结果卡片、角色参考图表头、项目滚动、Lightbox 说明、一致性缩略图、槽位统计、镜头编辑标签、项目未保存保护、菜单关闭、素材库空详情与 AI 素材短命名等修复；统一动效 token / 浅色主题 / 按钮与弹窗过渡；弹窗与 Lightbox 退场 ghost 动画、槽位文件拖入、Toast 图标、复制成功反馈、结果骨架屏与新增高亮、减少动效适配；真实 DSH 桌面端四工作区与关键交互复验完成；测试 215 项
 - M59 多套生图模型预设（0.31.0）：配置升级 v2 `presets[]` 并迁移旧版配置；预设管理支持新建 / 复制 / 删除 / 设为默认 / JSON 导入导出（不含 Key 明文）、共用凭据提示与预设级能力覆盖；创作台、项目默认模型、角色生成、素材提取、Agent 与导演模式支持 `presetId`；确认令牌绑定预设 / 模型 / Base URL，队列并发按预设隔离，历史 / 任务 / 消费账本记录预设；原预设缺失时重试提示选择替代预设；测试 219 项
+- M60 AI 创作协作提升（0.32.0）：`lib/creative-brief.js` 让 `workbench_context` 返回预设能力 / 价格 / 凭据、预算、项目进度与 `nextShot`、最近结果、失败 / 低分记录、草稿冲突与 `nextActions`；草稿上下文新增 `presetId` 并同步前端；`image_generate` 支持 `sourceHistoryId` / `sourceIndex` / `requirement` 与上传 / 历史参考图；`image_review` 返回 `suggestedDraftPatch` / `suggestedActions` 并支持 `applyToDraft`（预览 / 附带原图），评图弹窗新增「带入原图继续修改」；对话工具卡片可继续修改 / 复用 / 带入对话 / 评图 / 变体 / 存素材；`/image` 支持 `--preset` / `--project` / `edit <historyId>`；分镜支持进度与 `next`、定稿回填；素材支持 list / update / batch_update 先预览，角色支持 setPrimaryRef / updateRef；测试 225 项
 
 ---
 
@@ -291,4 +292,4 @@
 - Agent 反向修改草稿不得自动触发付费生成
 - Subagent 默认不执行付费生图；由主 Agent 汇总并统一确认
 - 新能力优先复用 DSH 原生能力（Skills / Goal / Plan / Todo / Subagents / `ask_user_question` / Attachments / Jobs）
-- 文档与阶段记录与 README / 当前测试数保持一致（当前 M59 / 219 项测试）
+- 文档与阶段记录与 README / 当前测试数保持一致（当前 M60 / 225 项测试）

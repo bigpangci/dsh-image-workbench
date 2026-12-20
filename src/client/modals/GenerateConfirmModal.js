@@ -79,11 +79,11 @@ function GenerateConfirmModal(props) {
       h(PromptRefsList, { key: 'refs', refs: refs }),
       budget ? h('div', {
         key: 'budget',
-        className: cx('iwb-confirm-budget', budgetBlocked && 'blocked', budgetNeedsAck && 'warn', budget.status === 'unknown' && 'muted'),
+        className: cx('iwb-confirm-budget', budgetBlocked && 'blocked', budgetNeedsAck && 'warn', budget.status === 'unknown' && 'off'),
       }, [
         h('div', { key: 'h', className: 'iwb-confirm-budget-head' }, [
-          h(Icon, { key: 'i', name: budgetBlocked || budgetNeedsAck ? 'gear' : 'sparkles', size: 13 }),
-          h('span', { key: 't' }, budgetBlocked ? '预算拦截' : budgetNeedsAck ? '超出预算' : budget.status === 'unknown' ? '预算提示' : '预计费用'),
+          h(Icon, { key: 'i', name: budgetBlocked || budgetNeedsAck || budget.status === 'unknown' ? 'gear' : 'sparkles', size: 13 }),
+          h('span', { key: 't' }, budgetBlocked ? '预算拦截' : budgetNeedsAck ? '超出预算' : budget.status === 'unknown' ? '未启用费用保护' : '预计费用'),
         ]),
         h('div', { key: 'm', className: 'iwb-confirm-budget-msg' }, budget.message || ''),
         budget.known ? h('div', { key: 'd', className: 'iwb-confirm-budget-detail' }, [

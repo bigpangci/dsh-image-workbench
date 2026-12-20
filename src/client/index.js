@@ -175,7 +175,7 @@ const client = {
         disposers.push(ctx.slots.register({ name: 'tool.call.toolview', key: 'role_manage' }, WorkbenchToolRow))
         disposers.push(ctx.slots.register({ name: 'tool.call.toolview', key: 'asset_manage' }, WorkbenchToolRow))
         disposers.push(ctx.slots.register({ name: 'tool.call.toolview', key: 'image_batch_generate' }, WorkbenchToolRow))
-        ;['image_history', 'workbench_draft_update', 'image_review', 'reference_analyze', 'reference_save_asset', 'project_manage', 'storyboard_manage'].forEach(function (key) {
+        ;['image_history', 'workbench_context', 'workbench_search', 'workbench_draft_update', 'image_review', 'image_compare', 'reference_analyze', 'reference_save_asset', 'project_manage', 'director_manage', 'storyboard_manage'].forEach(function (key) {
           disposers.push(ctx.slots.register({ name: 'tool.call.toolview', key: key }, WorkbenchToolRow))
         })
         return function () {

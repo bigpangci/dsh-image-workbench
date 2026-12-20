@@ -2,8 +2,10 @@
 import { cx } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
-import { React, h, useEffect, useRef, useState } from '../shared/react.js'
+import { React, h, useState } from '../shared/react.js'
+import { promptContextItems } from '../shared/ai-assist.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
+import { AiUndoBar, PromptAssistantDialog, usePromptAssistant } from '../shared/prompt-assistant.js'
 import { Icon, styleOptionNodes } from '../shared/ui.js'
 
 function PromptPanel(props) {
@@ -30,6 +32,7 @@ function PromptPanel(props) {
   const onGenerate = props.onGenerate
   const onCancel = props.onCancel
   const onFillChat = props.onFillChat
+  const onFillChatFull = props.onFillChatFull
   const maxRefs = props.maxRefs
   const config = props.config
   const resolutions = Array.isArray(props.resolutions) && props.resolutions.length ? props.resolutions : RESOLUTIONS
@@ -45,134 +48,34 @@ function PromptPanel(props) {
   const styleGroups = props.styleGroups || STYLE_GROUP_LABELS
   const [tplDelete, setTplDelete] = useState('')
   const assistInfo = props.promptAssist || { available: false, model: '' }
-  const [assistState, setAssistState] = useState(null)
-  const [chatState, setChatState] = useState(null)
-  const assistBusy = !!(assistState && assistState.busy)
-  const chatBusy = !!(chatState && chatState.busy)
-  const assistMounted = useRef(true)
-  const assistRequestRef = useRef(0)
-  const chatRequestRef = useRef(0)
-  useEffect(function () {
-    assistMounted.current = true
-    return function () {
-      assistMounted.current = false
-      assistRequestRef.current += 1
-      chatRequestRef.current += 1
-    }
-  }, [])
   const modeForAssist = modeDef.id || ''
-  useEffect(function () {
-    assistRequestRef.current += 1
-    chatRequestRef.current += 1
-    setAssistState(null)
-    setChatState(null)
-  }, [modeForAssist])
-
-  function closeAssist() {
-    assistRequestRef.current += 1
-    setAssistState(null)
-  }
-
-  function runAssist(iteration, goal) {
-    if (assistBusy || !assistInfo.available || typeof props.onAssist !== 'function') return
-    const nextIteration = typeof iteration === 'number' ? iteration : 0
-    const nextGoal = typeof goal === 'string' ? goal : ''
-    const token = ++assistRequestRef.current
-    setAssistState({ busy: true, iteration: nextIteration, goal: nextGoal, prompt: '', notes: '', error: '', model: '' })
-    Promise.resolve(props.onAssist(nextIteration, nextGoal)).then(function (r) {
-      if (!assistMounted.current || token !== assistRequestRef.current) return
-      setAssistState({
-        busy: false, iteration: nextIteration, goal: nextGoal,
-        prompt: (r && r.prompt) || '',
-        notes: (r && r.notes) || '',
-        error: '',
-        model: (r && r.model) || assistInfo.model || '',
-      })
-    }).catch(function (e) {
-      if (!assistMounted.current || token !== assistRequestRef.current) return
-      setAssistState({
-        busy: false, iteration: nextIteration, goal: nextGoal,
-        prompt: '', notes: '',
-        error: String((e && e.message) || e),
-        model: '',
-      })
-    })
-  }
-
-  function applyAssist(mode) {
-    if (!assistState || !assistState.prompt) return
-    if (mode === 'append' && String(prompt || '').trim()) {
-      setPrompt(String(prompt).replace(/\s+$/, '') + '\n' + assistState.prompt)
-    } else {
-      setPrompt(assistState.prompt)
-    }
-    setAssistState(null)
-  }
-
-  function openChat() {
-    if (!assistInfo.available) return
-    setAssistState(null)
-    setChatState(function (prev) {
-      return prev || { messages: [], input: '', busy: false, error: '', model: assistInfo.model || '' }
-    })
-  }
-
-  function closeChat() {
-    chatRequestRef.current += 1
-    setChatState(null)
-  }
-
-  function setChatInput(value) {
-    setChatState(function (prev) {
-      return prev ? Object.assign({}, prev, { input: value, error: '' }) : prev
-    })
-  }
-
-  function sendChat(presetText) {
-    if (!assistInfo.available || typeof props.onCreativeChat !== 'function') return
-    if (chatBusy || !chatState) return
-    const content = String(presetText !== undefined ? presetText : chatState.input || '').trim()
-    if (!content) return
-    const historyMessages = Array.isArray(chatState.messages) ? chatState.messages : []
-    const nextMessages = historyMessages.concat([{ role: 'user', content: content }]).slice(-12)
-    const token = ++chatRequestRef.current
-    setChatState({
-      messages: nextMessages,
-      input: '',
-      busy: true,
-      error: '',
-      model: chatState.model || assistInfo.model || '',
-    })
-    Promise.resolve(props.onCreativeChat(nextMessages)).then(function (r) {
-      if (!assistMounted.current || token !== chatRequestRef.current) return
-      setChatState(function (prev) {
-        if (!prev) return prev
-        return Object.assign({}, prev, {
-          busy: false,
-          error: '',
-          model: (r && r.model) || prev.model || assistInfo.model || '',
-          messages: (prev.messages || []).concat([{ role: 'assistant', content: (r && r.reply) || '' }]),
-        })
-      })
-    }).catch(function (e) {
-      if (!assistMounted.current || token !== chatRequestRef.current) return
-      setChatState(function (prev) {
-        return prev ? Object.assign({}, prev, {
-          busy: false,
-          error: String((e && e.message) || e),
-          input: content,
-          messages: historyMessages,
-        }) : prev
-      })
-    })
-  }
-
-  function useChatReply(content) {
-    const text = String(content || '').trim()
-    if (!text) return
-    setPrompt(text)
-    setChatState(null)
-  }
+  const ai = usePromptAssistant({
+    available: !!assistInfo.available,
+    model: assistInfo.model || '',
+    prompt: prompt,
+    setPrompt: setPrompt,
+    resetKey: modeForAssist,
+    persistKey: 'create:' + modeForAssist,
+    runAssist: typeof props.onAssist === 'function' ? props.onAssist : null,
+    runChat: typeof props.onCreativeChat === 'function' ? props.onCreativeChat : null,
+  })
+  const assistBusy = ai.assistBusy
+  const chatBusy = ai.chatBusy
+  const assistContext = props.assistContext && typeof props.assistContext === 'object' ? props.assistContext : {}
+  const stylePresetForContext = styles.find(function (s) { return s.value === style }) || null
+  const assistContextItems = promptContextItems({
+    modeLabel: modeDef.label || '',
+    hasPrompt: !!String(prompt || '').trim(),
+    hasProject: !!project,
+    projectName: project && project.name ? project.name : '',
+    styleLabel: stylePresetForContext ? stylePresetForContext.label : (style || ''),
+    aspect: aspect,
+    resolution: resolution,
+    refsCount: assistContext.refsCount || props.refCount || 0,
+    hasRecentResult: !!assistContext.hasRecentResult,
+    hasPreferences: assistContext.hasPreferences !== false,
+    extra: assistContext.extra || '',
+  })
 
   const validation = composition && composition.validation
   const errors = (validation && validation.errors) || []
@@ -286,132 +189,6 @@ function PromptPanel(props) {
         })),
     ]),
   ])
-  const ASSIST_GOALS = [
-    ['更具体', '更具体，补足主体、动作、场景、光线与材质细节'],
-    ['去 AI 味', '减少电影感、精修感和空泛大片词，改成真实抓拍、自然皮肤纹理、现场混合光与生活化细节，保留原设定'],
-    ['更有电影感', '更有电影感与镜头语言，保持原意'],
-    ['更简洁', '更简洁，去掉冗余形容词，保留关键设定'],
-    ['补全细节', '补全缺失的画面细节，使描述可直接用于生成'],
-  ]
-  const CHAT_QUICK_ACTIONS = [
-    ['3 个画面方向', '请结合当前创作上下文，给我 3 个有明显差异的画面方案；每个写清主体与场景、动作构图、光线氛围，以及适合当前模式的原因。'],
-    ['推荐画风', '根据当前画面描述和参考图，从可用画风预设里推荐 2–3 个最合适的，并说明差异和对应的 style 值。'],
-    ['诊断提示词', '请检查我当前的提示词，指出缺少的关键画面信息，并给出一版补全后的提示词。'],
-    ['去 AI 味', '检查当前提示词里的 AI 味/大片感词汇，改成更真实的纪实抓拍描述，保留原设定；必要时补充发型锚点与招牌文字虚化说明。'],
-    ['镜头与构图', '针对当前画面，给我 2–3 个更有画面感的镜头景别、机位和构图建议。'],
-  ]
-  const assistNode = assistState ? h('div', { key: 'assist', className: cx('iwb-assist-panel', assistState.error && 'error') }, [
-    h('div', { key: 'head', className: 'iwb-assist-head' }, [
-      h('span', { key: 't', className: 'iwb-assist-title' }, [
-        h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
-        'AI 提示词建议',
-      ]),
-      assistState.busy
-        ? h('span', { key: 'm', className: 'iwb-assist-model' }, '思考中…')
-        : (assistState.model ? h('span', { key: 'm', className: 'iwb-assist-model', title: assistState.model }, assistState.model) : null),
-      h('button', {
-        key: 'x', type: 'button', className: 'iwb-icon-btn tiny iwb-assist-close',
-        'aria-label': '关闭 AI 建议', title: '返回编辑',
-        onClick: closeAssist,
-      }, h(Icon, { name: 'x', size: 12 })),
-    ]),
-    assistState.busy
-      ? h('div', { key: 'loading', className: 'iwb-assist-loading' }, [
-        h('span', { key: 's', className: 'iwb-spinner' }),
-        '正在结合模式与参考素材润色…',
-      ])
-      : assistState.error
-        ? h('div', { key: 'body', className: 'iwb-assist-body' }, [
-          h('div', { key: 'err', className: 'iwb-assist-error' }, assistState.error),
-          h('div', { key: 'actions', className: 'iwb-assist-actions' }, [
-            h('button', { key: 'retry', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { runAssist(assistState.iteration || 0, assistState.goal || '') } }, '重试'),
-            h('button', { key: 'back', type: 'button', className: 'iwb-btn tiny', onClick: closeAssist }, '返回编辑'),
-          ]),
-        ])
-        : h('div', { key: 'body', className: 'iwb-assist-body' }, [
-          h('div', { key: 'text', className: 'iwb-assist-prompt' }, assistState.prompt),
-          assistState.notes ? h('div', { key: 'notes', className: 'iwb-assist-notes' }, assistState.notes) : null,
-          h('div', { key: 'goals', className: 'iwb-assist-goals' }, ASSIST_GOALS.map(function (g) {
-            return h('button', {
-              key: g[0], type: 'button', className: cx('iwb-chip iwb-assist-goal', assistState.goal === g[1] && 'active'),
-              disabled: assistBusy,
-              title: '按这个方向重新优化',
-              onClick: function () { runAssist((assistState.iteration || 0) + 1, g[1]) },
-            }, g[0])
-          })),
-          h('div', { key: 'actions', className: 'iwb-assist-actions' }, [
-            h('button', { key: 'replace', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { applyAssist('replace') } }, '替换提示词'),
-            h('button', { key: 'append', type: 'button', className: 'iwb-btn tiny', onClick: function () { applyAssist('append') } }, '追加到末尾'),
-            h('button', { key: 'again', type: 'button', className: 'iwb-btn tiny', onClick: function () { runAssist((assistState.iteration || 0) + 1, assistState.goal || '') } }, '换一版'),
-          ]),
-        ]),
-  ]) : null
-  const chatNode = chatState ? h('div', { key: 'chat', className: 'iwb-assist-panel iwb-chat-panel' }, [
-    h('div', { key: 'head', className: 'iwb-assist-head' }, [
-      h('span', { key: 't', className: 'iwb-assist-title' }, [
-        h(Icon, { key: 'i', name: 'chat', size: 12 }),
-        'AI 创作助手',
-      ]),
-      chatState.busy
-        ? h('span', { key: 'm', className: 'iwb-assist-model' }, '思考中…')
-        : (chatState.model ? h('span', { key: 'm', className: 'iwb-assist-model', title: chatState.model }, chatState.model) : null),
-      h('button', {
-        key: 'x', type: 'button', className: 'iwb-icon-btn tiny iwb-assist-close',
-        'aria-label': '关闭 AI 创作助手', title: '返回编辑',
-        onClick: closeChat,
-      }, h(Icon, { name: 'x', size: 12 })),
-    ]),
-    h('div', { key: 'chips', className: 'iwb-chat-chips' }, CHAT_QUICK_ACTIONS.map(function (x) {
-      return h('button', {
-        key: x[0], type: 'button', className: 'iwb-chip iwb-chat-chip',
-        disabled: chatBusy,
-        onClick: function () { sendChat(x[1]) },
-      }, x[0])
-    })),
-    h('div', { key: 'messages', className: 'iwb-chat-messages' },
-      chatState.messages && chatState.messages.length
-        ? chatState.messages.map(function (msg, i) {
-          const isUser = msg.role === 'user'
-          return h('div', { key: i, className: cx('iwb-chat-msg', isUser ? 'user' : 'assistant') }, [
-            h('div', { key: 'role', className: 'iwb-chat-role' }, isUser ? '你' : '创作助手'),
-            h('div', { key: 'content', className: 'iwb-chat-content' }, msg.content),
-            !isUser ? h('div', { key: 'acts', className: 'iwb-chat-msg-actions' }, [
-              h('button', {
-                key: 'use', type: 'button', className: 'iwb-btn tiny',
-                title: '把这条回复填入提示词后继续编辑',
-                onClick: function () { useChatReply(msg.content) },
-              }, '填入提示词'),
-            ]) : null,
-          ])
-        })
-        : h('div', { key: 'empty', className: 'iwb-chat-empty' }, [
-          h(Icon, { key: 'i', name: 'sparkles', size: 18 }),
-          h('div', { key: 'a' }, '让 DSH 对话模型一起想'),
-          h('div', { key: 'b' }, '会结合当前模式、提示词、画风与参考图回答，可问灵感、方案对比、风格推荐或提示词诊断。'),
-        ])),
-    chatState.busy ? h('div', { key: 'thinking', className: 'iwb-chat-thinking' }, [h('span', { key: 's', className: 'iwb-spinner' }), '正在思考…']) : null,
-    chatState.error ? h('div', { key: 'err', className: 'iwb-assist-error iwb-chat-error' }, chatState.error) : null,
-    h('div', { key: 'compose', className: 'iwb-chat-compose' }, [
-      h('textarea', {
-        key: 'ta', className: 'iwb-textarea iwb-chat-input', rows: 2,
-        value: chatState.input || '',
-        placeholder: '问灵感、比方案、推荐画风、检查提示词…（Enter 发送，Shift+Enter 换行）',
-        'aria-label': 'AI 创作助手输入',
-        onChange: function (e) { setChatInput(e.target.value) },
-        onKeyDown: function (e) {
-          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-            e.preventDefault()
-            sendChat()
-          }
-        },
-      }),
-      h('button', {
-        key: 'send', type: 'button', className: 'iwb-btn primary small iwb-chat-send',
-        disabled: chatBusy || !String(chatState.input || '').trim(),
-        onClick: function () { sendChat() },
-      }, chatBusy ? '思考中…' : '发送'),
-    ]),
-  ]) : null
   const previewNode = composition && composition.fullPrompt ? h('details', { key: 'preview', className: 'iwb-preview-box' }, [
     h('summary', { key: 's' }, [
       '完整提示词预览',
@@ -420,9 +197,22 @@ function PromptPanel(props) {
     h('pre', { key: 'p', className: 'iwb-prompt-pre' }, composition.fullPrompt),
     composition.compacted ? h('div', { key: 'api', className: 'iwb-preview-sub' }, '实际发送（精简）：') : null,
     composition.compacted ? h('pre', { key: 'api2', className: 'iwb-prompt-pre' }, composition.apiPrompt) : null,
+    onFillChatFull ? h('div', { key: 'full-actions', className: 'iwb-preview-actions' }, [
+      h('button', {
+        key: 'fill-full', type: 'button', className: 'iwb-btn tiny',
+        title: '把包含角色与参考图展开说明的完整提示词带入对话',
+        onClick: onFillChatFull,
+      }, '带入完整提示词'),
+    ]) : null,
   ]) : (composeLoading ? h('div', { key: 'cl', className: 'iwb-note' }, '组装提示词中…') : null)
-
-  const assistantNode = chatState ? chatNode : (assistState ? assistNode : null)
+  const assistantDialog = ai.panel ? h(PromptAssistantDialog, {
+    key: 'assistant-dialog',
+    ai: ai,
+    contextItems: assistContextItems,
+    onOpenPreferences: props.onOpenPreferences,
+    onFillChat: onFillChat,
+  }) : null
+  const undoNode = ai.undo ? h(AiUndoBar, { key: 'ai-undo', ai: ai }) : null
   const modelRow = presets.length > 1 ? h('div', { key: 'model-preset', className: 'iwb-project-row iwb-model-preset-row' }, [
     h('span', { key: 'l', className: 'iwb-project-row-label' }, '模型'),
     h('select', {
@@ -447,14 +237,15 @@ function PromptPanel(props) {
       onClick: function () { if (props.onOpenProjectManager) props.onOpenProjectManager() },
     }, project ? 'Style Bible' : '项目'),
   ])
-  return h('aside', { className: 'iwb-right' }, [
+  return h(React.Fragment, null, [
+    h('aside', { key: 'right', className: 'iwb-right' }, [
     h('div', { key: 'head', className: 'iwb-section-head' }, [
     h('span', { key: 't', className: 'iwb-section-title' }, '提示词与生成'),
     h('span', { key: 's', className: 'iwb-section-sub' }, providerLabel),
     ]),
     projectRow,
     modelRow,
-    assistantNode || h('div', { key: 'form', className: 'iwb-prompt-form' }, [
+    h('div', { key: 'form', className: 'iwb-prompt-form' }, [
       editKindControl,
       h('section', { key: 'content', className: 'iwb-prompt-section iwb-prompt-content' }, [
       h('div', { key: 'pl', className: 'iwb-field iwb-prompt-field' }, [
@@ -463,28 +254,16 @@ function PromptPanel(props) {
           h('div', { key: 'acts', className: 'iwb-prompt-head-actions' }, [
             h('button', {
               key: 'assist', type: 'button',
-              className: cx('iwb-assist-trigger', prompt.trim() && 'has-text', assistBusy && 'busy'),
-              disabled: !assistInfo.available || assistBusy || busy,
-              'aria-busy': assistBusy,
+              className: cx('iwb-assist-trigger', prompt.trim() && 'has-text', ai.busy && 'busy'),
+              disabled: !assistInfo.available || busy,
+              'aria-busy': ai.busy,
               title: assistInfo.available
-                ? '用 DSH 当前对话模型' + (assistInfo.model ? '（' + assistInfo.model + '）' : '') + '优化提示词'
+                ? '打开 AI 助手：优化 / 帮写 / 问答（使用 ' + (assistInfo.model || 'DSH 当前对话模型') + '），多轮可继续调整'
                 : 'DSH 尚未配置可用对话模型，请先在 DSH 设置中选择模型',
-              onClick: function () { runAssist(0) },
+              onClick: function () { ai.open('assist') },
             }, [
               h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
-              assistBusy ? 'AI 思考中…' : (prompt.trim() ? 'AI 优化' : 'AI 帮写'),
-            ]),
-            h('button', {
-              key: 'chat', type: 'button',
-              className: cx('iwb-assist-trigger iwb-chat-trigger', chatBusy && 'busy'),
-              disabled: !assistInfo.available || busy,
-              title: assistInfo.available
-                ? '用 DSH 当前对话模型做灵感问答、方案对比、风格推荐与提示词诊断'
-                : 'DSH 尚未配置可用对话模型，请先在 DSH 设置中选择模型',
-              onClick: openChat,
-            }, [
-              h(Icon, { key: 'i', name: 'chat', size: 12 }),
-              '灵感问答',
+              ai.busy ? 'AI 思考中…' : 'AI 助手',
             ]),
             h('button', {
               key: 'pref', type: 'button', className: 'iwb-assist-trigger iwb-pref-trigger',
@@ -492,7 +271,7 @@ function PromptPanel(props) {
               onClick: function () { if (props.onOpenPreferences) props.onOpenPreferences() },
             }, [
               h(Icon, { key: 'i', name: 'gear', size: 12 }),
-              '记住偏好',
+              '偏好',
             ]),
           ]),
         ]),
@@ -500,7 +279,7 @@ function PromptPanel(props) {
           key: 'ta', id: 'iwb-prompt-textarea', className: 'iwb-textarea', rows: simple ? 4 : 7,
           value: prompt,
           placeholder: simple ? '描述想改动的部分或画面要求…' : '描述你想要的画面，越具体越好…',
-          onChange: function (e) { setPrompt(e.target.value) },
+          onChange: function (e) { ai.clearUndo(); setPrompt(e.target.value) },
         }),
       ]),
       h('details', {
@@ -573,14 +352,15 @@ function PromptPanel(props) {
         : [optionsNode, previewNode],
       ]),
     ]),
-    assistantNode ? null : h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
+    undoNode,
+    h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
       qualityWarnings.length ? h(PromptWarnings, { key: 'warnings', warnings: qualityWarnings, limit: 4 }) : null,
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,
       composeError ? h('div', { key: 'cerr', className: 'iwb-validation' }, composeError) : null,
       h('div', { key: 'actions', className: 'iwb-gen-actions' }, [
         h('button', {
           key: 'fill', type: 'button', className: 'iwb-btn', disabled: busy,
-          title: '把当前提示词与参考图带入对话输入框（会切换到对话面板）',
+          title: '把简版创作意图与参考图带入对话输入框（会切换到对话面板）；完整提示词可在上方预览中带入',
           onClick: onFillChat,
         }, '带入对话'),
         h('button', {
@@ -596,6 +376,8 @@ function PromptPanel(props) {
       job && (job.status === 'failed' || job.status === 'cancelled') && job.error ? h('div', { key: 'jerr', className: 'iwb-validation' }, job.error) : null,
       simple ? null : h('div', { key: 'hint', className: 'iwb-foot-hint' }, '图片生成可能需要几十秒；结果会保存到本地 outputs 目录。'),
     ]),
+    ]),
+    assistantDialog,
   ])
 }
 

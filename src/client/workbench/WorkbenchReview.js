@@ -1,5 +1,6 @@
 // 工作台 AI 评图与参考图理解控制器：从 WorkbenchPanel 拆出的闭包工厂。
 import { apiGet, apiPost } from '../shared/api.js'
+import { saveRefAnalysisCache } from '../shared/ai-assist.js'
 import { SLOT_ORDER, isSelectableMode } from '../shared/constants.js'
 import { roleUsageOfRecord } from '../shared/format.js'
 
@@ -122,6 +123,7 @@ export function createWorkbenchReview(ctx) {
         name: ref.name || ref.label || '',
         force: force === true,
       })
+      if (r && r.analysis) saveRefAnalysisCache(ref, r.analysis)
       setRefAnalyzeState(function (prev) {
         if (!prev || prev.ref !== ref) return prev
         return Object.assign({}, prev, { busy: false, result: r.analysis, cached: r.cached === true, error: '' })
@@ -150,6 +152,12 @@ export function createWorkbenchReview(ctx) {
         mode: effectiveMode,
         projectId: projectId || '',
       })
+      if (r && Array.isArray(r.items)) {
+        r.items.forEach(function (item, index) {
+          const entry = list[index]
+          if (entry && entry.ref && item && item.ok && item.analysis) saveRefAnalysisCache(entry.ref, item.analysis)
+        })
+      }
       if (setRefBatchState) setRefBatchState({ busy: false, refs: refs, result: r, error: '' })
     } catch (e) {
       if (setRefBatchState) setRefBatchState({ busy: false, refs: refs, result: null, error: String((e && e.message) || e) })

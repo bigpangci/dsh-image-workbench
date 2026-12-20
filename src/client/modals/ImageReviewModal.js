@@ -87,6 +87,11 @@ function ImageReviewModal(props) {
                     title: '把建议提示词填入工作台提示词（不会立即生成）',
                     onClick: function () { props.onApplyPrompt(result.suggestedPrompt) },
                   }, '采用建议提示词') : null,
+                  result.suggestedPrompt && props.onApplySuggestionEdit ? h('button', {
+                    key: 'apply-edit', type: 'button', className: 'iwb-btn',
+                    title: '把这张结果作为原图放入局部修改，并填入建议提示词（不会立即生成）',
+                    onClick: function () { props.onApplySuggestionEdit(result.suggestedPrompt) },
+                  }, '带入原图继续修改') : null,
                   result.suggestedPrompt && props.onRetrySuggestion ? h('button', {
                     key: 'retry-suggestion', type: 'button', className: 'iwb-btn primary',
                     title: '使用建议提示词重新生成 1 张图片（会先弹出确认）',

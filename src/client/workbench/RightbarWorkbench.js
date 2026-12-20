@@ -4,8 +4,10 @@ import { mainWorkbenchIntent, openMainWorkbenchFromRightbar, requestFillChat, re
 import { ACTIVE_CREATE_JOB_KEY, apiDelete, apiGet, apiPost, cx, isAbortError, readStoredJob, taskStore, writeStoredJob } from '../shared/api.js'
 import { ASPECTS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { effectiveCapabilities } from '../shared/config-model.js'
-import { baselineDefaultsForRecord, formatTime, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { baselineDefaultsForRecord, formatTime, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
+import { promptContextItems, readCompareContext, reviewContextText } from '../shared/ai-assist.js'
+import { AiUndoBar, PromptAssistantPanel, usePromptAssistant } from '../shared/prompt-assistant.js'
 import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, Img, styleOptionNodes, useCopyFeedback, useDialogA11y, useGenerateConfirm, useInView } from '../shared/ui.js'
 import { HistoryToRoleRefModal, SaveHistoryAssetModal } from './HistoryModals.js'
@@ -59,7 +61,6 @@ function RightbarWorkbench(props) {
   const [job, setJob] = useState(null)
   const [toast, setToast] = useState(null)
   const [detail, setDetail] = useState(null)
-  const [assist, setAssist] = useState(null)
   const [assetTarget, setAssetTarget] = useState(null)
   const [roleRefTarget, setRoleRefTarget] = useState(null)
   const [roleOptions, setRoleOptions] = useState([])
@@ -113,7 +114,6 @@ function RightbarWorkbench(props) {
         setCount(stored && Number(stored.count) > 0 ? Math.max(1, Math.min(4, Number(stored.count))) : 1)
         setTransparent(false)
         setJob(null)
-        setAssist(null)
         setDetail(null)
       }
       hydratedRef.current = true
@@ -204,6 +204,11 @@ function RightbarWorkbench(props) {
     const timer = setTimeout(function () {
       const stored = sessionContextStore.get(sid) || {}
       const latest = history && history[0]
+      const presetList = (state && state.config && Array.isArray(state.config.presets)) ? state.config.presets : []
+      const fallbackPresetId = (state && state.presetId) || (state && state.config && state.config.activePresetId) || (presetList[0] && presetList[0].id) || ''
+      const presetId = typeof stored.presetId === 'string' && stored.presetId
+        ? stored.presetId
+        : (presetList.some(function (p) { return p && p.id === fallbackPresetId }) ? fallbackPresetId : '')
       syncWorkbenchContext({
         workspace: 'create',
         mode: stored.mode || 'free',
@@ -212,6 +217,7 @@ function RightbarWorkbench(props) {
         style: style,
         aspect: aspect,
         resolution: resolution,
+        presetId: presetId,
         count: count,
         refs: Array.isArray(stored.refs) ? stored.refs : [],
         recentResult: latest ? { id: latest.id, prompt: latest.prompt || '', model: latest.model || '', files: latest.files || [] } : null,
@@ -241,6 +247,43 @@ function RightbarWorkbench(props) {
   const busy = !!(job && (job.status === 'running' || job.status === 'submitting'))
   const sessionStored = sessionId ? sessionContextStore.get(sessionId) : null
   const sessionRefCount = sessionStored && Array.isArray(sessionStored.refs) ? sessionStored.refs.length : 0
+  function assistRefsPayload() {
+    return (sessionStored && Array.isArray(sessionStored.refs) ? sessionStored.refs : []).map(function (r) {
+      return {
+        type: r.type || 'upload', role: r.role || 'extra', slotLabel: r.role || '参考图',
+        name: r.name || r.label || '', description: r.description || '',
+      }
+    })
+  }
+  const ai = usePromptAssistant({
+    available: !!assistInfo.available,
+    model: assistInfo.model || '',
+    prompt: prompt,
+    setPrompt: setPrompt,
+    resetKey: sessionId || '',
+    persistKey: 'rightbar:' + (sessionId || 'default'),
+    runAssist: function (iteration, goal, messages, signal) {
+      const payload = {
+        mode: 'free', prompt: prompt, requirement: '', style: style, aspect: aspect, resolution: resolution,
+        recentResult: history && history[0] ? String(history[0].prompt || '').slice(0, 400) : '',
+        recentReview: reviewContextText(history && history[0] && history[0].review).slice(0, 1600),
+        recentCompare: readCompareContext().slice(0, 1200),
+        refs: assistRefsPayload(), iteration: iteration || 0, goal: goal || '',
+      }
+      if (Array.isArray(messages) && messages.length) payload.messages = messages
+      return apiPost('/prompt/assist', payload, signal ? { signal: signal } : undefined)
+    },
+    runChat: function (messages, signal) {
+      return apiPost('/creative/chat', {
+        mode: 'free', prompt: prompt, requirement: '', style: style, aspect: aspect, resolution: resolution,
+        recentResult: history && history[0] ? String(history[0].prompt || '').slice(0, 400) : '',
+        recentReview: reviewContextText(history && history[0] && history[0].review).slice(0, 1600),
+        recentCompare: readCompareContext().slice(0, 1200),
+        refs: assistRefsPayload(),
+        messages: Array.isArray(messages) ? messages : [],
+      }, signal ? { signal: signal } : undefined)
+    },
+  })
 
   function applyTemplate(id) {
     setTemplateId(id)
@@ -250,39 +293,6 @@ function RightbarWorkbench(props) {
     if (tpl.style !== undefined) setStyle(tpl.style || '')
     if (tpl.aspect && aspects.indexOf(tpl.aspect) >= 0) setAspect(tpl.aspect)
     if (tpl.resolution && resolutions.indexOf(tpl.resolution) >= 0) setResolution(tpl.resolution)
-  }
-
-  function runAssist(iteration) {
-    if (assist && assist.busy) return
-    if (!assistInfo.available) { showToast('DSH 当前没有可用的对话模型，请先在 DSH 中选择模型', 'error'); return }
-    const nextIteration = typeof iteration === 'number' ? iteration : 0
-    const refs = (sessionStored && Array.isArray(sessionStored.refs) ? sessionStored.refs : []).map(function (r) {
-      return {
-        type: r.type || 'upload', role: r.role || 'extra', slotLabel: r.role || '参考图',
-        name: r.name || r.label || '', description: r.description || '',
-      }
-    })
-    setAssist({ busy: true, iteration: nextIteration, prompt: '', notes: '', error: '', model: assistInfo.model || '' })
-    apiPost('/prompt/assist', {
-      mode: 'free', prompt: prompt, requirement: '', style: style, aspect: aspect, resolution: resolution,
-      recentResult: history && history[0] ? String(history[0].prompt || '').slice(0, 400) : '',
-      refs: refs, iteration: nextIteration,
-    }).then(function (r) {
-      setAssist({
-        busy: false, iteration: nextIteration,
-        prompt: (r && r.prompt) || '', notes: (r && r.notes) || '', error: '',
-        model: (r && r.model) || assistInfo.model || '',
-      })
-    }).catch(function (e) {
-      setAssist({ busy: false, iteration: nextIteration, prompt: '', notes: '', error: String((e && e.message) || e), model: '' })
-    })
-  }
-
-  function applyAssist(mode) {
-    if (!assist || !assist.prompt) return
-    if (mode === 'append') setPrompt(function (prev) { return String(prev || '').replace(/\s+$/, '') + '\n' + assist.prompt })
-    else setPrompt(assist.prompt)
-    setAssist(null)
   }
 
   async function quickGenerate(overrides) {
@@ -455,8 +465,7 @@ function RightbarWorkbench(props) {
     const specs = record.files && record.files[0]
       ? [{ path: historyImagePath(record.id, 0), name: 'result-' + String(record.id).slice(-8) }]
       : []
-    const text = record.fullPrompt || record.apiPrompt || record.prompt || ''
-    requestFillChat({ text: text, fileSpecs: specs }, function () {})
+    requestFillChat({ text: resultChatIntent(record), fileSpecs: specs }, function () {})
   }
 
   async function toggleFavorite(record) {
@@ -535,7 +544,7 @@ function RightbarWorkbench(props) {
     ]),
     h('div', { key: 'prompt', className: 'iwb-rb-detail-prompt' }, detail.fullPrompt || detail.apiPrompt || detail.prompt || '（无提示词）'),
     h('div', { key: 'meta', className: 'iwb-rb-detail-meta' }, [
-      formatTime(detail.updatedAt || detail.createdAt),
+      formatTime(detail.createdAt || detail.updatedAt),
       detail.model ? detail.model : '',
       detail.resolution || '',
       detail.aspect || '',
@@ -560,46 +569,51 @@ function RightbarWorkbench(props) {
         key: 'review', type: 'button', className: 'iwb-btn tiny', disabled: reviewBusy === detail.id || busy,
         title: '用 DSH 视觉模型评审这张图', onClick: function () { runRecordReview(detail) },
       }, reviewBusy === detail.id ? '评图中…' : (detail.review ? '重新评图' : 'AI 评图')),
-      h('button', { key: 'variant', type: 'button', className: 'iwb-btn tiny', disabled: busy || noKey, onClick: function () { generateVariant(detail) } }, '生成变体'),
       h('button', { key: 'chat', type: 'button', className: 'iwb-btn tiny', onClick: function () { fillRecordToChat(detail) } }, [h(Icon, { key: 'i', name: 'send', size: 11 }), '带入对话']),
-      h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', onClick: function () { setAssetTarget(detail) } }, '存素材'),
-      h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为角色的新基准 / 主参考', onClick: function () { openBaselineForDetail(detail) } }, '设为基准'),
-      h('button', { key: 'role', type: 'button', className: 'iwb-btn tiny', onClick: function () { openRoleRef(detail) } }, '角色参考'),
-      h('button', { key: 'fav', type: 'button', className: 'iwb-btn tiny', onClick: function () { toggleFavorite(detail) } }, detail.favorite ? '取消收藏' : '收藏'),
-      h('button', {
-        key: 'res', type: 'button',
-        className: cx('iwb-btn tiny', copyFeedback.copied === detail.id && 'is-copied'),
-        title: '复制 dsh-resource 图片资源地址',
-        onClick: function () { copyResourceAddress(detail) },
-      }, copyFeedback.copied === detail.id ? '已复制 ✓' : '复制资源地址'),
-      h('button', { key: 'full', type: 'button', className: 'iwb-btn tiny', onClick: function () { openFullWorkbench(detail, 'reuse') } }, '完整工作台'),
-      h('button', { key: 'del', type: 'button', className: 'iwb-btn tiny danger', onClick: function () { deleteRecord(detail) } }, '删除'),
+    ]),
+    h('details', { key: 'more', className: 'iwb-rb-more' }, [
+      h('summary', { key: 's', className: 'iwb-rb-more-summary' }, '更多操作'),
+      h('div', { key: 'menu', className: 'iwb-rb-more-menu' }, [
+        h('button', { key: 'variant', type: 'button', className: 'iwb-btn tiny', disabled: busy || noKey, onClick: function () { generateVariant(detail) } }, '生成变体'),
+        h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', onClick: function () { setAssetTarget(detail) } }, '存素材'),
+        h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为角色的新基准 / 主参考', onClick: function () { openBaselineForDetail(detail) } }, '设为基准'),
+        h('button', { key: 'role', type: 'button', className: 'iwb-btn tiny', onClick: function () { openRoleRef(detail) } }, '角色参考'),
+        h('button', { key: 'fav', type: 'button', className: 'iwb-btn tiny', onClick: function () { toggleFavorite(detail) } }, detail.favorite ? '取消收藏' : '收藏'),
+        h('button', {
+          key: 'res', type: 'button',
+          className: cx('iwb-btn tiny', copyFeedback.copied === detail.id && 'is-copied'),
+          title: '复制 dsh-resource 图片资源地址',
+          onClick: function () { copyResourceAddress(detail) },
+        }, copyFeedback.copied === detail.id ? '已复制 ✓' : '复制资源地址'),
+        h('button', { key: 'full', type: 'button', className: 'iwb-btn tiny', onClick: function () { openFullWorkbench(detail, 'reuse') } }, '完整工作台'),
+        h('button', { key: 'del', type: 'button', className: 'iwb-btn tiny danger', onClick: function () { deleteRecord(detail) } }, '删除'),
+      ]),
     ]),
   ])) : null
 
-  const assistNode = assist ? h('div', { key: 'assist', className: cx('iwb-rb-assist', assist.error && 'error') }, [
-    h('div', { key: 'head', className: 'iwb-rb-assist-head' }, [
-      h('span', { key: 't', className: 'iwb-rb-card-title' }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), 'AI 提示词建议']),
-      assist.busy ? h('span', { key: 'm', className: 'iwb-rb-hint' }, '思考中…') : (assist.model ? h('span', { key: 'm', className: 'iwb-rb-hint', title: assist.model }, assist.model) : null),
-      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭 AI 建议', onClick: function () { setAssist(null) } }, h(Icon, { name: 'x', size: 12 })),
-    ]),
-    assist.busy ? h('div', { key: 'loading', className: 'iwb-rb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), '正在润色提示词…'])
-      : assist.error ? h('div', { key: 'body', className: 'iwb-rb-assist-body' }, [
-        h('div', { key: 'e', className: 'iwb-rb-error' }, assist.error),
-        h('div', { key: 'a', className: 'iwb-rb-assist-actions' }, [
-          h('button', { key: 'r', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { runAssist(assist.iteration || 0) } }, '重试'),
-          h('button', { key: 'b', type: 'button', className: 'iwb-btn tiny', onClick: function () { setAssist(null) } }, '返回编辑'),
-        ]),
-      ]) : h('div', { key: 'body', className: 'iwb-rb-assist-body' }, [
-        h('div', { key: 'p', className: 'iwb-rb-assist-prompt' }, assist.prompt),
-        assist.notes ? h('div', { key: 'n', className: 'iwb-rb-note' }, assist.notes) : null,
-        h('div', { key: 'a', className: 'iwb-rb-assist-actions' }, [
-          h('button', { key: 'replace', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { applyAssist('replace') } }, '替换'),
-          h('button', { key: 'append', type: 'button', className: 'iwb-btn tiny', onClick: function () { applyAssist('append') } }, '追加'),
-          h('button', { key: 'again', type: 'button', className: 'iwb-btn tiny', onClick: function () { runAssist((assist.iteration || 0) + 1) } }, '换一版'),
-        ]),
-      ]),
-  ]) : null
+  const assistContextItems = promptContextItems({
+    modeLabel: '快速创作',
+    hasPrompt: !!String(prompt || '').trim(),
+    styleLabel: style || '',
+    aspect: aspect,
+    resolution: resolution,
+    refsCount: sessionRefCount,
+    hasRecentResult: !!(history && history.length),
+    hasPreferences: true,
+  })
+  const assistantNode = ai.panel ? h(PromptAssistantPanel, {
+    key: 'assistant',
+    ai: ai,
+    contextItems: assistContextItems,
+    compact: true,
+    onFillChat: function () {
+      const text = String(prompt || '').trim()
+      if (!text) { showToast('请先输入画面描述', 'info'); return }
+      requestFillChat({ text: text, fileSpecs: [] }, function () {})
+      showToast('已带入对话输入框', 'success')
+    },
+  }) : null
+  const undoNode = ai.undo ? h(AiUndoBar, { key: 'ai-undo', ai: ai }) : null
 
   return h('div', { className: 'iwb-root iwb-rb-root' }, [
     h('header', { key: 'head', className: 'iwb-rb-head' }, [
@@ -630,22 +644,22 @@ function RightbarWorkbench(props) {
           h('div', { key: 't', className: 'iwb-rb-card-title' }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), '快速创作']),
           h('span', { key: 's', className: cx('iwb-rb-hint', noKey && 'warn') }, noKey ? '未配置模型' : providerLabel),
         ]),
-        assistNode || h('textarea', {
+        assistantNode || h('textarea', {
           key: 'p', className: 'iwb-input iwb-rb-prompt', rows: 3, value: prompt,
           placeholder: '描述你想生成的画面，例如：雨夜霓虹街道上的银发少女…',
           'aria-label': '快速创作画面描述',
-          onChange: function (e) { setPrompt(e.target.value) },
+          onChange: function (e) { ai.clearUndo(); setPrompt(e.target.value) },
           onKeyDown: function (e) {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); quickGenerate() }
           },
         }),
-        assistNode ? null : h('div', { key: 'tools', className: 'iwb-rb-prompt-tools' }, [
+        assistantNode ? null : h('div', { key: 'tools', className: 'iwb-rb-prompt-tools' }, [
           h('button', {
             key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-rb-ai',
-            disabled: !assistInfo.available || !!(assist && assist.busy),
-            title: assistInfo.available ? ('使用 ' + (assistInfo.model || 'DSH 对话模型') + ' 优化提示词') : '当前没有可用的 DSH 对话模型',
-            onClick: function () { runAssist(0) },
-          }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), prompt.trim() ? 'AI 优化' : 'AI 帮写']),
+            disabled: !assistInfo.available || ai.busy,
+            title: assistInfo.available ? ('打开 AI 助手：优化 / 帮写 / 问答（使用 ' + (assistInfo.model || 'DSH 对话模型') + '）') : '当前没有可用的 DSH 对话模型',
+            onClick: function () { ai.open('assist') },
+          }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), ai.busy ? 'AI 思考中…' : 'AI 助手']),
           templates.length ? h('select', {
             key: 'tpl', className: 'iwb-input small iwb-rb-tpl', value: templateId, 'aria-label': '提示词模板',
             onChange: function (e) { applyTemplate(e.target.value) },
@@ -653,6 +667,7 @@ function RightbarWorkbench(props) {
             return h('option', { key: t.id, value: t.id }, (t.favorite ? '★ ' : '') + (t.name || '未命名模板'))
           })]) : null,
         ]),
+        assistantNode ? null : undoNode,
         h('div', { key: 'opts', className: 'iwb-rb-opts' }, [
           h('label', { key: 'st', className: 'iwb-rb-opt' }, [
             h('span', { key: 'l' }, '画风'),
@@ -699,7 +714,7 @@ function RightbarWorkbench(props) {
         ]),
         sessionRefCount > 0 ? h('div', { key: 'refwarn', className: 'iwb-rb-refwarn' }, [
           h(Icon, { key: 'i', name: 'layers', size: 11 }),
-          '当前会话有 ' + sessionRefCount + ' 张参考图；快速创作仅使用自由模式，需要带入参考图请打开完整工作台。',
+          '快速创作不使用参考图；当前会话已有 ' + sessionRefCount + ' 张参考图，需要沿用请打开完整工作台。',
         ]) : null,
         h('div', { key: 'foot', className: 'iwb-rb-note' }, noKey ? '请先在完整工作台配置生图模型' : '快速创作使用自由创作模式；换装、局部修改、角色出演请打开完整工作台'),
       ]),
