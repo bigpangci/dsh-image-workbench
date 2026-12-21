@@ -144,7 +144,7 @@ function OrganizeAdminCard() {
               onClick: function () { undoOp(op) },
             }, busy === op.id ? '撤销中…' : '撤销') : null,
           ])
-        })) : h('div', { key: 'empty', className: 'iwb-settings-hint' }, '还没有自动整理记录；开启上方「自动整理与归档」并生成图片后会在这里出现。'),
+        })) : h('div', { key: 'empty', className: 'iwb-settings-hint' }, '还没有自动整理记录；在设置页开启「自动整理与归档」并生成图片后会在这里出现。'),
     ]),
   ])
 }

@@ -238,29 +238,32 @@ function ModelPresetPanel(props) {
       ]),
     ].concat(basicKeys.map(function (k) { return renderField(k) }))),
     sharedEnvCount > 1 ? h('div', { key: 'shared-env', className: 'iwb-preset-warning' }, '凭据名「' + apiKeyEnvName + '」正被 ' + sharedEnvCount + ' 个预设共用；填写新 Key 或清除 Key 会同时影响这些预设。') : null,
-    advancedKeys.length ? h('details', { key: 'adv', className: 'iwb-config-section' }, [
-      h('summary', { key: 's' }, '高级连接设置'),
-      h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, advancedKeys.map(function (k) { return renderField(k) })),
-    ]) : null,
-    draft ? h('details', { key: 'cap', className: 'iwb-config-section' }, [
-      h('summary', { key: 's' }, '能力覆盖（可选 · 留空继承 Provider）'),
-      h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, [
-        renderCapabilityField('resolutions', '分辨率', '逗号分隔，例如 1K, 2K；只能缩小 Provider 支持范围'),
-        renderCapabilityField('aspects', '画幅', '逗号分隔，例如 1:1, 3:4, 16:9；只能缩小 Provider 支持范围'),
-        renderCapabilityField('outputFormats', '输出格式', '逗号分隔，例如 png, jpeg'),
-        renderCapabilityField('backgrounds', '背景类型', '逗号分隔，例如 opaque, transparent, auto'),
-        renderCapabilityField('maxRefs', '最大参考图数', '留空继承 Provider 上限', 'number'),
-        renderCapabilityField('maxImagesPerRequest', '单次请求张数', '留空继承 Provider 上限', 'number'),
-        h(Field, { key: 'supportsTransparent', label: '透明背景支持', hint: '可关闭 Provider 的透明能力；无法打开 Provider 本身不支持的能力' },
-          h('select', {
-            className: 'iwb-input', value: capValue('supportsTransparent'),
-            onChange: function (e) { updateCapability('supportsTransparent', e.target.value) },
-          }, [
-            h('option', { key: '', value: '' }, '继承 Provider'),
-            h('option', { key: '1', value: '1' }, '支持透明背景'),
-            h('option', { key: '0', value: '0' }, '不支持透明背景'),
-          ])),
-      ]),
+    (advancedKeys.length || draft) ? h('details', { key: 'expert', className: 'iwb-config-section' }, [
+      h('summary', { key: 's' }, '专家设置（连接参数 / 能力覆盖）'),
+      advancedKeys.length ? h('div', { key: 'conn' }, [
+        h('div', { key: 'l', className: 'iwb-settings-hint', style: { marginTop: 10 } }, '高级连接设置（通常继承 Provider 默认值）'),
+        h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, advancedKeys.map(function (k) { return renderField(k) })),
+      ]) : null,
+      draft ? h('div', { key: 'cap' }, [
+        h('div', { key: 'l', className: 'iwb-settings-hint', style: { marginTop: 12 } }, '能力覆盖（可选 · 留空继承 Provider）'),
+        h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, [
+          renderCapabilityField('resolutions', '分辨率', '逗号分隔，例如 1K, 2K；只能缩小 Provider 支持范围'),
+          renderCapabilityField('aspects', '画幅', '逗号分隔，例如 1:1, 3:4, 16:9；只能缩小 Provider 支持范围'),
+          renderCapabilityField('outputFormats', '输出格式', '逗号分隔，例如 png, jpeg'),
+          renderCapabilityField('backgrounds', '背景类型', '逗号分隔，例如 opaque, transparent, auto'),
+          renderCapabilityField('maxRefs', '最大参考图数', '留空继承 Provider 上限', 'number'),
+          renderCapabilityField('maxImagesPerRequest', '单次请求张数', '留空继承 Provider 上限', 'number'),
+          h(Field, { key: 'supportsTransparent', label: '透明背景支持', hint: '可关闭 Provider 的透明能力；无法打开 Provider 本身不支持的能力' },
+            h('select', {
+              className: 'iwb-input', value: capValue('supportsTransparent'),
+              onChange: function (e) { updateCapability('supportsTransparent', e.target.value) },
+            }, [
+              h('option', { key: '', value: '' }, '继承 Provider'),
+              h('option', { key: '1', value: '1' }, '支持透明背景'),
+              h('option', { key: '0', value: '0' }, '不支持透明背景'),
+            ])),
+        ]),
+      ]) : null,
     ]) : null,
     h('div', { key: 'actions', className: 'iwb-preset-editor-actions' }, [
       h('label', { key: 'probe', className: 'iwb-check-row' }, [
@@ -268,10 +271,9 @@ function ModelPresetPanel(props) {
         h('span', { key: 't' }, '真实生成测试图（会调用当前 Provider，会计费）'),
       ]),
       h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy || ws.ready === false, onClick: function () { ws.testModel(!!draft.probe) } }, ws.busy === 'test' ? '测试中…' : (draft.probe ? '真实测试连接' : '校验配置')),
-      h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: !!ws.busy || ws.ready === false, onClick: ws.saveModel }, ws.busy === 'model' ? '保存中…' : '保存模型配置'),
     ]),
-    h('div', { key: 'scope', className: 'iwb-storage-hint' }, '「保存模型配置」只保存模型预设与默认生成参数；自动整理设置请在「创作偏好与自动化」中单独保存。'
-      + (ws.modelDirty ? '当前有未保存的模型 / 默认参数修改。' : '')),
+    h('div', { key: 'scope', className: 'iwb-storage-hint' }, '修改模型预设或默认生成参数后，在页面底部点击「保存修改」生效；「校验配置」只检查当前填写内容，不会保存。'
+      + (ws.modelDirty ? '当前有未保存的修改。' : '')),
     ws.modelResult ? h('div', { key: 'res', className: cx('iwb-result-banner', ws.modelResult.ok ? 'ok' : 'bad') }, ws.modelResult.message || (ws.modelResult.ok ? '通过' : '未通过')) : null,
   ])
 

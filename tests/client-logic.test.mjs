@@ -542,6 +542,7 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
     autoOrganizeLibraryCategory: 'outfits',
   })
   assert.deepEqual(Object.keys(automation), [
+    'agentConfirmBeforeGenerate', 'autoReviewAfterGenerate',
     'autoOrganizeAfterGenerate', 'autoOrganizeTag', 'autoOrganizeDuplicate', 'autoOrganizeThumbnail',
     'autoOrganizeFavorite', 'autoOrganizeFavoriteScore', 'autoOrganizeProject', 'autoOrganizeFinal',
     'autoOrganizeLibrary', 'autoOrganizeLibraryCategory',
@@ -551,7 +552,8 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(automation.autoOrganizeFavoriteScore, 91)
   assert.equal(automation.autoOrganizeLibraryCategory, 'outfits')
   assert.equal(Object.hasOwn(automation, 'resolution'), false)
-  assert.equal(Object.hasOwn(automation, 'agentConfirmBeforeGenerate'), false)
+  assert.equal(automation.agentConfirmBeforeGenerate, false)
+  assert.equal(automation.autoReviewAfterGenerate, false)
 
   const generation = generationDefaultsPatch({
     resolution: '2K', aspect: '16:9', agentConfirmBeforeGenerate: false,
@@ -559,7 +561,8 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   })
   assert.equal(generation.resolution, '2K')
   assert.equal(generation.aspect, '16:9')
-  assert.equal(generation.agentConfirmBeforeGenerate, false)
+  assert.equal(Object.hasOwn(generation, 'agentConfirmBeforeGenerate'), false)
+  assert.equal(Object.hasOwn(generation, 'autoReviewAfterGenerate'), false)
   assert.equal(Object.keys(generation).some((key) => key.startsWith('autoOrganize')), false)
 
   const preset = {
@@ -569,12 +572,14 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   const settingsDraft = { resolution: '1K', aspect: '3:4', autoOrganizeAfterGenerate: false }
   const modelBase = modelSettingsSnapshot([preset], 'p1', settingsDraft)
   assert.equal(modelSettingsSnapshot([preset], 'p1', { ...settingsDraft, autoOrganizeAfterGenerate: true }), modelBase)
+  assert.equal(modelSettingsSnapshot([preset], 'p1', { ...settingsDraft, agentConfirmBeforeGenerate: true }), modelBase)
   assert.notEqual(modelSettingsSnapshot([preset], 'p1', { ...settingsDraft, resolution: '2K' }), modelBase)
   assert.notEqual(modelSettingsSnapshot([{ ...preset, name: '新名称' }], 'p1', settingsDraft), modelBase)
 
   const automationBase = automationSettingsSnapshot(settingsDraft)
   assert.equal(automationSettingsSnapshot({ ...settingsDraft, resolution: '2K' }), automationBase)
   assert.notEqual(automationSettingsSnapshot({ ...settingsDraft, autoOrganizeAfterGenerate: true }), automationBase)
+  assert.notEqual(automationSettingsSnapshot({ ...settingsDraft, agentConfirmBeforeGenerate: true }), automationBase)
 
   const storageBase = storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: false })
   assert.equal(storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: true }), storageBase)

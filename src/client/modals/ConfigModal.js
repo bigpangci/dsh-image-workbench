@@ -46,7 +46,7 @@ function ConfigModal(props) {
       h('div', { key: 'head', className: 'iwb-modal-head' }, [
         h('div', { key: 't' }, [
           h('div', { key: 'a', id: 'iwb-config-title', className: 'iwb-modal-title' }, '工作台设置'),
-          h('div', { key: 'b', className: 'iwb-modal-sub' }, '模型、预算、自动化与数据维护；配置仅保存在本机，API Key 不会返回给页面'),
+          h('div', { key: 'b', className: 'iwb-modal-sub' }, '按标签页分为生成与模型、自动化与偏好、数据与存储；费用与用量在顶栏「费用与用量」，备份清理在顶栏「维护」；配置仅保存在本机，API Key 不会返回给页面'),
         ]),
         h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', onClick: requestClose, title: '关闭', 'aria-label': '关闭工作台设置' }, h(Icon, { name: 'x', size: 18 })),
       ]),
@@ -64,7 +64,7 @@ function ConfigModal(props) {
       h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
         h('div', { key: 'note', className: 'iwb-foot-note' }, confirmClose
           ? '有未保存的修改：关闭后这些修改会丢失。'
-          : (dirty ? '有未保存的修改，请在对应分组内保存后再关闭。' : '各分组按作用域独立保存。')),
+          : (dirty ? '有未保存的修改，请点击页面底部「保存修改」后再关闭。' : '模型、自动化与偏好通过页面底部「保存修改」统一保存；存储位置在对应卡片内应用。')),
         h('div', { key: 'actions', className: 'iwb-row' }, confirmClose ? [
           h('button', { key: 'stay', type: 'button', className: 'iwb-btn', onClick: function () { setConfirmClose(false) } }, '继续编辑'),
           h('button', { key: 'discard', type: 'button', className: 'iwb-btn danger', onClick: function () { setConfirmClose(false); dirtyRef.current = false; if (typeof onClose === 'function') onClose() } }, '放弃修改并关闭'),

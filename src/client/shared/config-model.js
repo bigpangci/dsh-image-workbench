@@ -230,6 +230,7 @@ function defaultsPatch(d) {
 }
 
 const AUTOMATION_DEFAULT_KEYS = [
+  'agentConfirmBeforeGenerate', 'autoReviewAfterGenerate',
   'autoOrganizeAfterGenerate', 'autoOrganizeTag', 'autoOrganizeDuplicate', 'autoOrganizeThumbnail',
   'autoOrganizeFavorite', 'autoOrganizeFavoriteScore', 'autoOrganizeProject', 'autoOrganizeFinal',
   'autoOrganizeLibrary', 'autoOrganizeLibraryCategory',

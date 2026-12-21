@@ -31,6 +31,7 @@ const EXPECTED_TEST_KEYS = [
   'ConfigModal',
   'ImageGenRow',
   'ImageWorkbenchSettings',
+  'MaintenanceModal',
   'RightbarWorkbench',
   'SessionWorkbenchBridge',
   'SidebarIcon',
@@ -767,7 +768,7 @@ async function main() {
     check('导出 name 为 ' + EXPECTED_NAME, boot.name === EXPECTED_NAME, String(boot.name))
     check('导出 inject 为 ' + EXPECTED_INJECT.join('/'), sameList(boot.inject, EXPECTED_INJECT), JSON.stringify(boot.inject))
     check('导出 apply 是函数', boot.applyType === 'function', boot.applyType)
-    check('__test 导出 8 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
+    check('__test 导出 9 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
     check('__test 全部是函数组件', boot.testValueTypes.every((t) => t === 'function'), JSON.stringify(boot.testValueTypes))
 
     // ---- 2. apply(ctx)：可选服务缺失 ----

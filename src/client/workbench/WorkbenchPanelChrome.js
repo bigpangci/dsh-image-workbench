@@ -5,7 +5,7 @@ import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget, onOpenHistory, onOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
+  const { activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget, onOpenHistory, onOpenMaintenance, onOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
   const summary = budgetInfo && budgetInfo.summary ? budgetInfo.summary : null
   const budgetValue = summary && Number(summary.sessionSpent) > 0
     ? Number(summary.sessionSpent).toFixed(2)
@@ -83,6 +83,12 @@ function renderWorkbenchTopbar(v) {
               'aria-label': protectionOff ? '费用与用量（费用保护未启用）' : '费用与用量',
               onClick: onOpenBudget,
             }, [h(Icon, { key: 'i', name: 'tasks', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-budget-open-label' }, budgetLabel)]) : null,
+            onOpenMaintenance ? h('button', {
+              key: 'maintenance', type: 'button', className: 'iwb-btn iwb-maintenance-open',
+              title: '备份、清理与整理维护（一次性维护操作）',
+              'aria-label': '维护',
+              onClick: onOpenMaintenance,
+            }, [h(Icon, { key: 'i', name: 'trash', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-maintenance-open-label' }, '维护')]) : null,
             h('button', {
               key: 'rightbar', type: 'button', className: 'iwb-btn iwb-rb-open',
               title: '在右侧栏打开图片工作台，边聊边看',

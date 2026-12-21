@@ -1,5 +1,6 @@
 // 客户端入口：注册 slots、侧边栏、设置页与工具卡片，并导出 __test。
 import { ConfigModal } from './modals/ConfigModal.js'
+import { MaintenanceModal } from './modals/MaintenanceModal.js'
 import { SessionWorkbenchBridge, composerState, globalToast, performPendingFill, registerWorkbenchResource } from './session.js'
 import { IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND } from './shared/constants.js'
 import { h } from './shared/react.js'
@@ -191,6 +192,7 @@ const client = {
     RightbarWorkbench: RightbarWorkbench,
     SessionWorkbenchBridge: SessionWorkbenchBridge,
     ConfigModal: ConfigModal,
+    MaintenanceModal: MaintenanceModal,
     ImageGenRow: ImageGenRow,
     WorkbenchToolRow: WorkbenchToolRow,
     ImageWorkbenchSettings: ImageWorkbenchSettings,

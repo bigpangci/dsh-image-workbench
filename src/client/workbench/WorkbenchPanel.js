@@ -6,6 +6,7 @@ import { DraftDiffModal } from '../modals/DraftDiffModal.js'
 import { GlobalSearchModal } from '../modals/GlobalSearchModal.js'
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { ImageReviewModal } from '../modals/ImageReviewModal.js'
+import { MaintenanceModal } from '../modals/MaintenanceModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
 import { RetryPresetModal } from '../modals/RetryPresetModal.js'
 import { PromptDetailModal } from '../modals/PromptDetailModal.js'
@@ -136,6 +137,7 @@ function WorkbenchPanel(props) {
   const [retryPresetRequest, setRetryPresetRequest] = useState(null)
   const [draftUndoBusy, setDraftUndoBusy] = useState(false)
   const [showPreferences, setShowPreferences] = useState(false)
+  const [showMaintenance, setShowMaintenance] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [showBudget, setShowBudget] = useState(false)
   const [showUsage, setShowUsage] = useState(false)
@@ -1024,6 +1026,7 @@ function WorkbenchPanel(props) {
   const stableRetrySuggestion = useStableCallback(function (record, prompt) { return retryHistoryRecord(record, prompt) })
   const stableUndoAgentDraft = useStableCallback(undoAgentDraft)
   const stableOpenPreferences = useStableCallback(function () { setShowPreferences(true) })
+  const stableOpenMaintenance = useStableCallback(function () { setShowMaintenance(true) })
   const stableOpenSearch = useStableCallback(function () { setShowSearch(true) })
   const stableOpenBudget = useStableCallback(function () { setShowBudget(true) })
   const stableOpenUsage = useStableCallback(function () { setShowUsage(true) })
@@ -1229,7 +1232,7 @@ function WorkbenchPanel(props) {
 
   return h('div', { className: 'iwb-root iwb-main-root' }, [
     h('div', { key: 'shell', className: 'iwb-root-shell' }, [
-    renderWorkbenchTopbar({ activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget: stableOpenBudget, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
+    renderWorkbenchTopbar({ activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget: stableOpenBudget, onOpenHistory: stableOpenHistory, onOpenMaintenance: stableOpenMaintenance, onOpenSearch: stableOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
     dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     draftChange ? h('div', { key: 'agent-draft-banner', className: 'iwb-agent-draft-banner' }, [
       h(Icon, { key: 'i', name: 'sparkles', size: 14 }),
@@ -1327,6 +1330,12 @@ function WorkbenchPanel(props) {
       toast: showToast,
       suggestedStyle: style || '',
       onClose: function () { setShowPreferences(false) },
+    }) : null,
+    showMaintenance ? h(MaintenanceModal, {
+      key: 'maintenance',
+      open: true,
+      toast: showToast,
+      onClose: function () { setShowMaintenance(false) },
     }) : null,
     showBudget ? h(BudgetModal, {
       key: 'budget',

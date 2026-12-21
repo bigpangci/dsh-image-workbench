@@ -6,6 +6,29 @@ import { Field, Icon, useDialogA11y } from '../shared/ui.js'
 
 const EMPTY = { defaultStyle: '', avoid: '', lighting: '', color: '', negativeFeedback: '' }
 
+/** 全局创作偏好表单字段：设置页内联与偏好弹窗共用。 */
+function PreferencesFields(props) {
+  const form = props.form || EMPTY
+  const update = props.onUpdate || function () {}
+  const styles = STYLE_PRESETS.filter(function (s) { return s.value })
+  return h('div', { className: 'iwb-preferences-form' }, [
+    h(Field, { key: 'style', label: '默认画风', hint: '新建会话 / 未指定画风时默认使用；提示词优化与灵感问答会优先参考' },
+      h('select', { className: 'iwb-input', value: form.defaultStyle, onChange: function (e) { update('defaultStyle', e.target.value) } }, [
+        h('option', { key: '', value: '' }, '跟随模式 / 不指定'),
+      ].concat(styles.map(function (s) { return h('option', { key: s.value, value: s.value }, s.label + '（' + s.value + '）') })))),
+    h(Field, { key: 'avoid', label: '避免元素', hint: '例如：文字、水印、过度磨皮、复杂手部动作' },
+      h('textarea', { className: 'iwb-textarea', rows: 2, value: form.avoid, onChange: function (e) { update('avoid', e.target.value) } })),
+    h('div', { key: 'two', className: 'iwb-preferences-two' }, [
+      h(Field, { key: 'light', label: '光线偏好', hint: '例如：柔和自然光、暖色侧逆光' },
+        h('input', { type: 'text', className: 'iwb-input', value: form.lighting, onChange: function (e) { update('lighting', e.target.value) } })),
+      h(Field, { key: 'color', label: '色彩偏好', hint: '例如：低饱和暖调、胶片颗粒感' },
+        h('input', { type: 'text', className: 'iwb-input', value: form.color, onChange: function (e) { update('color', e.target.value) } })),
+    ]),
+    h(Field, { key: 'negative', label: '负面反馈', hint: '不喜欢或需要避免的表现，会作为长期约束参考' },
+      h('textarea', { className: 'iwb-textarea', rows: 2, value: form.negativeFeedback, onChange: function (e) { update('negativeFeedback', e.target.value) } })),
+  ])
+}
+
 function PreferencesModal(props) {
   const open = props.open !== false
   const toast = props.toast
@@ -70,7 +93,6 @@ function PreferencesModal(props) {
       if (toast) toast('保存偏好失败：' + String((e && e.message) || e), 'error')
     } finally { setBusy(false) }
   }
-  const styles = STYLE_PRESETS.filter(function (s) { return s.value })
   return h('div', {
     className: 'iwb-modal-overlay', onMouseDown: function (e) { if (e.target === e.currentTarget && !busy) onClose() },
   }, h('div', { className: 'iwb-modal iwb-preferences-modal', ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-pref-title' }, [
@@ -87,20 +109,7 @@ function PreferencesModal(props) {
           h('span', { key: 'message' }, error),
           !ready ? h('button', { key: 'retry', type: 'button', className: 'iwb-btn small', onClick: function () { setReloadKey(function (v) { return v + 1 }) } }, '重新读取') : null,
         ]) : null,
-        h(Field, { key: 'style', label: '默认画风', hint: '新建会话 / 未指定画风时默认使用；提示词优化与灵感问答会优先参考' },
-          h('select', { className: 'iwb-input', value: form.defaultStyle, onChange: function (e) { update('defaultStyle', e.target.value) } }, [
-            h('option', { key: '', value: '' }, '跟随模式 / 不指定'),
-          ].concat(styles.map(function (s) { return h('option', { key: s.value, value: s.value }, s.label + '（' + s.value + '）') })))),
-        h(Field, { key: 'avoid', label: '避免元素', hint: '例如：文字、水印、过度磨皮、复杂手部动作' },
-          h('textarea', { className: 'iwb-textarea', rows: 2, value: form.avoid, onChange: function (e) { update('avoid', e.target.value) } })),
-        h('div', { key: 'two', className: 'iwb-preferences-two' }, [
-          h(Field, { key: 'light', label: '光线偏好', hint: '例如：柔和自然光、暖色侧逆光' },
-            h('input', { type: 'text', className: 'iwb-input', value: form.lighting, onChange: function (e) { update('lighting', e.target.value) } })),
-          h(Field, { key: 'color', label: '色彩偏好', hint: '例如：低饱和暖调、胶片颗粒感' },
-            h('input', { type: 'text', className: 'iwb-input', value: form.color, onChange: function (e) { update('color', e.target.value) } })),
-        ]),
-        h(Field, { key: 'negative', label: '负面反馈', hint: '不喜欢或需要避免的表现，会作为长期约束参考' },
-          h('textarea', { className: 'iwb-textarea', rows: 2, value: form.negativeFeedback, onChange: function (e) { update('negativeFeedback', e.target.value) } })),
+        h(PreferencesFields, { key: 'fields', form: form, onUpdate: update }),
       ]),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
@@ -113,4 +122,4 @@ function PreferencesModal(props) {
   ]))
 }
 
-export { PreferencesModal }
+export { PreferencesModal, PreferencesFields, EMPTY as EMPTY_PREFERENCES }

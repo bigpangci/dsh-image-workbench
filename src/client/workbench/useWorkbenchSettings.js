@@ -330,10 +330,10 @@ export function useWorkbenchSettings(options = {}) {
   }
 
   async function saveModel() {
-    if (!draft || busy) return
+    if (!draft || busy) return false
     if (!ready) {
       setModelResult({ ok: false, message: blockedMessage() })
-      return
+      return false
     }
     setBusy('model')
     setModelResult(null)
@@ -356,16 +356,18 @@ export function useWorkbenchSettings(options = {}) {
       setModelResult({ ok: true, message: '模型预设与默认生成参数已保存' })
       if (onSaved && r && r.config) onSaved(r.config)
       if (toast) toast('模型预设与默认生成参数已保存', 'success')
+      return true
     } catch (e) {
       setModelResult({ ok: false, message: String((e && e.message) || e) })
+      return false
     } finally { setBusy('') }
   }
 
   async function saveAutomation() {
-    if (!draft || busy) return
+    if (!draft || busy) return false
     if (!ready) {
       setAutomationResult({ ok: false, message: blockedMessage() })
-      return
+      return false
     }
     setBusy('automation')
     setAutomationResult(null)
@@ -384,9 +386,26 @@ export function useWorkbenchSettings(options = {}) {
       setAutomationResult({ ok: true, message: '自动整理设置已保存' })
       if (onSaved && r && r.config) onSaved(r.config)
       if (toast) toast('自动整理设置已保存', 'success')
+      return true
     } catch (e) {
       setAutomationResult({ ok: false, message: String((e && e.message) || e) })
+      return false
     } finally { setBusy('') }
+  }
+
+  /** 统一保存：按作用域顺序提交模型/默认参数与自动整理，只提交有改动的部分。 */
+  async function saveAll() {
+    if (busy || !ready) return false
+    const wantModel = modelDirty
+    const wantAutomation = automationDirty
+    if (!wantModel && !wantAutomation) return true
+    let ok = true
+    if (wantModel) ok = await saveModel()
+    if (wantAutomation && (ok || !wantModel)) {
+      const automationOk = await saveAutomation()
+      if (!automationOk) ok = false
+    }
+    return ok
   }
 
   async function testModel(probe) {
@@ -604,7 +623,7 @@ export function useWorkbenchSettings(options = {}) {
     desc, defs, configKeys, currentProvider, providerDefaults,
     update, updateDraft, updateConfigValue, selectPreset, switchProvider,
     addPreset, duplicatePreset, removePreset, setDefaultPreset, importPresets,
-    saveModel, saveAutomation, testModel,
+    saveModel, saveAutomation, saveAll, testModel,
     updateStorage, resetStorageDefaults, saveStorage,
     runCleanup, runRetentionCleanup,
     importBackupFile, exportBackup,

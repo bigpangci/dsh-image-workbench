@@ -112,6 +112,7 @@ test('已构建 bundle 的入口组件在渲染期不抛错', () => {
     ['ImageWorkbenchSettings', components.ImageWorkbenchSettings, { active: false }],
     ['settings.section', settingsComponent, {}],
     ['ConfigModal', components.ConfigModal, { open: false, onClose: function () {} }],
+    ['MaintenanceModal', components.MaintenanceModal, { open: false, onClose: function () {} }],
     ['RightbarWorkbench', components.RightbarWorkbench, {}],
     ['WorkbenchToolRow', components.WorkbenchToolRow, {}],
     ['ImageGenRow', components.ImageGenRow, {}],
