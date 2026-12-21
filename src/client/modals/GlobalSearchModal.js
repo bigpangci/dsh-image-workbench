@@ -1,17 +1,21 @@
-// 全局自然语言搜索：跨历史 / 素材 / 角色 / 角色版本 / 分镜镜头，支持一键复用。
+// 全局自然语言搜索：跨历史 / 素材 / 角色 / 角色版本 / 分镜镜头 / DSH 会话，支持一键复用。
+// 默认检索全部项目与全部会话；只有显式选择「当前项目 / 当前会话」时才把 projectId / sessionId 传给服务端。
 import { apiGet, apiPost, cx } from '../shared/api.js'
 import { Img, Icon, useDialogA11y } from '../shared/ui.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../shared/paths.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
 
+const PAGE_LIMIT = 8
+const MAX_LIMIT = 30
+
 const FILTERS = [
-  ['all', '全部'],
-  ['history', '历史'],
-  ['assets', '素材'],
-  ['roles', '角色'],
-  ['roleVersions', '版本'],
-  ['shots', '镜头'],
-  ['sessions', '会话'],
+  ['all', '全部', '跨所有类别检索'],
+  ['history', '历史', '生成历史记录'],
+  ['assets', '素材', '本地素材库条目'],
+  ['roles', '角色', '角色设定'],
+  ['roleVersions', '版本', '角色版本快照'],
+  ['shots', '镜头', '项目分镜镜头'],
+  ['sessions', '会话', 'DSH 历史会话'],
 ]
 
 const GROUPS = [
@@ -23,7 +27,15 @@ const GROUPS = [
   ['sessions', 'DSH 历史会话'],
 ]
 
-let sessionUnavailableCache = false
+const PROJECT_SCOPES = [
+  ['all', '全部项目', '不限定项目：检索所有项目的分镜镜头'],
+  ['current', '当前项目', '限定项目：分镜镜头只检索当前项目'],
+]
+
+const SESSION_SCOPES = [
+  ['all', '全部会话', '不限定会话：检索所有 DSH 历史会话'],
+  ['current', '当前会话', '限定会话：DSH 会话搜索只查当前会话所在工作区'],
+]
 
 const EXAMPLES = [
   '上次那张蓝色和服雨景',
@@ -53,20 +65,37 @@ function GlobalSearchModal(props) {
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
   const seqRef = useRef(0)
+  // 会话搜索不可用只在本次打开期间记住，重新打开或手动重试都会再试一次。
+  const sessionUnavailableRef = useRef(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
+  const [projectScope, setProjectScope] = useState('all')
+  const [sessionScope, setSessionScope] = useState('all')
   const [result, setResult] = useState(null)
+  const [expanded, setExpanded] = useState({})
+  const [moreBusy, setMoreBusy] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
-  const [sessionUnavailable, setSessionUnavailable] = useState(function () { return sessionUnavailableCache })
+  const [sessionUnavailable, setSessionUnavailable] = useState(false)
+  const [retryToken, setRetryToken] = useState(0)
   useDialogA11y(open, onClose, dialogRef)
+
+  const projectScopeReady = !!String(props.projectId || '')
+  const sessionScopeReady = !!String(props.sessionId || '')
+  const currentProjectId = projectScope === 'current' ? String(props.projectId || '') : ''
+  const currentSessionId = sessionScope === 'current' ? String(props.sessionId || '') : ''
 
   useEffect(function () {
     if (!open) return
     setFilter('all')
+    setProjectScope('all')
+    setSessionScope('all')
+    setExpanded({})
+    setMoreBusy('')
     setError('')
-    setSessionUnavailable(sessionUnavailableCache)
+    setSessionUnavailable(false)
+    sessionUnavailableRef.current = false
     const timer = setTimeout(function () {
       if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus()
     }, 30)
@@ -78,6 +107,7 @@ function GlobalSearchModal(props) {
     const q = String(query || '').trim()
     if (!q) {
       setResult(null)
+      setExpanded(function (prev) { return Object.keys(prev).length ? {} : prev })
       setLoading(false)
       setError('')
       return undefined
@@ -85,40 +115,39 @@ function GlobalSearchModal(props) {
     const seq = ++seqRef.current
     setLoading(true)
     setError('')
+    setExpanded(function (prev) { return Object.keys(prev).length ? {} : prev })
     const timer = setTimeout(function () {
       const sessionsOnly = filter === 'sessions'
-      let url = '/search?q=' + encodeURIComponent(q) + '&limit=8'
+      let url = '/search?q=' + encodeURIComponent(q) + '&limit=' + PAGE_LIMIT
       if (filter !== 'all' && !sessionsOnly) url += '&type=' + encodeURIComponent(filter)
-      if (props.sessionId) url += '&sessionId=' + encodeURIComponent(props.sessionId)
-      if (props.projectId) url += '&projectId=' + encodeURIComponent(props.projectId)
+      if (currentProjectId) url += '&projectId=' + encodeURIComponent(currentProjectId)
+      if (currentSessionId) url += '&sessionId=' + encodeURIComponent(currentSessionId)
       const localPromise = sessionsOnly ? Promise.resolve(null) : apiGet(url)
-      const sessionPromise = ((filter === 'all' || sessionsOnly) && !sessionUnavailable)
-        ? apiPost('/sessions/search', { query: q, sessionId: props.sessionId || '', limit: 8 }).catch(function () {
-          return { ok: false, unavailable: true, items: [], message: '会话搜索暂不可用，请稍后重试' }
+      const wantSessions = (filter === 'all' || sessionsOnly) && !sessionUnavailableRef.current
+      const sessionPromise = wantSessions
+        ? apiPost('/sessions/search', { query: q, sessionId: currentSessionId, limit: PAGE_LIMIT }).catch(function () {
+          return { ok: false, unavailable: true, items: [], total: 0, message: '会话搜索暂不可用，请稍后重试' }
         })
         : Promise.resolve(null)
       Promise.all([localPromise, sessionPromise]).then(function (pair) {
         if (seq !== seqRef.current) return
-        const base = pair[0] || { groups: {}, totals: {}, parsed: { tokens: [] } }
+        const base = pair[0] || { groups: {}, totals: {}, shown: {}, parsed: { tokens: [] } }
         const sessionResult = pair[1]
+        base.groups = Object.assign({}, base.groups || {})
+        base.totals = Object.assign({}, base.totals || {})
         if (sessionResult) {
-          if (sessionResult.unavailable) {
-            sessionUnavailableCache = true
-            setSessionUnavailable(true)
-            if (filter === 'sessions') {
-              setFilter('all')
-              return
-            }
-          } else if (sessionResult.ok) {
-            sessionUnavailableCache = false
-            setSessionUnavailable(false)
-          }
-          base.groups = Object.assign({}, base.groups || {})
-          base.totals = Object.assign({}, base.totals || {})
           const items = sessionResult.ok && Array.isArray(sessionResult.items) ? sessionResult.items : []
           base.groups.sessions = items
-          base.totals.sessions = items.length
-          if (!sessionResult.ok) base.sessionMessage = sessionResult.message || '当前环境未启用 DSH 会话搜索，请使用历史 / 素材范围查找'
+          base.totals.sessions = Number(sessionResult.total) || items.length
+          base.sessionNextCursor = sessionResult.ok ? (sessionResult.nextCursor || '') : ''
+          if (!sessionResult.ok) {
+            sessionUnavailableRef.current = true
+            setSessionUnavailable(true)
+            base.sessionMessage = sessionResult.message || '当前环境未启用 DSH 会话搜索，请使用历史 / 素材范围查找'
+          } else {
+            sessionUnavailableRef.current = false
+            setSessionUnavailable(false)
+          }
         }
         setResult(base)
       }).catch(function (e) {
@@ -130,16 +159,82 @@ function GlobalSearchModal(props) {
       })
     }, 220)
     return function () { clearTimeout(timer) }
-  }, [open, query, filter, props.sessionId, props.projectId, sessionUnavailable])
+  }, [open, query, filter, currentProjectId, currentSessionId, retryToken])
 
   if (!open) return null
   const groups = (result && result.groups) || {}
   const totals = (result && result.totals) || {}
   const totalCount = Object.keys(totals).reduce(function (n, k) { return n + (Number(totals[k]) || 0) }, 0)
-  const filters = sessionUnavailable ? FILTERS.filter(function (f) { return f[0] !== 'sessions' }) : FILTERS
-  const showGroups = filter === 'all'
-    ? GROUPS.filter(function (g) { return !(sessionUnavailable && g[0] === 'sessions') })
-    : GROUPS.filter(function (g) { return g[0] === filter })
+  const showGroups = filter === 'all' ? GROUPS : GROUPS.filter(function (g) { return g[0] === filter })
+  const scopeNotes = ['默认检索全部项目与全部会话。']
+  if (projectScope === 'current') {
+    scopeNotes.push(projectScopeReady
+      ? '当前项目：分镜镜头只查当前项目的镜头；历史 / 素材 / 角色 / 版本仍检索全部。'
+      : '当前没有打开的项目，无法限定到当前项目。')
+  }
+  if (sessionScope === 'current') {
+    scopeNotes.push(sessionScopeReady
+      ? '当前会话：DSH 会话搜索限定在当前会话所在工作区；本地检索按当前会话上下文解析「这个角色 / 当前项目」。'
+      : '当前没有活动会话，无法限定到当前会话。')
+  }
+
+  function retrySessions() {
+    sessionUnavailableRef.current = false
+    setSessionUnavailable(false)
+    setRetryToken(function (n) { return n + 1 })
+  }
+
+  async function loadMore(group) {
+    const q = String(query || '').trim()
+    if (!q || moreBusy) return
+    setMoreBusy(group)
+    try {
+      if (group === 'sessions') {
+        const res = await apiPost('/sessions/search', { query: q, sessionId: currentSessionId, limit: MAX_LIMIT })
+        if (!res || !res.ok) {
+          if (res && res.unavailable) {
+            sessionUnavailableRef.current = true
+            setSessionUnavailable(true)
+          }
+          if (typeof props.toast === 'function') props.toast((res && res.message) || '会话搜索暂不可用，请稍后重试', 'info')
+          return
+        }
+        const items = Array.isArray(res.items) ? res.items : []
+        setExpanded(function (prev) {
+          return Object.assign({}, prev, {
+            sessions: { items: items, total: Number(res.total) || items.length, cursor: res.nextCursor || '' },
+          })
+        })
+        return
+      }
+      let url = '/search?q=' + encodeURIComponent(q) + '&limit=' + MAX_LIMIT + '&type=' + encodeURIComponent(group)
+      if (currentProjectId) url += '&projectId=' + encodeURIComponent(currentProjectId)
+      if (currentSessionId) url += '&sessionId=' + encodeURIComponent(currentSessionId)
+      const res = await apiGet(url)
+      const items = (res && res.groups && res.groups[group]) || []
+      const total = Number(res && res.totals && res.totals[group]) || items.length
+      setExpanded(function (prev) {
+        return Object.assign({}, prev, { [group]: { items: items, total: total } })
+      })
+    } catch (e) {
+      if (typeof props.toast === 'function') props.toast('加载更多失败：' + String((e && e.message) || e), 'error')
+    } finally {
+      setMoreBusy('')
+    }
+  }
+
+  function groupView(key) {
+    const exp = expanded[key]
+    const list = (exp && exp.items) || groups[key] || []
+    const total = exp && exp.total !== undefined ? Number(exp.total) || 0 : (Number(totals[key]) || 0)
+    const cursor = key === 'sessions' ? ((exp && exp.cursor) || (result && result.sessionNextCursor) || '') : ''
+    return {
+      list: list,
+      total: Math.max(total, list.length),
+      hasMore: total > list.length || !!cursor,
+      capped: list.length >= MAX_LIMIT && total > list.length,
+    }
+  }
 
   async function runAction(item, fn) {
     if (!fn || busyId) return
@@ -242,7 +337,7 @@ function GlobalSearchModal(props) {
     h('div', { key: 'head', className: 'iwb-modal-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', id: 'iwb-search-title', className: 'iwb-modal-title' }, '全局搜索'),
-        h('div', { key: 'b', className: 'iwb-modal-sub' }, '自然语言查找历史、素材、角色版本与分镜镜头，可直接复用'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '默认跨全部项目与全部会话查找历史、素材、角色、角色版本、分镜镜头与 DSH 会话，可直接复用；需要时在下方收窄范围'),
       ]),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭全局搜索', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
@@ -258,18 +353,42 @@ function GlobalSearchModal(props) {
         }),
         query ? h('button', { key: 'clear', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '清空搜索', onClick: function () { setQuery('') } }, h(Icon, { name: 'x', size: 12 })) : null,
       ]),
-      h('div', { key: 'filters', className: 'iwb-search-filters' }, filters.map(function (f) {
+      h('div', { key: 'filters', className: 'iwb-search-filters', role: 'group', 'aria-label': '结果类别' }, FILTERS.map(function (f) {
         return h('button', {
           key: f[0], type: 'button',
           className: cx('iwb-chip iwb-search-filter', filter === f[0] && 'active'),
-          'aria-pressed': filter === f[0],
+          'aria-pressed': filter === f[0], title: f[2],
           onClick: function () { setFilter(f[0]) },
         }, f[1])
       })),
+      h('div', { key: 'scope', className: 'iwb-search-filters', role: 'group', 'aria-label': '搜索范围' }, [
+        h('span', { key: 'pl', className: 'iwb-foot-hint' }, '项目范围'),
+      ].concat(PROJECT_SCOPES.map(function (s) {
+        const disabled = s[0] === 'current' && !projectScopeReady
+        return h('button', {
+          key: 'p-' + s[0], type: 'button',
+          className: cx('iwb-chip iwb-search-filter', projectScope === s[0] && 'active'),
+          'aria-pressed': projectScope === s[0], disabled: disabled,
+          title: disabled ? '当前没有打开的项目，无法限定到当前项目' : s[2],
+          onClick: function () { setProjectScope(s[0]) },
+        }, s[1])
+      }), [
+        h('span', { key: 'sl', className: 'iwb-foot-hint' }, '会话范围'),
+      ], SESSION_SCOPES.map(function (s) {
+        const disabled = s[0] === 'current' && !sessionScopeReady
+        return h('button', {
+          key: 's-' + s[0], type: 'button',
+          className: cx('iwb-chip iwb-search-filter', sessionScope === s[0] && 'active'),
+          'aria-pressed': sessionScope === s[0], disabled: disabled,
+          title: disabled ? '当前没有活动会话，无法限定到当前会话' : s[2],
+          onClick: function () { setSessionScope(s[0]) },
+        }, s[1])
+      }))),
+      h('div', { key: 'scope-note', className: 'iwb-foot-hint' }, scopeNotes.join(' ')),
       !query ? h('div', { key: 'empty', className: 'iwb-search-empty' }, [
         h(Icon, { key: 'i', name: 'search', size: 22 }),
         h('div', { key: 't' }, '用自然语言描述你想找的内容'),
-        h('div', { key: 's' }, '支持中文关键词、时间（今天 / 上周 / 最近 7 天）、画风、模式、收藏、未使用、角色版本稳定性等。'),
+        h('div', { key: 's' }, '支持中文关键词、时间（今天 / 上周 / 最近 7 天）、画风、创作模式、收藏、未使用、角色版本稳定性等。'),
         h('div', { key: 'ex', className: 'iwb-search-examples' }, EXAMPLES.map(function (ex) {
           return h('button', { key: ex, type: 'button', className: 'iwb-chip iwb-search-example', onClick: function () { setQuery(ex) } }, ex)
         })),
@@ -279,17 +398,38 @@ function GlobalSearchModal(props) {
       result && !loading && totalCount === 0 ? h('div', { key: 'none', className: 'iwb-search-empty' }, [
         h(Icon, { key: 'i', name: 'search', size: 20 }),
         h('div', { key: 't' }, '没有找到匹配内容'),
-        h('div', { key: 's' }, result.sessionMessage || '试试更短的关键词，或切换上方范围。'),
+        h('div', { key: 's' }, (result && result.sessionMessage) || '试试更短的关键词，或调整上方的类别与范围。'),
       ]) : null,
       result ? h('div', { key: 'groups', className: 'iwb-search-groups' }, showGroups.map(function (g) {
-        const list = groups[g[0]] || []
-        if (!list.length) return null
-        return h('section', { key: g[0], className: 'iwb-search-group' }, [
+        const key = g[0]
+        if (key === 'sessions' && sessionUnavailable) {
+          return h('section', { key: key, className: 'iwb-search-group' }, [
+            h('div', { key: 'h', className: 'iwb-search-group-head' }, [
+              h('span', { key: 't', className: 'iwb-search-group-title' }, g[1]),
+              h('span', { key: 'c', className: 'iwb-search-group-count' }, '暂不可用'),
+            ]),
+            h('div', { key: 'n', className: 'iwb-foot-hint' }, (result && result.sessionMessage) || '当前环境未启用 DSH 会话搜索，可改用历史 / 素材范围查找。'),
+            h('div', { key: 'a', className: 'iwb-row' }, [
+              h('button', { key: 'retry', type: 'button', className: 'iwb-btn tiny', disabled: !!loading, onClick: retrySessions }, '重试会话搜索'),
+            ]),
+          ])
+        }
+        const view = groupView(key)
+        if (!view.list.length) return null
+        return h('section', { key: key, className: 'iwb-search-group' }, [
           h('div', { key: 'h', className: 'iwb-search-group-head' }, [
             h('span', { key: 't', className: 'iwb-search-group-title' }, g[1]),
-            h('span', { key: 'c', className: 'iwb-search-group-count' }, String(list.length)),
+            h('span', { key: 'c', className: 'iwb-search-group-count' }, view.total > view.list.length
+              ? '显示 ' + view.list.length + ' / 共 ' + view.total
+              : '共 ' + view.list.length + ' 条'),
+            view.hasMore ? h('button', {
+              key: 'm', type: 'button', className: 'iwb-btn tiny', disabled: moreBusy === key,
+              title: '把这一组加载到最多 ' + MAX_LIMIT + ' 条',
+              onClick: function () { loadMore(key) },
+            }, moreBusy === key ? '加载中…' : '查看更多') : null,
           ]),
-          h('div', { key: 'list', className: 'iwb-search-group-list' }, list.map(renderItem)),
+          h('div', { key: 'list', className: 'iwb-search-group-list' }, view.list.map(renderItem)),
+          view.capped ? h('div', { key: 'cap', className: 'iwb-foot-hint' }, '这一组结果较多，最多显示 ' + MAX_LIMIT + ' 条；请补充关键词，或到对应模块查看全部。') : null,
         ])
       })) : null,
     ]),

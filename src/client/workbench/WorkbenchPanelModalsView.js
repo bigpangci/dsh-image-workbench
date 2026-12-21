@@ -1,7 +1,6 @@
 // 工作台弹窗与浮层视图：从 WorkbenchPanel 拆出的纯渲染片段。
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { ImageReviewModal } from '../modals/ImageReviewModal.js'
-import { ProjectManagerModal } from '../modals/ProjectManagerModal.js'
 import { PromptDetailModal } from '../modals/PromptDetailModal.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { ReferenceBatchModal } from '../modals/ReferenceBatchModal.js'
@@ -39,7 +38,7 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
     lightbox.ref && typeof runReferenceAnalyze === 'function' ? h('button', {
       key: 'analyze', type: 'button', className: 'iwb-btn small iwb-lightbox-analyze',
       onClick: function () { const ref = lightbox.ref; setLightbox(null); runReferenceAnalyze(ref) },
-    }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解']) : null,
+    }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解参考图']) : null,
     items.length > 1 ? h('button', {
       key: 'prev', type: 'button', className: 'iwb-lightbox-nav prev', 'aria-label': '上一张', title: '上一张（←）',
       onClick: function () { setIndex(index - 1) },
@@ -73,7 +72,7 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
 }
 
 function renderWorkbenchModals(v) {
-  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, refreshProjects, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableApplyProjectShot, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
+  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
   return [
     h(MemoConfigModal, {
       key: 'config',
@@ -82,7 +81,7 @@ function renderWorkbenchModals(v) {
       onSaved: stableOnSavedConfig,
       onStorageSaved: stableOnStorageSaved,
       sessionId: v.sessionId || '',
-      projectId: projectId || '',
+      projectId: v.projectId || '',
       toast: showToast,
     }),
     templateDraft ? h(TemplateSaveModal, {
@@ -182,21 +181,6 @@ function renderWorkbenchModals(v) {
         applyRefAnalysisPrompt(analysis)
       },
     }) : null,
-    h(ProjectManagerModal, {
-      key: 'project-manager',
-      open: showProjectModal,
-      projects: projects,
-      activeId: projectId,
-      onClose: function () { setShowProjectModal(false) },
-      onChanged: function (_items, focus) { refreshProjects().then(function (items) { handleProjectsChanged(items, focus) }) },
-      onSelect: function (id) { selectProject(id) },
-      onDelete: handleProjectDeleted,
-      onApplyShot: stableApplyProjectShot,
-      roles: roles,
-      assistAvailable: !!(promptAssist && promptAssist.available),
-      assistModel: (promptAssist && promptAssist.model) || '',
-      toast: showToast,
-    }),
     toast ? h('div', { key: 'toast', className: cx('iwb-toast', toast.kind), role: 'status' }, [
       h('span', { key: 'i', className: 'iwb-toast-icon', 'aria-hidden': true }, toast.kind === 'success' ? '✓' : toast.kind === 'error' ? '!' : 'i'),
       h('span', { key: 't' }, toast.message),

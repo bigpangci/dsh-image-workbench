@@ -61,6 +61,7 @@ function RightbarWorkbench(props) {
   const [job, setJob] = useState(null)
   const [toast, setToast] = useState(null)
   const [detail, setDetail] = useState(null)
+  const [deleteArmedId, setDeleteArmedId] = useState('')
   const [assetTarget, setAssetTarget] = useState(null)
   const [roleRefTarget, setRoleRefTarget] = useState(null)
   const [roleOptions, setRoleOptions] = useState([])
@@ -71,6 +72,7 @@ function RightbarWorkbench(props) {
   const hydratedRef = useRef(false)
   const toastTimer = useRef(null)
   const detailRef = useRef(null)
+  useEffect(function () { setDeleteArmedId('') }, [detail && detail.id])
   useDialogA11y(!!detail, function () { setDetail(null) }, detailRef)
 
   const showToast = useCallback(function (message, kind) {
@@ -112,7 +114,7 @@ function RightbarWorkbench(props) {
         setAspect((stored && stored.aspect) || d.aspect || '3:4')
         setResolution((stored && stored.resolution) || d.resolution || '1K')
         setCount(stored && Number(stored.count) > 0 ? Math.max(1, Math.min(4, Number(stored.count))) : 1)
-        setTransparent(false)
+        setTransparent(stored && stored.transparent === true)
         setJob(null)
         setDetail(null)
       }
@@ -219,12 +221,13 @@ function RightbarWorkbench(props) {
         resolution: resolution,
         presetId: presetId,
         count: count,
+        transparent: transparent,
         refs: Array.isArray(stored.refs) ? stored.refs : [],
         recentResult: latest ? { id: latest.id, prompt: latest.prompt || '', model: latest.model || '', files: latest.files || [] } : null,
       }, sid)
     }, 350)
     return function () { clearTimeout(timer) }
-  }, [sessionId, hydrated, prompt, style, aspect, resolution, count, history])
+  }, [sessionId, hydrated, prompt, style, aspect, resolution, count, transparent, history])
 
   const defaults = (state && state.config && state.config.defaults) || {}
   const options = (state && state.options) || {}
@@ -453,10 +456,6 @@ function RightbarWorkbench(props) {
   async function generateVariant(record) {
     if (!record) return
     setDetail(null)
-    if (record.prompt) setPrompt(record.prompt)
-    if (record.style !== undefined) setStyle(record.style || '')
-    if (record.aspect && aspects.indexOf(record.aspect) >= 0) setAspect(record.aspect)
-    if (record.resolution && resolutions.indexOf(record.resolution) >= 0) setResolution(record.resolution)
     await quickGenerate({ prompt: record.prompt || '', style: record.style || style, aspect: record.aspect || aspect, resolution: record.resolution || resolution, count: 1 })
   }
 
@@ -487,6 +486,7 @@ function RightbarWorkbench(props) {
       await apiDelete('/history/' + encodeURIComponent(record.id))
       setHistory(function (prev) { return prev.filter(function (x) { return x.id !== record.id }) })
       setDetail(null)
+      setDeleteArmedId('')
       showToast('已删除历史记录，图片已移入回收站', 'success')
     } catch (e) {
       showToast('删除失败：' + String((e && e.message) || e), 'error')
@@ -571,7 +571,7 @@ function RightbarWorkbench(props) {
       }, reviewBusy === detail.id ? '评图中…' : (detail.review ? '重新评图' : 'AI 评图')),
       h('button', { key: 'chat', type: 'button', className: 'iwb-btn tiny', onClick: function () { fillRecordToChat(detail) } }, [h(Icon, { key: 'i', name: 'send', size: 11 }), '带入对话']),
     ]),
-    h('details', { key: 'more', className: 'iwb-rb-more' }, [
+    h('details', { key: 'more', className: 'iwb-rb-more', onToggle: function (ev) { if (!ev.currentTarget.open) setDeleteArmedId('') } }, [
       h('summary', { key: 's', className: 'iwb-rb-more-summary' }, '更多操作'),
       h('div', { key: 'menu', className: 'iwb-rb-more-menu' }, [
         h('button', { key: 'variant', type: 'button', className: 'iwb-btn tiny', disabled: busy || noKey, onClick: function () { generateVariant(detail) } }, '生成变体'),
@@ -586,7 +586,16 @@ function RightbarWorkbench(props) {
           onClick: function () { copyResourceAddress(detail) },
         }, copyFeedback.copied === detail.id ? '已复制 ✓' : '复制资源地址'),
         h('button', { key: 'full', type: 'button', className: 'iwb-btn tiny', onClick: function () { openFullWorkbench(detail, 'reuse') } }, '完整工作台'),
-        h('button', { key: 'del', type: 'button', className: 'iwb-btn tiny danger', onClick: function () { deleteRecord(detail) } }, '删除'),
+        h('button', {
+          key: 'del', type: 'button',
+          className: cx('iwb-btn tiny danger', deleteArmedId === detail.id && 'confirm'),
+          title: deleteArmedId === detail.id ? '再点一次确认删除；删除后图片移入回收站' : '删除这条生成记录（需要再点一次确认）',
+          onClick: function () {
+            if (deleteArmedId !== detail.id) setDeleteArmedId(detail.id)
+            else deleteRecord(detail)
+          },
+          onBlur: function () { setDeleteArmedId('') },
+        }, deleteArmedId === detail.id ? '确认删除' : '删除'),
       ]),
     ]),
   ])) : null

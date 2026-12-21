@@ -5,7 +5,7 @@ import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
 import { historyImagePath } from '../shared/paths.js'
 
 export function createWorkbenchHistoryActions(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setActiveShotId, setSlots, setStyle, setStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts } = ctx
   function saveStyleDraft(modeId, value) {
     if (typeof setStyleDrafts !== 'function') return
     setStyleDrafts(function (prev) { return Object.assign({}, prev, { [modeId]: String(value || '') }) })
@@ -32,6 +32,7 @@ export function createWorkbenchHistoryActions(ctx) {
     }
     setSlots(function (prev) { return Object.assign({}, prev, { base: [Object.assign({}, ref, { role: 'base' })] }) })
     setTargetSlot('base')
+    if (typeof setActiveShotId === 'function') setActiveShotId('')
     setWorkspace('create')
     showToast('已放入「原图」槽位，可以继续修改', 'success')
   }
@@ -90,6 +91,7 @@ export function createWorkbenchHistoryActions(ctx) {
     if (record.resolution && resolutions.indexOf(record.resolution) >= 0) setResolution(record.resolution)
     if (record.presetId && Array.isArray(presets) && presets.some(function (p) { return p.id === record.presetId }) && typeof setModelPresetId === 'function') setModelPresetId(record.presetId)
     setTransparent(record.background === 'transparent' && options.supportsTransparent !== false)
+    if (typeof setActiveShotId === 'function') setActiveShotId('')
     setWorkspace('create')
     showToast(
       legacySheet

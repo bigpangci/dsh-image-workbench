@@ -175,7 +175,7 @@ function renderCreateWorkspace(v) {
           project: selectedProject,
           projects: projects,
           onSelectProject: stableSelectProject,
-          onOpenProjectManager: stableOpenProjectModal,
+          onOpenProjectWorkspace: stableOpenProjectModal,
           onAssist: stableAssistPrompt,
           onCreativeChat: stableCreativeChat,
           onOpenPreferences: stableOpenPreferences,

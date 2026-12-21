@@ -149,8 +149,9 @@ function ModelPresetPanel(props) {
       const selected = draft && d.id === draft.id
       const isDefault = ws.activePresetId === d.id
       const model = (d.configValues && d.configValues.model) || ''
-      const price = Number(d.configValues && d.configValues.pricePerImage) > 0
-        ? ('¥' + d.configValues.pricePerImage + ' / 张')
+      const priceValue = Number(d.configValues && d.configValues.pricePerImage) > 0 ? Number(d.configValues.pricePerImage) : 0
+      const price = priceValue > 0
+        ? (((d.configValues && d.configValues.priceCurrency) || 'CNY') + ' ' + priceValue + ' / 张')
         : '未配置单价'
       const envName = String((d.configValues && d.configValues.apiKeyEnv) || '').trim()
       const envShared = envName && envCounts[envName] > 1
@@ -262,9 +263,15 @@ function ModelPresetPanel(props) {
       ]),
     ]) : null,
     h('div', { key: 'actions', className: 'iwb-preset-editor-actions' }, [
-      h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy, onClick: function () { ws.testModel(!!draft.probe) } }, ws.busy === 'test' ? '测试中…' : '测试连接'),
-      h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: !!ws.busy, onClick: ws.saveModel }, ws.busy === 'model' ? '保存中…' : '保存模型配置'),
+      h('label', { key: 'probe', className: 'iwb-check-row' }, [
+        h('input', { key: 'i', type: 'checkbox', checked: !!draft.probe, onChange: function (e) { ws.update('probe', e.target.checked) } }),
+        h('span', { key: 't' }, '真实生成测试图（会调用当前 Provider，会计费）'),
+      ]),
+      h('button', { key: 'test', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy || ws.ready === false, onClick: function () { ws.testModel(!!draft.probe) } }, ws.busy === 'test' ? '测试中…' : (draft.probe ? '真实测试连接' : '校验配置')),
+      h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: !!ws.busy || ws.ready === false, onClick: ws.saveModel }, ws.busy === 'model' ? '保存中…' : '保存模型配置'),
     ]),
+    h('div', { key: 'scope', className: 'iwb-storage-hint' }, '「保存模型配置」只保存模型预设与默认生成参数；自动整理设置请在「创作偏好与自动化」中单独保存。'
+      + (ws.modelDirty ? '当前有未保存的模型 / 默认参数修改。' : '')),
     ws.modelResult ? h('div', { key: 'res', className: cx('iwb-result-banner', ws.modelResult.ok ? 'ok' : 'bad') }, ws.modelResult.message || (ws.modelResult.ok ? '通过' : '未通过')) : null,
   ])
 

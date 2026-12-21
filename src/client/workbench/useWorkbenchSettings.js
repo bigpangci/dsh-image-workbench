@@ -1,8 +1,13 @@
 // 图片工作台设置共享逻辑：模型配置 / 存储位置 / 备份 / 清理。
 // ConfigModal 与 ImageWorkbenchSettings 共用，避免两处设置入口行为分叉。
+// 保存按作用域拆分：模型预设 + 默认生成参数（saveModel）、自动整理（saveAutomation）、存储位置（saveStorage）；
+// 各作用域互不覆盖对方的未保存修改，读取失败时禁止保存。
 import { apiGet, apiPost } from '../shared/api.js'
 import { API } from '../shared/constants.js'
-import { defaultsPatch, formatBytes, newPresetDraft, presetConfigPatch, presetDraftConfig, presetTestPayload, storageToDraft } from '../shared/config-model.js'
+import {
+  automationPatch, automationSettingsSnapshot, formatBytes, generationDefaultsPatch, modelSettingsSnapshot,
+  newPresetDraft, presetConfigPatch, presetDraftConfig, presetTestPayload, storageSettingsSnapshot, storageToDraft,
+} from '../shared/config-model.js'
 import { useCallback, useEffect, useRef, useState } from '../shared/react.js'
 
 export function dataWarningsOf(state) {
@@ -33,7 +38,9 @@ export function useWorkbenchSettings(options = {}) {
   const [error, setError] = useState('')
   const [configWarning, setConfigWarning] = useState('')
   const [modelResult, setModelResult] = useState(null)
+  const [automationResult, setAutomationResult] = useState(null)
   const [storageResult, setStorageResult] = useState(null)
+  const [baseline, setBaseline] = useState({ model: '', automation: '', storage: '' })
   const [busy, setBusy] = useState('')
   const [cleanupArmed, setCleanupArmed] = useState(false)
   const [historyDays, setHistoryDays] = useState('')
@@ -65,6 +72,7 @@ export function useWorkbenchSettings(options = {}) {
     const fallbackId = drafts[0] ? drafts[0].id : ''
     const activeId = cfg.activePresetId && drafts.some(function (d) { return d.id === cfg.activePresetId }) ? cfg.activePresetId : fallbackId
     const nextSelected = keepId && drafts.some(function (d) { return d.id === keepId }) ? keepId : activeId
+    const baseDraft = drafts.find(function (d) { return d.id === nextSelected }) || drafts[0] || null
     providersRef.current = list
     presetDraftsRef.current = drafts
     setConfig(cfg)
@@ -72,6 +80,12 @@ export function useWorkbenchSettings(options = {}) {
     setPresetDrafts(drafts)
     setActivePresetId(activeId)
     setSelectedPresetId(nextSelected)
+    setBaseline(function (prev) {
+      return Object.assign({}, prev, {
+        model: modelSettingsSnapshot(drafts, activeId, baseDraft),
+        automation: automationSettingsSnapshot(baseDraft),
+      })
+    })
   }, [])
 
   const load = useCallback(function () {
@@ -85,9 +99,11 @@ export function useWorkbenchSettings(options = {}) {
       if (!aliveRef.current) return
       applyConfigResponse(arr[0], null)
       const st = arr[1] || {}
-      setStorageDraft(storageToDraft(st.storage, st.stats))
+      const nextStorage = storageToDraft(st.storage, st.stats)
+      setStorageDraft(nextStorage)
       setStats(st.stats || null)
       setStateData(arr[2] || null)
+      setBaseline(function (prev) { return Object.assign({}, prev, { storage: storageSettingsSnapshot(nextStorage) }) })
     }).catch(function (e) {
       if (!aliveRef.current) return
       setError(String((e && e.message) || e))
@@ -99,6 +115,7 @@ export function useWorkbenchSettings(options = {}) {
   useEffect(function () {
     if (!active) return
     setModelResult(null)
+    setAutomationResult(null)
     setStorageResult(null)
     setCleanupArmed(false)
     setRetentionArmed(false)
@@ -124,6 +141,26 @@ export function useWorkbenchSettings(options = {}) {
     'autoOrganizeDuplicate', 'autoOrganizeThumbnail', 'autoOrganizeFavorite', 'autoOrganizeFavoriteScore',
     'autoOrganizeProject', 'autoOrganizeFinal', 'autoOrganizeLibrary', 'autoOrganizeLibraryCategory', 'safetyIdentifier',
   ]
+
+  // 读取失败 / 读取中禁止保存：避免用旧草稿或空草稿覆盖本机现有配置。
+  const ready = !loading && !error && !!draft
+  const modelDirty = !!draft && modelSettingsSnapshot(presetDrafts, activePresetId, draft) !== baseline.model
+  const automationDirty = !!draft && automationSettingsSnapshot(draft) !== baseline.automation
+  const storageDirty = !!storageDraft && storageSettingsSnapshot(storageDraft) !== baseline.storage
+  const dirty = modelDirty || automationDirty || storageDirty
+
+  function applySharedDefaults(patch) {
+    const base = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : []
+    const next = base.map(function (d) { return Object.assign({}, d, patch) })
+    presetDraftsRef.current = next
+    setPresetDrafts(next)
+  }
+
+  function blockedMessage() {
+    return error
+      ? ('配置读取失败，已禁止保存以免覆盖现有设置：' + error)
+      : '配置仍在读取中，请稍后再保存'
+  }
 
   function descOf(providerId) {
     return (providersRef.current || []).find(function (p) { return p && p.id === providerId }) || null
@@ -294,8 +331,15 @@ export function useWorkbenchSettings(options = {}) {
 
   async function saveModel() {
     if (!draft || busy) return
+    if (!ready) {
+      setModelResult({ ok: false, message: blockedMessage() })
+      return
+    }
     setBusy('model')
     setModelResult(null)
+    // 自动整理属于独立作用域：保存模型时保留本地未保存的自动整理修改，不随模型保存一起落盘。
+    const keepAutomation = automationDirty
+    const localAutomation = automationPatch(draft)
     try {
       const list = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
       const ids = new Set(list.map(function (d) { return d.id }))
@@ -304,20 +348,53 @@ export function useWorkbenchSettings(options = {}) {
         activePresetId: activePresetId && ids.has(activePresetId) ? activePresetId : (list[0] ? list[0].id : ''),
         presets: list.map(function (d) { return presetConfigPatch(d, descOf(d.providerId)) }),
         removePresetIds: removePresetIds,
-        defaults: defaultsPatch(draft),
+        defaults: generationDefaultsPatch(draft),
       }
       const r = await apiPost('/config', payload)
       applyConfigResponse(r, selectedPresetId || activePresetId)
-      setModelResult({ ok: true, message: '模型预设已保存' })
+      if (keepAutomation) applySharedDefaults(localAutomation)
+      setModelResult({ ok: true, message: '模型预设与默认生成参数已保存' })
       if (onSaved && r && r.config) onSaved(r.config)
-      if (toast) toast('模型预设已保存', 'success')
+      if (toast) toast('模型预设与默认生成参数已保存', 'success')
     } catch (e) {
       setModelResult({ ok: false, message: String((e && e.message) || e) })
     } finally { setBusy('') }
   }
 
+  async function saveAutomation() {
+    if (!draft || busy) return
+    if (!ready) {
+      setAutomationResult({ ok: false, message: blockedMessage() })
+      return
+    }
+    setBusy('automation')
+    setAutomationResult(null)
+    // 只保存自动整理字段；模型 / 默认生成参数的未保存修改保持原样，不被这次保存冲掉。
+    const keepModel = modelDirty
+    const localDrafts = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+    const localActiveId = activePresetId
+    try {
+      const r = await apiPost('/config', { defaults: automationPatch(draft) })
+      applyConfigResponse(r, selectedPresetId || activePresetId)
+      if (keepModel) {
+        presetDraftsRef.current = localDrafts
+        setPresetDrafts(localDrafts)
+        setActivePresetId(localActiveId)
+      }
+      setAutomationResult({ ok: true, message: '自动整理设置已保存' })
+      if (onSaved && r && r.config) onSaved(r.config)
+      if (toast) toast('自动整理设置已保存', 'success')
+    } catch (e) {
+      setAutomationResult({ ok: false, message: String((e && e.message) || e) })
+    } finally { setBusy('') }
+  }
+
   async function testModel(probe) {
     if (!draft || busy) return
+    if (!ready) {
+      setModelResult({ ok: false, message: blockedMessage() })
+      return
+    }
     setBusy('test')
     setModelResult(null)
     try {
@@ -342,6 +419,10 @@ export function useWorkbenchSettings(options = {}) {
 
   async function saveStorage() {
     if (!storageDraft || busy || !storageDraft.current || !storageDraft.current.controllable) return
+    if (!ready) {
+      setStorageResult({ ok: false, message: blockedMessage() })
+      return
+    }
     setBusy('storage')
     setStorageResult(null)
     try {
@@ -351,15 +432,32 @@ export function useWorkbenchSettings(options = {}) {
         outputsDir: storageDraft.outputsDir,
         migrate: !!storageDraft.migrate,
       })
-      setStorageDraft(storageToDraft(r && r.storage, r && r.stats))
+      const nextStorage = storageToDraft(r && r.storage, r && r.stats)
+      setStorageDraft(nextStorage)
       setStats((r && r.stats) || stats)
+      setBaseline(function (prev) { return Object.assign({}, prev, { storage: storageSettingsSnapshot(nextStorage) }) })
       setCleanupArmed(false)
       const migrated = (r && Array.isArray(r.migrated)) ? r.migrated.length : 0
       const warns = (r && Array.isArray(r.warnings) && r.warnings.length) ? ('；警告：' + r.warnings.join('；')) : ''
       setStorageResult({ ok: true, message: (migrated > 0 ? ('存储位置已更新，已安全迁移 ' + migrated + ' 项数据') : '存储位置已更新') + warns })
       try {
         const fresh = await apiGet('/config')
-        if (fresh && fresh.config) applyConfigResponse(fresh, selectedPresetId || null)
+        if (fresh && fresh.config) {
+          // 存储切换后重新读取配置，但保留本作用域之外尚未保存的模型 / 自动整理修改。
+          const keepModelEdits = modelDirty
+          const keepAutomationEdits = automationDirty
+          const localDrafts = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+          const localActiveId = activePresetId
+          const localAutomation = automationPatch(draft)
+          applyConfigResponse(fresh, selectedPresetId || null)
+          if (keepModelEdits) {
+            presetDraftsRef.current = localDrafts
+            setPresetDrafts(localDrafts)
+            setActivePresetId(localActiveId)
+          } else if (keepAutomationEdits) {
+            applySharedDefaults(localAutomation)
+          }
+        }
       } catch { /* 存储已切换；配置读取失败不阻塞提示 */ }
       if (onStorageSaved) onStorageSaved(r)
       if (toast) toast('存储位置已更新', 'success')
@@ -490,7 +588,8 @@ export function useWorkbenchSettings(options = {}) {
   return {
     config, providers, presetDrafts, selectedPresetId, activePresetId, draft, storageDraft, stats, stateData,
     loading, error, configWarning, dataWarnings: dataWarningsOf(stateData),
-    modelResult, storageResult, setModelResult, setStorageResult,
+    ready, dirty, modelDirty, automationDirty, storageDirty,
+    modelResult, automationResult, storageResult, setModelResult, setAutomationResult, setStorageResult,
     busy,
     saving: busy === 'model',
     testing: busy === 'test',
@@ -505,7 +604,7 @@ export function useWorkbenchSettings(options = {}) {
     desc, defs, configKeys, currentProvider, providerDefaults,
     update, updateDraft, updateConfigValue, selectPreset, switchProvider,
     addPreset, duplicatePreset, removePreset, setDefaultPreset, importPresets,
-    saveModel, testModel,
+    saveModel, saveAutomation, testModel,
     updateStorage, resetStorageDefaults, saveStorage,
     runCleanup, runRetentionCleanup,
     importBackupFile, exportBackup,

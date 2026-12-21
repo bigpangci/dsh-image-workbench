@@ -552,27 +552,49 @@ function ProjectWorkspace(props) {
     } finally { setBusy('') }
   }
 
-  async function applyProjectAudit(audit) {
+  async function applyProjectAudit(audit, selectedShotIds) {
     if (!selected || newMode) throw new Error('请先保存或打开一个已有项目')
-    const list = audit && Array.isArray(audit.shotSuggestions)
-      ? audit.shotSuggestions.filter(function (s) { return s && s.action === 'rewrite' && s.shotId && s.prompt })
-      : []
-    if (!list.length) { toast('没有可应用的分镜改写建议', 'info'); return selected }
+    const all = audit && Array.isArray(audit.shotSuggestions) ? audit.shotSuggestions : []
+    const wanted = Array.isArray(selectedShotIds) && selectedShotIds.length ? selectedShotIds : null
+    const list = all.filter(function (s) {
+      if (!s || s.action !== 'rewrite' || !s.shotId || !s.prompt) return false
+      return !wanted || wanted.indexOf(s.shotId) >= 0
+    })
+    if (!list.length) { toast('没有选中可应用的分镜改写建议', 'info'); return { applied: [], failed: [], project: selected } }
     if (busy) throw new Error('当前有操作正在进行，请稍后再试')
     setBusy('audit-apply')
     setError('')
+    const applied = []
+    const failed = []
+    let finalProject = selected
     try {
-      let finalProject = selected
+      // 逐条写入并记录结果：单条失败不中断其余条目，最后明确汇报成功 / 失败数量。
       for (const item of list) {
         const patch = { prompt: item.prompt }
         if (item.outfit) { patch.outfitMode = 'text'; patch.outfit = item.outfit; patch.outfitRef = null }
-        const r = await apiPut('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(item.shotId), patch)
-        if (r && r.project) finalProject = r.project
+        try {
+          const r = await apiPut('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(item.shotId), patch)
+          if (r && r.project) finalProject = r.project
+          applied.push(item.shotId)
+        } catch (e) {
+          failed.push({ shotId: item.shotId, title: item.title || '', message: String((e && e.message) || e) })
+        }
       }
-      replaceProject(finalProject)
-      if (props.onRefreshProjects) await props.onRefreshProjects()
-      toast('已采用 ' + list.length + ' 条分镜体检建议', 'success')
-      return finalProject
+      if (applied.length) {
+        replaceProject(finalProject)
+        if (props.onRefreshProjects) {
+          try { await props.onRefreshProjects() } catch (e) { /* 刷新失败不影响已写入的镜头 */ }
+        }
+      }
+      if (failed.length) {
+        const detail = failed.map(function (f) { return (f.title || f.shotId) + '（' + f.message + '）' }).join('；')
+        const message = '已成功采用 ' + applied.length + ' 条，失败 ' + failed.length + ' 条：' + detail
+        setError(message)
+        toast('部分采用失败：成功 ' + applied.length + ' 条，失败 ' + failed.length + ' 条', 'error')
+      } else {
+        toast('已采用 ' + applied.length + ' 条分镜体检建议', 'success')
+      }
+      return { applied: applied, failed: failed, project: finalProject }
     } catch (e) {
       setError('采用分镜体检建议失败：' + String((e && e.message) || e))
       throw e
@@ -1513,7 +1535,7 @@ function ProjectWorkspace(props) {
 
   function aiRefineShot(shot) {
     if (!shot || assistBusy) return
-    if (!String(shotAiDraft[shot.id] || '').trim()) { toast('先点 AI 帮写生成一版建议，再继续调整', 'info'); return }
+    if (!String(shotAiDraft[shot.id] || '').trim()) { toast('先点「AI 起草镜头描述」生成一版建议，再继续调整', 'info'); return }
     const text = String(shotAiFeedback[shot.id] || '').trim()
     if (!text) { toast('告诉 AI 哪里需要调整', 'info'); return }
     aiRewriteShot(shot, text)
@@ -2249,9 +2271,9 @@ function ProjectWorkspace(props) {
                   key: 'ai', type: 'button', className: 'iwb-btn tiny',
                   disabled: !!assistBusy || shotBusy,
                   onClick: function () { aiRewriteShot(shot, '根据当前分镜标签、角色与项目风格补全画面描述', { fresh: true }) },
-                }, assistBusy === 'ai:' + shot.id ? '生成中…' : 'AI 帮写'),
+                }, assistBusy === 'ai:' + shot.id ? '生成中…' : 'AI 起草镜头描述'),
               ]),
-              h('div', { key: 'text', className: 'iwb-shot-assist-preview-text' }, previewText || '（暂无描述，选择标签或点 AI 帮写）'),
+              h('div', { key: 'text', className: 'iwb-shot-assist-preview-text' }, previewText || '（暂无描述，选择标签或点 AI 起草镜头描述）'),
               h('div', { key: 'meta', className: 'iwb-shot-assist-preview-meta' }, [
                 castNames.length ? '角色：' + castNames.join(' / ') : '',
                 styleSummary ? '风格：' + styleSummary : '',
@@ -2263,7 +2285,7 @@ function ProjectWorkspace(props) {
                 h('input', {
                   type: 'text', className: 'iwb-input small',
                   value: shotAiFeedbackText,
-                  placeholder: shotAiDraft[shot.id] ? '哪里不满意？告诉 AI 怎么改…' : '先点 AI 帮写，再在这里继续调整',
+                  placeholder: shotAiDraft[shot.id] ? '哪里不满意？告诉 AI 怎么改…' : '先点 AI 起草镜头描述，再在这里继续调整',
                   disabled: !!assistBusy || shotBusy,
                   'aria-label': '告诉 AI 怎么调整分镜描述',
                   onChange: function (e) {

@@ -89,7 +89,7 @@ function ReferenceAnalyzeModal(props) {
                   }, saving ? '保存中…' : '保存为' + (CAT_LABELS[analysis.saveAs.category] || '素材')) : null,
                   props.onUpdateEntry ? h('button', {
                     key: 'update-entry', type: 'button', className: 'iwb-btn', disabled: saving,
-                    title: '把重新提取的名称、分类、标签与描述写回当前素材',
+                    title: '把 AI 重新识别信息的名称、分类、标签与描述写回当前素材',
                     onClick: function () { props.onUpdateEntry(analysis) },
                   }, saving ? '更新中…' : (props.entryActionLabel || '更新素材信息')) : null,
                   h('button', { key: 'again', type: 'button', className: 'iwb-btn', disabled: busy || saving, onClick: function () { if (props.onRetry) props.onRetry() } }, '重新分析'),

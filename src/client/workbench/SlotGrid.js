@@ -215,20 +215,11 @@ function SlotGrid(props) {
     })
     return h('div', {
       key: slot,
-      role: 'button',
-      tabIndex: 0,
-      'aria-pressed': targetSlot === slot,
+      role: 'group',
       'aria-label': def.label + '参考槽位' + (required.indexOf(slot) >= 0 ? '（必填）' : (requiredAny.indexOf(slot) >= 0 ? '（任选）' : '')) + (list.length ? '，已放 ' + list.length + ' 张' : ''),
       className: cx('iwb-slot', targetSlot === slot && 'active', simple && isReq && 'required', compactEmpty && 'compact', dragSlot === slot && 'drop-target'),
       title: compactEmpty ? '点击选中槽位，再从左侧添加素材，或直接拖入图片' : '可点击选中，也可直接拖入图片',
       onClick: function () { setTargetSlot(slot) },
-      onKeyDown: function (ev) {
-        if (ev.target !== ev.currentTarget) return
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault()
-          setTargetSlot(slot)
-        }
-      },
       onDragEnter: function (ev) {
         if (!hasFileDrop(ev.dataTransfer)) return
         ev.preventDefault()
@@ -260,7 +251,13 @@ function SlotGrid(props) {
         h('span', { key: 't' }, '松开导入到此槽位'),
       ]) : null,
       h('div', { key: 'hd', className: 'iwb-slot-head' }, [
-        h('span', { key: 'l', className: 'iwb-slot-label' }, def.label),
+        h('button', {
+          key: 'select', type: 'button', className: 'iwb-slot-select',
+          'aria-pressed': targetSlot === slot,
+          'aria-label': '选中「' + def.label + '」参考槽位' + (list.length ? '，已放 ' + list.length + ' 张' : ''),
+          title: '选中这个槽位，再从左侧素材添加或直接拖入图片',
+          onClick: function (ev) { ev.stopPropagation(); setTargetSlot(slot) },
+        }, h('span', { key: 'l', className: 'iwb-slot-label' }, def.label)),
         h('span', { key: 'r', className: cx('iwb-slot-badge', isReq ? 'req' : '') }, isReq ? (requiredAny.indexOf(slot) >= 0 && requiredAny.length > 1 ? '任选' : '必填') : '可选'),
         h('span', { key: 'c', className: 'iwb-slot-count' }, String(list.length)),
       ]),

@@ -229,6 +229,77 @@ function defaultsPatch(d) {
   }
 }
 
+const AUTOMATION_DEFAULT_KEYS = [
+  'autoOrganizeAfterGenerate', 'autoOrganizeTag', 'autoOrganizeDuplicate', 'autoOrganizeThumbnail',
+  'autoOrganizeFavorite', 'autoOrganizeFavoriteScore', 'autoOrganizeProject', 'autoOrganizeFinal',
+  'autoOrganizeLibrary', 'autoOrganizeLibraryCategory',
+]
+
+function automationPatch(d) {
+  const defaults = defaultsPatch(d)
+  const out = {}
+  AUTOMATION_DEFAULT_KEYS.forEach(function (key) { out[key] = defaults[key] })
+  return out
+}
+
+/** 模型 / 默认生成参数作用域：只含生成相关默认值，不含自动整理字段（避免两处保存互相覆盖）。 */
+function generationDefaultsPatch(d) {
+  const defaults = defaultsPatch(d || {})
+  const out = {}
+  Object.keys(defaults).forEach(function (key) {
+    if (AUTOMATION_DEFAULT_KEYS.indexOf(key) < 0) out[key] = defaults[key]
+  })
+  return out
+}
+
+function stableStringify(value) {
+  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']'
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(function (key) {
+      return JSON.stringify(key) + ':' + stableStringify(value[key])
+    }).join(',') + '}'
+  }
+  return JSON.stringify(value === undefined ? null : value)
+}
+
+function presetDraftSnapshot(list) {
+  return (Array.isArray(list) ? list : []).map(function (d) {
+    return {
+      id: d && d.id ? d.id : '',
+      name: d && typeof d.name === 'string' ? d.name : '',
+      providerId: d && d.providerId ? d.providerId : '',
+      apiKey: d && d.apiKey ? d.apiKey : '',
+      clearKey: !!(d && d.clearKey),
+      configValues: (d && d.configValues) || {},
+      capabilityOverrides: (d && d.capabilityOverrides) || {},
+    }
+  })
+}
+
+/** 模型作用域快照：预设列表 + 默认预设 + 默认生成参数；用于判断是否有未保存修改。 */
+function modelSettingsSnapshot(list, activePresetId, draft) {
+  return stableStringify({
+    activePresetId: activePresetId || '',
+    presets: presetDraftSnapshot(list),
+    defaults: generationDefaultsPatch(draft || {}),
+  })
+}
+
+/** 自动整理作用域快照：仅自动整理字段。 */
+function automationSettingsSnapshot(draft) {
+  return stableStringify(automationPatch(draft || {}))
+}
+
+/** 存储作用域快照：仅位置字段；migrate / 清理天数属于一次性操作参数，不计入未保存修改。 */
+function storageSettingsSnapshot(storage) {
+  const s = storage || {}
+  return stableStringify({
+    root: s.root || '',
+    libraryDir: s.libraryDir || '',
+    outputsDir: s.outputsDir || '',
+  })
+}
+
 function presetTestPayload(d, desc) {
   return {
     preset: presetConfigPatch(d, desc),
@@ -269,6 +340,7 @@ function storageSourceLabel(info) {
 
 export {
   PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, presetDraftConfig, newPresetDraft, providerConfigPatch,
-  presetConfigPatch, defaultsPatch, presetTestPayload, presetEnvName, effectiveCapabilities, capabilityOverridesOf,
-  capabilityPatchOfDraft, storageToDraft, formatBytes, storageSourceLabel,
+  presetConfigPatch, defaultsPatch, generationDefaultsPatch, automationPatch, presetTestPayload, presetEnvName,
+  effectiveCapabilities, capabilityOverridesOf, capabilityPatchOfDraft, storageToDraft, formatBytes, storageSourceLabel,
+  modelSettingsSnapshot, automationSettingsSnapshot, storageSettingsSnapshot, stableStringify,
 }

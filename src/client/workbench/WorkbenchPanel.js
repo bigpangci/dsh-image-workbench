@@ -6,13 +6,12 @@ import { DraftDiffModal } from '../modals/DraftDiffModal.js'
 import { GlobalSearchModal } from '../modals/GlobalSearchModal.js'
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { ImageReviewModal } from '../modals/ImageReviewModal.js'
-import { ProjectManagerModal } from '../modals/ProjectManagerModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
 import { RetryPresetModal } from '../modals/RetryPresetModal.js'
 import { PromptDetailModal } from '../modals/PromptDetailModal.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { SpecialRefConfirmModal } from '../modals/SpecialRefConfirmModal.js'
-import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, readStoredRolePlans, removeRoleItemsFromSlots, roleRefToSlotItem, roleSummaryOf, slotsHaveRoleRefs, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
+import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, readStoredRolePlans, removeRoleItemsFromSlots, roleRefToSlotItem, roleSummaryOf, shouldConfirmRoleLeave, slotsHaveRoleRefs, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
 import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, requestFillChat, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, appBlobCache, cx, galleryBlobCache, isAbortError, prepareReferenceDataUrl, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
 import { readCompareContext, readRefAnalysisCache, refAnalysisContextText, reviewContextText } from '../shared/ai-assist.js'
@@ -107,7 +106,16 @@ function WorkbenchPanel(props) {
 
   const [uploading, setUploading] = useState(false)
   const [showConfig, setShowConfig] = useState(false)
-  const [workspace, setWorkspace] = useState('create')
+  const [workspace, setWorkspaceState] = useState('create')
+  const roleDirtyRef = useRef(false)
+  const setWorkspace = useStableCallback(function (next) {
+    if (shouldConfirmRoleLeave(workspace, next, roleDirtyRef.current)) {
+      const message = '角色设定有未保存修改，切换工作区将丢失这些修改。确定继续吗？'
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(message)) return
+      roleDirtyRef.current = false
+    }
+    setWorkspaceState(next)
+  })
   const [toast, setToast] = useState(null)
   const [lightbox, setLightbox] = useState(null)
   const [composition, setComposition] = useState(null)
@@ -118,7 +126,6 @@ function WorkbenchPanel(props) {
   const [templateDraft, setTemplateDraft] = useState(null)
   const [projects, setProjects] = useState([])
   const [projectId, setProjectId] = useState('')
-  const [showProjectModal, setShowProjectModal] = useState(false)
   const [activeShotId, setActiveShotId] = useState('')
   const [reviewState, setReviewState] = useState(null)
   const [reviewBatchState, setReviewBatchState] = useState(null)
@@ -917,9 +924,9 @@ function WorkbenchPanel(props) {
     return function () { alive = false; clearTimeout(timer) }
   }, [job && job.id, job && job.status, refreshHistory, refreshRecentHistory, showToast, activeSessionId, activeShotId, projectId])
 
-  const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset: setRetryPresetRequest, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setStyleDrafts: updateStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts })
+  const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset: setRetryPresetRequest, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setActiveShotId, setSlots, setStyle, setStyleDrafts: updateStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts })
   const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord } = historyActions
-  const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
+  const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setActiveShotId, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
 
   const projectActions = createWorkbenchProjects({ activeShotId, applySelectedRoleIds, applyShotRefs, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode })
@@ -1094,7 +1101,12 @@ function WorkbenchPanel(props) {
     selectProject(project.id)
     setWorkspace('project')
   })
-  const stableOpenProjectModal = useStableCallback(function () { setShowProjectModal(true) })
+  // 创作台「项目 / Style Bible」按钮：直接进入项目工作区并选中当前项目。
+  // 完整流程（Style Bible / 分镜 / AI 助手 / 体检 / Director）只在项目工作区提供。
+  const stableOpenProjectModal = useStableCallback(function () {
+    if (projectId) selectProject(projectId)
+    setWorkspace('project')
+  })
   const stableApplyProjectShot = useStableCallback(function (project, shot) { applyProjectShot(project, shot) })
   const stableAssistPrompt = useStableCallback(function (iteration, goal, messages, signal) {
     const body = {
@@ -1159,26 +1171,26 @@ function WorkbenchPanel(props) {
   })
 
   // 右侧栏点击“继续修改 / 复用参数 / 打开完整工作台”时，复用主工作台已有逻辑。
+  const applyMainWorkbenchIntent = useStableCallback(function () {
+    const intent = mainWorkbenchIntent.take()
+    if (!intent) return
+    if (intent.action === 'modify') reuseRecord(intent.record)
+    else if (intent.action === 'reuse') reuseParams(intent.record)
+    else if (intent.action === 'create') setWorkspace('create')
+  })
   useEffect(function () {
     if (!state) return undefined
-    function applyIntent() {
-      const intent = mainWorkbenchIntent.take()
-      if (!intent) return
-      if (intent.action === 'modify') reuseRecord(intent.record)
-      else if (intent.action === 'reuse') reuseParams(intent.record)
-      else if (intent.action === 'create') setWorkspace('create')
-    }
-    mainWorkbenchIntent.listeners.add(applyIntent)
-    applyIntent()
-    return function () { mainWorkbenchIntent.listeners.delete(applyIntent) }
-  }, [state])
+    mainWorkbenchIntent.listeners.add(applyMainWorkbenchIntent)
+    applyMainWorkbenchIntent()
+    return function () { mainWorkbenchIntent.listeners.delete(applyMainWorkbenchIntent) }
+  }, [state, applyMainWorkbenchIntent])
 
   const busy = !!(job && (job.status === 'running' || job.status === 'submitting'))
   const runningJobCount = taskJobs.filter(function (j) { return j && j.status === 'running' }).length
   const visibleCreateTask = activeTasks.create && (!activeSessionId || !activeTasks.create.sessionId || activeTasks.create.sessionId === activeSessionId) ? activeTasks.create : null
   const modeLabel = modeDef.label || '图片创作'
   const simpleMode = mode !== 'free'
-  const shelfVisible = !simpleMode || (modeDef.slots || []).some(function (s) { return s !== 'base' && s !== 'extra' && s !== 'character' })
+  const shelfVisible = true
   const historyPanelProps = {
     history: historyView,
     job: job,
@@ -1217,7 +1229,7 @@ function WorkbenchPanel(props) {
 
   return h('div', { className: 'iwb-root iwb-main-root' }, [
     h('div', { key: 'shell', className: 'iwb-root-shell' }, [
-    renderWorkbenchTopbar({ activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget: stableOpenBudget, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
+    renderWorkbenchTopbar({ activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget: stableOpenBudget, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
     dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     draftChange ? h('div', { key: 'agent-draft-banner', className: 'iwb-agent-draft-banner' }, [
       h(Icon, { key: 'i', name: 'sparkles', size: 14 }),
@@ -1294,13 +1306,14 @@ function WorkbenchPanel(props) {
         rolePrompts: options.rolePrompts || null,
         roleAssist: options.roleAssist || null,
         onUseRole: useRoleInCreate,
+        onDirtyChange: function (dirty) { roleDirtyRef.current = dirty === true },
         onOpenImage: function (path, caption) { setLightbox({ path: path, caption: caption }) },
         onAnalyzeReference: stableAnalyzeReference,
         toast: showToast,
       }),
     ]),
     ]),
-    ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit: stableApplyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist: options.promptAssist || null, promptViewRecord, refAnalyzeState, refBatchState, setRefBatchState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, sessionId: activeSessionId, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowProjectModal, setShowTasks, setTemplateDraft, showConfig, showProjectModal, showTasks, showToast, stableAnalyzeReference, stableAnalyzeRefs, stableRetrySuggestion, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast }),
+    ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit: stableApplyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist: options.promptAssist || null, promptViewRecord, refAnalyzeState, refBatchState, setRefBatchState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, sessionId: activeSessionId, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableAnalyzeReference, stableAnalyzeRefs, stableRetrySuggestion, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast }),
     draftDiffOpen && draftChange ? h(DraftDiffModal, {
       key: 'draft-diff',
       change: draftChange,
@@ -1323,6 +1336,7 @@ function WorkbenchPanel(props) {
       presetId: effectivePresetId,
       toast: showToast,
       onSaved: refreshBudget,
+      onOpenUsage: function () { setShowBudget(false); stableOpenUsage() },
       onClose: function () { setShowBudget(false); refreshBudget() },
     }) : null,
     showUsage ? h(UsageModal, {

@@ -53,6 +53,27 @@ function resultUsageText(record) {
   return parts.join(' · ')
 }
 
+function moneySymbol(currency) {
+  const cur = String(currency || '').trim().toUpperCase()
+  if (!cur || cur === 'CNY' || cur === 'RMB') return '¥'
+  if (cur === 'USD') return '$'
+  return cur + ' '
+}
+
+/** 单张费用：优先用记录里的单价，其次用总费用按图片张数折算；未知时返回空串。 */
+function recordUnitCostText(record) {
+  if (!record) return ''
+  const symbol = moneySymbol(record.costCurrency || record.currency)
+  const unit = Number(record.unitPrice)
+  if (Number.isFinite(unit) && unit > 0) return symbol + unit.toFixed(2) + '/张'
+  const total = Number(record.cost)
+  const files = Array.isArray(record.files) ? record.files.filter(Boolean).length : 0
+  if (record.costKnown !== false && Number.isFinite(total) && total > 0 && files > 0) {
+    return symbol + (total / files).toFixed(2) + '/张'
+  }
+  return ''
+}
+
 function roleUsageOfRecord(record) {
   const refs = Array.isArray(record && record.refs) ? record.refs : []
   const groups = []
@@ -181,4 +202,4 @@ function friendlyTaskError(raw) {
   return { summary, detail, requestId }
 }
 
-export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf, friendlyTaskError, resultChatIntent }
+export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, recordUnitCostText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf, friendlyTaskError, resultChatIntent }

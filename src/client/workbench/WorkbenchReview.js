@@ -5,7 +5,7 @@ import { SLOT_ORDER, isSelectableMode } from '../shared/constants.js'
 import { roleUsageOfRecord } from '../shared/format.js'
 
 export function createWorkbenchReview(ctx) {
-  const { effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setStyle, setTargetSlot, setWorkspace, showToast, switchMode } = ctx
+  const { effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setActiveShotId, setStyle, setTargetSlot, setWorkspace, showToast, switchMode } = ctx
   function patchHistoryRecord(id, patch) {
     setHistoryView(function (prev) { return prev.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x }) })
     setHistory(function (prev) { return prev.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x }) })
@@ -92,6 +92,7 @@ export function createWorkbenchReview(ctx) {
     if (!next) return
     setPrompt(next)
     setReviewState(null)
+    if (typeof setActiveShotId === 'function') setActiveShotId('')
     setWorkspace('create')
     showToast('已把 AI 建议提示词填入工作台，可继续编辑后生成', 'success')
   }
@@ -109,7 +110,7 @@ export function createWorkbenchReview(ctx) {
   async function runReferenceAnalyze(ref, force) {
     if (!ref) return
     const source = sourceOfRef(ref)
-    if (!source) { showToast('这个参考图来源暂不支持 AI 理解', 'error'); return }
+    if (!source) { showToast('这个参考图来源暂不支持 AI 理解参考图', 'error'); return }
     setRefAnalyzeState(function (prev) {
       const keep = prev && prev.ref === ref
       return { ref: ref, busy: true, result: keep ? prev.result : null, error: '', saving: false }

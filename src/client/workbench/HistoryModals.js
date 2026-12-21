@@ -189,7 +189,7 @@ function CompareModal(props) {
         h('button', {
           key: 'ai', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图',
           onClick: function () { onAnalyzeReference({ type: 'history', historyId: record.id, index: 0, name: record.prompt || record.id, path: path }) },
-        }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), 'AI 理解']),
+        }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), 'AI 理解参考图']),
       ]) : null,
     ])
   }

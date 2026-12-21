@@ -10,6 +10,19 @@ const ASSIST_SHOT_COUNTS = [4, 6, 8]
 const STYLE_AI_MEDIA = ['真实照片', '电影剧照', '动漫插画', '3D 手办', '水彩手绘', '不限']
 const STYLE_AI_PURPOSES = ['故事分镜', '角色展示', '海报 / 封面', '商品图', '其他']
 const STYLE_AI_MOODS = ['温暖治愈', '冷峻悬疑', '复古怀旧', '热血未来', '清新日常']
+// 应用建议时会写入项目的字段；用于在应用前展示「将修改哪些字段」。
+const ASSIST_PROJECT_FIELDS = [
+  ['name', '项目名称'],
+  ['brief', '项目目标 / 简介'],
+  ['styleKeywords', '风格关键词'],
+  ['palette', '配色'],
+  ['lighting', '光线'],
+  ['camera', '镜头'],
+  ['composition', '构图'],
+  ['avoid', '避免项'],
+  ['outfit', '统一服装'],
+  ['notes', '备注 / 验收偏好'],
+]
 
 function ProjectAssistModal(props) {
   const open = !!props.open
@@ -37,6 +50,10 @@ function ProjectAssistModal(props) {
   const [auditBusy, setAuditBusy] = useState(false)
   const [auditApplying, setAuditApplying] = useState(false)
   const [auditError, setAuditError] = useState('')
+  // 逐条改写建议的勾选状态：未显式取消的条目默认选中。
+  const [auditSelection, setAuditSelection] = useState({})
+  const [auditApplySummary, setAuditApplySummary] = useState(null)
+  const [applyConfirm, setApplyConfirm] = useState(null)
   const hydratedRef = useRef(false)
   const skipSaveRef = useRef(false)
   const storageKey = aiThreadStorageKey('project-assist', props.projectId || 'draft')
@@ -77,9 +94,12 @@ function ProjectAssistModal(props) {
     setAuditMessages(validSaved && Array.isArray(validSaved.auditMessages) ? validSaved.auditMessages : [])
     setAuditInstruction(validSaved && typeof validSaved.auditInstruction === 'string' ? validSaved.auditInstruction : '')
     setAuditFeedback(validSaved && typeof validSaved.auditFeedback === 'string' ? validSaved.auditFeedback : '')
+    setAuditSelection({})
+    setAuditApplySummary(null)
+    setApplyConfirm(null)
     hydratedRef.current = true
     skipSaveRef.current = true
-  }, [open, existingShots.length, storageKey])
+  }, [open, storageKey])
 
   useEffect(function () {
     if (!open || !hydratedRef.current) return
@@ -119,11 +139,15 @@ function ProjectAssistModal(props) {
   }
   function changeAssistMode(nextMode) {
     if (busy || styleBusy || auditBusy || auditApplying || nextMode === assistMode) return
+    if ((result || messages.length) && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('切换分镜策划方式会清空当前建议与对话记录，是否继续？')) return
+    }
     setAssistMode(nextMode)
     setResult(null)
     setMessages([])
     setFeedback('')
     setError('')
+    setApplyConfirm(null)
   }
   function compactExistingShots() {
     return existingShots.map(function (shot) {
@@ -183,6 +207,7 @@ function ProjectAssistModal(props) {
       const r = await apiPost('/projects/assist', body)
       if (!r || !r.suggestion) throw new Error('接口没有返回项目建议')
       setResult(r.suggestion)
+      setApplyConfirm(null)
       setMessages(followUp
         ? baseMessages.concat([{ role: 'user', content: extraText }, { role: 'assistant', content: JSON.stringify(r.suggestion) }])
         : [{ role: 'assistant', content: JSON.stringify(r.suggestion) }])
@@ -205,6 +230,7 @@ function ProjectAssistModal(props) {
   }
   async function applySuggestion() {
     if (!result || busy || styleBusy || auditBusy || auditApplying) return
+    setApplyConfirm(null)
     setBusy('apply')
     setError('')
     try {
@@ -220,6 +246,38 @@ function ProjectAssistModal(props) {
     } finally {
       setBusy('')
     }
+  }
+  // 应用建议前的写入预览：列出将被修改的项目字段与将追加的镜头数量。
+  function currentProjectValue(key) {
+    if (key === 'name' || key === 'brief' || key === 'styleKeywords') return String(form[key] || '').trim()
+    return String((context && context[key]) || '').trim()
+  }
+  function buildApplyPlan() {
+    const proj = result && result.project && typeof result.project === 'object' ? result.project : {}
+    const append = !!(assistMode === 'append' && hasExisting)
+    const fields = []
+    if (!append) {
+      ASSIST_PROJECT_FIELDS.forEach(function (row) {
+        const next = String(proj[row[0]] || '').trim()
+        if (!next) return
+        const prev = currentProjectValue(row[0])
+        if (prev === next) return
+        fields.push({ key: row[0], label: row[1], from: prev, to: next, overwrite: !!prev })
+      })
+    }
+    const shotCount = result && Array.isArray(result.shots) ? result.shots.length : 0
+    return {
+      appendOnly: append,
+      fields: fields,
+      shotCount: shotCount,
+      dangerous: fields.some(function (f) { return f.overwrite }),
+    }
+  }
+  function requestApply() {
+    if (!result || busy || styleBusy || auditBusy || auditApplying) return
+    const plan = buildApplyPlan()
+    if (plan.dangerous) { setApplyConfirm(plan); return }
+    applySuggestion()
   }
   async function runStyleSuggest() {
     if (styleBusy || busy || auditBusy || auditApplying) return
@@ -281,6 +339,8 @@ function ProjectAssistModal(props) {
       const r = await apiPost('/projects/audit', base)
       if (!r || !r.audit) throw new Error('接口没有返回分镜体检结果')
       setAuditResult(r.audit)
+      setAuditSelection({})
+      setAuditApplySummary(null)
       setAuditMessages(followUp
         ? baseMessages.concat([{ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify(r.audit) }])
         : [{ role: 'assistant', content: JSON.stringify(r.audit) }])
@@ -291,15 +351,38 @@ function ProjectAssistModal(props) {
       setAuditBusy(false)
     }
   }
+  function auditItemSelected(item) {
+    return !!item && auditSelection[item.shotId] !== false
+  }
+  function toggleAuditItem(item, checked) {
+    if (!item || !item.shotId) return
+    setAuditSelection(function (prev) { return Object.assign({}, prev, { [item.shotId]: !!checked }) })
+  }
+  function setAllAuditSelected(checked) {
+    const next = {}
+    auditRewrites.forEach(function (item) { next[item.shotId] = !!checked })
+    setAuditSelection(next)
+  }
   async function applyAuditResult() {
     if (!auditResult || auditApplying || auditBusy || busy || styleBusy) return
-    const suggestions = (Array.isArray(auditResult.shotSuggestions) ? auditResult.shotSuggestions : [])
-      .filter(function (s) { return s && s.action === 'rewrite' && s.shotId && s.prompt })
-    if (!suggestions.length || typeof props.onApplyAudit !== 'function') return
+    const selected = auditRewrites.filter(auditItemSelected)
+    if (!selected.length || typeof props.onApplyAudit !== 'function') return
     setAuditApplying(true)
     setAuditError('')
+    setAuditApplySummary(null)
     try {
-      await props.onApplyAudit(auditResult)
+      const ids = selected.map(function (s) { return s.shotId })
+      const outcome = await props.onApplyAudit(auditResult, ids)
+      const failed = outcome && Array.isArray(outcome.failed) ? outcome.failed : []
+      const applied = outcome && Array.isArray(outcome.applied) ? outcome.applied : ids
+      const nextSelection = {}
+      applied.forEach(function (id) { nextSelection[id] = false })
+      setAuditSelection(nextSelection)
+      if (failed.length) {
+        // 部分失败时保持弹窗打开，列出成功 / 失败数量与失败原因，方便只重试失败项。
+        setAuditApplySummary({ applied: applied.length, failed: failed })
+        return
+      }
       if (props.onClose) props.onClose()
     } catch (e) {
       setAuditError(String((e && e.message) || e))
@@ -309,6 +392,14 @@ function ProjectAssistModal(props) {
   }
   async function sendToDirector() {
     if (typeof props.onSendDirector !== 'function' || busy || styleBusy || auditBusy || auditApplying) return
+    if (tab === 'shots' && result && Array.isArray(result.shots) && result.shots.length) {
+      const plan = buildApplyPlan()
+      const parts = []
+      if (plan.fields.length) parts.push('修改 ' + plan.fields.length + ' 个项目字段（' + plan.fields.map(function (f) { return f.label }).join('、') + '）')
+      parts.push('追加 ' + result.shots.length + ' 个镜头')
+      const message = '将先应用当前 AI 建议：' + parts.join('，') + '，然后创建导演计划。是否继续？'
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(message)) return
+    }
     setBusy('director')
     setError('')
     setAuditError('')
@@ -349,6 +440,23 @@ function ProjectAssistModal(props) {
   const auditIssues = auditResult && Array.isArray(auditResult.issues) ? auditResult.issues : []
   const auditSuggestions = auditResult && Array.isArray(auditResult.shotSuggestions) ? auditResult.shotSuggestions : []
   const auditRewrites = auditSuggestions.filter(function (s) { return s && s.action === 'rewrite' && s.shotId && s.prompt })
+  const auditSelected = auditRewrites.filter(auditItemSelected)
+  const applyPlan = result ? buildApplyPlan() : null
+  const existingShotOf = function (shotId) {
+    if (!shotId) return null
+    for (let i = 0; i < existingShots.length; i++) {
+      if (existingShots[i] && existingShots[i].id === shotId) return existingShots[i]
+    }
+    return null
+  }
+  const oldPromptOf = function (item) {
+    const shot = existingShotOf(item && item.shotId)
+    return shot ? String(shot.prompt || shot.description || '') : ''
+  }
+  const oldOutfitOf = function (item) {
+    const shot = existingShotOf(item && item.shotId)
+    return shot ? String(shot.outfit || '') : ''
+  }
   const auditUserLog = auditMessages.filter(function (m) { return m && m.role === 'user' && m.content }).slice(-3)
   const headerSub = tab === 'audit'
     ? '检查重复动作 / 场景 / 构图、角色连续性、节奏与风格冲突，并给出逐镜头改写建议'
@@ -445,6 +553,26 @@ function ProjectAssistModal(props) {
     ]),
     result ? h('div', { key: 'result', className: 'iwb-project-assist-result' }, [
       h('div', { key: 'rt', className: 'iwb-section-title' }, result.appendOnly ? ('续写镜头预览（' + shots.length + '）') : '建议预览'),
+      applyPlan ? h('div', { key: 'plan', className: 'iwb-assist-apply-plan' }, [
+        h('div', { key: 't', className: 'iwb-field-label' }, '应用后将写入'),
+        h('div', { key: 'd', className: 'iwb-foot-hint' }, applyPlan.appendOnly
+          ? ('只追加 ' + applyPlan.shotCount + ' 个镜头，不修改项目设定')
+          : ('修改 ' + applyPlan.fields.length + ' 个项目字段' + (applyPlan.fields.length ? '（' + applyPlan.fields.map(function (f) { return f.label }).join('、') + '）' : '') + '，并追加 ' + applyPlan.shotCount + ' 个镜头')),
+      ]) : null,
+      applyConfirm ? h('div', { key: 'confirm', className: 'iwb-validation' }, [
+        h('div', { key: 'ct', className: 'iwb-section-title' }, '确认覆盖已有项目设定'),
+        h('div', { key: 'cd', className: 'iwb-foot-hint' }, '以下字段已有内容，应用后会被 AI 建议覆盖；取消则保留现有设定。'),
+        h('div', { key: 'cl', className: 'iwb-assist-fields' }, applyConfirm.fields.filter(function (f) { return f.overwrite }).map(function (f) {
+          return h('div', { key: f.key, className: 'iwb-assist-field' }, [
+            h('span', { key: 'l', className: 'iwb-assist-field-label' }, f.label),
+            h('span', { key: 'v', className: 'iwb-assist-field-value' }, '原：' + f.from + ' → 新：' + f.to),
+          ])
+        })),
+        h('div', { key: 'cb', className: 'iwb-row' }, [
+          h('button', { key: 'cancel', type: 'button', className: 'iwb-btn small', disabled: !!busy, onClick: function () { setApplyConfirm(null) } }, '取消'),
+          h('button', { key: 'ok', type: 'button', className: 'iwb-btn small primary', disabled: !!busy, onClick: applySuggestion }, busy === 'apply' ? '应用中…' : '确认覆盖并应用'),
+        ]),
+      ]) : null,
       projectFields.length ? h('div', { key: 'fields', className: 'iwb-assist-fields' }, projectFields.map(function (row) {
         return h('div', { key: row[0], className: 'iwb-assist-field' }, [
           h('span', { key: 'l', className: 'iwb-assist-field-label' }, row[0]),
@@ -623,20 +751,61 @@ function ProjectAssistModal(props) {
       ]) : h('div', { key: 'no-issues', className: 'iwb-foot-hint' }, '未发现明显的一致性问题。'),
       auditSuggestions.length ? h('div', { key: 'suggestions', className: 'iwb-audit-suggestions' }, [
         h('div', { key: 't', className: 'iwb-audit-section-title' }, '逐镜头建议（' + auditSuggestions.length + '）'),
+        auditRewrites.length ? h('div', { key: 'bulk', className: 'iwb-row' }, [
+          h('span', { key: 'c', className: 'iwb-foot-hint' }, '已选 ' + auditSelected.length + ' / ' + auditRewrites.length + ' 条改写建议'),
+          h('button', { key: 'all', type: 'button', className: 'iwb-btn tiny', disabled: auditBusy || auditApplying || !!busy, onClick: function () { setAllAuditSelected(true) } }, '全选'),
+          h('button', { key: 'none', type: 'button', className: 'iwb-btn tiny', disabled: auditBusy || auditApplying || !!busy, onClick: function () { setAllAuditSelected(false) } }, '取消全选'),
+        ]) : null,
         auditSuggestions.map(function (item, index) {
-          return h('article', { key: item.shotId || index, className: 'iwb-audit-shot' }, [
+          const isRewrite = !!(item && item.action === 'rewrite' && item.shotId && item.prompt)
+          const oldPrompt = isRewrite ? oldPromptOf(item) : ''
+          const oldOutfit = isRewrite ? oldOutfitOf(item) : ''
+          const checked = isRewrite && auditItemSelected(item)
+          return h('article', {
+            key: item.shotId || index, className: 'iwb-audit-shot',
+            style: isRewrite && !checked ? { opacity: 0.6 } : null,
+          }, [
             h('div', { key: 'head', className: 'iwb-audit-shot-head' }, [
               h('span', { key: 'i', className: 'iwb-project-shot-index' }, String(item.index || index + 1).padStart(2, '0')),
               h('span', { key: 't', className: 'iwb-assist-shot-title' }, item.title || '未命名镜头'),
               h('span', { key: 'a', className: cx('iwb-pill', item.action === 'keep' ? 'ok' : 'warn') }, item.action === 'keep' ? '保持' : '建议改写'),
+              isRewrite ? h('label', { key: 'sel', className: 'iwb-audit-shot-select' }, [
+                h('input', {
+                  key: 'cb', type: 'checkbox', checked: checked, disabled: auditBusy || auditApplying || !!busy,
+                  onChange: function (e) { toggleAuditItem(item, e.target.checked) },
+                }),
+                '采用这条改写',
+              ]) : null,
             ]),
             item.reason ? h('div', { key: 'r', className: 'iwb-foot-hint' }, item.reason) : null,
-            item.action === 'rewrite' && item.prompt ? h('pre', { key: 'p', className: 'iwb-audit-shot-prompt' }, item.prompt) : null,
-            item.outfit ? h('div', { key: 'o', className: 'iwb-foot-hint' }, '服装建议：' + item.outfit) : null,
+            isRewrite ? h('div', { key: 'diff', className: 'iwb-audit-diff' }, [
+              h('div', { key: 'old', className: 'iwb-audit-diff-row' }, [
+                h('span', { key: 'l', className: 'iwb-field-label' }, '原提示词'),
+                h('pre', { key: 'p', className: 'iwb-audit-shot-prompt' }, oldPrompt || '（当前镜头没有提示词）'),
+              ]),
+              h('div', { key: 'new', className: 'iwb-audit-diff-row' }, [
+                h('span', { key: 'l', className: 'iwb-field-label' }, '改写后'),
+                h('pre', { key: 'p', className: 'iwb-audit-shot-prompt' }, item.prompt),
+              ]),
+              item.outfit ? h('div', { key: 'o', className: 'iwb-foot-hint' }, '服装：' + (oldOutfit ? '原「' + oldOutfit + '」→ ' : '') + '新「' + item.outfit + '」') : null,
+            ]) : null,
+            !isRewrite && item.outfit ? h('div', { key: 'o', className: 'iwb-foot-hint' }, '服装建议：' + item.outfit) : null,
           ])
         }),
       ]) : null,
       auditResult.notes ? h('div', { key: 'notes', className: 'iwb-foot-hint' }, 'AI 说明：' + auditResult.notes) : null,
+      auditApplySummary ? h('div', { key: 'apply-summary', className: 'iwb-validation' }, [
+        h('div', { key: 't', className: 'iwb-section-title' }, '应用结果：成功 ' + auditApplySummary.applied + ' 条，失败 ' + auditApplySummary.failed.length + ' 条'),
+        h('div', { key: 'd', className: 'iwb-foot-hint' }, '项目已刷新；失败的镜头保持勾选，可修正后只重试失败项。'),
+        h('div', { key: 'list', className: 'iwb-audit-issues' }, auditApplySummary.failed.map(function (f, i) {
+          return h('div', { key: f.shotId || i, className: 'iwb-audit-issue severity-high' }, [
+            h('div', { key: 'h', className: 'iwb-audit-issue-head' }, [
+              h('span', { key: 'b', className: 'iwb-pill' }, '失败'),
+              h('span', { key: 'm', className: 'iwb-audit-issue-msg' }, (f.title || f.shotId || '未命名镜头') + '：' + (f.message || '未知错误')),
+            ]),
+          ])
+        })),
+      ]) : null,
       auditUserLog.length ? h('div', { key: 'log', className: 'iwb-assist-feedback-log' }, auditUserLog.map(function (m, i) {
         return h('div', { key: i, className: 'iwb-assist-feedback-item' }, '你：' + m.content)
       })) : null,
@@ -687,7 +856,7 @@ function ProjectAssistModal(props) {
       h('span', { key: 'hint', className: 'iwb-foot-hint' }, props.assistModel ? '使用模型：' + props.assistModel : ''),
       h('button', { key: 'close', type: 'button', className: 'iwb-btn', disabled: styleBusy || auditBusy || auditApplying || !!busy, onClick: props.onClose }, '关闭'),
     ] : (tab === 'audit' ? [
-      h('span', { key: 'hint', className: cx('iwb-foot-hint', 'iwb-assist-foot-hint') }, (props.assistModel ? '使用模型：' + props.assistModel + ' · ' : '') + (auditRewrites.length ? ('将采用 ' + auditRewrites.length + ' 条改写建议') : '只读体检，不自动修改项目')),
+      h('span', { key: 'hint', className: cx('iwb-foot-hint', 'iwb-assist-foot-hint') }, (props.assistModel ? '使用模型：' + props.assistModel + ' · ' : '') + (auditRewrites.length ? ('已选 ' + auditSelected.length + ' / ' + auditRewrites.length + ' 条改写建议') : '只读体检，不自动修改项目')),
       h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: !!busy || styleBusy || auditApplying, onClick: props.onClose }, '关闭'),
       auditResult && props.onSendDirector ? h('button', {
         key: 'director', type: 'button', className: 'iwb-btn', disabled: auditBusy || auditApplying || !!busy || styleBusy,
@@ -695,9 +864,9 @@ function ProjectAssistModal(props) {
         onClick: sendToDirector,
       }, busy === 'director' ? '创建中…' : '交给 Director') : null,
       auditResult && auditRewrites.length && props.onApplyAudit ? h('button', {
-        key: 'apply-audit', type: 'button', className: 'iwb-btn primary', disabled: auditBusy || auditApplying || !!busy || styleBusy,
+        key: 'apply-audit', type: 'button', className: 'iwb-btn primary', disabled: auditBusy || auditApplying || !!busy || styleBusy || !auditSelected.length,
         onClick: applyAuditResult,
-      }, auditApplying ? '应用中…' : ('采用 ' + auditRewrites.length + ' 条建议')) : null,
+      }, auditApplying ? '应用中…' : ('仅采用选中 ' + auditSelected.length + ' 条')) : null,
     ] : [
       h('span', { key: 'hint', className: cx('iwb-foot-hint', 'iwb-assist-foot-hint') }, (props.assistModel ? '使用模型：' + props.assistModel + ' · ' : '') + '只生成文本建议，不调用生图模型计费'),
       h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: !!busy || auditBusy || auditApplying, onClick: props.onClose }, '取消'),
@@ -705,10 +874,10 @@ function ProjectAssistModal(props) {
         key: 'director', type: 'button', className: 'iwb-btn', disabled: !!busy || styleBusy || auditBusy || auditApplying,
         title: '应用当前建议后创建导演计划并打开导演模式',
         onClick: sendToDirector,
-      }, busy === 'director' ? '创建中…' : '交给 Director') : null,
+      }, busy === 'director' ? '创建中…' : '应用建议并交给 Director') : null,
       result ? h('button', {
         key: 'apply', type: 'button', className: 'iwb-btn primary', disabled: !!busy || styleBusy || auditBusy || auditApplying,
-        onClick: applySuggestion,
+        onClick: requestApply,
       }, busy === 'apply' ? '应用中…' : (result.appendOnly ? ('追加 ' + shots.length + ' 个镜头') : '应用到项目')) : null,
     ])),
   ]))

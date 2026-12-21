@@ -57,6 +57,7 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser/boot-smoke.mjs",
     "build:client": "node scripts/build-client.mjs",
     "check": "node --check lib/client.js && node scripts/build-client.mjs --check",
     "smoke": "node scripts/smoke-seedream.mjs"

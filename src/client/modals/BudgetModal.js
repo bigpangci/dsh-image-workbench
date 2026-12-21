@@ -43,6 +43,7 @@ function BudgetModal(props) {
   const [data, setData] = useState(null)
   const [form, setForm] = useState(formOf(null))
   const [loading, setLoading] = useState(false)
+  const [ready, setReady] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -58,11 +59,14 @@ function BudgetModal(props) {
 
   function load() {
     setLoading(true)
+    setReady(false)
     setError('')
     return apiGet('/budget' + query()).then(function (r) {
       setData(r)
       setForm(formOf(r && r.settings))
+      setReady(true)
     }).catch(function (e) {
+      setReady(false)
       setError(String((e && e.message) || e))
     }).finally(function () { setLoading(false) })
   }
@@ -86,7 +90,7 @@ function BudgetModal(props) {
   }
 
   async function save() {
-    if (saving) return
+    if (saving || !ready) return
     setSaving(true)
     setError('')
     setMessage('')
@@ -127,7 +131,7 @@ function BudgetModal(props) {
         h(Icon, { key: 'i', name: 'gear', size: 14 }),
         h('div', { key: 'tx' }, [
           h('div', { key: 't', className: 'iwb-budget-warning-t' }, '未启用费用保护：当前模型未配置单张价格'),
-          h('div', { key: 's', className: 'iwb-budget-warning-s' }, '费用估算与预算拦截不会生效。请到「模型设置 → 高级连接设置」填写单张价格' + (pricing.presetName ? '（' + pricing.presetName + '）' : '') + '，并设置至少一个预算上限。'),
+          h('div', { key: 's', className: 'iwb-budget-warning-s' }, '费用估算与预算拦截不会生效。请到「设置 → 生成与模型 → 编辑预设」填写「单张价格（用于预算估算）」与「价格币种」' + (pricing.presetName ? '（预设：' + pricing.presetName + '）' : '') + '，保存模型配置后再设置至少一个预算上限。'),
         ]),
       ]) : null,
       data && !pricingOff && limitsOff ? h('div', { key: 'limit-warn', className: 'iwb-budget-warning soft' }, [
@@ -169,7 +173,7 @@ function BudgetModal(props) {
           h(Field, { key: 'proj', label: '项目预算上限', hint: '0 = 不限制；按项目累计成功生成的估算费用' },
             h('input', { type: 'number', min: 0, step: '0.01', className: 'iwb-input', value: form.projectLimit, onChange: function (e) { update('projectLimit', Number(e.target.value)) } })),
         ]),
-        h('div', { key: 'hint', className: 'iwb-budget-hint' }, '模型单张价格在「模型设置 → 高级连接设置」中填写（pricePerImage / priceCurrency）。未填写时只提示张数与提示词，无法按金额拦截。'),
+        h('div', { key: 'hint', className: 'iwb-budget-hint' }, '模型单张价格在「设置 → 生成与模型 → 编辑预设」的基本配置里填写（「单张价格（用于预算估算）」与「价格币种」），保存模型配置后生效。未填写时只提示张数与提示词，无法按金额拦截。'),
       ]),
       recent.length ? h('div', { key: 'recent', className: 'iwb-budget-recent' }, [
         h('div', { key: 't', className: 'iwb-budget-recent-title' }, '最近消费记录'),
@@ -180,20 +184,25 @@ function BudgetModal(props) {
           ])
         })),
       ]) : null,
-      error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
+      error ? h('div', { key: 'err', className: 'iwb-validation' }, [
+        h('span', { key: 'message' }, error),
+        !ready ? h('button', { key: 'retry', type: 'button', className: 'iwb-btn small', disabled: loading, onClick: load }, '重新读取') : null,
+      ]) : null,
       message ? h('div', { key: 'msg', className: 'iwb-result-banner ok' }, message) : null,
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('div', { key: 'hint', className: 'iwb-foot-note' }, limitSummary(form, pricing)),
       h('div', { key: 'actions', className: 'iwb-row' }, [
+        props.onOpenUsage ? h('button', { key: 'usage', type: 'button', className: 'iwb-btn', disabled: saving, onClick: props.onOpenUsage }, '查看用量') : null,
         h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: saving, onClick: onClose }, '关闭'),
-        h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: saving || loading, onClick: save }, saving ? '保存中…' : '保存预算设置'),
+        h('button', { key: 'save', type: 'button', className: 'iwb-btn primary', disabled: saving || loading || !ready, onClick: save }, saving ? '保存中…' : '保存预算设置'),
       ]),
     ]),
   ]))
 }
 
-function BudgetSettingsCard() {
+function BudgetSettingsCard(props) {
+  const options = props || {}
   const [data, setData] = useState(null)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
@@ -224,6 +233,8 @@ function BudgetSettingsCard() {
     ]),
     open ? h(BudgetModal, {
       key: 'budget-modal', open: true,
+      sessionId: options.sessionId || '',
+      projectId: options.projectId || '',
       onClose: function () { setOpen(false); load() },
       onSaved: function () { load() },
     }) : null,

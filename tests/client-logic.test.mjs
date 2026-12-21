@@ -8,10 +8,13 @@ import {
 } from '../src/client/shared/ai-assist.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
-import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
+import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, recordUnitCostText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey } from '../src/client/shared/style-drafts.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
-import { effectiveCapabilities, formatBytes, presetConfigPatch, presetDraftConfig } from '../src/client/shared/config-model.js'
+import {
+  automationPatch, automationSettingsSnapshot, effectiveCapabilities, formatBytes, generationDefaultsPatch,
+  modelSettingsSnapshot, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
+} from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
 import {
   ROLE_ELEMENT_FIELDS,
@@ -32,6 +35,7 @@ import {
   roleToDraft,
   roleVersionDiffRows,
   sanitizeRolePlans,
+  shouldConfirmRoleLeave,
   smartRoleRefsClient,
   sortedRoleRefsClient,
 } from '../src/client/roles/role-model.js'
@@ -240,6 +244,14 @@ test('role draft dirty detection covers fields, locks and version note', () => {
   assert.equal(roleDraftIsDirty(draft, null, '补充说明'), false)
 })
 
+test('role workspace navigation guard only blocks leaving a dirty role workspace', () => {
+  assert.equal(shouldConfirmRoleLeave('role', 'create', true), true)
+  assert.equal(shouldConfirmRoleLeave('role', 'assets', true), true)
+  assert.equal(shouldConfirmRoleLeave('role', 'role', true), false)
+  assert.equal(shouldConfirmRoleLeave('role', 'create', false), false)
+  assert.equal(shouldConfirmRoleLeave('create', 'role', true), false)
+})
+
 test('role element helpers collect only enabled non-empty one-off changes', () => {
   assert.deepEqual(ROLE_ELEMENT_FIELDS.map((f) => f.key), ['face', 'hair', 'eyes', 'body', 'signature', 'defaultOutfit'])
   assert.ok(ROLE_GUIDE_STEPS.length >= 4)
@@ -361,6 +373,13 @@ test('format helpers group library items, compute aspect shape and describe role
   assert.deepEqual(groups[0].labels, ['头像', '全身'])
   assert.equal(groups[1].main, true)
   assert.equal(roleUsageText(record), '角色：霜蓝 v2（头像 / 全身）；主角 艾拉（头像）')
+
+  assert.equal(recordUnitCostText({ unitPrice: 1.5, costCurrency: 'CNY' }), '¥1.50/张')
+  assert.equal(recordUnitCostText({ cost: 3, costCurrency: 'USD', files: ['a.png', 'b.png'] }), '$1.50/张')
+  assert.equal(recordUnitCostText({ cost: 3, costCurrency: 'EUR', files: ['a.png'] }), 'EUR 3.00/张')
+  assert.equal(recordUnitCostText({ cost: 3, costKnown: false, files: ['a.png'] }), '')
+  assert.equal(recordUnitCostText({ cost: 0, files: ['a.png'] }), '')
+  assert.equal(recordUnitCostText(null), '')
 })
 
 test('project helpers keep only known draft fields and serialize string values', () => {
@@ -516,6 +535,51 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.deepEqual(eff.backgrounds, ['opaque'])
   assert.equal(eff.maxRefs, 2)
   assert.equal(eff.maxImagesPerRequest, 1)
+
+  const automation = automationPatch({
+    resolution: '2K', aspect: '16:9', agentConfirmBeforeGenerate: false,
+    autoOrganizeAfterGenerate: true, autoOrganizeTag: false, autoOrganizeFavoriteScore: 91,
+    autoOrganizeLibraryCategory: 'outfits',
+  })
+  assert.deepEqual(Object.keys(automation), [
+    'autoOrganizeAfterGenerate', 'autoOrganizeTag', 'autoOrganizeDuplicate', 'autoOrganizeThumbnail',
+    'autoOrganizeFavorite', 'autoOrganizeFavoriteScore', 'autoOrganizeProject', 'autoOrganizeFinal',
+    'autoOrganizeLibrary', 'autoOrganizeLibraryCategory',
+  ])
+  assert.equal(automation.autoOrganizeAfterGenerate, true)
+  assert.equal(automation.autoOrganizeTag, false)
+  assert.equal(automation.autoOrganizeFavoriteScore, 91)
+  assert.equal(automation.autoOrganizeLibraryCategory, 'outfits')
+  assert.equal(Object.hasOwn(automation, 'resolution'), false)
+  assert.equal(Object.hasOwn(automation, 'agentConfirmBeforeGenerate'), false)
+
+  const generation = generationDefaultsPatch({
+    resolution: '2K', aspect: '16:9', agentConfirmBeforeGenerate: false,
+    autoOrganizeAfterGenerate: true, autoOrganizeTag: false,
+  })
+  assert.equal(generation.resolution, '2K')
+  assert.equal(generation.aspect, '16:9')
+  assert.equal(generation.agentConfirmBeforeGenerate, false)
+  assert.equal(Object.keys(generation).some((key) => key.startsWith('autoOrganize')), false)
+
+  const preset = {
+    id: 'p1', name: '主模型', providerId: 'ark-seedream', apiKey: '', clearKey: false,
+    configValues: { model: 'seedream' }, capabilityOverrides: {},
+  }
+  const settingsDraft = { resolution: '1K', aspect: '3:4', autoOrganizeAfterGenerate: false }
+  const modelBase = modelSettingsSnapshot([preset], 'p1', settingsDraft)
+  assert.equal(modelSettingsSnapshot([preset], 'p1', { ...settingsDraft, autoOrganizeAfterGenerate: true }), modelBase)
+  assert.notEqual(modelSettingsSnapshot([preset], 'p1', { ...settingsDraft, resolution: '2K' }), modelBase)
+  assert.notEqual(modelSettingsSnapshot([{ ...preset, name: '新名称' }], 'p1', settingsDraft), modelBase)
+
+  const automationBase = automationSettingsSnapshot(settingsDraft)
+  assert.equal(automationSettingsSnapshot({ ...settingsDraft, resolution: '2K' }), automationBase)
+  assert.notEqual(automationSettingsSnapshot({ ...settingsDraft, autoOrganizeAfterGenerate: true }), automationBase)
+
+  const storageBase = storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: false })
+  assert.equal(storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: true }), storageBase)
+  assert.notEqual(storageSettingsSnapshot({ root: 'E:/data', libraryDir: '', outputsDir: '', migrate: false }), storageBase)
+  assert.equal(stableStringify({ b: 1, a: 2 }), stableStringify({ a: 2, b: 1 }))
 })
 
 test('role lifecycle derives read-only progress from refs, consistency and manual status', () => {

@@ -36,7 +36,7 @@ function renderRoleAssistBar(v, opts) {
     : !info.available ? 'DSH 当前没有可用的对话模型'
     : !info.visionAvailable ? (info.visionReason || '当前对话模型不支持图片输入，请在 DSH 切换到支持视觉的模型')
     : !hasRefs ? (creating ? '先上传一张参考图，AI 才能识别' : '这个角色还没有图片，先上传原始参考图或生成角色资产')
-    : '用 ' + (info.model || 'DSH 对话模型') + ' 从图片提取角色元素'
+    : '用 ' + (info.model || 'DSH 对话模型') + ' 从图片提取角色元素（最多 2 张参考图，基准图优先）'
   const refineTitle = locked ? '角色已锁定，解锁后才能使用 AI 修改设定'
     : !info.available ? 'DSH 当前没有可用的对话模型'
     : promptOnly
@@ -47,7 +47,13 @@ function renderRoleAssistBar(v, opts) {
     ? 'DSH 当前没有可用的对话模型，请先在 DSH 中选择或配置模型。'
     : promptOnly
       ? '仅依据已填文字补全，不读取图片；AI 结果只改草稿，保存后才生效。'
-      : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 帮写 / 润色。') : 'AI 识别会读取图片并填入草稿，保存后才生效。'))
+      : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 润色。') : 'AI 识别角色元素会读取最多 2 张参考图并填入草稿，保存后才生效。'))
+  // 禁用原因写在可见文本里，不能只放在 title。
+  const disabledReasons = []
+  if (locked) disabledReasons.push('角色已锁定：解锁后才能使用 AI 识别角色元素 / AI 润色')
+  else if (!info.available) disabledReasons.push('DSH 当前没有可用的对话模型：AI 识别角色元素与 AI 润色都不可用')
+  else if (!promptOnly && !info.visionAvailable) disabledReasons.push((info.visionReason || '当前对话模型不支持图片输入') + '：AI 识别角色元素不可用，AI 润色仍可用')
+  else if (!promptOnly && !hasRefs) disabledReasons.push('还没有参考图：AI 识别角色元素不可用（先上传一张参考图），AI 润色仍可用')
   return h('div', { key: 'role-assist', className: 'iwb-role-assist' }, [
     h('div', { key: 'head', className: 'iwb-role-assist-head' }, [
       h('span', { key: 't', className: 'iwb-role-assist-title' }, 'AI 辅助'),
@@ -59,14 +65,15 @@ function renderRoleAssistBar(v, opts) {
         disabled: busy || locked || !info.available || !info.visionAvailable || !hasRefs,
         title: extractTitle,
         onClick: function () { runRoleAssist('extract') },
-      }, roleAssistBusy === 'extract' ? '识别参考图中…' : 'AI 识别参考图'),
+      }, roleAssistBusy === 'extract' ? '识别中…' : 'AI 识别角色元素'),
       h('button', {
         key: 'refine', type: 'button', className: 'iwb-btn tiny',
         disabled: busy || locked || !info.available,
         title: refineTitle,
         onClick: function () { runRoleAssist('refine') },
-      }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 帮写 / 润色'),
+      }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 润色'),
     ]),
+    disabledReasons.length ? h('div', { key: 'disabled', className: 'iwb-foot-hint' }, disabledReasons.join('；')) : null,
     hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', scopedNote && 'ok') }, hint) : null,
     h('div', { key: 'feedback', className: 'iwb-role-assist-feedback-row' }, [
       h('input', {
@@ -147,7 +154,7 @@ function renderElementCard(v, field) {
       h('button', {
         key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
         disabled: aiDisabled,
-        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色/补全这个字段'),
+        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色 / 补全这个字段，结果只写入草稿，保存后才生效'),
         onClick: function () { polishDraftField(field.key) },
       }, busy ? '润色中…' : 'AI 润色'),
     ]),
@@ -175,6 +182,7 @@ function renderAppearanceCard(v) {
       h('button', {
         key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
         disabled: busy || !!fieldAssistBusy || !assistInfo.available || lockedRole,
+        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色 / 补全外观描述，结果只写入草稿，保存后才生效'),
         onClick: function () { polishDraftField('appearance') },
       }, busy ? '润色中…' : 'AI 润色'),
     ]),
@@ -182,11 +190,19 @@ function renderAppearanceCard(v) {
 }
 
 function renderElementSettingsBlock(v) {
+  const { assistInfo, creating, selectedRole } = v
+  const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
+  const aiReason = lockedRole
+    ? '角色已锁定：每个字段的「AI 润色」已停用，解锁后恢复。'
+    : !(assistInfo && assistInfo.available)
+      ? 'DSH 当前没有可用的对话模型：每个字段的「AI 润色」不可用。'
+      : ''
   return h('div', { key: 'elements', className: 'iwb-role-elements' }, [
     renderAppearanceCard(v),
     h('div', { key: 'grid', className: 'iwb-role-element-grid' }, ROLE_ELEMENT_FIELDS.map(function (field) {
       return renderElementCard(v, field)
     })),
+    aiReason ? h('div', { key: 'ai-note', className: 'iwb-foot-hint' }, aiReason) : null,
     h('div', { key: 'note', className: 'iwb-foot-hint' }, '这些字段保存进角色设定，会影响后续所有生成、一致性测试与角色出演；固定只强调“必须保持”，不改变字段内容，也不等于角色状态锁定。'),
   ])
 }
@@ -199,10 +215,16 @@ function renderChangeChipsEditor(v) {
   const activeFields = ROLE_ELEMENT_FIELDS.filter(function (field) {
     return elementEdits && elementEdits[field.key] && elementEdits[field.key].enabled === true
   })
+  const aiReason = locked
+    ? '角色已锁定：解锁后才能用「AI 润色」写本次修改要求'
+    : !(assistInfo && assistInfo.available)
+      ? 'DSH 当前没有可用的对话模型：「AI 润色」不可用'
+      : ''
   return h('div', { key: 'change-chips', className: 'iwb-role-change-chips' }, [
     h('div', { key: 'hint', className: 'iwb-foot-hint' }, count || activeFields.length
       ? '点选要修改的元素并填写；未选中的元素继续沿用参考图与角色设定。'
       : '本次保持不变。需要改某个元素时，点下面的元素标签再填写。'),
+    aiReason ? h('div', { key: 'ai-note', className: 'iwb-foot-hint' }, aiReason) : null,
     h('div', { key: 'chips', className: 'iwb-role-change-chip-row' }, ROLE_ELEMENT_FIELDS.map(function (field) {
       const active = !!(elementEdits && elementEdits[field.key] && elementEdits[field.key].enabled === true)
       return h('button', {
@@ -229,9 +251,9 @@ function renderChangeChipsEditor(v) {
           h('button', {
             key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
             disabled: busy || !!fieldAssistBusy || !assistInfo.available || locked,
-            title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (locked ? '角色已锁定，解锁后才能修改' : '根据当前角色设定帮你写一句本次修改要求'),
+            title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (locked ? '角色已锁定，解锁后才能修改' : '根据当前角色设定润色一句本次修改要求（只写入本次调整，不保存进角色设定）'),
             onClick: function () { polishChangeField(field.key) },
-          }, busy ? '生成中…' : 'AI 帮写'),
+          }, busy ? '生成中…' : 'AI 润色'),
         ]),
       ])
     })) : null,

@@ -116,6 +116,7 @@ function AssetWorkspace(props) {
   const [tags, setTags] = useState('')
   const [description, setDescription] = useState('')
   const [saving, setSaving] = useState(false)
+  const [taskRunning, setTaskRunning] = useState(false)
   const [savingStage, setSavingStage] = useState('')
   const [roleBusy, setRoleBusy] = useState(false)
   const [sourceBusy, setSourceBusy] = useState(false)
@@ -141,6 +142,13 @@ function AssetWorkspace(props) {
     if (!silent) setRefreshing(true)
     try { await onRefresh() } finally { if (!silent) setRefreshing(false) }
   }
+
+  useEffect(function () {
+    if (typeof props.onRunningChange === 'function') props.onRunningChange(taskRunning)
+    return function () {
+      if (typeof props.onRunningChange === 'function') props.onRunningChange(false)
+    }
+  }, [taskRunning])
 
   // 进入素材创作时自动拉取最新「最近生成结果」与本地素材库，避免看到旧列表。
   useEffect(function () {
@@ -356,6 +364,7 @@ function AssetWorkspace(props) {
       if (e && e.cancelled) toast(String(e.message || e), 'info')
       else toast('AI 提取失败：' + String(e.message || e), 'error')
     } finally {
+      setTaskRunning(false)
       setSaving(false)
       setSavingStage('')
     }
@@ -410,6 +419,7 @@ function AssetWorkspace(props) {
             setSavingStage('')
             throw e
           }
+          setTaskRunning(true)
           pollExtractJob(started.jobId, meta, transparentBg)
           return started
         },
@@ -438,7 +448,7 @@ function AssetWorkspace(props) {
       h('div', { key: 'hd', className: 'iwb-side-head' }, [
         h('div', { key: 't' }, [
           h('div', { key: 'a', className: 'iwb-side-title' }, props.embedded ? '源图' : 'AI 提取素材'),
-          h('div', { key: 'b', className: 'iwb-side-sub' }, props.embedded ? '上传或选择一张生成结果' : '上传或选一张生成结果，提取成干净素材并保存到素材库'),
+          h('div', { key: 'b', className: 'iwb-side-sub' }, props.embedded ? '上传或选择一张生成结果；AI 提取素材会调用生图模型、可能计费' : '上传或选一张生成结果；AI 提取素材会调用生图模型、可能计费，并写入本地素材库'),
         ]),
         h('button', {
           key: 'u', type: 'button', className: 'iwb-btn small', disabled: sourceBusy,
@@ -588,16 +598,18 @@ function AssetWorkspace(props) {
         h('div', { key: 'act', className: 'iwb-gen-actions' }, [
           h('button', {
             key: 'orig', type: 'button', className: 'iwb-btn', disabled: !source || saving,
-            title: '不裁剪，直接把整张源图保存到本地素材库',
+            title: '不调用模型，直接把整张源图保存到本地素材库',
             onClick: saveOriginal,
           }, '保存原图'),
           h('button', {
             key: 'ext', type: 'button', className: 'iwb-btn primary big', disabled: !source || saving,
-            title: '调用生图模型把服装 / 素材提取成干净的素材图并保存到本地素材库（会计费）',
+            title: '调用生图模型把服装 / 素材提取成干净素材图并写入本地素材库（可能计费）',
             onClick: saveExtracted,
-          }, saving ? (savingStage || 'AI 提取中…') : ('AI 提取并保存' + (boxes.length ? '（合并 ' + boxes.length + ' 框）' : ''))),
+          }, saving ? (savingStage || 'AI 提取中…') : ('AI 提取素材' + (boxes.length ? '（合并 ' + boxes.length + ' 框）' : ''))),
         ]),
-        h('div', { key: 'hint', className: 'iwb-foot-hint' }, source && source.dataUrl ? '将调用生图模型（消耗额度）并保存到 library/' + typeDef.category + '/' : '先上传或选择源图'),
+        h('div', { key: 'hint', className: 'iwb-foot-hint' }, source && source.dataUrl
+          ? 'AI 提取素材会调用生图模型（消耗额度）并写入 library/' + typeDef.category + '/；「保存原图」不调用模型'
+          : '先上传或选择源图，才能「保存原图」或「AI 提取素材」'),
       ]),
     ]),
     ]),

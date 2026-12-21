@@ -5,7 +5,7 @@ import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget, onOpenHistory, onOpenSearch, onOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
+  const { activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onOpenBudget, onOpenHistory, onOpenSearch, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
   const summary = budgetInfo && budgetInfo.summary ? budgetInfo.summary : null
   const budgetValue = summary && Number(summary.sessionSpent) > 0
     ? Number(summary.sessionSpent).toFixed(2)
@@ -15,10 +15,10 @@ function renderWorkbenchTopbar(v) {
   const hasBudgetLimit = !!(budgetSettings && (Number(budgetSettings.requestLimit) > 0 || Number(budgetSettings.sessionLimit) > 0 || Number(budgetSettings.projectLimit) > 0))
   const pricingOff = !!(pricing && pricing.configured === false)
   const protectionOff = !!(pricing && (pricing.configured === false || (budgetSettings && !hasBudgetLimit)))
-  const budgetLabel = budgetValue ? ('已用 ' + budgetValue + ' ' + (summary.currency || 'CNY')) : (protectionOff ? '预算 · 未启用保护' : '预算')
+  const budgetLabel = budgetValue ? ('已用 ' + budgetValue + ' ' + (summary.currency || 'CNY')) : (protectionOff ? '费用 · 未启用保护' : '费用')
   const budgetTitle = protectionOff
-    ? '预算与消费（' + (pricingOff ? '当前模型未配置单张价格' : '未设置预算上限') + '，费用保护未启用）'
-    : '预算与消费（会话 / 项目消费统计与预算上限）'
+    ? '费用与用量（' + (pricingOff ? '当前模型未配置单张价格' : '未设置预算上限') + '，费用保护未启用）'
+    : '费用与用量（会话 / 项目消费统计与预算上限）'
   return h('header', { key: 'top', className: 'iwb-topbar' }, [
         h('div', { key: 'brand', className: 'iwb-brand' }, [
           h('div', { key: 'logo', className: 'iwb-logo' }, h(Icon, { name: 'sparkles', size: 20 })),
@@ -49,11 +49,21 @@ function renderWorkbenchTopbar(v) {
             onClick: function () { setWorkspace('role') },
           }, [h(Icon, { key: 'i', name: 'user', size: 14 }), '角色库']),
         ]),
+        h('select', {
+          key: 'ws-select', className: 'iwb-workspace-select', value: workspace,
+          'aria-label': '切换工作区',
+          onChange: function (e) { setWorkspace(e.target.value) },
+        }, [
+          h('option', { key: 'create', value: 'create' }, '图片创作'),
+          h('option', { key: 'project', value: 'project' }, '项目'),
+          h('option', { key: 'assets', value: 'assets' }, '素材库'),
+          h('option', { key: 'role', value: 'role' }, '角色库'),
+        ]),
         h('div', { key: 'right', className: 'iwb-top-actions' }, [
           h('div', { key: 'tools', className: 'iwb-top-tools' }, [
             onOpenSearch ? h('button', {
               key: 'search', type: 'button', className: 'iwb-btn iwb-search-open',
-              title: '自然语言搜索历史 / 素材 / 角色版本 / 分镜（Ctrl+K）',
+              title: '自然语言搜索历史 / 素材 / 角色 / 版本 / 分镜 / 会话（Ctrl / Cmd + K）',
               'aria-label': '全局搜索',
               onClick: onOpenSearch,
             }, [h(Icon, { key: 'i', name: 'search', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-search-open-label' }, '搜索')]) : null,
@@ -70,15 +80,9 @@ function renderWorkbenchTopbar(v) {
             onOpenBudget ? h('button', {
               key: 'budget', type: 'button', className: cx('iwb-btn iwb-budget-open', protectionOff && 'is-off'),
               title: budgetTitle,
-              'aria-label': protectionOff ? '预算与消费（费用保护未启用）' : '预算与消费',
+              'aria-label': protectionOff ? '费用与用量（费用保护未启用）' : '费用与用量',
               onClick: onOpenBudget,
             }, [h(Icon, { key: 'i', name: 'tasks', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-budget-open-label' }, budgetLabel)]) : null,
-            onOpenUsage ? h('button', {
-              key: 'usage', type: 'button', className: 'iwb-btn iwb-usage-open',
-              title: '模型用量（按模型 / 按天统计生成张数与时间）',
-              'aria-label': '模型用量',
-              onClick: onOpenUsage,
-            }, [h(Icon, { key: 'i', name: 'chart', size: 14 }), h('span', { key: 't', className: 'iwb-top-label iwb-usage-open-label' }, '用量')]) : null,
             h('button', {
               key: 'rightbar', type: 'button', className: 'iwb-btn iwb-rb-open',
               title: '在右侧栏打开图片工作台，边聊边看',
@@ -108,8 +112,8 @@ function renderWorkbenchTopbar(v) {
             h('button', {
               key: 'status', type: 'button',
               className: cx('iwb-status-pill', !hasKey && 'warn'),
-              title: hasKey ? ('模型设置 · Key ' + (providerCfg.keyHint || '已保存')) : '还没有填写 API Key，点击配置模型',
-              'aria-label': '模型设置',
+              title: hasKey ? ('工作台设置 · Key ' + (providerCfg.keyHint || '已保存')) : '还没有填写 API Key，点击打开工作台设置',
+              'aria-label': '工作台设置',
               onClick: function () { setShowConfig(true) },
             }, [
               h('span', { key: 'dot', className: cx('iwb-status-dot', hasKey ? 'ok' : 'bad') }),

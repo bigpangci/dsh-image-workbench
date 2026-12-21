@@ -164,6 +164,10 @@ function RoleWorkspace(props) {
   }, [])
 
   useEffect(function () {
+    if (typeof props.onDirtyChange === 'function') props.onDirtyChange(roleDirty || createDirty)
+  }, [roleDirty, createDirty])
+
+  useEffect(function () {
     if (typeof window === 'undefined') return undefined
     if (!roleDirty && !createDirty) return undefined
     const handler = function (ev) {

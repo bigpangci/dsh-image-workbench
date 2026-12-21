@@ -662,6 +662,10 @@ function roleVersionDiffRows(snapshot, current) {
   return rows
 }
 
+function shouldConfirmRoleLeave(currentWorkspace, nextWorkspace, dirty) {
+  return currentWorkspace === 'role' && nextWorkspace !== 'role' && dirty === true
+}
+
 function roleSummaryOf(role) {
   if (!role) return null
   const primary = rolePrimaryRefOf(role)
@@ -698,4 +702,4 @@ function roleSummaryOf(role) {
   }
 }
 
-export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, mergeConsistencyDraftAfterSave, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleConsistencyStateOf, roleLifecycleOf, roleVersionDiffRows, roleSummaryOf }
+export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, mergeConsistencyDraftAfterSave, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleConsistencyStateOf, roleLifecycleOf, roleVersionDiffRows, shouldConfirmRoleLeave, roleSummaryOf }

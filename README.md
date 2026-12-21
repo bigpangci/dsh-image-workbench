@@ -193,11 +193,14 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 ```powershell
 cd E:/github/dsh-image-workbench
 npm test                  # node:test，含 mock Ark HTTP 服务
+npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动烟测（无浏览器时 SKIP）
 npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-单元/集成测试覆盖（共 246 项）：
+`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
+
+单元/集成测试覆盖（共 249 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -295,6 +298,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - M59（0.31.0，多套生图模型预设）：配置升级为 v2 `presets[]` 并自动迁移旧版配置；设置页 / 配置弹窗支持预设新建、复制、删除、设为默认、JSON 导入导出、共用凭据提示与能力覆盖；创作台与项目默认模型、角色生成、素材提取、Agent 工具、导演模式支持 `presetId`；确认令牌绑定预设 / 模型 / Base URL，队列并发按预设隔离，历史 / 任务 / 消费账本记录预设并在原预设缺失时提示重选；新增模型预设端到端与队列并发测试（共 219 项）
 - M60（0.32.0，AI 创作协作提升）：新增 `lib/creative-brief.js`，`workbench_context` 返回预设能力 / 价格 / 凭据状态、预算、项目进度与 `nextShot`、最近结果、失败 / 低分记录、草稿冲突与 `nextActions`；草稿上下文与前端同步支持 `presetId`；`image_generate` 支持 `sourceHistoryId` / `sourceIndex` / `requirement` / 上传与历史参考图；`image_review` 支持建议草稿补丁与 `applyToDraft` 回写（可附带原图），评图弹窗新增「带入原图继续修改」；对话工具卡片新增操作按钮；`/image` 支持 `--preset` / `--project` / `edit <historyId>`；`project_manage` / `storyboard_manage` 暴露进度与 `next`，`attach_result` 支持定稿；`asset_manage` 新增 list / update / batch_update 预览与应用，`role_manage` 新增 setPrimaryRef / updateRef；新增 `tests/ai-enhancements.test.mjs`（共 225 项）
 - M61（UI 走查修复）：修复会话搜索未声明服务异常与弹窗高度跳动；修复带入对话前上下文未 flush 导致的草稿回退；透明提取提示词改为透明背景；预算默认未配置单价/上限时明确显示「未启用费用保护」，预算单价状态按当前选择预设读取；切换创作模式保留画风并跨刷新按会话/模式持久化；添加镜头取消后清理表单错误；任务错误友好化并提供可折叠技术详情；带入对话（含历史结果/右侧栏）默认传简版意图并保留完整提示词入口；特殊角色参考启用前显示应用内确认弹窗且「全部」跳过特殊设定图；同步优化全站小字、右侧栏详情操作分组、槽位网格与 toast 避让
+- UX 核心流程改造（分支 `refactor/ux-core-flow`，未提交）：状态与付费安全——角色草稿未保存时切换工作区确认、确认令牌失败后禁用重复确认、预算/偏好读取失败保护与重试、AI 提取后台任务关闭提示；创作交互——结果首次自动展开、编辑模式保留素材/历史入口、窄窗口工作区下拉导航、全局搜索默认跨项目/会话并显示「显示 M / 共 N」、复用/评图回填时清除旧分镜绑定；设置收敛——顶栏与 DSH 设置页共用同一设置中心，模型/自动化/存储按作用域独立保存且保留其他未保存草稿；项目流程——入口收敛到项目工作区、AI 体检逐条 diff / 勾选 / 部分失败反馈；可访问性——结果「更多操作」改为可键盘操作浮层、槽位选择语义修正、深浅主题弱文字对比度提升到约 4.5:1；新增零依赖浏览器启动烟测 `tests/browser/boot-smoke.mjs` 与 `npm run test:browser`；新增 `tests/client-render.test.mjs` 真实调用入口组件函数体，捕获装载/注册层测不到的渲染期 `ReferenceError`（本轮曾据此定位并修复 `renderWorkbenchModals` 中 `projectId` 未解构导致的主面板白屏）。新增 3 项测试（共 249 项）
 - 待执行：真实付费冒烟（本机未提供 ARK Key 时 `npm run smoke` 自动跳过；配置 Key 后运行 `npm run smoke -- --probe`）；真实付费导演闭环与真实 DSH Agent 会话验收；更多生图 Provider（如支持 mask 的模型）可按需接入
 
 ## 致谢与授权

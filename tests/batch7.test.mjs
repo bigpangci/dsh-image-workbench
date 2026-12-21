@@ -13,7 +13,7 @@ import { markEntryUsed, saveEntry } from '../lib/library.js'
 import { createProject } from '../lib/projects.js'
 import { saveTempRef } from '../lib/refs.js'
 import { addRoleRef, createRole, getRole, recordConsistency, restoreVersionBaseline, setPrimaryRef, updateRole } from '../lib/roles.js'
-import { searchWorkbench } from '../lib/search.js'
+import { searchSummaryText, searchWorkbench } from '../lib/search.js'
 import { PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob } from './helpers.mjs'
 
 const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
@@ -100,6 +100,10 @@ test('unified search covers history, unused assets, stable role versions, shots 
       name: '雨夜企划', brief: '雨夜和服短片', styleKeywords: '胶片',
       shots: [{ title: '雨景开场', prompt: '蓝色和服站在雨景街道，镜头缓慢推进', mode: 'free', style: 'film' }],
     })
+    const otherProject = createProject({
+      name: '晴天企划', brief: '晴天短片', styleKeywords: '明亮',
+      shots: [{ title: '雨景远景', prompt: '雨景中的城市远景，蓝色和服人物站在天桥', mode: 'free', style: 'film' }],
+    })
     setWorkbenchContext({ workspace: 'create', selectedRoleIds: [role.id], projectId: project.id, refs: [] }, 'sess-search')
 
     const historyResult = searchWorkbench({ query: '上次那张蓝色和服雨景', sessionId: 'sess-search', now })
@@ -118,12 +122,28 @@ test('unified search covers history, unused assets, stable role versions, shots 
     assert.equal(top.payload.consistency.score, 88)
     assert.equal(stableResult.groups.roles[0].id, role.id)
 
+    const globalStable = searchWorkbench({ query: '这个角色哪个版本的脸最稳定', now })
+    assert.ok(globalStable.groups.roleVersions.length >= 1)
+    assert.equal(globalStable.groups.roleVersions[0].payload.roleId, role.id)
+
     const filmResult = searchWorkbench({ query: '最近 7 天胶片风参数', sessionId: 'sess-search', now })
     assert.equal(filmResult.groups.history[0].id, 'hist-blue')
 
     const shotResult = searchWorkbench({ query: '雨景分镜镜头', sessionId: 'sess-search', now })
     assert.ok(shotResult.groups.shots.some((x) => x.payload.project.id === project.id))
-    assert.equal(shotResult.groups.shots[0].payload.shot.title, '雨景开场')
+    assert.ok(shotResult.groups.shots.some((x) => x.payload.shot.title === '雨景开场'))
+
+    const globalShots = searchWorkbench({ query: '雨景分镜镜头', sessionId: 'sess-search', now, limit: 20 })
+    assert.ok(globalShots.groups.shots.some((x) => x.payload.project.id === project.id))
+    assert.ok(globalShots.groups.shots.some((x) => x.payload.project.id === otherProject.id))
+    const scopedShots = searchWorkbench({ query: '雨景分镜镜头', sessionId: 'sess-search', projectId: project.id, now, limit: 20 })
+    assert.ok(scopedShots.groups.shots.length >= 1)
+    assert.equal(scopedShots.groups.shots.every((x) => x.payload.project.id === project.id), true)
+    const pagedShots = searchWorkbench({ query: '雨景分镜镜头', sessionId: 'sess-search', now, limit: 1 })
+    assert.equal(pagedShots.groups.shots.length, 1)
+    assert.equal(pagedShots.shown.shots, 1)
+    assert.equal(pagedShots.totals.shots, 2)
+    assert.match(searchSummaryText(pagedShots), /显示 1 \/ 共 2/)
 
     const plugin = pluginContext()
     try {

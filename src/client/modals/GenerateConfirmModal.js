@@ -22,7 +22,7 @@ function GenerateConfirmModal(props) {
   const budget = request.budget || null
   const budgetBlocked = !!(budget && budget.blocked)
   const budgetNeedsAck = !!(budget && budget.requiresConfirmation && !budget.blocked)
-  const canConfirm = !busy && !budgetBlocked && (!budgetNeedsAck || budgetAck)
+  const canConfirm = !busy && !error && !budgetBlocked && (!budgetNeedsAck || budgetAck)
   const items = Array.isArray(preview.prompts) && preview.prompts.length ? preview.prompts : [preview]
   const refs = Array.isArray(preview.refs) ? preview.refs : (items[0] && Array.isArray(items[0].refs) ? items[0].refs : [])
   const warnings = []
@@ -98,19 +98,25 @@ function GenerateConfirmModal(props) {
         ]) : null,
         budgetBlocked ? h('div', { key: 'b', className: 'iwb-confirm-budget-block' }, '请先在预算设置中提高上限，或减少张数 / 降低分辨率后重试。') : null,
       ]) : null,
-      error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
+      error ? h('div', { key: 'err', className: 'iwb-validation' }, [
+        h('div', { key: 'message' }, error),
+        h('div', { key: 'hint' }, '为避免使用失效确认或重复提交，请关闭后重新操作并获取最新预览。'),
+      ]) : null,
       h('div', { key: 'note', className: 'iwb-confirm-note' }, request.note || '确认后会提交任务并调用模型，可能产生费用。'),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('div', { key: 'hint', className: 'iwb-foot-note' }, budgetBlocked ? '已超过预算上限，本次不会提交' : '提示词与参数已锁定；取消不会发起生成'),
+      h('div', { key: 'hint', className: 'iwb-foot-note' }, error ? '请重新发起操作，获取新的确认令牌' : (budgetBlocked ? '已超过预算上限，本次不会提交' : '提示词与参数已锁定；取消不会发起生成')),
       h('div', { key: 'actions', className: 'iwb-row' }, [
-        h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy, onClick: props.onCancel }, busy ? '提交中…' : '取消'),
+        error ? null : h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy, onClick: props.onCancel }, busy ? '提交中…' : '取消'),
         h('button', {
-          key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: !canConfirm,
-          onClick: function () { props.onConfirm({ budgetOverride: !!(budgetNeedsAck && budgetAck) }) },
+          key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: busy || (!error && !canConfirm),
+          onClick: function () {
+            if (error) props.onCancel()
+            else props.onConfirm({ budgetOverride: !!(budgetNeedsAck && budgetAck) })
+          },
         }, [
           busy ? h('span', { key: 's', className: 'iwb-spinner' }) : null,
-          busy ? '提交中…' : (request.confirmLabel || '确认并生成'),
+          busy ? '提交中…' : (error ? '关闭并重新操作' : (request.confirmLabel || '确认并生成')),
         ]),
       ]),
     ]),

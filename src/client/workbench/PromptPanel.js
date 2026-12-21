@@ -233,8 +233,15 @@ function PromptPanel(props) {
       h('option', { key: '', value: '' }, '不关联项目'),
     ].concat(projects.map(function (p) { return h('option', { key: p.id, value: p.id }, p.name || '未命名项目') }))),
     h('button', {
-      key: 'm', type: 'button', className: 'iwb-btn tiny', title: '管理创作项目与 Style Bible / 分镜',
-      onClick: function () { if (props.onOpenProjectManager) props.onOpenProjectManager() },
+      key: 'm', type: 'button', className: 'iwb-btn tiny',
+      title: project
+        ? '打开项目工作区，编辑「' + (project.name || '未命名项目') + '」的 Style Bible / 分镜 / AI 助手'
+        : '打开项目工作区：创建项目、编辑 Style Bible 与分镜',
+      onClick: function () {
+        // 项目工作区是唯一完整入口；旧的项目管理弹窗仅作兼容保留。
+        if (props.onOpenProjectWorkspace) props.onOpenProjectWorkspace()
+        else if (props.onOpenProjectManager) props.onOpenProjectManager()
+      },
     }, project ? 'Style Bible' : '项目'),
   ])
   return h(React.Fragment, null, [

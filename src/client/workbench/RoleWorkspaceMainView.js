@@ -18,26 +18,26 @@ import {
   renderRolePreviewNode,
 } from './RoleWorkspaceFormViews.js'
 import { renderConsistencyNode, renderConsistencyOverallBar, renderDangerNode, renderVersionsNode } from './RoleWorkspaceViews.js'
-import { roleCardTitle, roleSectionTitle } from './role-help.js'
+import { roleCardTitle, roleSectionTitle, roleTip } from './role-help.js'
 
 function renderModeSwitch(v) {
   const { roleMode, setRoleMode } = v
-  return h('div', { key: 'mode-switch', className: 'iwb-role-mode-switch', role: 'group', 'aria-label': '角色模式' }, [
+  return h('div', { key: 'mode-switch', className: 'iwb-role-mode-switch', role: 'group', 'aria-label': '创建方式' }, [
     h('button', {
       key: 'ref', type: 'button', className: cx('iwb-role-mode-btn', roleMode === 'ref' && 'active'),
       'aria-pressed': roleMode === 'ref',
       onClick: function () { setRoleMode('ref') },
     }, [
-      h('span', { key: 't', className: 'iwb-role-mode-title' }, '参考图模式'),
-      h('span', { key: 'd', className: 'iwb-role-mode-desc' }, '以参考图为准，可做元素级修改'),
+      h('span', { key: 't', className: 'iwb-role-mode-title' }, '从参考图创建'),
+      h('span', { key: 'd', className: 'iwb-role-mode-desc' }, '上传已有角色图，用 AI 识别角色元素'),
     ]),
     h('button', {
       key: 'prompt', type: 'button', className: cx('iwb-role-mode-btn', roleMode === 'prompt' && 'active'),
       'aria-pressed': roleMode === 'prompt',
       onClick: function () { setRoleMode('prompt') },
     }, [
-      h('span', { key: 't', className: 'iwb-role-mode-title' }, '提示词模式'),
-      h('span', { key: 'd', className: 'iwb-role-mode-desc' }, '引导式填写元素，AI 帮写润色'),
+      h('span', { key: 't', className: 'iwb-role-mode-title' }, '从文字创建'),
+      h('span', { key: 'd', className: 'iwb-role-mode-desc' }, '分步填写关键元素，AI 润色'),
     ]),
   ])
 }
@@ -47,7 +47,7 @@ function renderCreateModeChooser(v) {
     h('div', { key: 'head', className: 'iwb-role-create-card-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', className: 'iwb-role-create-card-title' }, '选择创建方式'),
-        h('div', { key: 'b', className: 'iwb-role-create-card-sub' }, '两种方式共享同一套角色设定与参考图，创建后也可以随时切换。'),
+        h('div', { key: 'b', className: 'iwb-role-create-card-sub' }, '两种创建方式共享同一套角色设定与参考图，创建后也可以随时切换。'),
       ]),
     ]),
     h('div', { key: 'grid', className: 'iwb-role-mode-choose-grid' }, [
@@ -56,8 +56,8 @@ function renderCreateModeChooser(v) {
         onClick: function () { v.chooseCreateMode('ref') },
       }, [
         h(Icon, { key: 'i', name: 'image', size: 24 }),
-        h('strong', { key: 't' }, '从参考图开始'),
-        h('span', { key: 'a' }, '上传已有角色图，AI 识别脸型、发型、服装等元素；生成后可只改指定元素，其余保持参考图一致。'),
+        h('strong', { key: 't' }, '从参考图创建'),
+        h('span', { key: 'a' }, '上传已有角色图，用 AI 识别角色元素（脸型、发型、服装等）；生成后可只改指定元素，其余保持参考图一致。'),
         h('span', { key: 'b', className: 'iwb-foot-hint' }, '适合已有头像 / 全身图 / 服装参考'),
       ]),
       h('button', {
@@ -65,8 +65,8 @@ function renderCreateModeChooser(v) {
         onClick: function () { v.chooseCreateMode('prompt') },
       }, [
         h(Icon, { key: 'i', name: 'sparkles', size: 24 }),
-        h('strong', { key: 't' }, '用提示词引导创建'),
-        h('span', { key: 'a' }, '按步骤填写整体印象、脸部发型、体型特征与服装；每个字段都能让 AI 帮写或润色。'),
+        h('strong', { key: 't' }, '从文字创建'),
+        h('span', { key: 'a' }, '按步骤填写整体印象、脸部发型、体型特征与服装；每个字段都能让 AI 润色。'),
         h('span', { key: 'b', className: 'iwb-foot-hint' }, '适合从零开始，不需要准备参考图'),
       ]),
     ]),
@@ -307,7 +307,7 @@ function renderNextStepBanner(v) {
           key: 'prompt', type: 'button', className: 'iwb-btn small',
           disabled: locked,
           onClick: function () { setRoleMode('prompt') },
-        }, '用提示词引导填写'),
+        }, '改用分步引导填写'),
       ]
     }
   } else if (lc.stageKey === 'refs-basic') {
@@ -414,18 +414,20 @@ function renderElementModeTabs(v) {
   const { roleMode, setRoleMode } = v
   const refActive = roleMode !== 'prompt'
   return h('div', { key: 'element-mode', className: 'iwb-role-mode-tabs', role: 'group', 'aria-label': '角色元素编辑方式' }, [
+    h('span', { key: 'label', className: 'iwb-field-label' }, '编辑方式'),
+    roleTip('editLayout', '编辑方式'),
     h('button', {
       key: 'ref', type: 'button', className: cx(refActive && 'active'),
       'aria-pressed': refActive,
-      title: '直接编辑角色元素，可随时从参考图一键识别',
+      title: '把全部角色元素平铺成卡片逐项编辑，可随时用 AI 识别角色元素',
       onClick: function () { setRoleMode('ref') },
-    }, '直接编辑'),
+    }, '卡片编辑'),
     h('button', {
       key: 'prompt', type: 'button', className: cx(!refActive && 'active'),
       'aria-pressed': !refActive,
       title: '按步骤引导填写角色元素，适合从文字建立或重写设定',
       onClick: function () { setRoleMode('prompt') },
-    }, '引导填写'),
+    }, '分步引导'),
   ])
 }
 
@@ -451,9 +453,9 @@ function renderRoleRefCard(v, ref, opts) {
   if (options.showAI && onAnalyzeReference) {
     actions.push(h('button', {
       key: 'ai', type: 'button', className: 'iwb-btn tiny', disabled: locked,
-      title: locked ? '角色已锁定，解锁后才能使用 AI 理解' : '用 DSH 视觉模型理解这张图',
+      title: locked ? '角色已锁定，解锁后才能使用 AI 理解参考图' : '用 DSH 视觉模型理解这张参考图（不写入角色设定）',
       onClick: function () { onAnalyzeReference({ type: 'role', roleId: selectedRole.id, refId: ref.id, name: selectedRole.name + ' · ' + (ref.label || ''), path: path }) },
-    }, 'AI 理解'))
+    }, 'AI 理解参考图'))
   }
   actions.push(h('button', {
     key: 'rm', type: 'button', className: 'iwb-btn tiny', disabled: locked,
@@ -515,7 +517,7 @@ function renderReferenceGallery(v) {
         }),
       ]),
     ]),
-    locked ? h('div', { key: 'hint', className: 'iwb-foot-hint' }, '角色已锁定，解锁后才能修改参考图') : null,
+    locked ? h('div', { key: 'hint', className: 'iwb-foot-hint' }, '角色已锁定：上传 / 移除参考图、设为基准和「AI 理解参考图」都已停用，解锁后恢复') : null,
     groups.uploads.length
       ? h('div', { key: 'grid', className: 'iwb-ref-grid iwb-role-ref-grid' }, groups.uploads.map(function (ref) {
         return renderRoleRefCard(v, ref, { showAI: true, showView: false, showType: true })
@@ -629,7 +631,7 @@ function renderParameterGrid(v) {
   const locks = normalizeLocksClient(draft.locks)
   const hasAny = String(draft.appearance || '').trim() || ROLE_ELEMENT_FIELDS.some(function (field) { return String(draft[field.key] || '').trim() })
   if (!hasAny) {
-    return h('div', { key: 'summary-empty', className: 'iwb-role-element-summary empty' }, '还没有角色参数。点「编辑」填写，或用上方 AI 识别参考图。')
+    return h('div', { key: 'summary-empty', className: 'iwb-role-element-summary empty' }, '还没有角色参数。点「编辑」填写，或用上方「AI 识别角色元素」从参考图提取。')
   }
   const nodes = [renderParameterCell('appearance', '外观描述', draft.appearance, null)]
   ROLE_ELEMENT_FIELDS.forEach(function (field) {
@@ -658,7 +660,7 @@ function renderParametersSection(v) {
     : !info.available ? 'DSH 当前没有可用的对话模型'
       : !info.visionAvailable ? (info.visionReason || '当前对话模型不支持图片输入，请在 DSH 切换到支持视觉的模型')
         : !hasRefs ? '这个角色还没有图片，先上传原始参考图或生成角色资产'
-          : '用 ' + (info.model || 'DSH 对话模型') + ' 从图片提取角色元素'
+          : '用 ' + (info.model || 'DSH 对话模型') + ' 从图片提取角色元素（最多 2 张参考图，基准图优先）'
   const refineTitle = roleLocked ? '角色已锁定，解锁后才能使用 AI 修改设定'
     : !info.available ? 'DSH 当前没有可用的对话模型'
       : roleMode === 'prompt' ? '只依据已填文字补全空白元素并润色；不读取参考图'
@@ -666,6 +668,12 @@ function renderParametersSection(v) {
   const hint = assistNote || (!info.available
     ? 'DSH 当前没有可用的对话模型，请先在 DSH 中选择或配置模型。'
     : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 润色。') : ''))
+  // 禁用原因必须写在可见文本里，不能只放在 title。
+  const disabledReasons = []
+  if (roleLocked) disabledReasons.push('角色已锁定：解锁后才能使用 AI 识别角色元素 / AI 润色')
+  else if (!info.available) disabledReasons.push('DSH 当前没有可用的对话模型：AI 识别角色元素与 AI 润色都不可用')
+  else if (!info.visionAvailable) disabledReasons.push((info.visionReason || '当前对话模型不支持图片输入') + '：AI 识别角色元素不可用，AI 润色仍可用')
+  else if (!hasRefs) disabledReasons.push('这个角色还没有参考图：AI 识别角色元素不可用（先上传原始参考图或生成角色资产），AI 润色仍可用')
   return h('section', { key: 'parameters', className: 'iwb-role-section iwb-role-parameters' }, [
     h('div', { key: 'h', className: 'iwb-section-head' }, [
       h('div', { key: 'l', className: 'iwb-section-head-left' }, [
@@ -684,7 +692,7 @@ function renderParametersSection(v) {
           key: 'extract', type: 'button', className: 'iwb-btn small iwb-btn-soft',
           disabled: extractDisabled, title: extractTitle,
           onClick: function () { runRoleAssist('extract') },
-        }, roleAssistBusy === 'extract' ? '识别中…' : 'AI 识别'),
+        }, roleAssistBusy === 'extract' ? '识别中…' : 'AI 识别角色元素'),
         h('button', {
           key: 'refine', type: 'button', className: 'iwb-btn small',
           disabled: refineDisabled, title: refineTitle,
@@ -692,6 +700,7 @@ function renderParametersSection(v) {
         }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 润色'),
       ]),
     ]),
+    disabledReasons.length ? h('div', { key: 'ai-disabled', className: 'iwb-foot-hint' }, disabledReasons.join('；')) : null,
     hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', roleAssistNote && 'ok') }, hint) : null,
     h('div', { key: 'ai-feedback', className: 'iwb-role-assist-feedback-row' }, [
       h('input', {
@@ -727,7 +736,7 @@ function renderParametersSection(v) {
       ])
       : renderParameterGrid(v),
     h('div', { key: 'note', className: 'iwb-foot-hint' }, elementsOpen
-      ? '修改元素或固定项后，请点底部「保存角色设定」；AI 识别 / 润色只改草稿。'
+      ? '修改元素或固定项后，请点底部「保存角色设定」；AI 识别角色元素 / AI 润色只改草稿。'
       : '固定字段只是要求后续生成与修复必须保持，不会改变字段内容；修改后请点底部「保存角色设定」。'),
   ])
 }
@@ -822,7 +831,7 @@ function renderRolePanelBody(v) {
             h(Field, { key: 'name', label: '角色名称' },
               h('input', { type: 'text', className: 'iwb-input', value: v.draft.name, placeholder: '例如：小鱼', onChange: function (e) { v.updateDraft('name', e.target.value) } }),
               v.createNameError ? h('span', { key: 'name-err', className: 'iwb-field-error' }, '请填写角色名称') : null),
-            h('div', { key: 'flow-hint', className: 'iwb-foot-hint' }, '下一步：上传参考图并点「AI 识别参考图」提取元素，然后生成头像 / 全身图 / 转面板；生成后可在「角色档案」里按元素修改。'),
+            h('div', { key: 'flow-hint', className: 'iwb-foot-hint' }, '下一步：上传参考图并点「AI 识别角色元素」提取元素（每次最多读取 2 张，基准图优先），然后生成头像 / 全身图 / 转面板；生成后可在「角色档案」里按元素修改。'),
           ]),
           renderDraftRefsSection(v),
         ]),
@@ -830,7 +839,7 @@ function renderRolePanelBody(v) {
           h('div', { key: 'h', className: 'iwb-role-create-card-head' }, [
             h('div', { key: 't' }, [
               roleCardTitle('角色元素设定', 'appearance'),
-              h('div', { key: 'b', className: 'iwb-role-create-card-sub' }, '可让 AI 从参考图识别后自动填入；每个字段也可单独 AI 润色'),
+              h('div', { key: 'b', className: 'iwb-role-create-card-sub' }, '可让「AI 识别角色元素」从参考图填入（每次最多读取 2 张）；每个字段也可单独「AI 润色」'),
             ]),
           ]),
           renderElementSettingsBlock(v),
@@ -864,7 +873,7 @@ function renderRolePanelBody(v) {
     return [h('div', { key: 'empty', className: 'iwb-empty iwb-asset-empty', style: { margin: 'auto' } }, [
       h(Icon, { key: 'i', name: 'user', size: 30 }),
       h('div', { key: 'a' }, filtering ? '没有匹配的角色' : '还没有角色'),
-      h('div', { key: 'b', className: 'iwb-empty-sub' }, filtering ? '换个关键词或筛选条件，或清空搜索查看已选角色' : '点击「新建角色」，选择参考图模式或提示词模式开始。'),
+      h('div', { key: 'b', className: 'iwb-empty-sub' }, filtering ? '换个关键词或筛选条件，或清空搜索查看已选角色' : '点击「新建角色」，选择「从参考图创建」或「从文字创建」开始。'),
     ])]
   }
   const locked = selectedRole.status === '已锁定'
@@ -881,10 +890,10 @@ function renderMainHeader(v) {
   return h('div', { key: 'hd', className: cx('iwb-role-panel-head', creating && 'iwb-role-create-head') }, [
     h('div', { key: 't' }, [
       h('div', { key: 'a', className: 'iwb-role-panel-title-row' }, [
-        h('span', { key: 't', className: 'iwb-role-panel-title' }, creating ? (roleMode === 'ref' ? '新建角色 · 参考图模式' : roleMode === 'prompt' ? '新建角色 · 提示词模式' : '新建角色') : '角色详情'),
+        h('span', { key: 't', className: 'iwb-role-panel-title' }, creating ? (roleMode === 'ref' ? '新建角色 · 从参考图创建' : roleMode === 'prompt' ? '新建角色 · 从文字创建' : '新建角色') : '角色详情'),
       ]),
       h('div', { key: 'b', className: 'iwb-role-panel-sub' }, creating
-        ? (roleMode ? '两种模式共享角色设定；创建后可随时切换' : '先选择创建方式')
+        ? (roleMode ? '两种创建方式共享角色设定；创建后可随时切换' : '先选择创建方式')
         : ''),
     ]),
   ])
@@ -920,8 +929,8 @@ function renderFooter(v) {
       ? (roleMode === 'ref'
         ? '参考图会随角色创建一起保存；生成会调用 ' + providerLabel + ' 计费'
         : roleMode === 'prompt'
-          ? '按提示词创建角色设定；生成会调用 ' + providerLabel + ' 计费'
-          : '先选择「参考图模式」或「提示词模式」开始创建')
+          ? '按文字填写创建角色设定；生成会调用 ' + providerLabel + ' 计费'
+          : '先选择「从参考图创建」或「从文字创建」开始创建')
       : (deleteArmed ? '再次点击「确认删除」将把角色移入回收站' : (roleDirty ? '有未保存修改：保存名称与角色参数并生成新版本；本次调整不会保存' : '当前角色设定已保存；本次调整与生成结果不会自动写入设定'))),
   ])
 }

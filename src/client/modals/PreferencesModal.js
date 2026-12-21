@@ -12,6 +12,8 @@ function PreferencesModal(props) {
   const onClose = props.onClose
   const [form, setForm] = useState(EMPTY)
   const [loading, setLoading] = useState(true)
+  const [ready, setReady] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const dialogRef = useRef(null)
@@ -20,6 +22,7 @@ function PreferencesModal(props) {
     if (!open) return undefined
     let alive = true
     setLoading(true)
+    setReady(false)
     setError('')
     apiGet('/preferences').then(function (r) {
       if (!alive) return
@@ -31,18 +34,22 @@ function PreferencesModal(props) {
         color: p.color || '',
         negativeFeedback: p.negativeFeedback || '',
       })
+      if (alive) setReady(true)
       if (r && r.warning) setError(r.warning)
     }).catch(function (e) {
-      if (alive) setError(String((e && e.message) || e))
+      if (alive) {
+        setReady(false)
+        setError(String((e && e.message) || e))
+      }
     }).finally(function () { if (alive) setLoading(false) })
     return function () { alive = false }
-  }, [open])
+  }, [open, reloadKey])
   if (!open) return null
   function update(field, value) {
     setForm(function (prev) { return Object.assign({}, prev, { [field]: value }) })
   }
   async function save(clear) {
-    if (busy) return
+    if (busy || !ready) return
     const payload = clear ? Object.assign({}, EMPTY) : form
     setBusy(true)
     setError('')
@@ -76,7 +83,10 @@ function PreferencesModal(props) {
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-preferences-body' }, [
       loading ? h('div', { key: 'loading', className: 'iwb-review-state' }, [h('span', { key: 's', className: 'iwb-spinner' }), '读取偏好中…']) : h('div', { key: 'form', className: 'iwb-preferences-form' }, [
-        error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
+        error ? h('div', { key: 'err', className: 'iwb-validation' }, [
+          h('span', { key: 'message' }, error),
+          !ready ? h('button', { key: 'retry', type: 'button', className: 'iwb-btn small', onClick: function () { setReloadKey(function (v) { return v + 1 }) } }, '重新读取') : null,
+        ]) : null,
         h(Field, { key: 'style', label: '默认画风', hint: '新建会话 / 未指定画风时默认使用；提示词优化与灵感问答会优先参考' },
           h('select', { className: 'iwb-input', value: form.defaultStyle, onChange: function (e) { update('defaultStyle', e.target.value) } }, [
             h('option', { key: '', value: '' }, '跟随模式 / 不指定'),
@@ -96,8 +106,8 @@ function PreferencesModal(props) {
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('div', { key: 'note', className: 'iwb-foot-note' }, '偏好保存在本地 workbench/preferences.json；可随时修改或清空，不会写入项目 Style Bible。'),
       h('div', { key: 'acts', className: 'iwb-row' }, [
-        h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', disabled: busy || loading, onClick: function () { save(true) } }, '清空偏好'),
-        h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: busy || loading, onClick: function () { save(false) } }, busy ? '保存中…' : '保存偏好'),
+        h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', disabled: busy || loading || !ready, onClick: function () { save(true) } }, '清空偏好'),
+        h('button', { key: 'save', type: 'button', className: 'iwb-btn primary small', disabled: busy || loading || !ready, onClick: function () { save(false) } }, busy ? '保存中…' : '保存偏好'),
       ]),
     ]),
   ]))

@@ -200,11 +200,12 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
     const payload = { action: action, fields: draft, focus: focus || '' }
     if (creating) {
+      // AI 识别角色元素每次最多读取 2 张参考图（基准图优先），与服务端 MAX_IMAGES 保持一致。
       const refs = draftRefs.slice()
         .sort(function (a, b) { return Number(!!b.primary) - Number(!!a.primary) })
         .slice(0, 2)
         .map(function (r) { return { dataUrl: r.dataUrl, name: r.name, label: r.label, refRole: r.refRole, primary: !!r.primary } })
-      if (action === 'extract' && !refs.length) { toast('先上传一张参考图，AI 才能识别', 'error'); return }
+      if (action === 'extract' && !refs.length) { toast('先上传至少一张参考图，AI 识别角色元素才能读取图片', 'error'); return }
       if (refs.length) payload.refs = refs
     } else if (selectedRole) {
       payload.roleId = selectedRole.id
@@ -222,13 +223,15 @@ export function createRoleWorkspaceCoreActions(ctx) {
       const res = await apiPost('/roles/assist', payload)
       const updatedCount = applyRoleAssistFields(res && res.fields)
       if (updatedCount && typeof setRoleAssistUndo === 'function') setRoleAssistUndo(beforeDraft)
-      const note = (res && res.notes) || (action === 'extract' ? '已根据参考图提取设定，请检查后保存' : '已整理外观与视觉锚点，请检查后保存')
+      const note = (res && res.notes) || (action === 'extract' ? '已根据最多 2 张参考图提取角色元素，请检查后保存' : '已整理外观与视觉锚点，请检查后保存')
       setRoleAssistNote(note)
       setRoleAssistScope(scope === 'consistency' ? 'consistency' : 'elements')
       if (!updatedCount) {
         toast('AI 没有补充新内容' + (note ? '：' + note : '，请先填写更多关键词再试'), 'info')
       } else {
-        toast(action === 'extract' ? 'AI 已识别参考图并更新草稿，确认后点保存' : 'AI 已整理角色设定并更新草稿，确认后点保存', 'success')
+        toast(action === 'extract'
+          ? 'AI 识别角色元素完成：已更新草稿，点「保存角色设定」后才会写入角色'
+          : 'AI 润色完成：已更新草稿，点「保存角色设定」后才会写入角色', 'success')
       }
     } catch (e) {
       if (roleMountedRef.current) toast('角色 AI 助手失败：' + String((e && e.message) || e), 'error')

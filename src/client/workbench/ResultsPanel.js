@@ -1,20 +1,145 @@
 // 生成结果与历史列表。
 import { apiPost, cx } from '../shared/api.js'
-import { formatTime, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { formatDurationMs, formatTime, recordUnitCostText, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
-import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 
-const RESULTS_COLLAPSED_KEY = 'dsh-iwb:results-collapsed:v1'
+const RESULTS_COLLAPSED_KEY = 'dsh-iwb:results-collapsed:v2'
+const MORE_MENU_WIDTH = 236
 
 function readResultsCollapsed() {
+  return readResultsCollapsedPreference() !== false
+}
+
+function readResultsCollapsedPreference() {
   try {
-    if (typeof localStorage === 'undefined') return true
+    if (typeof localStorage === 'undefined') return null
     const raw = localStorage.getItem(RESULTS_COLLAPSED_KEY)
+    if (raw === '1') return true
     if (raw === '0') return false
   } catch (e) { /* ignore */ }
-  return true
+  return null
+}
+
+/**
+ * 结果卡「更多操作」浮层：锚定触发按钮、进入顶层（不遮挡卡片主内容、不会被祖先裁剪），
+ * 点击外部 / Esc 关闭并回调重置危险操作状态。
+ */
+function useAnchoredMenu(onClosed) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState(null)
+  const triggerRef = useRef(null)
+  const menuRef = useRef(null)
+  const closedRef = useRef(onClosed)
+  closedRef.current = onClosed
+
+  const measure = useCallback(function () {
+    const el = triggerRef.current
+    if (!el || typeof window === 'undefined') return null
+    const rect = el.getBoundingClientRect()
+    const width = Math.min(MORE_MENU_WIDTH, Math.max(180, window.innerWidth - 24))
+    const left = Math.min(Math.max(12, rect.right - width), Math.max(12, window.innerWidth - width - 12))
+    const spaceBelow = window.innerHeight - rect.bottom
+    const placeAbove = spaceBelow < 240 && rect.top > spaceBelow
+    return {
+      width: width,
+      left: Math.round(left),
+      top: placeAbove ? null : Math.round(rect.bottom + 6),
+      bottom: placeAbove ? Math.round(window.innerHeight - rect.top + 6) : null,
+    }
+  }, [])
+
+  const close = useCallback(function (restoreFocus) {
+    setOpen(false)
+    setPos(null)
+    if (typeof closedRef.current === 'function') closedRef.current()
+    if (restoreFocus && triggerRef.current && typeof triggerRef.current.focus === 'function') {
+      try { triggerRef.current.focus() } catch (e) { /* 触发按钮已卸载时忽略 */ }
+    }
+  }, [])
+
+  const openMenu = useCallback(function () {
+    const next = measure()
+    if (next) setPos(next)
+    setOpen(true)
+  }, [measure])
+
+  useEffect(function () {
+    if (!open) return undefined
+    const node = menuRef.current
+    if (node) {
+      if (!node.hasAttribute('popover')) node.setAttribute('popover', 'manual')
+      if (typeof node.showPopover === 'function') {
+        try { node.showPopover() } catch (e) { /* 不支持 popover 时退回固定定位 */ }
+      }
+    }
+    function items() {
+      const el = menuRef.current
+      if (!el) return []
+      return Array.from(el.querySelectorAll('[role="menuitem"]')).filter(function (item) {
+        return !item.disabled && item.getClientRects().length > 0
+      })
+    }
+    const list = items()
+    if (list.length) {
+      try { list[0].focus() } catch (e) { /* ignore */ }
+    }
+    function onPointerDown(ev) {
+      const target = ev.target
+      if (menuRef.current && menuRef.current.contains(target)) return
+      if (triggerRef.current && triggerRef.current.contains(target)) return
+      close(false)
+    }
+    function onKeyDown(ev) {
+      if (ev.isComposing) return
+      if (ev.key === 'Escape') {
+        // 捕获阶段拦截，避免同一次 Esc 顺带关闭外层弹窗
+        ev.preventDefault()
+        ev.stopPropagation()
+        close(true)
+        return
+      }
+      if (ev.key === 'Tab') {
+        ev.preventDefault()
+        close(true)
+        return
+      }
+      const current = items()
+      if (!current.length) return
+      const index = current.indexOf(document.activeElement)
+      let next = -1
+      if (ev.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % current.length
+      else if (ev.key === 'ArrowUp') next = index <= 0 ? current.length - 1 : index - 1
+      else if (ev.key === 'Home') next = 0
+      else if (ev.key === 'End') next = current.length - 1
+      if (next < 0) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      try { current[next].focus() } catch (e) { /* ignore */ }
+    }
+    function reposition() {
+      const next = measure()
+      if (next) setPos(next)
+    }
+    document.addEventListener('mousedown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
+    return function () {
+      document.removeEventListener('mousedown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
+      const el = menuRef.current
+      if (el && typeof el.hidePopover === 'function') {
+        try { if (el.matches(':popover-open')) el.hidePopover() } catch (e) { /* ignore */ }
+      }
+    }
+  }, [open, measure, close])
+
+  return { open: open, pos: pos, triggerRef: triggerRef, menuRef: menuRef, openMenu: openMenu, close: close }
 }
 
 function HistoryCard(props) {
@@ -46,7 +171,8 @@ function HistoryCard(props) {
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [thumbReady, setThumbReady] = useState(!!(r.org && r.org.thumb))
-  const moreRef = useRef(null)
+  const [menuId] = useState(function () { return 'iwb-result-menu-' + Math.random().toString(36).slice(2, 9) })
+  const menu = useAnchoredMenu(function () { setDeleteArmed(false) })
   const path = r.files && r.files[0] ? historyImagePath(r.id, 0) : ''
   const done = r.status === 'done'
   const ok = done && path
@@ -63,6 +189,9 @@ function HistoryCard(props) {
   const usageLine = resultUsageText(r)
   const createdTime = formatTime(r.createdAt || r.updatedAt)
   const metaSubLine = [r.presetName, r.resolution, r.aspect].filter(Boolean).join(' · ')
+  const unitCostText = recordUnitCostText(r)
+  const durationValue = formatDurationMs(r.ms)
+  const durationText = durationValue ? '耗时 ' + durationValue : ''
   const metaLine = [
     createdTime,
     r.presetName ? ' · ' + r.presetName : '',
@@ -70,6 +199,7 @@ function HistoryCard(props) {
     r.resolution ? ' · ' + r.resolution : '',
     r.aspect ? ' · ' + r.aspect : '',
   ].join('')
+  const detailTitle = [metaLine, unitCostText ? '单张费用 ' + unitCostText : '', usageLine].filter(Boolean).join(' · ')
   const roleGroups = roleUsageOfRecord(r)
   const roleUsage = roleUsageText(r)
   const review = r.review && typeof r.review === 'object' ? r.review : null
@@ -81,7 +211,6 @@ function HistoryCard(props) {
   const dupLabel = org && org.duplicateKind === 'exact' ? '重复图' : org && org.duplicateKind === 'similar' ? '近似图' : org && org.duplicateKind === 'request' ? '同参数重复' : ''
   const archivedLabel = org && org.archivedLibrary ? '已归档素材库' : ''
   const canUndoOrganize = !!(org && org.lastOpId && onUndoOrganize)
-  function closeMore() { if (moreRef.current) moreRef.current.open = false }
   function openPreview() {
     if (onOpenGallery && galleryIndex >= 0 && Array.isArray(galleryItems) && galleryItems.length) {
       onOpenGallery(galleryItems, galleryIndex, analyzeRef)
@@ -92,8 +221,26 @@ function HistoryCard(props) {
   function handleDeleteClick() {
     if (!deleteArmed) { setDeleteArmed(true); return }
     setDeleteArmed(false)
-    closeMore()
+    menu.close(true)
     if (onDelete) onDelete(r)
+  }
+  /** 危险操作统一：先武装再确认；失焦或菜单关闭即撤销武装。 */
+  function deleteButton(key, inMenu) {
+    return h('button', {
+      key: key, type: 'button', role: inMenu ? 'menuitem' : undefined,
+      className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'),
+      title: deleteArmed ? '再点一次确认删除；删除后图片移入回收站' : '删除这条生成记录（需要再点一次确认）',
+      onClick: handleDeleteClick,
+      onBlur: function () { setDeleteArmed(false) },
+    }, deleteArmed ? '确认删除' : '删除')
+  }
+  function menuButton(key, label, title, action, className) {
+    return h('button', {
+      key: key, type: 'button', role: 'menuitem',
+      className: cx('iwb-btn tiny', className || ''),
+      title: title,
+      onClick: function () { menu.close(true); action() },
+    }, label)
   }
   return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new') }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
@@ -110,27 +257,12 @@ function HistoryCard(props) {
         h('button', {
           key: 'fav', type: 'button', className: cx('iwb-result-fav', r.favorite && 'on'),
           title: r.favorite ? '取消收藏' : '收藏这条记录',
+          'aria-label': r.favorite ? '取消收藏这条记录' : '收藏这条记录',
           onClick: function () { if (onFavorite) onFavorite(r) },
         }, r.favorite ? '★' : '☆'),
       ]),
-       r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error', title: r.error }, r.error) : null,
-       h('div', { key: 'meta', className: 'iwb-result-meta', title: metaLine }, [
-         h('div', { key: 'main', className: 'iwb-result-meta-row' }, [
-           h('span', { key: 'time', className: 'iwb-result-meta-time' }, createdTime),
-           metaSubLine ? h('span', { key: 'sub', className: 'iwb-result-meta-sub' }, metaSubLine) : null,
-         ].filter(Boolean)),
-         r.model ? h('div', { key: 'model', className: 'iwb-result-meta-row iwb-result-meta-model-row' }, [
-           h('span', { key: 'l', className: 'iwb-result-meta-model-label' }, '模型 '),
-           h('span', { key: 'm', className: 'iwb-result-meta-model', title: r.model }, r.model),
-         ]) : null,
-       ]),
-       tags.length || dupLabel || archivedLabel ? h('div', { key: 'org', className: 'iwb-result-org' }, [
-         dupLabel ? h('span', { key: 'dup', className: 'iwb-result-org-badge warn' }, dupLabel) : null,
-         archivedLabel ? h('span', { key: 'lib', className: 'iwb-result-org-badge ok' }, archivedLabel) : null,
-         ...tags.map(function (tag) { return h('span', { key: 'tag:' + tag, className: 'iwb-result-tag' }, tag) }),
-       ].filter(Boolean)) : null,
-      usageLine ? h('div', { key: 'usage', className: 'iwb-result-usage', title: JSON.stringify(r.meta || {}).slice(0, 500) }, usageLine) : null,
-      roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
+      // 状态优先：错误或评图结论紧跟提示词
+      r.status !== 'done' && r.error ? h('div', { key: 'err', className: 'iwb-result-error', title: r.error }, r.error) : null,
       review ? h('button', {
         key: 'review-line', type: 'button', className: cx('iwb-result-review', Number(review.overall) >= 85 ? 'good' : Number(review.overall) >= 70 ? 'warn' : 'bad'),
         title: '点击查看 AI 评图详情',
@@ -140,6 +272,12 @@ function HistoryCard(props) {
         isProblem ? h('span', { key: 'problem', className: 'iwb-pill lock iwb-result-badge' }, '问题图') : null,
         'AI 评图 ' + (review.overall ?? '-') + ' 分' + (Array.isArray(review.issues) && review.issues.length ? ' · ' + review.issues.length + ' 个问题' : ''),
       ]) : null,
+      tags.length || dupLabel || archivedLabel ? h('div', { key: 'org', className: 'iwb-result-org' }, [
+        dupLabel ? h('span', { key: 'dup', className: 'iwb-result-org-badge warn' }, dupLabel) : null,
+        archivedLabel ? h('span', { key: 'lib', className: 'iwb-result-org-badge ok' }, archivedLabel) : null,
+        ...tags.map(function (tag) { return h('span', { key: 'tag:' + tag, className: 'iwb-result-tag' }, tag) }),
+      ].filter(Boolean)) : null,
+      // 主操作
       h('div', { key: 'actions', className: 'iwb-result-actions' }, done ? [
         h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '用于修改'),
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
@@ -151,33 +289,46 @@ function HistoryCard(props) {
           onClick: function () { if (onRetry) onRetry(r) },
         }, '重试'),
         h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { if (onReuseParams) onReuseParams(r) } }, '复用参数'),
-        h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny', deleteArmed && 'danger confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
+        deleteButton('del', false),
       ]),
-      done ? h('details', { key: 'more', ref: moreRef, className: 'iwb-result-more' }, [
-        h('summary', { key: 's', className: 'iwb-result-more-summary' }, '更多操作'),
-        h('div', { key: 'menu', className: 'iwb-result-more-menu' }, [
-          h('button', { key: 'fill', type: 'button', className: 'iwb-btn tiny', title: '把结果图与提示词带入对话输入框', onClick: function () { closeMore(); onFillChat(r) } }, '带入对话'),
-          h('button', { key: 'role-ref', type: 'button', className: 'iwb-btn tiny', title: '设为角色库中某个角色的参考图', onClick: function () { closeMore(); if (onUseAsRoleRef) onUseAsRoleRef(r) } }, '角色参考'),
-          roleGroups.length && onSetBaseline ? h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { closeMore(); onSetBaseline(r) } }, '设为基准') : null,
-          canRetrySuggestion ? h('button', {
-            key: 'retry-suggest', type: 'button', className: 'iwb-btn tiny',
-            title: '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）',
-            onClick: function () { closeMore(); onRetrySuggestion(r, review.suggestedPrompt) },
-          }, '按建议重跑') : null,
-           onAnalyzeReference ? h('button', { key: 'analyze', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型理解这张结果图', onClick: function () { closeMore(); onAnalyzeReference(analyzeRef) } }, 'AI 理解') : null,
-           onTraceSession ? h('button', { key: 'trace', type: 'button', className: 'iwb-btn tiny', title: '查看这张结果对应的 DSH 会话中的提示词决策过程', onClick: function () { closeMore(); onTraceSession(r) } }, '追溯对话') : null,
-           h('button', {
-             key: 'compare', type: 'button',
-            className: cx('iwb-btn tiny', compareSelected && 'active'),
-            title: compareSelected ? '取消对比选择' : '选择两条结果进行 A/B 对比',
-            onClick: function () { closeMore(); if (onCompare) onCompare(r) },
-          }, compareSelected ? '已选 A' : '对比'),
-          h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { closeMore(); if (onReuseParams) onReuseParams(r) } }, '复用参数'),
-           h('button', { key: 'download', type: 'button', className: 'iwb-btn tiny', title: '下载原图到本机', onClick: function () { closeMore(); if (onDownload) onDownload(r) } }, '下载'),
-           h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', title: '保存到本地素材库', onClick: function () { closeMore(); if (onSaveAsset) onSaveAsset(r) } }, '存素材'),
-           canUndoOrganize ? h('button', { key: 'undo-org', type: 'button', className: 'iwb-btn tiny', title: '撤销这张结果最近一次自动整理（标签 / 收藏 / 定稿 / 归档）', onClick: function () { closeMore(); onUndoOrganize(r) } }, '撤销自动整理') : null,
-           h('button', { key: 'del', type: 'button', className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'), onClick: handleDeleteClick }, deleteArmed ? '确认删除' : '删除'),
-        ]),
+      // 次级信息：时间 / 模型 / 规格 / 单张费用 / 耗时，完整内容在 title 里
+      h('div', { key: 'meta', className: 'iwb-result-meta', title: detailTitle }, [
+        createdTime ? h('span', { key: 'time', className: 'iwb-result-meta-time' }, createdTime) : null,
+        unitCostText ? h('span', { key: 'cost', className: 'iwb-result-meta-cost' }, unitCostText) : null,
+        r.model ? h('span', { key: 'model', className: 'iwb-result-meta-model', title: r.model }, r.model) : null,
+        metaSubLine ? h('span', { key: 'sub', className: 'iwb-result-meta-sub' }, metaSubLine) : null,
+        durationText ? h('span', { key: 'dur', className: 'iwb-result-meta-sub' }, durationText) : null,
+      ].filter(Boolean)),
+      roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
+      done ? h('button', {
+        key: 'more', ref: menu.triggerRef, type: 'button',
+        className: cx('iwb-result-more-btn', menu.open && 'open'),
+        'aria-haspopup': 'menu',
+        'aria-expanded': menu.open,
+        'aria-controls': menu.open ? menuId : undefined,
+        title: '更多操作：带入对话、角色参考、对比、下载、删除等',
+        onClick: function () { if (menu.open) menu.close(false); else menu.openMenu() },
+      }, ['更多操作', h('span', { key: 'c', className: 'iwb-result-more-caret', 'aria-hidden': true }, '▾')]) : null,
+      done && menu.open ? h('div', {
+        key: 'menu', ref: menu.menuRef, id: menuId, role: 'menu', 'aria-label': '更多操作',
+        popover: 'manual', className: 'iwb-result-more-menu',
+        style: menu.pos ? Object.assign({
+          left: menu.pos.left + 'px',
+          width: menu.pos.width + 'px',
+        }, menu.pos.top != null ? { top: menu.pos.top + 'px' } : { bottom: menu.pos.bottom + 'px' }) : undefined,
+      }, [
+        menuButton('fill', '带入对话', '把结果图与提示词带入对话输入框', function () { onFillChat(r) }),
+        menuButton('role-ref', '角色参考', '设为角色库中某个角色的参考图', function () { if (onUseAsRoleRef) onUseAsRoleRef(r) }),
+        roleGroups.length && onSetBaseline ? menuButton('baseline', '设为基准', '把这张结果设为本次所用角色的新基准 / 主参考', function () { onSetBaseline(r) }) : null,
+        canRetrySuggestion ? menuButton('retry-suggest', '按建议重跑', '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）', function () { onRetrySuggestion(r, review.suggestedPrompt) }) : null,
+        onAnalyzeReference ? menuButton('analyze', 'AI 理解', '用 DSH 视觉模型理解这张结果图', function () { onAnalyzeReference(analyzeRef) }) : null,
+        onTraceSession ? menuButton('trace', '追溯对话', '查看这张结果对应的 DSH 会话中的提示词决策过程', function () { onTraceSession(r) }) : null,
+        menuButton('compare', compareSelected ? '已选 A' : '对比', compareSelected ? '取消对比选择' : '选择两条结果进行 A/B 对比', function () { if (onCompare) onCompare(r) }, compareSelected ? 'active' : ''),
+        menuButton('params', '复用参数', '把提示词、模式、画幅和分辨率带回创作台', function () { if (onReuseParams) onReuseParams(r) }),
+        menuButton('download', '下载', '下载原图到本机', function () { if (onDownload) onDownload(r) }),
+        menuButton('asset', '存素材', '保存到本地素材库', function () { if (onSaveAsset) onSaveAsset(r) }),
+        canUndoOrganize ? menuButton('undo-org', '撤销自动整理', '撤销这张结果最近一次自动整理（标签 / 收藏 / 定稿 / 归档）', function () { onUndoOrganize(r) }) : null,
+        deleteButton('del', true),
       ]) : null,
     ]),
   ])
@@ -255,32 +406,38 @@ function ResultsPanel(props) {
   const [traceState, setTraceState] = useState(null)
   const [rowEdges, setRowEdges] = useState({ left: false, right: false })
   const [newResultId, setNewResultId] = useState('')
+  const initialPreference = useRef(collapsible ? readResultsCollapsedPreference() : null)
   const [collapsed, setCollapsed] = useState(collapsible ? readResultsCollapsed : false)
+  const hasUserPreferenceRef = useRef(initialPreference.current !== null)
   const [pendingNew, setPendingNew] = useState(false)
   const traceDialogRef = useRef(null)
   const rowRef = useRef(null)
   const topId = list[0] && list[0].id ? list[0].id : ''
   const topIdRef = useRef(topId)
-  const topIdReadyRef = useRef(!!topId)
+  const topIdReadyRef = useRef(false)
   useEffect(function () {
     if (!topId) return undefined
     if (!topIdReadyRef.current) {
       topIdReadyRef.current = true
       topIdRef.current = topId
+      if (!hasUserPreferenceRef.current) setCollapsed(false)
       return undefined
     }
     const previous = topIdRef.current
     topIdRef.current = topId
     if (!previous || previous === topId || query || favoriteOnly) return undefined
     setNewResultId(topId)
-    if (collapsed) setPendingNew(true)
+    if (collapsed) {
+      if (!hasUserPreferenceRef.current) setCollapsed(false)
+      else setPendingNew(true)
+    }
     const timer = setTimeout(function () {
       setNewResultId(function (cur) { return cur === topId ? '' : cur })
     }, 720)
     return function () { clearTimeout(timer) }
   }, [topId, query, favoriteOnly, collapsed])
   useEffect(function () {
-    if (!collapsible) return
+    if (!collapsible || !hasUserPreferenceRef.current) return
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(RESULTS_COLLAPSED_KEY, collapsed ? '1' : '0') } catch (e) { /* ignore */ }
   }, [collapsible, collapsed])
   useEffect(function () {
@@ -349,7 +506,10 @@ function ResultsPanel(props) {
     className: 'iwb-results-toggle',
     'aria-expanded': !collapsed,
     title: collapsed ? '展开展示生成结果' : '收起生成结果，给创作区留出空间',
-    onClick: function () { setCollapsed(function (v) { return !v }) },
+    onClick: function () {
+      hasUserPreferenceRef.current = true
+      setCollapsed(function (v) { return !v })
+    },
   }, [h(Icon, { key: 'i', name: 'chevronRight', size: 12 }), collapsed ? '展开' : '收起']) : null
   return h('section', { className: cx('iwb-results', embedded && 'iwb-results-embedded', collapsible && 'iwb-results-collapsible', collapsed && 'is-collapsed') }, [
     h('div', { key: 'bar', className: 'iwb-results-bar' }, [

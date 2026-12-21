@@ -239,6 +239,25 @@ test('multi-provider config migrates and supports multiple presets with independ
   } finally { cleanupRoot(dir) }
 })
 
+test('partial defaults patch only updates automation fields and preserves model defaults', () => {
+  const base = normalizeConfig({ defaults: { resolution: '2K', aspect: '16:9', agentConfirmBeforeGenerate: false } })
+  const patched = applyConfigPatch(base, {
+    defaults: {
+      autoOrganizeAfterGenerate: true,
+      autoOrganizeTag: false,
+      autoOrganizeFavoriteScore: 91,
+      autoOrganizeLibraryCategory: 'outfits',
+    },
+  })
+  assert.equal(patched.defaults.resolution, '2K')
+  assert.equal(patched.defaults.aspect, '16:9')
+  assert.equal(patched.defaults.agentConfirmBeforeGenerate, false)
+  assert.equal(patched.defaults.autoOrganizeAfterGenerate, true)
+  assert.equal(patched.defaults.autoOrganizeTag, false)
+  assert.equal(patched.defaults.autoOrganizeFavoriteScore, 91)
+  assert.equal(patched.defaults.autoOrganizeLibraryCategory, 'outfits')
+})
+
 test('preset capability overrides only shrink provider capabilities', () => {
   const base = capabilitiesOf(resolvePreset(normalizeConfig({}), '').provider)
   assert.equal(base.supportsTransparent, true)
