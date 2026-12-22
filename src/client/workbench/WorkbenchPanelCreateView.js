@@ -3,17 +3,18 @@ import { cx } from '../shared/api.js'
 import { STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { React, h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
+import { CreateStage } from './CreateStage.js'
 
 function renderCreateWorkspace(v) {
-  const { MemoPromptPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableCancel, stableCompareHistory, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, mobilePane, onMobilePane, dropRef, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, resultsProps, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableCancel, stableCompareHistory, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
   const assistantDock = options && options.assistantDock ? options.assistantDock : {}
   const modeIdOf = function (m) { return m && typeof m === 'object' ? (m.id || '') : String(m || '') }
   const createGroupIds = ['free', 'character', 'pose']
-  const editGroupIds = ['edit', 'wardrobe']
+  const editGroupIds = ['edit', 'wardrobe', 'style']
   const knownGroupIds = createGroupIds.concat(editGroupIds)
   const modeGroups = [
-    { key: 'create', label: '画新图', modes: modes.filter(function (m) { return createGroupIds.indexOf(modeIdOf(m)) >= 0 }) },
-    { key: 'edit', label: '改现有图', modes: modes.filter(function (m) { return editGroupIds.indexOf(modeIdOf(m)) >= 0 }) },
+    { key: 'create', label: '新图', modes: modes.filter(function (m) { return createGroupIds.indexOf(modeIdOf(m)) >= 0 }) },
+    { key: 'edit', label: '改图', modes: modes.filter(function (m) { return editGroupIds.indexOf(modeIdOf(m)) >= 0 }) },
   ]
   const extraModes = modes.filter(function (m) { return knownGroupIds.indexOf(modeIdOf(m)) < 0 })
   if (extraModes.length) modeGroups[0].modes = modeGroups[0].modes.concat(extraModes)
@@ -45,18 +46,34 @@ function renderCreateWorkspace(v) {
                   const tabs = tablist ? tablist.querySelectorAll('[role="tab"]') : []
                   if (tabs[nextIndex] && typeof tabs[nextIndex].focus === 'function') tabs[nextIndex].focus()
                 },
-              }, [h(Icon, { key: 'i', name: m.icon || 'sparkles', size: 14 }), h('span', { key: 't' }, m.label || mid)]))
+              }, h('span', { key: 't' }, m.label || mid)))
             })
             return nodes
           }, [])),
           h('div', { key: 'goal', className: 'iwb-mode-goal', title: modeDef.goal || '' }, modeDef.goal || ''),
+          h('div', { key: 'panes', className: 'iwb-pane-toggles' }, [
+            h('button', {
+              key: 'shelf', type: 'button', className: cx('iwb-btn small', mobilePane === 'shelf' && 'active'),
+              'aria-expanded': mobilePane === 'shelf',
+              onClick: function () { if (onMobilePane) onMobilePane(mobilePane === 'shelf' ? '' : 'shelf') },
+            }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), '素材架']),
+            h('button', {
+              key: 'inspector', type: 'button', className: cx('iwb-btn small', mobilePane === 'inspector' && 'active'),
+              'aria-expanded': mobilePane === 'inspector',
+              onClick: function () { if (onMobilePane) onMobilePane(mobilePane === 'inspector' ? '' : 'inspector') },
+            }, [h(Icon, { key: 'i', name: 'adjustments', size: 13 }), '参数']),
+          ]),
         ]),
         error ? h('div', { key: 'error', className: 'iwb-error-banner' }, [
           h('span', { key: 't' }, '加载失败：' + error),
           h('button', { key: 'b', type: 'button', className: 'iwb-btn small', onClick: loadAll }, '重试'),
         ]) : null,
         loading && !state ? h('div', { key: 'loading', className: 'iwb-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '载入工作台…']) : null,
-        h('div', { key: 'workspace', className: cx('iwb-workspace', !shelfVisible && 'iwb-workspace-no-shelf') }, [
+        h('div', { key: 'workspace', className: cx('iwb-workspace', !shelfVisible && 'iwb-workspace-no-shelf', mobilePane === 'shelf' && 'iwb-pane-open-shelf', mobilePane === 'inspector' && 'iwb-pane-open-inspector') }, [
+          mobilePane ? h('button', {
+            key: 'scrim', type: 'button', className: 'iwb-pane-scrim', 'aria-label': '关闭面板',
+            onClick: function () { if (onMobilePane) onMobilePane('') },
+          }) : null,
         shelfVisible ? h(MemoShelf, {
           key: 'shelf',
           library: library,
@@ -66,6 +83,7 @@ function renderCreateWorkspace(v) {
           search: shelfSearch,
           setSearch: setShelfSearch,
           targetSlot: targetSlot,
+          slots: slots,
           libraryRoot: state && state.paths && state.paths.libraryRoot,
           libraryHasMore: !!(library && Number(library.loaded) < Number(library.total)),
           libraryLoadingMore: libLoadingMore,
@@ -84,6 +102,22 @@ function renderCreateWorkspace(v) {
         }) : null,
         h('main', { key: 'canvas', className: 'iwb-canvas' }, [
           h('div', { key: 'canvas-inner', className: 'iwb-canvas-inner' }, [
+            h(CreateStage, {
+              key: 'stage',
+              modeDef: modeDef,
+              slots: slots,
+              targetSlot: targetSlot,
+              aspect: aspect,
+              history: history,
+              onOpenImage: stableOnOpenImage,
+              onRemove: stableRemoveRef,
+              onUploadFiles: stableUploadFiles,
+              uploading: uploading,
+              onReuseLatest: resultsProps && resultsProps.onReuseParams,
+              onCompareLatest: resultsProps && resultsProps.onCompare,
+              compareAId: resultsProps && resultsProps.compareAId,
+              compareBId: resultsProps && resultsProps.compareBId,
+            }),
             h(MemoSlotGrid, {
               key: 'slots',
               modeDef: modeDef,
@@ -102,22 +136,12 @@ function renderCreateWorkspace(v) {
               onRestoreRolePlan: stableRestoreRolePlan,
               onAnalyzeRef: stableAnalyzeRef,
               onAnalyzeRefs: stableAnalyzeRefs,
+              onDropRef: dropRef,
               refCount: refCount,
               maxRefs: maxRefs,
               simple: simpleMode,
               hasShelf: shelfVisible,
             }),
-            !simpleMode ? h('details', { key: 'tips', className: 'iwb-tips' }, [
-              h('summary', { key: 't', className: 'iwb-tips-title' }, modeLabel + ' · 使用提示'),
-              h('div', { key: 'g', className: 'iwb-tips-grid' }, [
-                ['槽位', '先点中间参考槽位，再点左侧素材；再次点击同一素材可移除。'],
-                ['原图', '局部修改 / 风格重绘 / 换装需要“原图”，可以从本地素材或上传添加。'],
-                [providerLabel, '最多 ' + maxRefs + ' 张参考图；单次请求 ' + (Number(providerCap.maxImagesPerRequest) || 1) + ' 张，多张会按任务拆分。'],
-                ['提示词', '完整提示词过长时会自动压缩为精简版发送，可在右侧预览。'],
-              ].map(function (x) {
-                return h('div', { key: x[0], className: 'iwb-tip' }, [h('b', { key: 'b' }, x[0]), h('span', { key: 's' }, x[1])])
-              })),
-            ]) : null,
           ]),
         ]),
         h(MemoPromptPanel, {
@@ -182,6 +206,8 @@ function renderCreateWorkspace(v) {
           onDeleteTemplate: stableDeleteTemplate,
         }),
       ]),
+      resultsProps && MemoResultsPanel ? h('div', { key: 'results-dock', className: 'iwb-results-dock' },
+        h(MemoResultsPanel, Object.assign({}, resultsProps, { collapsible: true, compact: true }))) : null,
   ])
 }
 

@@ -50,6 +50,9 @@ function ConfigModal(props) {
         ]),
         h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', onClick: requestClose, title: '关闭', 'aria-label': '关闭工作台设置' }, h(Icon, { name: 'x', size: 18 })),
       ]),
+      Array.isArray(props.extraActions) && props.extraActions.length ? h('div', { key: 'extra', className: 'iwb-config-extra-links' }, props.extraActions.map(function (a) {
+        return h('button', { key: a.key || a.label, type: 'button', className: 'iwb-btn tiny', onClick: a.onClick }, a.label)
+      })) : null,
       h('div', { key: 'body', className: 'iwb-modal-body' },
         h(ImageWorkbenchSettings, {
           active: open,

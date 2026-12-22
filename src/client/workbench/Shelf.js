@@ -1,12 +1,14 @@
 // 左侧素材库面板。
 import { rolePrimaryRefOf } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
-import { CATS, CAT_LABELS } from '../shared/constants.js'
+import { CAT_LABELS } from '../shared/constants.js'
 import { formatTime, slotLabel } from '../shared/format.js'
 import { GAL_LIBS, GalleryThumb, ZoomableImage, galBlobDataUrl, galEnsureLib, galFetchBlob, galFullPath, galRefreshLib, galThumbPath } from '../shared/gallery.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../shared/paths.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
+
+const SHELF_CATS = ['outfits', 'scenes', 'props', 'characters', 'poses']
 
 function Shelf(props) {
   const library = props.library
@@ -38,14 +40,15 @@ function Shelf(props) {
   const entries = useMemo(function () {
     const q = String(search || '').trim().toLowerCase()
     const out = []
-    if (tab === 'local') {
+    if (tab === 'local' || tab === 'fav') {
       const src = (library && library.entries) || {}
-      for (let i = 0; i < CATS.length; i++) {
-        const c = CATS[i]
+      for (let i = 0; i < SHELF_CATS.length; i++) {
+        const c = SHELF_CATS[i]
         if (category !== 'all' && category !== c) continue
         const list = src[c] || []
         for (let j = 0; j < list.length; j++) {
           const e = Object.assign({ category: c }, list[j])
+          if (tab === 'fav' && !e.favorite) continue
           if (q) {
             const hay = [e.name, e.description, e.id].concat(e.tags || [], e.aliases || []).join(' ').toLowerCase()
             if (hay.indexOf(q) < 0) continue
@@ -74,6 +77,9 @@ function Shelf(props) {
           tags: [role.status || '草稿'].concat(roleTags).slice(0, 2),
           path: pr ? roleRefPath(role.id, pr.id) : '',
           roleId: role.id,
+          role: role,
+          roleStatus: role.status || '草稿',
+          refsCount: Array.isArray(role.refs) ? role.refs.length : (Number(role.refsCount) || 0),
         })
       }
       return out
@@ -212,6 +218,39 @@ function Shelf(props) {
       : (category === 'all' && !search && (roleCount || historyCount))
         ? (roleCount ? '角色库有 ' + roleCount + ' 个角色' : '') + (roleCount && historyCount ? '，' : '') + (historyCount ? '生成结果有 ' + historyCount + ' 张' : '') + '，可在上方标签查看；本地素材放到 ' + libraryRoot
         : '可以直接上传参考图；或把素材放到 ' + libraryRoot
+  const usedCounts = {}
+  const slotState = props.slots || {}
+  Object.keys(slotState).forEach(function (slot) {
+    (slotState[slot] || []).forEach(function (r) {
+      if (!r) return
+      if (r.type === 'library' && r.category && r.id) {
+        const k = r.category + ':' + r.id
+        usedCounts[k] = (usedCounts[k] || 0) + 1
+      }
+    })
+  })
+  const roleList = entries.length === 0
+    ? h('div', { className: 'iwb-empty' }, [
+      h('div', { key: 'a' }, emptyTitle),
+      h('div', { key: 'b', className: 'iwb-empty-sub' }, emptySub),
+    ])
+    : h('div', { key: 'roles', className: 'iwb-shelf-role-list' }, entries.map(function (e) {
+      const statusLabel = e.role && e.role.status === '已锁定' ? '已锁定' : (e.roleStatus || '草稿')
+      return h('button', {
+        key: e.id, type: 'button', className: 'iwb-shelf-role-card',
+        onClick: function () { if (props.onPickRole) props.onPickRole(e.roleId) },
+      }, [
+        h('span', { key: 'av', className: 'iwb-shelf-role-avatar' }, e.path
+          ? h(Img, { path: e.path, alt: e.name })
+          : h(Icon, { key: 'i', name: 'user', size: 16 })),
+        h('span', { key: 'tx', className: 'iwb-shelf-role-text' }, [
+          h('b', { key: 'n' }, e.name),
+          h('small', { key: 's' }, statusLabel + ' / 参考 ' + (e.refsCount || 0) + ' 张'),
+        ]),
+        h('span', { key: 'sp', className: 'iwb-spacer' }),
+        h(Icon, { key: 'p', name: 'plus', size: 15 }),
+      ])
+    }))
   const localList = (tab === 'local' && loading)
     ? h('div', { className: 'iwb-empty' }, '读取本地素材库…')
     : entries.length === 0
@@ -223,18 +262,51 @@ function Shelf(props) {
         const key = e.category + ':' + e.id
         const virtual = !!e.virtual
         const thumbPath = virtual ? e.path : libraryPath(e)
-        const kindLabel = e.category === 'roles' ? '角色库' : e.category === 'history' ? '生成结果' : CAT_LABELS[e.category]
+        const canDrag = virtual ? e.virtual === 'history' : true
+        const used = usedCounts[key] || 0
         return h('button', {
-          key: key, type: 'button', className: 'iwb-asset-card',
-          title: (e.description ? e.description + ' · ' : '') + '点击预览大图',
-          onClick: function () { openPreview(e) },
+          key: key, type: 'button', className: cx('iwb-asset-card', used && 'is-used'),
+          title: '装填到当前目标槽位',
+          draggable: canDrag,
+          onDragStart: function (ev) {
+            if (!canDrag || !ev.dataTransfer) return
+            let payload = null
+            if (e.virtual === 'history' && e.record) {
+              payload = { kind: 'history', id: e.record.id, index: e.index || 0, name: e.name, prompt: e.record.prompt || e.description || '' }
+            } else if (!e.virtual) {
+              payload = {
+                kind: 'library',
+                entry: {
+                  category: e.category,
+                  id: e.id,
+                  name: e.name,
+                  description: e.description || '',
+                  cover: e.cover || (e.images && e.images[0] && e.images[0].file) || '',
+                  images: Array.isArray(e.images) ? e.images.slice(0, 1) : [],
+                },
+              }
+            }
+            if (!payload) { ev.preventDefault(); return }
+            ev.dataTransfer.effectAllowed = 'copy'
+            ev.dataTransfer.setData('application/x-iwb-ref', JSON.stringify(payload))
+            ev.dataTransfer.setData('text/plain', e.name || '')
+          },
+          onClick: function () {
+            if (e.virtual === 'role') {
+              if (props.onPickRole) props.onPickRole(e.roleId)
+            } else if (e.virtual === 'history') {
+              if (props.onPickHistory) props.onPickHistory(e.record, e.index)
+            } else if (onPick) {
+              onPick(e)
+            }
+          },
         }, [
           h('div', { key: 'thumb', className: 'iwb-asset-thumb' }, thumbPath
             ? h(Img, { path: thumbPath, alt: e.name })
             : h('span', { key: 'init' }, String(e.name || '角').slice(0, 1))),
           h('div', { key: 'meta', className: 'iwb-asset-meta' }, [
             h('div', { key: 'n', className: 'iwb-asset-name', title: e.name }, e.name),
-            h('div', { key: 't', className: 'iwb-asset-tag' }, kindLabel + (e.tags && e.tags.length ? ' · ' + e.tags.slice(0, 2).join(' / ') : '')),
+            used ? h('span', { key: 'u', className: 'iwb-used-mark' }, [h(Icon, { key: 'i', name: 'check', size: 11 }), String(used)]) : null,
           ]),
         ])
       })
@@ -313,55 +385,56 @@ function Shelf(props) {
     ]
     : null
 
+  const libMap = (library && library.entries) || {}
+  let localTotal = 0
+  let favTotal = 0
+  Object.keys(libMap).forEach(function (c) {
+    (libMap[c] || []).forEach(function (e) {
+      localTotal += 1
+      if (e && e.favorite) favTotal += 1
+    })
+  })
+  const histDoneTotal = (props.history || []).filter(function (record) { return record && record.status === 'done' }).length
   const shelfSub = tab === 'online'
     ? '在线参考 · 点击加入「' + slotLabel(targetSlot) + '」'
     : tab === 'roles'
-      ? '角色库 · 点击关联当前模式'
+      ? '角色库 ' + (props.roles || []).length + ' 个'
       : tab === 'history'
-        ? '生成结果 · 点击加入「' + slotLabel(targetSlot) + '」'
-        : '点击加入「' + slotLabel(targetSlot) + '」槽位'
-  const searchPlaceholder = tab === 'online'
-    ? '搜索在线图库描述 / 标签'
-    : tab === 'roles'
-      ? '搜索角色名称、外观、标签'
-      : tab === 'history'
-        ? '搜索生成提示词、模式'
-        : '搜索名称、描述、标签'
+        ? '生成结果 ' + histDoneTotal + ' 条'
+        : tab === 'fav'
+          ? '收藏 ' + favTotal + ' 项'
+          : '本地 ' + localTotal + ' 项'
+  const searchPlaceholder = '搜索名称或标签'
   return h(React.Fragment, null, [
-  h('aside', { key: 'aside', className: 'iwb-side' }, [
+  h('aside', { key: 'aside', className: cx('iwb-side', 'iwb-side-tab-' + tab) }, [
     h('div', { key: 'head', className: 'iwb-side-head' }, [
       h('div', { key: 't' }, [
-        h('div', { key: 'a', className: 'iwb-side-title' }, '素材库'),
+        h('div', { key: 'a', className: 'iwb-side-title' }, '素材架'),
         h('div', { key: 'b', className: 'iwb-side-sub', title: shelfSub }, shelfSub),
       ]),
       h('div', { key: 'head-actions', className: 'iwb-side-head-actions' }, [
         h('button', {
-          key: 'm', type: 'button', className: 'iwb-icon-btn tiny',
-          title: '管理素材库', 'aria-label': '管理素材库',
-          onClick: function () { if (onManageLibrary) onManageLibrary() },
-        }, h(Icon, { name: 'folder', size: 14 })),
-        h('button', {
-          key: 'u', type: 'button', className: 'iwb-btn small',
+          key: 'u', type: 'button', className: 'iwb-icon-btn',
           disabled: uploading,
-          title: '上传参考图并加入当前槽位（不保存到素材库）',
+          title: uploading ? '上传中…' : '上传参考图并加入当前槽位（不保存到素材库）',
+          'aria-label': uploading ? '上传中' : '上传参考图',
           onClick: function () { if (fileInputRef.current) fileInputRef.current.click() },
-        }, [h(Icon, { key: 'i', name: 'upload', size: 13 }), uploading ? '上传中…' : '上传']),
+        }, uploading ? h('span', { key: 's', className: 'iwb-spinner' }) : h(Icon, { key: 'i', name: 'upload', size: 16 })),
       ]),
       h('input', { key: 'f', ref: fileInputRef, type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' }, onChange: onFiles }),
     ]),
     h('div', { key: 'mode', className: 'iwb-side-tabs' }, [
-      h('button', { key: 'local', type: 'button', className: cx('iwb-side-tab', tab === 'local' && 'active'), onClick: function () { setTab('local') }, title: '本地素材库' }, '本地'),
+      h('button', { key: 'local', type: 'button', className: cx('iwb-side-tab', tab === 'local' && 'active'), onClick: function () { setTab('local') }, title: '本地素材库' }, '素材'),
       h('button', { key: 'roles', type: 'button', className: cx('iwb-side-tab', tab === 'roles' && 'active'), onClick: function () { setTab('roles') }, title: '角色库' }, '角色'),
-      h('button', { key: 'history', type: 'button', className: cx('iwb-side-tab', tab === 'history' && 'active'), onClick: function () { setTab('history') }, title: '生成结果' }, '生成'),
-      h('button', { key: 'online', type: 'button', className: cx('iwb-side-tab', tab === 'online' && 'active'), onClick: function () { setTab('online') }, title: '在线参考图库' }, '在线'),
+      h('button', { key: 'fav', type: 'button', className: cx('iwb-side-tab', tab === 'fav' && 'active'), onClick: function () { setTab('fav') }, title: '收藏的本地素材' }, '收藏'),
     ]),
     h('div', { key: 'search', className: 'iwb-search-row' }, h(SearchInput, {
       key: 's', value: search, placeholder: searchPlaceholder,
       onChange: function (e) { setSearch(e.target.value) },
       onClear: function () { setSearch('') },
     })),
-    tab === 'local' ? h('div', { key: 'tabs', className: 'iwb-chip-row iwb-chip-row-shelf' },
-      [['all', '全部']].concat(CATS.map(function (c) { return [c, CAT_LABELS[c]] })).map(function (x) {
+    tab === 'local' || tab === 'fav' ? h('div', { key: 'tabs', className: 'iwb-chip-row iwb-chip-row-shelf' },
+      [['all', '全部']].concat(SHELF_CATS.map(function (c) { return [c, CAT_LABELS[c] === '人物素材' ? '人物' : CAT_LABELS[c]] })).map(function (x) {
         return h('button', {
           key: x[0], type: 'button',
           className: cx('iwb-chip', category === x[0] && 'active'),
@@ -370,7 +443,14 @@ function Shelf(props) {
         }, x[1])
       }),
     ) : null,
-    h('div', { key: 'list', className: 'iwb-shelf-list' }, tab === 'online' ? onlineList : localListWithMore),
+    h('div', { key: 'list', className: 'iwb-shelf-list' }, tab === 'online' ? onlineList : (tab === 'roles' ? roleList : localListWithMore)),
+    h('div', { key: 'foot', className: 'iwb-pane-foot' }, [
+      h('span', { key: 'h', className: 'iwb-hint', title: shelfSub }, shelfSub),
+      h('button', {
+        key: 'm', type: 'button', className: 'iwb-link-btn',
+        onClick: function () { if (onManageLibrary) onManageLibrary() },
+      }, ['管理素材库', h(Icon, { key: 'i', name: 'chevronRight', size: 12 })]),
+    ]),
   ]),
   preview ? h('div', {
     key: 'preview-modal', className: 'iwb-modal-overlay',

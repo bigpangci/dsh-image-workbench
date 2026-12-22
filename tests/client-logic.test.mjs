@@ -298,7 +298,7 @@ test('consistency draft merge only clears the field that finished saving', () =>
 })
 
 test('client mode order hides legacy sheet mode and renames the white-background style preset', () => {
-  assert.deepEqual(MODE_ORDER, ['free', 'edit', 'wardrobe', 'character', 'pose'])
+  assert.deepEqual(MODE_ORDER, ['free', 'edit', 'wardrobe', 'character', 'pose', 'style'])
   assert.equal(isSelectableMode('sheet'), false)
   assert.equal(isSelectableMode('free'), true)
   assert.equal(isSelectableMode('style'), true)

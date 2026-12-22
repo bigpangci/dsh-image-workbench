@@ -337,9 +337,16 @@ function TaskCenterModal(props) {
   const jobs = Array.isArray(props.jobs) ? props.jobs : []
   const onClose = props.onClose
   const dialogRef = useRef(null)
+  const [clearing, setClearing] = useState(false)
   const copyFeedback = useCopyFeedback(1400)
   useDialogA11y(open, onClose, dialogRef)
   if (!open) return null
+  const hasFinished = jobs.some(function (job) { return job && job.status !== 'running' })
+  async function clearFinished() {
+    if (clearing || !props.onClearFinished) return
+    setClearing(true)
+    try { await props.onClearFinished() } catch (e) { /* 父级 toast */ } finally { setClearing(false) }
+  }
   function statusLabel(status) {
     return status === 'running' ? '进行中' : status === 'done' ? '已完成' : status === 'cancelled' ? '已取消' : '失败'
   }
@@ -429,6 +436,12 @@ function TaskCenterModal(props) {
         h('div', { key: 'b', className: 'iwb-modal-sub' }, '查看当前与历史任务；任务提示词和结果关联会持久保留'),
       ]),
       h('div', { key: 'acts', className: 'iwb-row' }, [
+        props.onClearFinished ? h('button', {
+          key: 'clear', type: 'button', className: 'iwb-btn small',
+          disabled: !hasFinished || clearing,
+          title: '清除已完成、失败与取消的任务记录（运行中的任务保留）',
+          onClick: clearFinished,
+        }, clearing ? '清除中…' : '清除已完成') : null,
         h('button', { key: 'r', type: 'button', className: 'iwb-btn small', disabled: !!props.loading, onClick: function () { if (props.onRefresh) props.onRefresh() } }, props.loading ? '刷新中…' : '刷新'),
         h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭任务中心', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
       ]),

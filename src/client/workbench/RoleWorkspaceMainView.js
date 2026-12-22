@@ -206,10 +206,10 @@ function renderRoleModuleTabs(v) {
   const active = roleModule || 'dossier'
   const cBadge = roleConsistencyBadge(selectedRole)
   const tabs = [
-    { id: 'dossier', label: '角色档案' },
-    { id: 'consistency', label: '一致性', badge: cBadge },
-    { id: 'versions', label: '版本记录' },
-    { id: 'manage', label: '角色管理' },
+    { id: 'dossier', label: '角色设定' },
+    { id: 'consistency', label: '一致性测试', badge: cBadge },
+    { id: 'versions', label: '资产与版本' },
+    { id: 'manage', label: '管理' },
   ]
   return h('nav', { key: 'modules', className: 'iwb-role-module-tabs', role: 'tablist', 'aria-label': '角色详情模块' }, tabs.map(function (tab) {
     const on = active === tab.id
@@ -943,7 +943,7 @@ function renderSidebar(v) {
   return h('aside', { key: 'list', className: 'iwb-side' }, [
     h('div', { key: 'hd', className: 'iwb-side-head' }, [
       h('div', { key: 't' }, [
-        h('div', { key: 'a', className: 'iwb-side-title' }, '角色库'),
+        h('div', { key: 'a', className: 'iwb-side-title' }, '角色'),
         h('div', { key: 'b', className: 'iwb-side-sub' }, filtering ? '筛选结果 ' + roleTotal + ' 个' : (roleTotal ? '共 ' + roleTotal + ' 个角色' : '独立人物资产')),
       ]),
       h('button', { key: 'n', type: 'button', className: cx('iwb-btn small', roleTotal === 0 ? 'primary' : 'iwb-btn-soft'), onClick: function () { startCreate() } }, [
@@ -1081,9 +1081,78 @@ function renderRoleConsistencyDock(v) {
   return h('div', { key: 'consistency-dock', className: 'iwb-role-consistency-dock' }, bar)
 }
 
+function renderRoleAside(v) {
+  const { creating, selectedRole, createKind, draft, draftRefs, roleMode } = v
+  if (!creating && !selectedRole) return null
+  const locked = !!(selectedRole && selectedRole.status === '已锁定')
+  const busy = !!v.actionBusy
+  const role = selectedRole || null
+  const groups = role ? roleRefsByOrigin(role) : { uploads: [], assets: [] }
+  const kindButtons = h('div', { key: 'kinds', className: 'iwb-role-kind-btns' }, ROLE_GEN_TYPES.map(function (item) {
+    const kind = item[0]
+    const active = creating ? createKind === kind : (v.genKind || 'portrait') === kind
+    return h('button', {
+      key: kind, type: 'button',
+      className: cx('iwb-role-kind-btn', active && 'active'),
+      disabled: creating ? false : (locked || busy),
+      onClick: function () {
+        if (creating) {
+          if (v.setCreateGen) v.setCreateGen(kind)
+          if (v.setCreateGenTouched) v.setCreateGenTouched(true)
+          return
+        }
+        if (typeof roleGenAction === 'function') roleGenAction(v, kind)
+      },
+    }, item[1])
+  }))
+  const previewText = creating
+    ? (String(draft.appearance || '').trim() || [draft.face, draft.hair, draft.eyes, draft.signature, draft.outfit].filter(Boolean).join('；') || '尚未填写角色外观描述')
+    : (String(role.appearance || '').trim() || [role.face, role.hair, role.eyes, role.signature, role.outfit].filter(Boolean).join('；') || '尚未填写角色外观描述')
+  const nextText = creating
+    ? (!roleMode
+      ? { title: '先选择创建方式', hint: '从参考图创建可用 AI 识别外观元素；从文字创建按步骤填写关键元素。' }
+      : (String(draft.name || '').trim()
+        ? { title: '保存并生成首张资产', hint: draftRefs.length ? '已添加 ' + draftRefs.length + ' 张参考图；底部可仅保存或保存并生成。' : '还没有参考图，可直接按角色设定生成首张资产，或先仅保存设定。' }
+        : { title: '填写角色名称', hint: '给角色起一个名字，再保存设定或生成首张资产。' }))
+    : null
+  return h('aside', { key: 'aside', className: 'iwb-role-aside', 'aria-label': '首张资产与下一步' }, [
+    h('div', { key: 'head', className: 'iwb-role-aside-head' }, [
+      h('h2', { key: 't' }, '首张资产与下一步'),
+      h('span', { key: 's' }, creating ? '创建时可选' : '流程建议'),
+    ]),
+    h('div', { key: 'body', className: 'iwb-role-aside-body' }, [
+      h('section', { key: 'kinds', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '首张资产'),
+        kindButtons,
+        creating ? h('p', { key: 'hint', className: 'iwb-foot-hint' }, '选择创建角色时同步生成的类型；已选：' + (v.createKindLabel || roleKindLabel(createKind))) : null,
+      ]),
+      !creating && role ? renderNextStepBanner(v) : h('section', { key: 'next', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '下一步'),
+        h('div', { key: 'card', className: 'iwb-overview-next' }, [
+          h('b', { key: 't' }, nextText.title),
+          h('p', { key: 'p' }, nextText.hint),
+        ]),
+      ]),
+      h('section', { key: 'preview', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '角色设定预览'),
+        h('div', { key: 'card', className: 'iwb-overview-next' }, h('p', { key: 'p' }, previewText)),
+      ]),
+      role ? h('section', { key: 'stats', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '已生成资产'),
+        h('div', { key: 'list', className: 'iwb-overview-kv' }, [
+          h('div', { key: 'refs', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '参考图'), h('b', { key: 'b' }, ((role.refs || []).length) + ' 张')]),
+          h('div', { key: 'assets', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '角色资产'), h('b', { key: 'b' }, (groups.assets.length || (role.assets || []).length || 0) + ' 项')]),
+          h('div', { key: 'vers', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '版本快照'), h('b', { key: 'b' }, ((role.versions || []).length) + ' 个')]),
+        ]),
+      ]) : null,
+    ]),
+  ])
+}
+
 function renderRoleWorkspace(v) {
+  const roleAside = renderRoleAside(v)
   return h(React.Fragment, null, [
-    h('div', { key: 'layout', className: 'iwb-role-layout iwb-role-simple' }, [
+    h('div', { key: 'layout', className: cx('iwb-role-layout iwb-role-simple', roleAside && 'iwb-role-with-aside') }, [
       renderSidebar(v),
       h('main', { key: 'main', className: 'iwb-role-main iwb-role-panel' }, [
         renderMainHeader(v),
@@ -1093,6 +1162,7 @@ function renderRoleWorkspace(v) {
         renderRoleConsistencyDock(v),
         renderFooter(v),
       ]),
+      roleAside,
     ]),
     renderCompareModal(v),
     renderTrashModal(v),

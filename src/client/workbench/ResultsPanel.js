@@ -1,5 +1,5 @@
 // 生成结果与历史列表。
-import { apiPost, cx } from '../shared/api.js'
+import { apiGet, apiPost, cx } from '../shared/api.js'
 import { formatDurationMs, formatTime, recordUnitCostText, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
@@ -10,7 +10,7 @@ const RESULTS_COLLAPSED_KEY = 'dsh-iwb:results-collapsed:v2'
 const MORE_MENU_WIDTH = 236
 
 function readResultsCollapsed() {
-  return readResultsCollapsedPreference() !== false
+  return readResultsCollapsedPreference() === true
 }
 
 function readResultsCollapsedPreference() {
@@ -218,6 +218,45 @@ function HistoryCard(props) {
       onOpenImage(path, r.prompt || '', analyzeRef)
     }
   }
+  if (props.compact) {
+    const scoreText = overall !== null ? Math.round(overall) + ' 分' : ''
+    const compactMeta = [r.aspect, r.resolution, scoreText].filter(Boolean)
+    const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
+    return h('article', { className: cx('iwb-result-compact', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'), style: { width: compactWidth + 'px' } }, [
+      h('button', {
+        key: 'media', type: 'button', className: 'iwb-result-compact-media',
+        title: '查看大图', 'aria-label': '查看 ' + (r.prompt || '生成结果') + ' 大图', onClick: openPreview,
+      }, ok
+        ? h(Img, { path: displayPath, alt: r.prompt || '生成结果' })
+        : h('div', { key: 'fail', className: 'iwb-result-fail' }, h(Icon, { name: 'photo', size: 18 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
+      h('div', { key: 'info', className: 'iwb-result-compact-info' }, [
+        h('button', {
+          key: 'title', type: 'button', className: 'iwb-result-compact-title',
+          title: (r.prompt || '') + ' · 点击查看完整提示词',
+          onClick: function () { if (onViewPrompt) onViewPrompt(r) },
+        }, r.prompt || '（无提示词）'),
+        compactMeta.length ? h('div', { key: 'meta', className: 'iwb-result-compact-meta' }, compactMeta.map(function (item, i) {
+          return h('span', { key: item + ':' + i, className: scoreText && i === compactMeta.length - 1 ? 'is-score' : undefined }, item)
+        })) : null,
+      ]),
+      h('div', { key: 'foot', className: 'iwb-result-compact-foot' }, [
+        h('button', {
+          key: 'fav', type: 'button', className: cx('iwb-result-foot-btn', r.favorite && 'is-on'),
+          title: r.favorite ? '取消收藏' : '收藏这条记录', 'aria-label': r.favorite ? '取消收藏' : '收藏', 'aria-pressed': !!r.favorite,
+          onClick: function () { if (onFavorite) onFavorite(r) },
+        }, h(Icon, { name: 'star', size: 14 })),
+        h('button', {
+          key: 'compare', type: 'button', className: cx('iwb-result-foot-btn', compareSelected && 'is-on'),
+          title: '加入 A/B 对比', 'aria-label': '加入 A/B 对比', 'aria-pressed': compareSelected,
+          onClick: function () { if (onCompare) onCompare(r) },
+        }, h(Icon, { name: 'columns', size: 14 })),
+        h('button', {
+          key: 'reuse', type: 'button', className: 'iwb-result-foot-reuse',
+          title: '把提示词与参考图带回创作台复用', onClick: function () { if (onReuse) onReuse(r) },
+        }, '复用'),
+      ]),
+    ])
+  }
   function handleDeleteClick() {
     if (!deleteArmed) { setDeleteArmed(true); return }
     setDeleteArmed(false)
@@ -246,7 +285,7 @@ function HistoryCard(props) {
     h('div', { key: 'media', className: 'iwb-result-media' },
       ok
         ? h(Img, { path: displayPath, alt: r.prompt || '生成结果', onClick: openPreview })
-         : h('div', { className: 'iwb-result-fail' }, h(Icon, { name: ok ? 'image' : 'x', size: 20 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
+        : h('div', { className: 'iwb-result-fail' }, h(Icon, { name: ok ? 'image' : 'x', size: 20 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
     h('div', { key: 'body', className: 'iwb-result-body' }, [
       h('div', { key: 'top', className: 'iwb-result-top' }, [
         h('button', {
@@ -360,6 +399,8 @@ function ResultsPanel(props) {
   const collapsible = !!props.collapsible && !embedded
   const onBatchReview = props.onBatchReview
   const compareAId = props.compareAId || ''
+  const compact = !!props.compact
+  const minimalTools = !!props.minimalTools
   const busy = !!props.busy
   const refresh = props.onRefresh
   const loading = props.loading
@@ -498,7 +539,7 @@ function ResultsPanel(props) {
 
   const isRunning = !!(job && (job.status === 'running' || job.status === 'submitting'))
   const countText = list.length
-    ? '最近 ' + list.length + ' 条' + (total ? ' / 共 ' + total + ' 条' : '')
+    ? (compact ? list.length + ' 条可用' : '最近 ' + list.length + ' 条' + (total ? ' / 共 ' + total + ' 条' : ''))
     : (loading ? '读取中…' : '暂无记录')
   const latestTime = list[0] ? formatTime(list[0].createdAt || list[0].updatedAt) : ''
   const toggleButton = collapsible ? h('button', {
@@ -510,11 +551,11 @@ function ResultsPanel(props) {
       hasUserPreferenceRef.current = true
       setCollapsed(function (v) { return !v })
     },
-  }, [h(Icon, { key: 'i', name: 'chevronRight', size: 12 }), collapsed ? '展开' : '收起']) : null
+  }, compact ? h(Icon, { key: 'i', name: 'chevronDown', size: 13 }) : [h(Icon, { key: 'i', name: 'chevronRight', size: 12 }), collapsed ? '展开' : '收起']) : null
   return h('section', { className: cx('iwb-results', embedded && 'iwb-results-embedded', collapsible && 'iwb-results-collapsible', collapsed && 'is-collapsed') }, [
     h('div', { key: 'bar', className: 'iwb-results-bar' }, [
       h('div', { key: 'l', className: 'iwb-row iwb-results-title' }, [
-        h('span', { key: 't', className: 'iwb-section-title' }, embedded ? '全部生成结果' : '生成结果'),
+        h('span', { key: 't', className: 'iwb-section-title' }, embedded ? '全部生成结果' : '最近结果'),
         h('span', { key: 'c', className: 'iwb-section-sub' }, countText),
         collapsed && isRunning ? h('span', { key: 'run', className: 'iwb-results-running' }, [
           h('span', { key: 's', className: 'iwb-spinner' }),
@@ -528,25 +569,38 @@ function ResultsPanel(props) {
         : h('div', { key: 'tools', className: 'iwb-history-tools' }, [
           h(SearchInput, {
             key: 'q', className: 'iwb-history-search', value: query,
-            placeholder: '搜索历史提示词 / 标签 / 模型 / 错误',
+            placeholder: compact ? '搜索提示词或标题' : (minimalTools ? '搜索提示词、标签、来源或错误' : '搜索历史提示词 / 标签 / 模型 / 错误'),
             onChange: function (e) { if (props.onQueryChange) props.onQueryChange(e.target.value) },
             onClear: function () { if (props.onQueryChange) props.onQueryChange('') },
           }),
-          h('button', {
+          !minimalTools ? h('button', {
             key: 'fav', type: 'button', className: cx('iwb-chip', favoriteOnly && 'active'),
             'aria-pressed': favoriteOnly,
             title: '只显示收藏的生成记录',
             onClick: function () { if (props.onFavoriteOnlyChange) props.onFavoriteOnlyChange(!favoriteOnly) },
-          }, [h('span', { key: 'i', className: 'iwb-hico' }, h(Icon, { name: 'star', size: 12 })), '仅收藏']),
-          h('button', { key: 'r', type: 'button', className: 'iwb-btn tiny iwb-results-refresh', onClick: refresh, disabled: loading }, [
+          }, [h('span', { key: 'i', className: 'iwb-hico' }, h(Icon, { name: 'star', size: 12 })), '仅收藏']) : null,
+          !compact && !minimalTools ? h('button', {
+            key: 'r', type: 'button',
+            className: cx('iwb-btn tiny iwb-results-refresh'),
+            onClick: refresh, disabled: loading,
+            title: loading ? '刷新中…' : '刷新历史', 'aria-label': '刷新历史',
+          }, [
             h(Icon, { key: 'i', name: 'refresh', size: 12, className: loading ? 'iwb-spinning' : undefined }), '刷新',
-          ]),
-          onBatchReview ? h('button', {
+          ]) : null,
+          !compact && !minimalTools && onBatchReview ? h('button', {
             key: 'batch-review', type: 'button', className: 'iwb-btn tiny',
             disabled: !list.some(function (r) { return r.status === 'done' }),
             title: '批量评审当前列表里的完成结果（已有评图的记录会跳过）',
+            'aria-label': '批量评图',
             onClick: function () { onBatchReview(list.filter(function (r) { return r.status === 'done' })) },
           }, '批量评图') : null,
+          props.onCompare || props.compareAId ? h('button', {
+            key: 'compare-hdr', type: 'button',
+            className: cx('iwb-btn tiny iwb-compare-hdr', props.compareAId && 'active'),
+            disabled: !props.compareAId,
+            title: props.compareBId ? 'A/B 对比已打开' : props.compareAId ? '点击取消对比选择' : '在结果卡片「更多操作」里选择两条结果进行 A/B 对比',
+            onClick: function () { if (props.compareAId && props.onClearCompare) props.onClearCompare() },
+          }, [h(Icon, { key: 'i', name: 'columns', size: 12 }), '对比 ' + (props.compareAId ? (props.compareBId ? 2 : 1) : 0) + ' / 2']) : null,
           toggleButton,
         ]),
     ]),
@@ -584,8 +638,9 @@ function ResultsPanel(props) {
                 onRetry: onRetry, busy: busy,
                 onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
                 onSetBaseline: onSetBaseline,
-                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id,
+                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id || (props.compareBId || '') === r.id,
                  isBest: bestId === r.id, isNew: newResultId === r.id, onUndoOrganize: undoOrganizeOf, autoThumb: autoThumb, onTraceSession: openSessionTrace,
+                 compact: compact,
               })
             }),
       ),
@@ -642,9 +697,64 @@ function ResultsPanel(props) {
 function HistoryModal(props) {
   const open = !!props.open
   const dialogRef = useRef(null)
+  const [histFilter, setHistFilter] = useState('all')
+  const [statusRows, setStatusRows] = useState(null)
+  const [counts, setCounts] = useState({ all: Number(props.total) || 0, fav: 0, done: 0, failed: 0, cancelled: 0 })
   useDialogA11y(open, function () { if (props.onClose) props.onClose() }, dialogRef)
+  useEffect(function () { if (open) { setHistFilter('all'); setStatusRows(null) } }, [open])
+  useEffect(function () {
+    if (!open) return undefined
+    let alive = true
+    Promise.all([
+      apiGet('/history?limit=1&favorite=1').catch(function () { return null }),
+      apiGet('/history?limit=1&status=done').catch(function () { return null }),
+      apiGet('/history?limit=1&status=failed').catch(function () { return null }),
+      apiGet('/history?limit=1&status=cancelled').catch(function () { return null }),
+    ]).then(function (rows) {
+      if (!alive) return
+      setCounts(function (prev) {
+        return {
+          all: Number(props.total) || prev.all,
+          fav: rows[0] && Number.isFinite(Number(rows[0].total)) ? Number(rows[0].total) : prev.fav,
+          done: rows[1] && Number.isFinite(Number(rows[1].total)) ? Number(rows[1].total) : prev.done,
+          failed: rows[2] && Number.isFinite(Number(rows[2].total)) ? Number(rows[2].total) : prev.failed,
+          cancelled: rows[3] && Number.isFinite(Number(rows[3].total)) ? Number(rows[3].total) : prev.cancelled,
+        }
+      })
+    })
+    return function () { alive = false }
+  }, [open, props.total])
+  useEffect(function () {
+    if (!open || histFilter === 'all') { setStatusRows(null); return undefined }
+    let alive = true
+    let url = '/history?limit=200&offset=0'
+    if (props.query) url += '&query=' + encodeURIComponent(String(props.query))
+    if (histFilter === 'fav') url += '&favorite=1'
+    else url += '&status=' + encodeURIComponent(histFilter)
+    apiGet(url).then(function (r) {
+      if (!alive) return
+      const items = (r && r.items) || []
+      // 收藏筛选仍可能包含任意状态，结果区只显示有可预览图片或失败信息的记录
+      setStatusRows(items)
+    }).catch(function () { if (alive) setStatusRows([]) })
+    return function () { alive = false }
+  }, [open, histFilter, props.query])
   if (!open) return null
   const total = Number(props.total) || 0
+  const allItems = Array.isArray(props.history) ? props.history.filter(function (r) { return r && r.id }) : []
+  const histFilters = [
+    ['all', '全部结果'],
+    ['fav', '收藏'],
+    ['done', '成功'],
+    ['failed', '失败'],
+    ['cancelled', '已取消'],
+  ]
+  const localFiltered = histFilter === 'all'
+    ? allItems
+    : (histFilter === 'fav'
+      ? allItems.filter(function (r) { return r.favorite })
+      : allItems.filter(function (r) { return r.status === histFilter }))
+  const filteredHistory = histFilter === 'all' ? allItems : (statusRows || localFiltered)
   function closeThen(fn) {
     return function () {
       if (typeof fn === 'function') fn.apply(null, arguments)
@@ -666,13 +776,37 @@ function HistoryModal(props) {
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭生成历史', title: '关闭', onClick: props.onClose }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-history-modal-body' },
-      h(ResultsPanel, Object.assign({}, props, {
-        embedded: true,
-        collapsible: false,
-        onReuse: closeThen(props.onReuse),
-        onReuseParams: closeThen(props.onReuseParams),
-        onFillChat: closeThen(props.onFillChat),
-      }))),
+      h('div', { key: 'layout', className: 'iwb-history-layout' }, [
+        h('aside', { key: 'side', className: 'iwb-history-side' }, [
+          h('div', { key: 'scroll', className: 'iwb-history-side-scroll' }, [
+            h('div', { key: 'title', className: 'iwb-history-heading' }, '结果'),
+            h('div', { key: 'nav', className: 'iwb-history-filters', role: 'group', 'aria-label': '历史状态筛选' }, histFilters.map(function (f) {
+              return h('button', {
+                key: f[0], type: 'button',
+                className: cx('iwb-history-filter', histFilter === f[0] && 'active'),
+                'aria-pressed': histFilter === f[0],
+                onClick: function () { setHistFilter(f[0]) },
+              }, [
+                h('span', { key: 'l' }, f[1]),
+                h('span', { key: 'c', className: 'iwb-history-count' }, String(f[0] === 'all' ? Math.max(counts.all || 0, counts.done + counts.failed + counts.cancelled) : (counts[f[0]] || 0))),
+              ])
+            })),
+            h('div', { key: 'note', className: 'iwb-history-side-note' }, '这里同时保存任务失败与取消记录，它们不会产生可预览的图片。复用参数不会提交生成。'),
+          ]),
+        ]),
+        h('div', { key: 'main', className: 'iwb-history-main' },
+          h(ResultsPanel, Object.assign({}, props, {
+            history: filteredHistory,
+            embedded: true,
+            collapsible: false,
+            minimalTools: true,
+            favoriteOnly: false,
+            onFavoriteOnlyChange: function () {},
+            onReuse: closeThen(props.onReuse),
+            onReuseParams: closeThen(props.onReuseParams),
+            onFillChat: closeThen(props.onFillChat),
+          }))),
+      ])),
   ]))
 }
 

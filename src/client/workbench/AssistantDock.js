@@ -641,6 +641,11 @@ function AssistantDock(props) {
       h('span', { key: 't', className: 'iwb-dock-btn-label' }, '展开'),
       entries.length ? h('span', { key: 'c', className: 'iwb-task-count' }, String(entries.length)) : null,
     ]),
+    props.onClose ? h('button', {
+      key: 'close', type: 'button', className: 'iwb-icon-btn tiny iwb-dock-close',
+      title: '关闭工作台助手', 'aria-label': '关闭工作台助手',
+      onClick: function () { props.onClose() },
+    }, h(Icon, { key: 'i', name: 'x', size: 13 })) : null,
   ])
 
   return h('div', { className: cx('iwb-assistant-dock-wrap', panelOpen && 'is-expanded') }, [

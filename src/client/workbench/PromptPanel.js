@@ -5,7 +5,7 @@ import { aspectBox } from '../shared/format.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
 import { styleSamplePathOf } from '../shared/style-samples.js'
-import { Icon, Img, styleOptionNodes } from '../shared/ui.js'
+import { Icon, Img } from '../shared/ui.js'
 
 function PromptPanel(props) {
   const modeDef = props.modeDef
@@ -38,6 +38,14 @@ function PromptPanel(props) {
   const aspects = Array.isArray(props.aspects) && props.aspects.length ? props.aspects : ASPECTS
   const aspectLabels = props.aspectLabels || ASPECT_LABELS
   const providerLabel = props.providerLabel || '生图模型'
+  const providerShortLabel = String(providerLabel).split(' · ').slice(-1)[0]
+  const STYLE_UI_LABELS = { '': '自动', film: '电影感', photo: '写实摄影', studio: '时尚大片', anime: '叙事插画', '3d': '3D 渲染' }
+  const ASPECT_UI_HINTS = { '1:1': '方图', '3:4': '竖幅', '4:3': '横幅', '2:3': '长竖幅', '3:2': '长横幅', '9:16': '手机竖屏', '16:9': '宽银幕' }
+  function styleLabelOf(s) {
+    const key = String((s && s.value) || '')
+    if (Object.prototype.hasOwnProperty.call(STYLE_UI_LABELS, key)) return STYLE_UI_LABELS[key]
+    return (s && (s.label || s.value)) || '自动'
+  }
   const presets = Array.isArray(props.presets) ? props.presets : []
   const presetId = props.presetId || ''
   const project = props.project || null
@@ -47,9 +55,12 @@ function PromptPanel(props) {
   const styleGroups = props.styleGroups || STYLE_GROUP_LABELS
   const styleSamples = Array.isArray(props.styleSamples) ? props.styleSamples : []
   const [tplDelete, setTplDelete] = useState('')
+  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [showAllStyles, setShowAllStyles] = useState(false)
   const assistInfo = props.promptAssist || { available: false, model: '' }
   const promptFieldRef = useRef(null)
   const requirementDetailsRef = useRef(null)
+  const requirementBackupRef = useRef('')
   const assistantReveal = props.assistantReveal || null
   useEffect(function () {
     if (!assistantReveal || !assistantReveal.nonce) return
@@ -79,15 +90,31 @@ function PromptPanel(props) {
   const modeId = modeDef.id || ''
   const currentStylePreset = styles.find(function (s) { return s.value === style }) || styles[0] || { label: '', prompt: '' }
   const currentStyleSamplePath = styleSamplePathOf(styleSamples, currentStylePreset.value)
+  const FEATURED_STYLES = ['', 'film', 'photo', 'studio', 'anime', '3d']
+  const visibleStyles = FEATURED_STYLES.map(function (v) {
+    return styles.find(function (s) { return String(s.value || '') === v })
+  }).filter(Boolean)
+  if (style && !visibleStyles.some(function (s) { return String(s.value || '') === String(style) })) {
+    const current = styles.find(function (s) { return String(s.value || '') === String(style) })
+    if (current) visibleStyles.push(current)
+  }
   const styleControl = modeDef.showStyles ? h('div', { key: 'style', className: 'iwb-field' }, [
-    h('div', { key: 'head', className: 'iwb-field-head' }, [
-      h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
-      h('span', { key: 'h', className: 'iwb-field-hint', title: currentStylePreset.prompt || '' }, currentStylePreset.prompt || '跟随参考图'),
+        h('div', { key: 'head', className: 'iwb-field-head' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
+          h('div', { key: 'h', className: 'iwb-style-head-right' }, [
+            h('span', { key: 't', className: 'iwb-field-hint', title: currentStylePreset.prompt || '' }, styleLabelOf(currentStylePreset)),
+      ]),
     ]),
-    h('select', {
-      key: 's', className: 'iwb-input', value: style, 'aria-label': '画风预设',
-      onChange: function (e) { setStyle(e.target.value) },
-    }, styleOptionNodes(styles, styleGroups)),
+    h('div', { key: 's', className: 'iwb-chip-row iwb-style-chips', role: 'group', 'aria-label': '画风预设' }, visibleStyles.map(function (s) {
+      const active = String(style || '') === String(s.value || '')
+      return h('button', {
+        key: s.value || '__auto__', type: 'button',
+        className: cx('iwb-chip iwb-style-chip-btn', active && 'active'),
+        'aria-pressed': active,
+        title: s.prompt || s.label || '',
+        onClick: function () { setStyle(s.value || '') },
+      }, styleLabelOf(s))
+    })),
     currentStyleSamplePath ? h('div', { key: 'sample', className: 'iwb-style-selected-sample' }, [
       h('div', { key: 'img', className: 'iwb-style-selected-thumb' }, h(Img, { path: currentStyleSamplePath, alt: currentStylePreset.label || '画风样张' })),
       h('span', { key: 'cap', className: 'iwb-style-selected-cap' }, '当前画风样张 · ' + (currentStylePreset.label || '')),
@@ -106,22 +133,34 @@ function PromptPanel(props) {
       ]),
       h('div', { key: 'cnt', className: 'iwb-field' }, [
         h('span', { key: 'l', className: 'iwb-field-label' }, '张数'),
-        h('div', { key: 'b', className: 'iwb-seg' }, [1, 2, 3, 4].map(function (n) {
-          return h('button', {
-            key: n, type: 'button', className: cx('iwb-seg-btn', count === n && 'active'),
-            'aria-pressed': count === n, onClick: function () { setCount(n) },
-          }, String(n))
-        })),
+        h('div', { key: 'b', className: 'iwb-count-stepper', role: 'group', 'aria-label': '生成张数' }, [
+          h('button', {
+            key: 'minus', type: 'button', className: 'iwb-icon-btn tiny',
+            disabled: count <= 1, 'aria-label': '减少张数',
+            onClick: function () { setCount(Math.max(1, Number(count) - 1)) },
+          }, h(Icon, { name: 'minus', size: 14 })),
+          h('span', { key: 'v', className: 'iwb-count-value' }, String(count)),
+          h('button', {
+            key: 'plus', type: 'button', className: 'iwb-icon-btn tiny',
+            disabled: count >= 4, 'aria-label': '增加张数',
+            onClick: function () { setCount(Math.min(4, Number(count) + 1)) },
+          }, h(Icon, { name: 'plus', size: 14 })),
+        ]),
       ]),
     ]),
-    (providerCap.supportsTransparent !== false) ? h('button', {
-      key: 'trans', type: 'button',
-      className: cx('iwb-toggle', transparent && 'active'),
-      'aria-pressed': transparent,
-      onClick: function () { setTransparent(function (v) { return !v }) },
+    (providerCap.supportsTransparent !== false) ? h('div', {
+      key: 'trans', className: 'iwb-toggle-line',
     }, [
-      h('span', { key: 'c', className: 'iwb-toggle-dot' }),
-      '透明背景（PNG，原生 RGBA）',
+      h('div', { key: 'copy', className: 'iwb-toggle-copy' }, [
+        h('span', { key: 't', className: 'iwb-toggle-title' }, '透明背景 PNG'),
+        h('span', { key: 'h', className: 'iwb-hint' }, '仅部分模型与题材适用'),
+      ]),
+      h('button', {
+        key: 'sw', type: 'button', role: 'switch',
+        className: cx('iwb-switch', transparent && 'is-on'),
+        'aria-checked': transparent, 'aria-label': '透明背景 PNG',
+        onClick: function () { setTransparent(function (v) { return !v }) },
+      }, h('span')),
     ]) : null,
     count > perRequest && perRequest === 1 ? h('div', { key: 'note', className: 'iwb-note' }, providerLabel + ' 单次 1 张，将分 ' + count + ' 次独立请求') : null,
   ])
@@ -137,7 +176,7 @@ function PromptPanel(props) {
       onClick: function () { if (props.onEditKind) props.onEditKind('style') },
     }, '风格重绘'),
   ]) : null
-  const templateNode = h('details', { key: 'templates', className: 'iwb-templates' }, [
+  const templateNode = h('details', { key: 'templates', className: 'iwb-templates', open: true }, [
     h('summary', { key: 's' }, [
       '提示词模板',
       h('span', { key: 'c', className: 'iwb-preview-len' }, templates.length ? templates.length + ' 个' : '暂无'),
@@ -188,7 +227,8 @@ function PromptPanel(props) {
   ])
   const previewNode = composition && composition.fullPrompt ? h('details', { key: 'preview', className: 'iwb-preview-box' }, [
     h('summary', { key: 's' }, [
-      '完整提示词预览',
+      h(Icon, { key: 'eye', name: 'eye', size: 14 }),
+      '实际发送预览',
       h('span', { key: 'len', className: 'iwb-preview-len' }, (composition.promptChars || 0) + ' / ' + (composition.maxChars || 600) + ' 字' + (composition.compacted ? ' · 已压缩' : '') + (qualityWarnings.length ? ' · ' + qualityWarnings.length + ' 项检查提示' : '')),
     ]),
     h('pre', { key: 'p', className: 'iwb-prompt-pre' }, composition.fullPrompt),
@@ -236,11 +276,9 @@ function PromptPanel(props) {
   return h(React.Fragment, null, [
     h('aside', { key: 'right', className: 'iwb-right' }, [
     h('div', { key: 'head', className: 'iwb-section-head' }, [
-    h('span', { key: 't', className: 'iwb-section-title' }, '提示词与生成'),
-    h('span', { key: 's', className: 'iwb-section-sub' }, providerLabel),
+    h('span', { key: 't', className: 'iwb-section-title' }, '生成设置'),
+    h('span', { key: 's', className: 'iwb-section-sub' }, providerShortLabel),
     ]),
-    projectRow,
-    modelRow,
     h('div', { key: 'form', className: 'iwb-prompt-form' }, [
       editKindControl,
       h('section', { key: 'content', className: 'iwb-prompt-section iwb-prompt-content' }, [
@@ -248,6 +286,16 @@ function PromptPanel(props) {
         h('div', { key: 'head', className: 'iwb-field-head' }, [
           h('label', { key: 'l', className: 'iwb-field-label', htmlFor: 'iwb-prompt-textarea' }, modeDef.promptLabel || '画面描述'),
           h('div', { key: 'acts', className: 'iwb-prompt-head-actions' }, [
+            h('button', {
+              key: 'tpl-btn', type: 'button', className: 'iwb-assist-trigger iwb-tpl-trigger',
+              'aria-expanded': templatesOpen,
+              title: '应用或保存提示词模板',
+              onClick: function () { setTemplatesOpen(function (v) { return !v }) },
+            }, [
+              h(Icon, { key: 'i', name: 'template', size: 12 }),
+              '模板',
+              templates.length ? h('span', { key: 'c', className: 'iwb-preview-len' }, String(templates.length)) : null,
+            ]),
             h('button', {
               key: 'assist', type: 'button',
               className: cx('iwb-assist-trigger', prompt.trim() && 'has-text'),
@@ -258,24 +306,26 @@ function PromptPanel(props) {
               onClick: function () { if (props.onOpenAssistant) props.onOpenAssistant('prompt') },
             }, [
               h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
-              'AI 助手',
-            ]),
-            h('button', {
-              key: 'pref', type: 'button', className: 'iwb-assist-trigger iwb-pref-trigger',
-              title: '记住这次调整 / 编辑全局创作偏好（默认画风、避免元素、光线、色彩、负面反馈）',
-              onClick: function () { if (props.onOpenPreferences) props.onOpenPreferences() },
-            }, [
-              h(Icon, { key: 'i', name: 'gear', size: 12 }),
-              '偏好',
+              'AI 润色',
             ]),
           ]),
         ]),
         h('textarea', {
           key: 'ta', ref: promptFieldRef, id: 'iwb-prompt-textarea', className: 'iwb-textarea', rows: simple ? 4 : 7,
           value: prompt,
-          placeholder: simple ? '描述想改动的部分或画面要求…' : '描述你想要的画面，越具体越好…',
+          placeholder: simple ? '描述想改动的部分或画面要求…' : '描述主体、环境、光线、镜头与气质',
           onChange: function (e) { setPrompt(e.target.value) },
+          onKeyDown: function (ev) {
+            if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+              ev.preventDefault()
+              if (!busy && typeof onGenerate === 'function') onGenerate()
+            }
+          },
         }),
+        h('div', { key: 'foot', className: 'iwb-field-foot' }, [
+          h('span', { key: 'c', className: 'iwb-hint' }, String(prompt || '').length + ' 字'),
+          h('span', { key: 'h', className: 'iwb-hint' }, 'Ctrl + Enter 生成预览'),
+        ]),
       ]),
       h('details', {
         key: 'requirement', ref: requirementDetailsRef, className: 'iwb-req-details',
@@ -287,10 +337,28 @@ function PromptPanel(props) {
         },
       }, [
         h('summary', { key: 's', className: 'iwb-req-summary', title: requirement || '未附加自动要求' }, [
-          h('span', { key: 'l', className: 'iwb-req-label' }, '自动要求'),
-          h('span', { key: 'v', className: 'iwb-req-value' }, requirement || '未附加'),
+          h('span', { key: 'l', className: 'iwb-req-label' }, [h(Icon, { key: 'i', name: 'listCheck', size: 13 }), '自动要求']),
+          h('span', { key: 'v', className: 'iwb-req-value' }, String(requirement || '').trim() ? '已附加' : '未附加'),
         ]),
         h('div', { key: 'b', className: 'iwb-req-body' }, [
+          h('div', { key: 'toggle', className: 'iwb-req-toggle-row' }, [
+            h('span', { key: 'l', className: 'iwb-hint' }, '附加到完整提示词'),
+            h('button', {
+              key: 'sw', type: 'button', role: 'switch',
+              className: cx('iwb-switch', !!String(requirement || '').trim() && 'is-on'),
+              'aria-checked': !!String(requirement || '').trim(),
+              'aria-label': '附加自动要求',
+              onClick: function () {
+                if (!props.setRequirement) return
+                if (String(requirement || '').trim()) {
+                  requirementBackupRef.current = requirement
+                  props.setRequirement('')
+                } else {
+                  props.setRequirement(requirementBackupRef.current || defaultRequirement || '')
+                }
+              },
+            }, h('span')),
+          ]),
           h('textarea', {
             key: 'ta', className: 'iwb-textarea iwb-req-textarea', rows: 2,
             value: requirement,
@@ -308,7 +376,10 @@ function PromptPanel(props) {
           ]),
         ]),
       ]),
-      templateNode,
+      templatesOpen ? h('div', { key: 'templates-open', className: 'iwb-templates-pop' }, h('button', {
+        key: 'x', type: 'button', className: 'iwb-templates-pop-close', 'aria-label': '关闭模板', title: '关闭模板',
+        onClick: function () { setTemplatesOpen(false) },
+      }, h(Icon, { name: 'x', size: 12 })), templateNode) : null,
       ]),
       h('section', { key: 'settings', className: 'iwb-prompt-section iwb-prompt-settings' }, [
       h('div', { key: 'head', className: 'iwb-prompt-section-head' }, [
@@ -317,16 +388,19 @@ function PromptPanel(props) {
           ? resolution + ' · ' + count + ' 张' + (transparent ? ' · 透明背景' : '')
           : '画风 / 画幅 / 分辨率 / 张数'),
       ]),
-      (!simple || modeId === 'style') ? styleControl : null,
+      styleControl,
       h('div', { key: 'aspect', className: 'iwb-field' }, [
-        h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
+        h('div', { key: 'head', className: 'iwb-field-head' }, [
+          h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
+          h('span', { key: 'h', className: 'iwb-field-hint' }, (ASPECT_UI_HINTS[aspect] || aspectLabels[aspect] || aspect) + ' / ' + resolution),
+        ]),
         h('div', { key: 'g', className: cx('iwb-aspect-grid', simple && 'compact') }, aspects.map(function (a) {
           const box = aspectBox(a)
           return h('button', {
             key: a, type: 'button',
             className: cx('iwb-aspect-btn', aspect === a && 'active'),
             'aria-pressed': aspect === a,
-            title: a + ' · ' + (aspectLabels[a] || a),
+            title: a + ' · ' + (ASPECT_UI_HINTS[a] || aspectLabels[a] || a),
             onClick: function () { setAspect(a) },
           }, [
             h('span', { key: 'sh', className: 'iwb-aspect-shape-wrap' },
@@ -335,20 +409,18 @@ function PromptPanel(props) {
           ])
         })),
       ]),
-      simple
-        ? h('details', { key: 'advanced', className: 'iwb-simple-advanced' }, [
-          h('summary', { key: 's' }, '更多设置 · ' + resolution + ' · ' + count + ' 张' + (transparent ? ' · 透明背景' : '')),
-          h('div', { key: 'body', className: 'iwb-simple-advanced-body' }, [
-            (modeDef.showStyles && modeId !== 'style') ? styleControl : null,
-            optionsNode,
-            previewNode,
-          ]),
-        ])
-        : [optionsNode, previewNode],
+      optionsNode,
+      previewNode,
       ]),
+      projectRow,
+      modelRow,
     ]),
     h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
       qualityWarnings.length ? h(PromptWarnings, { key: 'warnings', warnings: qualityWarnings, limit: 4 }) : null,
+      h('div', { key: 'summary', className: 'iwb-gen-summary' }, [
+        h('span', { key: 's' }, count + ' 张 / ' + resolution + ' / ' + aspect + (transparent ? ' / 透明' : '')),
+        h('span', { key: 'h', className: 'iwb-hint' }, '先看提示词，再确认提交'),
+      ]),
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,
       composeError ? h('div', { key: 'cerr', className: 'iwb-validation' }, composeError) : null,
       h('div', { key: 'actions', className: 'iwb-gen-actions' }, [
@@ -356,11 +428,11 @@ function PromptPanel(props) {
           key: 'fill', type: 'button', className: 'iwb-btn', disabled: busy,
           title: '把简版创作意图与参考图带入对话输入框（会切换到对话面板）；完整提示词可在上方预览中带入',
           onClick: onFillChat,
-        }, '带入对话'),
+        }, [h(Icon, { key: 'i', name: 'messageCircle', size: 14 }), '带入对话']),
         h('button', {
           key: 'go', type: 'button', className: 'iwb-btn primary big', disabled: busy || !ok,
           onClick: onGenerate,
-        }, busy ? [h('span', { key: 's', className: 'iwb-spinner' }), '生成中…'] : (modeDef.button || '开始生成')),
+        }, busy ? [h('span', { key: 's', className: 'iwb-spinner' }), '生成中…'] : [h(Icon, { key: 'start', name: 'sparkles', size: 14 }), modeId === 'free' ? '生成预览' : (modeDef.button || '开始生成'), h(Icon, { key: 'end', name: 'arrowUpRight', size: 14, className: 'iwb-btn-end' })]),
         busy && job && job.id ? h('button', { key: 'cancel', type: 'button', className: 'iwb-btn danger', title: '取消当前生成任务', onClick: onCancel }, '取消') : null,
       ]),
       busy && job ? h('div', { key: 'job', className: 'iwb-job-line' }, [
@@ -368,7 +440,6 @@ function PromptPanel(props) {
         h('span', { key: 'st' }, job.stage || '生成中…'),
       ]) : null,
       job && (job.status === 'failed' || job.status === 'cancelled') && job.error ? h('div', { key: 'jerr', className: 'iwb-validation' }, job.error) : null,
-      simple ? null : h('div', { key: 'hint', className: 'iwb-foot-hint' }, '图片生成可能需要几十秒；结果会保存到本地 outputs 目录。'),
     ]),
     ]),
   ])

@@ -2401,6 +2401,31 @@ function ProjectWorkspace(props) {
     ])
   }
 
+  const projectFooter = (selected || newMode) ? h('div', { key: 'project-foot', className: 'iwb-project-footer' }, [
+    h('span', { key: 'hint', className: 'iwb-foot-hint' }, '保存只写入当前项目，不触发生成'),
+    h('span', { key: 'spacer', className: 'iwb-spacer' }),
+    selected && !newMode ? h('button', {
+      key: 'brief', type: 'button', className: 'iwb-btn', disabled: !!busy || importBusy,
+      title: '导出当前项目的创作 Brief Markdown（目标、风格设定、角色、参考图与镜头清单）',
+      onClick: exportProjectBrief,
+    }, [h(Icon, { key: 'i', name: 'fileExport', size: 14 }), '导出 Brief']) : null,
+    selected && !newMode ? h('button', {
+      key: 'director', type: 'button', className: 'iwb-btn', disabled: !!busy || importBusy,
+      title: '持久化目标与待办：预览确认后批量生成，自动评图并给出低分 / 失败镜头重跑建议',
+      onClick: function () { setDirectorOpen(true) },
+    }, [h(Icon, { key: 'i', name: 'play', size: 14 }), '导演模式']) : null,
+    newMode && projects.length ? h('button', {
+      key: 'cancel-new', type: 'button', className: 'iwb-btn', disabled: !!busy,
+      onClick: function () { selectItem(projects[0]) },
+    }, '取消') : null,
+    h('button', {
+      key: 'save', type: 'button', className: 'iwb-btn primary',
+      disabled: !!busy || (!newMode && !!selected && !projectDirty),
+      title: !newMode && selected && !projectDirty ? '当前没有未保存的修改' : '保存项目设定',
+      onClick: saveProject,
+    }, [h(Icon, { key: 'i', name: 'floppy', size: 14 }), busy === 'save' ? (newMode ? '创建中…' : '保存中…') : (newMode ? '创建项目' : '保存项目')]),
+  ]) : null
+
   const listNode = h('aside', { key: 'side', className: 'iwb-side iwb-project-ws-side' }, [
     h('input', {
       key: 'import-file', ref: projectImportInputRef, type: 'file', accept: '.zip,application/zip', style: { display: 'none' },
@@ -2454,11 +2479,14 @@ function ProjectWorkspace(props) {
     ]),
     h('div', { key: 'acts', className: 'iwb-project-header-actions' }, [
       h('button', {
-        key: 'save', type: 'button', className: 'iwb-btn primary',
-        disabled: !!busy || (!newMode && !!selected && !projectDirty),
-        title: !newMode && selected && !projectDirty ? '当前没有未保存的修改' : '保存项目设定',
-        onClick: saveProject,
-      }, busy === 'save' ? (newMode ? '创建中…' : '保存中…') : (newMode ? '创建项目' : '保存')),
+        key: 'new', type: 'button', className: 'iwb-btn small', disabled: !!busy || importBusy,
+        title: '新建项目', onClick: startNew,
+      }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '新建项目']),
+      selected && !newMode ? h('button', {
+        key: 'ai-shots', type: 'button', className: 'iwb-btn small', disabled: !!busy || importBusy,
+        title: '用 AI 结合项目设定起草分镜镜头',
+        onClick: function () { setAssistTab('shots'); setAssistOpen(true) },
+      }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 起草分镜']) : null,
       selected && !newMode && selected.id !== activeId ? h('button', {
         key: 'use', type: 'button', className: 'iwb-btn', disabled: !!busy, onClick: setActiveProject,
       }, '设为当前') : null,
@@ -2921,6 +2949,7 @@ function ProjectWorkspace(props) {
         error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
         tabContent,
       ]),
+      projectFooter,
     ])
   }
 
@@ -3612,9 +3641,74 @@ function ProjectWorkspace(props) {
     ]),
   ])) : null
 
-  return h('div', { className: 'iwb-project-workspace' }, [
+  const totalShots = activeShots.length + finalizedShots.length
+  const progressPct = totalShots ? Math.round((finalizedShots.length / totalShots) * 100) : 0
+  const outfitLabel = String(draft.outfit || '').trim() || (draft.outfitRef && (draft.outfitRef.name || draft.outfitRef.label)) || '未设置'
+  const presetLabel = (function () {
+    const wanted = String(draft.defaultPresetId || (selected && selected.defaultPresetId) || '')
+    if (!wanted) return '跟随全局'
+    const found = (presets || []).find(function (p) { return p && p.id === wanted })
+    return (found && (found.name || found.label)) || wanted
+  })()
+  const nextStep = (function () {
+    if (!totalShots) return { title: '添加第一个镜头', copy: '可以手动添加，或用 AI 起草分镜；项目风格会自动加入镜头提示词。', act: 'add', btn: '添加镜头' }
+    if (finalizedShots.length < totalShots) return { title: '继续制作分镜', copy: '还有 ' + (totalShots - finalizedShots.length) + ' 个镜头未定稿，确认候选与定稿后再批量生成。', act: 'shots', btn: '查看分镜' }
+    if (projectDirty) return { title: '保存项目设定', copy: '当前有未保存修改；保存后再进入导演模式或批量生成。', act: 'save', btn: '保存项目' }
+    return { title: '进入导演模式', copy: '所有镜头已定稿；可创建导演任务检查提示词、预算并批量生成。', act: 'director', btn: '打开导演模式' }
+  })()
+  const projectOverview = selected && !newMode ? h('aside', { key: 'overview', className: 'iwb-project-overview', 'aria-label': '项目概览' }, [
+    h('div', { key: 'head', className: 'iwb-project-overview-head' }, [
+      h('h2', { key: 't' }, '项目概览'),
+      h('span', { key: 's' }, '批量前核对'),
+    ]),
+    h('div', { key: 'body', className: 'iwb-project-overview-body' }, [
+      h('section', { key: 'style', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, 'Style Bible'),
+        h('div', { key: 'v', className: 'iwb-overview-title' }, String(draft.styleKeywords || '').trim() || '尚未填写风格关键词'),
+      ]),
+      h('section', { key: 'progress', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '镜头进度'),
+        h('div', { key: 'track', className: 'iwb-overview-track' }, h('div', { className: 'iwb-overview-fill', style: { width: progressPct + '%' } })),
+        h('div', { key: 'meta', className: 'iwb-overview-meta' }, '已定稿 ' + finalizedShots.length + ' / ' + totalShots + ' · ' + progressPct + '%'),
+      ]),
+      h('section', { key: 'ctx', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '项目上下文'),
+        h('div', { key: 'list', className: 'iwb-overview-kv' }, [
+          h('div', { key: 'cast', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '角色'), h('b', { key: 'b' }, castNames.length ? castNames.join('、') : '未关联')]),
+          h('div', { key: 'outfit', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '项目服装'), h('b', { key: 'b', title: outfitLabel }, outfitLabel)]),
+          h('div', { key: 'model', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '默认模型'), h('b', { key: 'b', title: presetLabel }, presetLabel)]),
+        ]),
+      ]),
+      h('section', { key: 'next', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '下一步'),
+        h('div', { key: 'card', className: 'iwb-overview-next' }, [
+          h('b', { key: 't' }, nextStep.title),
+          h('p', { key: 'p' }, nextStep.copy),
+          h('button', {
+            key: 'a', type: 'button', className: 'iwb-btn small',
+            onClick: function () {
+              if (nextStep.act === 'add') openAddShot()
+              else if (nextStep.act === 'shots') setActiveTab('shots')
+              else if (nextStep.act === 'save') saveProject()
+              else setDirectorOpen(true)
+            },
+          }, nextStep.btn),
+        ]),
+      ]),
+      h('section', { key: 'check', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '批量前核对'),
+        h('div', { key: 'list', className: 'iwb-overview-kv' }, [
+          h('div', { key: 'pending', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '待制作镜头'), h('b', { key: 'b' }, String(Math.max(0, totalShots - finalizedShots.length)) + ' 个')]),
+          h('div', { key: 'type', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '项目类型'), h('b', { key: 'b' }, projectTypeDef.label)]),
+        ]),
+      ]),
+    ]),
+  ]) : null
+
+  return h('div', { className: cx('iwb-project-workspace', projectOverview && 'iwb-project-workspace-3') }, [
     listNode,
     h('main', { key: 'main', className: 'iwb-canvas iwb-project-ws-main' }, mainContent),
+    projectOverview,
     batchModal,
     shotAddModal,
     stylePresetModal,

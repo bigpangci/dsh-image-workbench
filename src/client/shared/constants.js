@@ -30,7 +30,7 @@ const FALLBACK_MODES = {
   style: { id: 'style', label: '风格重绘', icon: 'palette', goal: '保持原图主体与构图，只把画面转换成新的画风', slots: ['base', 'character', 'extra'], required: ['base'], promptLabel: '重绘要求', prompt: '保持原图主体、姿势、构图和场景布局不变，只转换画风、笔触与色彩质感，不要增删主要元素', button: '风格重绘', showStyles: true },
 }
 
-const MODE_ORDER = ['free', 'edit', 'wardrobe', 'character', 'pose']
+const MODE_ORDER = ['free', 'edit', 'wardrobe', 'character', 'pose', 'style']
 
 function isSelectableMode(id) {
   return id === 'style' || MODE_ORDER.indexOf(id) >= 0

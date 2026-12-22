@@ -945,6 +945,17 @@ function AssetLibraryWorkspace(props) {
     ]),
     h('main', { key: 'main', className: 'iwb-canvas iwb-works-main' },
       h('div', { key: 'scroll', className: 'iwb-works-scroll' }, worksMainChildren)),
+    h('aside', { key: 'about', className: 'iwb-works-about', 'aria-label': '关于定稿' }, [
+      h('div', { key: 'head', className: 'iwb-works-about-head' }, h('h2', { key: 't' }, '关于定稿')),
+      h('div', { key: 'body', className: 'iwb-works-about-body' }, [
+        h('p', { key: 'p1' }, '项目定稿是镜头里选定的结果引用。它可以被带入对话或复制到素材库，但不会自动变成可复用素材。'),
+        h('p', { key: 'p2' }, '「存为素材」会复制一份图片到素材库，并记录来源；取消定稿只移除引用，不会删除历史。'),
+        h('button', {
+          key: 'back', type: 'button', className: 'iwb-btn',
+          onClick: function () { setActiveTab('assets') },
+        }, [h(Icon, { key: 'i', name: 'folderOpen', size: 14 }), '回到素材库']),
+      ]),
+    ]),
   ])
 
   const modeBar = h('div', { key: 'modebar', className: 'iwb-asset-modebar' }, [
@@ -964,6 +975,18 @@ function AssetLibraryWorkspace(props) {
       onChange: function (e) { setWorkQuery(e.target.value) },
       onClear: function () { setWorkQuery('') },
     }) : null,
+    activeTab === 'assets' ? h('div', { key: 'actions', className: 'iwb-asset-top-actions' }, [
+      h('button', {
+        key: 'extract', type: 'button', className: 'iwb-btn small',
+        title: '调用生图模型从参考图提取干净素材并写入素材库（可能计费）',
+        onClick: function () { setExtractOpen(true) },
+      }, [h(Icon, { key: 'i', name: 'wand', size: 13 }), 'AI 提取素材']),
+      h('button', {
+        key: 'add', type: 'button', className: 'iwb-btn small primary',
+        title: '上传或导入图片到本地素材库',
+        onClick: function () { openAdd([]) },
+      }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '添加素材']),
+    ]) : null,
   ])
 
   const totalAll = CATS.reduce(function (n, c) { return n + (Number(counts[c]) || 0) }, 0)
@@ -1078,11 +1101,7 @@ function AssetLibraryWorkspace(props) {
           h('div', { key: 'b', className: 'iwb-side-sub' }, '统一管理本地素材'),
         ]),
       ]),
-      h('div', { key: 'actions', className: 'iwb-lib-side-actions', role: 'toolbar', 'aria-label': '素材库操作' }, [
-        h('button', { key: 'add', type: 'button', className: 'iwb-btn small', onClick: function () { openAdd([]) } }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '添加素材']),
-        h('button', { key: 'ext', type: 'button', className: 'iwb-btn small primary', onClick: function () { setExtractOpen(true) } }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 提取素材']),
-      ]),
-      h('div', { key: 'actions-hint', className: 'iwb-foot-hint' }, 'AI 提取素材会调用生图模型、可能计费，并写入本地素材库'),
+      h('div', { key: 'actions-hint', className: 'iwb-foot-hint' }, '素材按分类与标签管理；AI 提取素材会调用生图模型并写入本地素材库'),
       h('div', { key: 'nav', className: 'iwb-lib-nav' }, [
         h('div', { key: 'cats', className: 'iwb-lib-nav-section' }, [
           h('div', { key: 't', className: 'iwb-lib-nav-title' }, '分类'),

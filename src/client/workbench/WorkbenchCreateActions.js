@@ -7,7 +7,7 @@ import { historyImagePath, libraryPath } from '../shared/paths.js'
 import { refPayload } from '../shared/slots.js'
 
 export function createWorkbenchCreateActions(ctx) {
-  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, modeLabel, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
+  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, modeLabel, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
   function pickHistoryEntry(record, index) {
     if (!record || !record.files || !record.files[index]) {
       showToast('这条生成结果没有可用图片', 'error')
@@ -125,6 +125,54 @@ export function createWorkbenchCreateActions(ctx) {
     startFillChat({ text: resultChatIntent(record), fileSpecs: specs })
   }
 
+  function libraryRefOf(entry) {
+    return {
+      uid: 'library:' + entry.category + ':' + entry.id,
+      type: 'library',
+      category: entry.category,
+      id: entry.id,
+      file: entry.cover || (entry.images && entry.images[0] && entry.images[0].file) || '',
+      name: entry.name,
+      label: entry.name,
+      description: entry.description || '',
+      path: libraryPath(entry),
+    }
+  }
+
+  function dropRefToSlot(slot, payload) {
+    if (!slot || !payload || typeof payload !== 'object') return false
+    if (payload.kind === 'library' && payload.entry && payload.entry.category && payload.entry.id) {
+      const entry = payload.entry
+      const ref = libraryRefOf(entry)
+      const current = slots[slot] || []
+      if (!current.some(function (r) { return r && r.uid === ref.uid })) addRef(slot, ref)
+      markLibraryUsed(entry.category, entry.id)
+      if (typeof setTargetSlot === 'function') setTargetSlot(slot)
+      showToast('已把「' + (entry.name || '素材') + '」加入「' + slotLabel(slot) + '」槽位', 'success')
+      return true
+    }
+    if (payload.kind === 'history' && payload.id) {
+      const index = Math.max(0, Number(payload.index) || 0)
+      const promptText = String(payload.prompt || '').trim()
+      const ref = {
+        uid: 'history:' + payload.id + ':' + index,
+        type: 'history',
+        historyId: payload.id,
+        index: index,
+        name: payload.name || (promptText ? (promptText.length > 26 ? promptText.slice(0, 26) + '…' : promptText) : ('生成结果 ' + (index + 1))),
+        label: '生成结果 ' + (index + 1),
+        description: promptText,
+        path: historyImagePath(payload.id, index),
+      }
+      const current = slots[slot] || []
+      if (!current.some(function (r) { return r && r.uid === ref.uid })) addRef(slot, ref)
+      if (typeof setTargetSlot === 'function') setTargetSlot(slot)
+      showToast('已把生成结果加入「' + slotLabel(slot) + '」槽位', 'success')
+      return true
+    }
+    return false
+  }
+
   async function uploadFiles(files, forcedSlot) {
     const list = files || []
     if (!list.length) return
@@ -223,5 +271,5 @@ export function createWorkbenchCreateActions(ctx) {
       showToast('已请求取消', 'info')
     } catch (e) { showToast(String(e.message || e), 'error') }
   }
-  return { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, uploadFiles, generate, cancel }
+  return { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, dropRefToSlot, uploadFiles, generate, cancel }
 }

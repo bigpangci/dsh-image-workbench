@@ -44,6 +44,13 @@ const EXAMPLES = [
   '上周那组胶片风参数',
 ]
 
+const SEARCH_COMMANDS = [
+  { id: 'open-history', title: '打开生成历史', sub: '浏览全部结果、评分与来源', icon: 'history', group: '快捷操作', terms: 'history 历史 结果 收藏 对比' },
+  { id: 'open-settings', title: '打开设置', sub: '生成参数、自动化与存储说明', icon: 'gear', group: '快捷操作', terms: 'settings 设置 参数 提示词上限' },
+  { id: 'open-tasks', title: '打开任务中心', sub: '查看进行中的后台任务', icon: 'listCheck', group: '快捷操作', terms: 'tasks 任务 队列 取消' },
+  { id: 'new-project', title: '新建项目', sub: '打开项目工作区，创建新的项目与 Style Bible', icon: 'plus', group: '快捷操作', terms: 'new project 新项目 创建' },
+]
+
 function itemCoverPath(item) {
   const cover = item && item.cover ? item.cover : {}
   if (cover.kind === 'history') return historyImagePath(cover.id, cover.index || 0)
@@ -79,6 +86,7 @@ function GlobalSearchModal(props) {
   const [busyId, setBusyId] = useState('')
   const [sessionUnavailable, setSessionUnavailable] = useState(false)
   const [retryToken, setRetryToken] = useState(0)
+  const [cmdIndex, setCmdIndex] = useState(-1)
   useDialogA11y(open, onClose, dialogRef)
 
   const projectScopeReady = !!String(props.projectId || '')
@@ -96,6 +104,7 @@ function GlobalSearchModal(props) {
     setError('')
     setSessionUnavailable(false)
     sessionUnavailableRef.current = false
+    setCmdIndex(-1)
     const timer = setTimeout(function () {
       if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus()
     }, 30)
@@ -308,6 +317,19 @@ function GlobalSearchModal(props) {
     return buttons
   }
 
+  const qText = String(query || '').trim().toLowerCase()
+  const matchedCommands = SEARCH_COMMANDS.filter(function (c) {
+    if (!qText) return true
+    return c.title.toLowerCase().indexOf(qText) >= 0 || c.terms.indexOf(qText) >= 0
+  })
+  function runCommand(id) {
+    if (typeof onClose === 'function') onClose()
+    if (id === 'open-history' && typeof props.onOpenHistory === 'function') props.onOpenHistory()
+    else if (id === 'open-settings' && typeof props.onOpenSettings === 'function') props.onOpenSettings()
+    else if (id === 'open-tasks' && typeof props.onOpenTasks === 'function') props.onOpenTasks()
+    else if (id === 'new-project' && typeof props.onNewProject === 'function') props.onNewProject()
+  }
+
   function renderItem(item) {
     const path = itemCoverPath(item)
     const actions = actionsOf(item)
@@ -349,7 +371,20 @@ function GlobalSearchModal(props) {
           value: query, placeholder: '试试：上次那张蓝色和服雨景 / 还没用过的服装素材',
           'aria-label': '自然语言搜索', autoComplete: 'off',
           onChange: function (e) { setQuery(e.target.value) },
-          onKeyDown: function (e) { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') } },
+          onKeyDown: function (e) {
+            if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); return }
+            if (!matchedCommands.length) return
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setCmdIndex(function (i) { return (i + 1) % matchedCommands.length })
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setCmdIndex(function (i) { return i <= 0 ? matchedCommands.length - 1 : i - 1 })
+            } else if (e.key === 'Enter' && cmdIndex >= 0 && matchedCommands[cmdIndex]) {
+              e.preventDefault()
+              runCommand(matchedCommands[cmdIndex].id)
+            }
+          },
         }),
         query ? h('button', { key: 'clear', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '清空搜索', onClick: function () { setQuery('') } }, h(Icon, { name: 'x', size: 12 })) : null,
       ]),
@@ -385,6 +420,27 @@ function GlobalSearchModal(props) {
         }, s[1])
       }))),
       h('div', { key: 'scope-note', className: 'iwb-foot-hint' }, scopeNotes.join(' ')),
+      matchedCommands.length ? h('section', { key: 'cmd-group', className: 'iwb-search-group' }, [
+        h('div', { key: 'h', className: 'iwb-search-group-head' }, [
+          h('span', { key: 't', className: 'iwb-search-group-title' }, '快捷操作'),
+          h('span', { key: 'c', className: 'iwb-search-group-count' }, '↑ ↓ 选择 · Enter 打开'),
+        ]),
+        h('div', { key: 'l', className: 'iwb-search-group-list' }, matchedCommands.map(function (c, i) {
+          return h('button', {
+            key: c.id, type: 'button',
+            className: cx('iwb-search-result', 'iwb-search-result-command', cmdIndex === i && 'is-active'),
+            onMouseEnter: function () { setCmdIndex(i) },
+            onClick: function () { runCommand(c.id) },
+          }, [
+            h('div', { key: 'cover', className: 'iwb-search-result-cover' }, h(Icon, { key: 'i', name: c.icon, size: 17 })),
+            h('div', { key: 'main', className: 'iwb-search-result-main' }, [
+              h('div', { key: 'title', className: 'iwb-search-result-title' }, c.title),
+              h('div', { key: 'sub', className: 'iwb-search-result-sub' }, c.sub),
+            ]),
+            h(Icon, { key: 'go', name: 'arrowUpRight', size: 14 }),
+          ])
+        })),
+      ]) : null,
       !query ? h('div', { key: 'empty', className: 'iwb-search-empty' }, [
         h(Icon, { key: 'i', name: 'search', size: 22 }),
         h('div', { key: 't' }, '用自然语言描述你想找的内容'),

@@ -72,7 +72,7 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
 }
 
 function renderWorkbenchModals(v) {
-  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
+  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleRoleRefSaved, lightbox, lightboxRef, onClearFinishedTasks, openJobWorkspace, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
   return [
     h(MemoConfigModal, {
       key: 'config',
@@ -83,6 +83,12 @@ function renderWorkbenchModals(v) {
       sessionId: v.sessionId || '',
       projectId: v.projectId || '',
       toast: showToast,
+      extraActions: [
+        v.onOpenBudget ? { key: 'budget', label: '费用与预算', onClick: v.onOpenBudget } : null,
+        v.onOpenMaintenance ? { key: 'maintenance', label: '维护与备份', onClick: v.onOpenMaintenance } : null,
+        v.onRefreshData ? { key: 'refresh', label: '刷新数据', onClick: v.onRefreshData } : null,
+        v.onOpenRightbar ? { key: 'rightbar', label: '在右侧栏打开', onClick: v.onOpenRightbar } : null,
+      ].filter(Boolean),
     }),
     templateDraft ? h(TemplateSaveModal, {
       key: 'template-save',
@@ -130,6 +136,7 @@ function renderWorkbenchModals(v) {
       cancelBusy: taskCancelBusy,
       onClose: function () { setShowTasks(false) },
       onRefresh: function () { refreshJobs(false) },
+      onClearFinished: onClearFinishedTasks,
       onCancel: stableCancelTaskJob,
       onOpenWorkspace: openJobWorkspace,
     }),
