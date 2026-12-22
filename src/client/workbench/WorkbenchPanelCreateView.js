@@ -166,6 +166,7 @@ function renderCreateWorkspace(v) {
           templates: templates,
           styles: options.styles || STYLE_PRESETS,
           styleGroups: options.styleGroups || STYLE_GROUP_LABELS,
+          styleSamples: options.styleSamples || [],
           promptAssist: options.promptAssist || null,
           assistContext: {
             refsCount: refCount,

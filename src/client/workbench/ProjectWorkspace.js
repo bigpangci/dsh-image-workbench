@@ -8,6 +8,7 @@ import { API, ASPECT_LABELS, ASPECTS, CATS, CAT_LABELS, FALLBACK_MODES, MODE_ORD
 import { formatTime, outfitSummaryOf } from '../shared/format.js'
 import { OutfitControl } from '../shared/outfit-controls.js'
 import { historyImagePath, libraryFilePath, libraryPath, roleRefPath } from '../shared/paths.js'
+import { styleSamplePathOf } from '../shared/style-samples.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../shared/project-model.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
@@ -2591,7 +2592,13 @@ function ProjectWorkspace(props) {
     stylePresetsOpen ? h('div', { key: 'preset-grid', className: 'iwb-style-preset-grid' }, STYLE_PACKAGES.map(function (pkg) {
       const active = !!activeStyleKeywords && normalizeStyleKeywords([pkg.keywords]) === activeStyleKeywords
       const recommended = recommendedStyleValues.indexOf(pkg.value) >= 0
+      const samplePath = styleSamplePathOf(props.styleSamples, pkg.value)
       return h('div', { key: pkg.value, className: cx('iwb-style-preset-card', active && 'active', recommended && 'recommended') }, [
+        samplePath ? h('button', {
+          key: 'thumb', type: 'button', className: 'iwb-style-preset-thumb',
+          title: '查看「' + pkg.label + '」样张', 'aria-label': '查看「' + pkg.label + '」样张',
+          onClick: function () { if (props.onOpenImage) props.onOpenImage(samplePath, pkg.label + ' · 风格样张') },
+        }, h(Img, { path: samplePath, alt: pkg.label })) : null,
         h('div', { key: 'head', className: 'iwb-style-preset-head' }, [
           h('span', { key: 'n', className: 'iwb-style-preset-name' }, pkg.label),
           h('span', { key: 'badges', className: 'iwb-style-preset-badges' }, [
@@ -3199,6 +3206,7 @@ function ProjectWorkspace(props) {
     ]),
   ])) : null
 
+  const stylePresetSamplePath = stylePresetPending ? styleSamplePathOf(props.styleSamples, stylePresetPending.value) : ''
   const stylePresetModal = stylePresetPending ? h('div', {
     key: 'style-preset-modal', className: 'iwb-modal-overlay',
     onMouseDown: function (e) { if (e.target === e.currentTarget) setStylePresetPending(null) },
@@ -3212,6 +3220,7 @@ function ProjectWorkspace(props) {
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body' }, [
       h('div', { key: 'summary', className: 'iwb-style-preset-preview' }, [
+        stylePresetSamplePath ? h('div', { key: 'img', className: 'iwb-style-modal-sample' }, h(Img, { path: stylePresetSamplePath, alt: stylePresetPending.label || '风格样张' })) : null,
         h('div', { key: 's', className: 'iwb-style-preset-summary' }, stylePresetPending.summary || ''),
         h('div', { key: 'kw', className: 'iwb-style-preset-meta' }, '风格关键词：' + (stylePresetPending.keywords || '')),
         h('div', { key: 'p', className: 'iwb-style-preset-meta' }, '配色：' + (stylePresetPending.palette || '')),

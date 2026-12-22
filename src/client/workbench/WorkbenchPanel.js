@@ -1251,6 +1251,7 @@ function WorkbenchPanel(props) {
       presets: presets,
       aspects: aspects,
       resolutions: resolutions,
+      styleSamples: options.styleSamples || [],
       activeId: projectId,
       onSelectProject: stableSelectProject,
       onProjectsChanged: handleProjectsChanged,

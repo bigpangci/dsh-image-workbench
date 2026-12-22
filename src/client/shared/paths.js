@@ -22,8 +22,12 @@ function roleRefPath(roleId, refId) {
   return API + '/file?role=' + encodeURIComponent(roleId) + '&ref=' + encodeURIComponent(refId)
 }
 
+function styleSamplePath(styleId) {
+  return API + '/file?style=' + encodeURIComponent(styleId)
+}
+
 function historyResourceAddress(historyId, index) {
   return 'dsh-resource://image-workbench/history/' + encodeURIComponent(String(historyId || '')) + '/' + (Number(index) || 0)
 }
 
-export { libraryFilePath, libraryPath, libraryKey, historyImagePath, roleRefPath, historyResourceAddress }
+export { libraryFilePath, libraryPath, libraryKey, historyImagePath, roleRefPath, styleSamplePath, historyResourceAddress }

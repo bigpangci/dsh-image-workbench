@@ -1,7 +1,7 @@
 # 产品优化任务清单（2026-12-22）
 
 > **文档目的**：本文档由产品分析产出，供 AI 开发模型直接执行。每个任务包含背景、改动点、文件定位、验收标准与风险提示。
-> **基线**：`main @ c8ec72d`，版本 `0.32.0 / M60`，测试 249 项全绿。
+> **基线**：`main @ c8ec72d`，版本 `0.32.0 / M60`，测试 250 项全绿。
 > **分支**：`optimize/product-ux`
 > **日期**：2026-12-22
 
@@ -10,7 +10,7 @@
 ## 全局约束（每个任务都必须遵守）
 
 1. **客户端构建链**：所有 `src/client/**` 改动后必须执行 `npm run build:client` 重新打包 `lib/client.js`，再用 `npm run check` 校验产物与源码一致。**禁止手改 `lib/client.js`**。
-2. **验证命令**：每项任务完成后运行 `npm test`（249 项基线，只增不减）；涉及客户端渲染的任务额外跑 `npm run test:browser`（真实 Edge/Chrome headless 加载烟测）。
+2. **验证命令**：每项任务完成后运行 `npm test`（250 项基线，只增不减）；涉及客户端渲染的任务额外跑 `npm run test:browser`（真实 Edge/Chrome headless 加载烟测）。
 3. **兼容性红线**：
    - 工具合并必须保留旧工具名做别名（`lib/index.js` 的 `normalizeToolArgs` 已有归一化先例），存量会话与外部调用不破坏。
    - 历史记录、`tasks.jsonl`、`spend-ledger.jsonl` 等持久化数据不做破坏性 schema 变更。
@@ -235,7 +235,7 @@ P2-8 ──── 独立
 
 ## 完成定义（DoD）
 
-- [ ] `npm test` 全绿且用例数 ≥ 249（只增不减）
+- [ ] `npm test` 全绿且用例数 ≥ 250（只增不减）
 - [ ] `npm run check` 通过（产物与 src/client 一致）
 - [ ] 涉及客户端渲染的任务：`npm run test:browser` 通过
 - [ ] README 测试计数与功能描述同步更新

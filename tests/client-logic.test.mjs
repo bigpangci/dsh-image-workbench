@@ -15,7 +15,7 @@ import {
   automationPatch, automationSettingsSnapshot, effectiveCapabilities, formatBytes, generationDefaultsPatch,
   modelSettingsSnapshot, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
 } from '../src/client/shared/config-model.js'
-import { historyImagePath, libraryPath, roleRefPath } from '../src/client/shared/paths.js'
+import { historyImagePath, libraryPath, roleRefPath, styleSamplePath } from '../src/client/shared/paths.js'
 import {
   ROLE_ELEMENT_FIELDS,
   ROLE_GUIDE_STEPS,
@@ -728,4 +728,5 @@ test('path helpers encode ids and keep the shared API prefix', () => {
   assert.equal(historyImagePath('id/a', 2), '/api/image-workbench/file?h=id%2Fa&i=2')
   assert.equal(roleRefPath('r 1', 'f/2'), '/api/image-workbench/file?role=r%201&ref=f%2F2')
   assert.equal(libraryPath({ category: 'outfits', id: 'o1', cover: 'c.png' }), '/api/image-workbench/file?lib=outfits&id=o1&f=c.png')
+  assert.equal(styleSamplePath('2.5d'), '/api/image-workbench/file?style=2.5d')
 })

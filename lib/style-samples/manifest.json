@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-22T07:45:43.949Z",
+  "model": "doubao-seedream-5-5-261028",
+  "styles": [
+    {
+      "id": "photo",
+      "label": "写实人像摄影",
+      "group": "photo",
+      "prompt": "写实人像摄影，自然光线，真实皮肤质感",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "photo.jpg",
+      "bytes": 140193,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979253227236adeb74b53fc31bd4eed69e04fdeee18862d57",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:42:20.277Z"
+    },
+    {
+      "id": "film",
+      "label": "电影感剧照",
+      "group": "photo",
+      "prompt": "电影感剧照，浅景深，电影级打光",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "film.jpg",
+      "bytes": 116974,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "02179792532271494813f0adc123471f2fcc2e5e4f806491f56e9",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:42:15.902Z"
+    },
+    {
+      "id": "documentary",
+      "label": "纪实抓拍",
+      "group": "photo",
+      "prompt": "纪实摄影抓拍感，自然环境光，真实瞬间，轻微颗粒",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "documentary.jpg",
+      "bytes": 133077,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "02179792533624994813f0adc123471f2fcc2e5e4f8064932fd7e",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:42:29.221Z"
+    },
+    {
+      "id": "studio",
+      "label": "时尚棚拍",
+      "group": "photo",
+      "prompt": "时尚杂志棚拍，干净背景，专业布光，高级质感",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "studio.jpg",
+      "bytes": 127549,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979253406246adeb74b53fc31bd4eed69e04fdeee18de20b3",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:42:32.198Z"
+    },
+    {
+      "id": "anime",
+      "label": "日系二次元插画",
+      "group": "illustration",
+      "prompt": "日系二次元插画风格，干净线条，柔和上色",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "anime.jpg",
+      "bytes": 224299,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "02179792534956694813f0adc123471f2fcc2e5e4f80649e8f4ee",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:42:50.406Z"
+    },
+    {
+      "id": "webtoon",
+      "label": "韩系网漫",
+      "group": "illustration",
+      "prompt": "韩系网漫风格，清爽线稿，通透配色，人物精致",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "webtoon.jpg",
+      "bytes": 195781,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979253525456adeb74b53fc31bd4eed69e04fdeee18830687",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:42:51.103Z"
+    },
+    {
+      "id": "watercolor",
+      "label": "水彩手绘",
+      "group": "illustration",
+      "prompt": "水彩手绘插画，透明叠色，纸张纹理，留白呼吸感",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "watercolor.jpg",
+      "bytes": 238539,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "02179792537075194813f0adc123471f2fcc2e5e4f80649c0b19f",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:43:04.079Z"
+    },
+    {
+      "id": "oil",
+      "label": "厚涂油画",
+      "group": "illustration",
+      "prompt": "厚涂数字油画，明显笔触，丰富光影层次，油画质感",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "oil.jpg",
+      "bytes": 224872,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979253714506adeb74b53fc31bd4eed69e04fdeee18b362f3",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:43:06.667Z"
+    },
+    {
+      "id": "guofeng",
+      "label": "国风工笔",
+      "group": "illustration",
+      "prompt": "国风工笔与东方幻想，细腻线描，雅致配色，留白构图",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "guofeng.jpg",
+      "bytes": 200340,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "021797925505557cae9b93f4c8560b4b955da2f7cd1b57c82e9aa",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:45:23.768Z",
+      "extraPrompt": "中国传统工笔画，宋代院体画风，精细墨线勾勒，矿物颜料设色（石青、石绿、朱砂），绢本设色，平面装饰化构图，不要摄影照片写实"
+    },
+    {
+      "id": "pixel",
+      "label": "像素艺术",
+      "group": "illustration",
+      "prompt": "像素艺术，清晰像素格，复古游戏色彩",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "pixel.jpg",
+      "bytes": 192823,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "021797925505566c2301b21c798aa6d1db2b2742d636dc83bce68",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:45:32.090Z",
+      "extraPrompt": "像素艺术 pixel art，16-bit 复古游戏角色立绘，清晰可见的方形像素格与阶梯状边缘，严格有限调色板，平面色块，边缘硬朗，无平滑渐变，无高分辨率细节"
+    },
+    {
+      "id": "2.5d",
+      "label": "2.5D 游戏立绘",
+      "group": "threeD",
+      "prompt": "2.5D 游戏角色立绘，精致渲染",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "2.5d.jpg",
+      "bytes": 210335,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "02179792540613094813f0adc123471f2fcc2e5e4f806494a8d55",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:43:40.304Z"
+    },
+    {
+      "id": "3d",
+      "label": "3D 盲盒 / 黏土",
+      "group": "threeD",
+      "prompt": "3D 盲盒手办质感，圆润黏土材质，柔和棚拍光，细节精致",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "3d.jpg",
+      "bytes": 203675,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979254096926adeb74b53fc31bd4eed69e04fdeee188002cf",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:43:50.114Z"
+    },
+    {
+      "id": "cyber",
+      "label": "赛博朋克霓虹",
+      "group": "stylized",
+      "prompt": "赛博朋克风格，霓虹灯光，夜景",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "cyber.jpg",
+      "bytes": 219243,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "02179792542065094813f0adc123471f2fcc2e5e4f806493be121",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:43:57.766Z"
+    },
+    {
+      "id": "dark",
+      "label": "暗黑奇幻",
+      "group": "stylized",
+      "prompt": "暗黑奇幻概念艺术，戏剧性光影，厚重氛围，史诗感",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "dark.jpg",
+      "bytes": 170226,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979254304626adeb74b53fc31bd4eed69e04fdeee18cd591e",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:44:09.718Z"
+    },
+    {
+      "id": "y2k",
+      "label": "Y2K 复古",
+      "group": "stylized",
+      "prompt": "Y2K 千禧复古风格，高饱和糖果色，金属与光泽质感",
+      "basePrompt": "一位年轻女性的半身肖像，自然站姿，正面看向镜头，简洁背景，画面干净，无文字",
+      "file": "y2k.jpg",
+      "bytes": 205250,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "021797925524118cae9b93f4c8560b4b955da2f7cd1b57c6c260f",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:45:43.948Z",
+      "extraPrompt": "Y2K 千禧年复古时尚，2000 年代数码相机直出质感，硬质闪光灯，高饱和糖果粉与银色金属光泽，低机位广角近景，塑料与金属材质反光，千禧流行元素"
+    },
+    {
+      "id": "sheet",
+      "label": "白底全身展示",
+      "group": "utility",
+      "prompt": "纯白背景，全身展示，无文字无水印",
+      "basePrompt": "一位年轻女性的正面全身站姿，纯白背景，画面干净，无文字无水印",
+      "file": "sheet.jpg",
+      "bytes": 117631,
+      "meta": {
+        "provider": "ark-seedream",
+        "model": "doubao-seedream-5-5-261028",
+        "size": "1K",
+        "outputFormat": "jpeg",
+        "background": "opaque",
+        "remoteUrl": "",
+        "requestId": "0217979254500676adeb74b53fc31bd4eed69e04fdeee18dfc079",
+        "usage": {
+          "input_images": 0,
+          "generated_images": 1,
+          "output_tokens": 3888,
+          "total_tokens": 3888
+        }
+      },
+      "generatedAt": "2026-12-22T07:44:29.093Z"
+    }
+  ]
+}

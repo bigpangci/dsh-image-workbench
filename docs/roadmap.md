@@ -1,6 +1,6 @@
 # 后续待办与路线图（Roadmap）
 
-本文档只记录**未开始 / 待评估**的后续工作与持续验证项。当前基线：**0.32.0 / M60（测试 249 项）**。
+本文档只记录**未开始 / 待评估**的后续工作与持续验证项。当前基线：**0.32.0 / M60（测试 250 项）**。
 已完成能力与历史阶段记录见 [changelog.md](./changelog.md)，完整功能见 [features.md](./features.md)。
 
 > 状态说明：
@@ -68,4 +68,4 @@
 - Agent 反向修改草稿不得自动触发付费生成
 - Subagent 默认不执行付费生图；由主 Agent 汇总并统一确认
 - 新能力优先复用 DSH 原生能力（Skills / Goal / Plan / Todo / Subagents / `ask_user_question` / Attachments / Jobs）
-- 文档与阶段记录与 README / 当前测试数保持一致（当前 M60 / 249 项测试）
+- 文档与阶段记录与 README / 当前测试数保持一致（当前 M60 / 250 项测试）

@@ -6,7 +6,8 @@ import { React, h, useState } from '../shared/react.js'
 import { promptContextItems } from '../shared/ai-assist.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
 import { AiUndoBar, PromptAssistantDialog, usePromptAssistant } from '../shared/prompt-assistant.js'
-import { Icon, styleOptionNodes } from '../shared/ui.js'
+import { styleSamplePathOf } from '../shared/style-samples.js'
+import { Icon, Img, styleOptionNodes } from '../shared/ui.js'
 
 function PromptPanel(props) {
   const modeDef = props.modeDef
@@ -46,6 +47,7 @@ function PromptPanel(props) {
   const templates = Array.isArray(props.templates) ? props.templates : []
   const styles = Array.isArray(props.styles) && props.styles.length ? props.styles : STYLE_PRESETS
   const styleGroups = props.styleGroups || STYLE_GROUP_LABELS
+  const styleSamples = Array.isArray(props.styleSamples) ? props.styleSamples : []
   const [tplDelete, setTplDelete] = useState('')
   const assistInfo = props.promptAssist || { available: false, model: '' }
   const modeForAssist = modeDef.id || ''
@@ -86,6 +88,7 @@ function PromptPanel(props) {
   const simple = !!props.simple
   const modeId = modeDef.id || ''
   const currentStylePreset = styles.find(function (s) { return s.value === style }) || styles[0] || { label: '', prompt: '' }
+  const currentStyleSamplePath = styleSamplePathOf(styleSamples, currentStylePreset.value)
   const styleControl = modeDef.showStyles ? h('div', { key: 'style', className: 'iwb-field' }, [
     h('div', { key: 'head', className: 'iwb-field-head' }, [
       h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
@@ -95,6 +98,10 @@ function PromptPanel(props) {
       key: 's', className: 'iwb-input', value: style, 'aria-label': '画风预设',
       onChange: function (e) { setStyle(e.target.value) },
     }, styleOptionNodes(styles, styleGroups)),
+    currentStyleSamplePath ? h('div', { key: 'sample', className: 'iwb-style-selected-sample' }, [
+      h('div', { key: 'img', className: 'iwb-style-selected-thumb' }, h(Img, { path: currentStyleSamplePath, alt: currentStylePreset.label || '画风样张' })),
+      h('span', { key: 'cap', className: 'iwb-style-selected-cap' }, '当前画风样张 · ' + (currentStylePreset.label || '')),
+    ]) : null,
   ]) : null
   const optionsNode = h(React.Fragment, { key: 'options' }, [
     h('div', { key: 'opts', className: 'iwb-gen-options' }, [

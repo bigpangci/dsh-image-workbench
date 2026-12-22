@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**249 项**（39 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**250 项**（40 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -13,7 +13,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元/集成测试覆盖（共 249 项）：
+单元/集成测试覆盖（共 250 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -49,4 +49,5 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 模型用量统计：成功生成写入用量账本（价格未知也记录）、历史旧记录回填与 `historyId` 去重、失败记录排除、按模型 / 按天与按月区间聚合、删除历史后用量保留、HTTP `/usage` 与切换模型后分模型统计
 - Batch 7 自然语言检索与预算保护：统一搜索（历史 / 未使用素材 / 稳定角色版本 / 胶片风时间检索 / 分镜镜头 / 版本基准）、HTTP `/search`、`workbench_search`、预算估算与确认 / 拦截 / 消费账本持久化、Agent `ask_user_question` 拒绝与同意、role / asset / batch 预算闸门、pending 令牌 + `budgetOverride`
 - AI 创作协作提升（M60）：创作 brief 预设 / 预算 / 项目进度 / 失败记忆 / nextActions、草稿 presetId 校验、`sourceHistoryId` 续改与 requirement、评图建议回写草稿与附带原图、`/image --preset / --project / edit`、分镜 `next` / 定稿回填、素材批量整理预览与应用、角色主参考 / 参考图整理、工具卡片动作与客户端纯逻辑
+- 画风样张：内置样张覆盖全部 16 个风格预设、`/state` 下发样张目录且不泄露文件路径、`/file?style=<id>` 返回 JPEG 并校验非法 id
 
