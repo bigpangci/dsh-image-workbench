@@ -133,9 +133,9 @@ Restart DSH desktop after installing. Client edits require `npm run build:client
 
 ## Testing & QA
 
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 29 test files + `helpers.mjs` (155 cases). No coverage config or thresholds.
+- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 39 test files + `helpers.mjs` (249 cases). No coverage config or thresholds.
 - **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
 - **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
 - **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.
 - **Smoke**: `npm run smoke` validates config locally (auto-SKIP exit 0 without key; `--require-key` exits 2; `--probe` calls the paid API). Never logs full keys.
-- **Expectations for changes**: run `npm test` and `npm run check` after edits; edit `src/client/**` and run `npm run build:client` for client changes (never hand-edit `lib/client.js`); update/add tests for behavior changes under `tests/<area>.test.mjs`; keep README's test count/coverage checklist in sync where touched. Tool schemas/registrations live in `lib/index.js` (`__test` exports schemas); all model-calling tools must enforce `agentConfirmBeforeGenerate` and record jobs.
+- **Expectations for changes**: run `npm test` and `npm run check` after edits; edit `src/client/**` and run `npm run build:client` for client changes (never hand-edit `lib/client.js`); update/add tests for behavior changes under `tests/<area>.test.mjs`; keep the test count/coverage checklist in `docs/testing.md` (and its count in `README.md`) in sync where touched. Tool schemas/registrations live in `lib/index.js` (`__test` exports schemas); all model-calling tools must enforce `agentConfirmBeforeGenerate` and record jobs.

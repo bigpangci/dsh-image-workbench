@@ -5,13 +5,13 @@
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
 - 当前版本： `0.32.0`
-- 最后更新： `2026-12-20`
+- 最后更新： `2026-12-22`
 
 ## 当前状态快览
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M60
-- 自动化测试：225 项全部通过（`npm test`）
+- 已完成里程碑：M0–M60（另有 M61 与 UX 核心流程改造为后续未发版改动，见 [changelog.md](./changelog.md)）
+- 自动化测试：249 项全部通过（`npm test`，见 [testing.md](./testing.md)）
 - 最新一轮：M60 AI 创作协作提升（`workbench_context` 创作 brief / 预设与预算感知 / 项目进度与失败记录 / nextActions；草稿 presetId；`image_generate` sourceHistoryId 与 requirement；`image_review` 建议回写草稿；工具卡片操作；`/image --preset / --project / edit`；分镜 next 与定稿；素材批量整理预览；角色主参考与参考图整理）；M59 多套生图模型预设与 M57–M58 UI 自检 / 视觉与动效系统
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
@@ -521,7 +521,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 160 项）。
+- 以下测试均已包含在 `npm test` 中（当前共 249 项；完整最新覆盖清单见 [testing.md](./testing.md)）。
 
 ### 单元 / 接口测试
 
