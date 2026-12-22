@@ -10,8 +10,9 @@ import {
   DOCK_TARGETS, MAX_DOCK_CHAT_MESSAGES, chatMessagesFromEntries, dockTargetOf, dockThreadStorageKey,
   isSuggestionStale, readDockThread, recommendDockActions, reviveDockEntries, writeDockThread,
 } from '../src/client/shared/assistant-dock.js'
-import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
+import { activeRefsOf, emptySlots, refPayload, slotForShelfAsset } from '../src/client/shared/slots.js'
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
+import { lightboxItemView } from '../src/client/shared/lightbox.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, recordUnitCostText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey } from '../src/client/shared/style-drafts.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
@@ -341,6 +342,20 @@ test('slot helpers create independent slots, flatten active mode refs and normal
   assert.equal(fallback.label, '雨夜.png')
   assert.equal(Object.hasOwn(fallback, 'roleName'), false)
   assert.equal(Object.hasOwn(fallback, 'roleMain'), false)
+})
+
+test('shelf asset routing sends categories to natural slots and respects extra', () => {
+  const free = { slots: ['character', 'outfit', 'pose', 'scene', 'prop', 'extra'] }
+  assert.equal(slotForShelfAsset('library', 'outfits', 'character', free), 'outfit')
+  assert.equal(slotForShelfAsset('library', 'characters', 'outfit', free), 'character')
+  assert.equal(slotForShelfAsset('library', 'poses', 'character', free), 'pose')
+  assert.equal(slotForShelfAsset('library', 'outfits', 'extra', free), 'extra')
+  assert.equal(slotForShelfAsset('gallery', 'costume', 'character', free), 'outfit')
+  assert.equal(slotForShelfAsset('gallery', 'pose', 'outfit', free), 'pose')
+  assert.equal(slotForShelfAsset('gallery', 'face', 'character', free), 'extra')
+  const edit = { slots: ['base', 'character', 'extra'] }
+  assert.equal(slotForShelfAsset('library', 'poses', 'character', edit), 'extra')
+  assert.equal(slotForShelfAsset('library', 'unknown', 'base', edit), 'base')
 })
 
 test('format helpers group library items, compute aspect shape and describe role usage', () => {
@@ -814,4 +829,24 @@ test('path helpers encode ids and keep the shared API prefix', () => {
   assert.equal(roleRefPath('r 1', 'f/2'), '/api/image-workbench/file?role=r%201&ref=f%2F2')
   assert.equal(libraryPath({ category: 'outfits', id: 'o1', cover: 'c.png' }), '/api/image-workbench/file?lib=outfits&id=o1&f=c.png')
   assert.equal(styleSamplePath('2.5d'), '/api/image-workbench/file?style=2.5d')
+})
+
+test('lightbox item view normalizes titles, bodies and metadata', () => {
+  const history = lightboxItemView({
+    caption: '雨夜街景', title: '雨夜街景 · 冷调', body: '  霓虹灯下的人物  ',
+    kindLabel: '生成结果', meta: ['16:9', '2K', '', '  3:4  ', null],
+  })
+  assert.deepEqual(history, {
+    title: '雨夜街景 · 冷调', body: '霓虹灯下的人物', kindLabel: '生成结果', meta: ['16:9', '2K', '3:4'],
+  })
+  const longCaption = '这是一段很长的提示词，需要收进灯箱的说明区而不是标题栏。'.repeat(3)
+  const fallback = lightboxItemView({ caption: longCaption })
+  assert.equal(fallback.title, '图片预览')
+  assert.equal(fallback.kindLabel, '图片预览')
+  assert.equal(fallback.body, longCaption)
+  const explicitBody = lightboxItemView({ caption: '短标题', body: '', meta: '单条信息' })
+  assert.equal(explicitBody.title, '短标题')
+  assert.equal(explicitBody.body, '')
+  assert.deepEqual(explicitBody.meta, ['单条信息'])
+  assert.deepEqual(lightboxItemView(null), { title: '图片预览', body: '', kindLabel: '图片预览', meta: [] })
 })

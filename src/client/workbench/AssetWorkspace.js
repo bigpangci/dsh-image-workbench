@@ -448,7 +448,7 @@ function AssetWorkspace(props) {
       h('div', { key: 'hd', className: 'iwb-side-head' }, [
         h('div', { key: 't' }, [
           h('div', { key: 'a', className: 'iwb-side-title' }, props.embedded ? '源图' : 'AI 提取素材'),
-          h('div', { key: 'b', className: 'iwb-side-sub' }, props.embedded ? '上传或选择一张生成结果；AI 提取素材会调用生图模型、可能计费' : '上传或选一张生成结果；AI 提取素材会调用生图模型、可能计费，并写入本地素材库'),
+          h('div', { key: 'b', className: 'iwb-side-sub' }, props.embedded ? '上传或选择生成结果' : '上传或选一张生成结果；AI 提取素材会调用生图模型、可能计费，并写入本地素材库'),
         ]),
         h('button', {
           key: 'u', type: 'button', className: 'iwb-btn small', disabled: sourceBusy,
@@ -456,7 +456,7 @@ function AssetWorkspace(props) {
         }, [h(Icon, { key: 'i', name: 'upload', size: 13 }), sourceBusy ? '载入中…' : '上传']),
         h('input', { key: 'f', ref: fileRef, type: 'file', accept: 'image/*', style: { display: 'none' }, onChange: onSourceFile }),
       ]),
-      h('div', { key: 'list', className: 'iwb-shelf-list' }, [
+      h('div', { key: 'sourcebox', className: 'iwb-asset-source-box' }, [
         source
           ? h('div', { key: 'cur', className: 'iwb-source-card' }, [
             h('img', { key: 'im', src: source.dataUrl, alt: source.name || '源图' }),
@@ -469,16 +469,18 @@ function AssetWorkspace(props) {
             h('div', { key: 'a' }, '还没有源图'),
             h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击上方「上传」选择图片'),
           ]),
-        h('div', { key: 'histt', className: 'iwb-row', style: { padding: '8px 4px 2px', alignItems: 'center' } }, [
-          h('span', { key: 't', className: 'iwb-side-sub', style: { flex: 1 } }, '最近生成结果'),
-          h('button', {
-            key: 'r', type: 'button', className: 'iwb-btn tiny', disabled: refreshing,
-            title: '刷新最近生成结果与本地素材库',
-            onClick: function () { refreshAll(false) },
-          }, refreshing ? '刷新中…' : '刷新'),
-        ]),
+      ]),
+      h('div', { key: 'histt', className: 'iwb-asset-recent-head' }, [
+        h('span', { key: 't', className: 'iwb-asset-recent-title' }, '最近生成结果'),
+        h('button', {
+          key: 'r', type: 'button', className: 'iwb-btn tiny', disabled: refreshing,
+          title: '刷新最近生成结果与本地素材库',
+          onClick: function () { refreshAll(false) },
+        }, refreshing ? '刷新中…' : '刷新'),
+      ]),
+      h('div', { key: 'list', className: 'iwb-shelf-list' },
         historyItems.length === 0
-          ? h('div', { key: 'h0', className: 'iwb-empty-sub', style: { padding: '4px' } }, '暂无生成结果')
+          ? [h('div', { key: 'h0', className: 'iwb-empty-sub' }, '暂无生成结果')]
           : historyItems.map(function (r) {
             return h('button', {
               key: r.id, type: 'button', className: 'iwb-asset-card',
@@ -491,14 +493,14 @@ function AssetWorkspace(props) {
                 h('div', { key: 't', className: 'iwb-asset-tag' }, formatTime(r.createdAt || r.updatedAt)),
               ]),
             ])
-          }),
-      ]),
+          })
+      ),
     ]),
     h('main', { key: 'stage', className: 'iwb-canvas' }, [
       h('div', { key: 'hd', className: 'iwb-section-head' }, [
         h('div', { key: 'l' }, [
           h('span', { key: 'a', className: 'iwb-section-title' }, '区域选择'),
-          h('span', { key: 'b', className: 'iwb-section-sub' }, boxes.length ? '已框选 ' + boxes.length + ' 个区域（提取时合并裁切）' : '可选：在图上按住拖拽框选要提取的范围'),
+          h('span', { key: 'b', className: 'iwb-section-sub' }, boxes.length ? '已框选 ' + boxes.length + ' 个区域（提取时合并裁切）' : (source ? '可选：在图上按住拖拽框选要提取的范围' : '载入源图后可框选要提取的范围')),
         ]),
         h('div', { key: 'r', className: 'iwb-row' }, [
           source ? h('button', { key: 'auto', type: 'button', className: 'iwb-btn tiny', disabled: detectBusy, onClick: autoDetectBox }, detectBusy ? '检测中…' : '自动框选主体') : null,

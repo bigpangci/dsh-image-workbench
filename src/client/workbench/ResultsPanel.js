@@ -7,7 +7,6 @@ import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 
 const RESULTS_COLLAPSED_KEY = 'dsh-iwb:results-collapsed:v2'
-const MORE_MENU_WIDTH = 236
 
 function readResultsCollapsed() {
   return readResultsCollapsedPreference() === true
@@ -23,129 +22,9 @@ function readResultsCollapsedPreference() {
   return null
 }
 
-/**
- * 结果卡「更多操作」浮层：锚定触发按钮、进入顶层（不遮挡卡片主内容、不会被祖先裁剪），
- * 点击外部 / Esc 关闭并回调重置危险操作状态。
- */
-function useAnchoredMenu(onClosed) {
-  const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState(null)
-  const triggerRef = useRef(null)
-  const menuRef = useRef(null)
-  const closedRef = useRef(onClosed)
-  closedRef.current = onClosed
-
-  const measure = useCallback(function () {
-    const el = triggerRef.current
-    if (!el || typeof window === 'undefined') return null
-    const rect = el.getBoundingClientRect()
-    const width = Math.min(MORE_MENU_WIDTH, Math.max(180, window.innerWidth - 24))
-    const left = Math.min(Math.max(12, rect.right - width), Math.max(12, window.innerWidth - width - 12))
-    const spaceBelow = window.innerHeight - rect.bottom
-    const placeAbove = spaceBelow < 240 && rect.top > spaceBelow
-    return {
-      width: width,
-      left: Math.round(left),
-      top: placeAbove ? null : Math.round(rect.bottom + 6),
-      bottom: placeAbove ? Math.round(window.innerHeight - rect.top + 6) : null,
-    }
-  }, [])
-
-  const close = useCallback(function (restoreFocus) {
-    setOpen(false)
-    setPos(null)
-    if (typeof closedRef.current === 'function') closedRef.current()
-    if (restoreFocus && triggerRef.current && typeof triggerRef.current.focus === 'function') {
-      try { triggerRef.current.focus() } catch (e) { /* 触发按钮已卸载时忽略 */ }
-    }
-  }, [])
-
-  const openMenu = useCallback(function () {
-    const next = measure()
-    if (next) setPos(next)
-    setOpen(true)
-  }, [measure])
-
-  useEffect(function () {
-    if (!open) return undefined
-    const node = menuRef.current
-    if (node) {
-      if (!node.hasAttribute('popover')) node.setAttribute('popover', 'manual')
-      if (typeof node.showPopover === 'function') {
-        try { node.showPopover() } catch (e) { /* 不支持 popover 时退回固定定位 */ }
-      }
-    }
-    function items() {
-      const el = menuRef.current
-      if (!el) return []
-      return Array.from(el.querySelectorAll('[role="menuitem"]')).filter(function (item) {
-        return !item.disabled && item.getClientRects().length > 0
-      })
-    }
-    const list = items()
-    if (list.length) {
-      try { list[0].focus() } catch (e) { /* ignore */ }
-    }
-    function onPointerDown(ev) {
-      const target = ev.target
-      if (menuRef.current && menuRef.current.contains(target)) return
-      if (triggerRef.current && triggerRef.current.contains(target)) return
-      close(false)
-    }
-    function onKeyDown(ev) {
-      if (ev.isComposing) return
-      if (ev.key === 'Escape') {
-        // 捕获阶段拦截，避免同一次 Esc 顺带关闭外层弹窗
-        ev.preventDefault()
-        ev.stopPropagation()
-        close(true)
-        return
-      }
-      if (ev.key === 'Tab') {
-        ev.preventDefault()
-        close(true)
-        return
-      }
-      const current = items()
-      if (!current.length) return
-      const index = current.indexOf(document.activeElement)
-      let next = -1
-      if (ev.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % current.length
-      else if (ev.key === 'ArrowUp') next = index <= 0 ? current.length - 1 : index - 1
-      else if (ev.key === 'Home') next = 0
-      else if (ev.key === 'End') next = current.length - 1
-      if (next < 0) return
-      ev.preventDefault()
-      ev.stopPropagation()
-      try { current[next].focus() } catch (e) { /* ignore */ }
-    }
-    function reposition() {
-      const next = measure()
-      if (next) setPos(next)
-    }
-    document.addEventListener('mousedown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('resize', reposition)
-    window.addEventListener('scroll', reposition, true)
-    return function () {
-      document.removeEventListener('mousedown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('resize', reposition)
-      window.removeEventListener('scroll', reposition, true)
-      const el = menuRef.current
-      if (el && typeof el.hidePopover === 'function') {
-        try { if (el.matches(':popover-open')) el.hidePopover() } catch (e) { /* ignore */ }
-      }
-    }
-  }, [open, measure, close])
-
-  return { open: open, pos: pos, triggerRef: triggerRef, menuRef: menuRef, openMenu: openMenu, close: close }
-}
-
 function HistoryCard(props) {
   const r = props.record
   const onReuse = props.onReuse
-  const onFillChat = props.onFillChat
   const onOpenImage = props.onOpenImage
   const onOpenGallery = props.onOpenGallery
   const galleryItems = props.galleryItems
@@ -154,25 +33,15 @@ function HistoryCard(props) {
   const onDelete = props.onDelete
   const onReuseParams = props.onReuseParams
   const onRetry = props.onRetry
-  const onDownload = props.onDownload
-  const onSaveAsset = props.onSaveAsset
-  const onUseAsRoleRef = props.onUseAsRoleRef
-  const onSetBaseline = props.onSetBaseline
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
-  const onRetrySuggestion = props.onRetrySuggestion
-  const onAnalyzeReference = props.onAnalyzeReference
-  const onUndoOrganize = props.onUndoOrganize
-  const onTraceSession = props.onTraceSession
   const compareSelected = !!props.compareSelected
   const isBest = !!props.isBest
   const isNew = !!props.isNew
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [thumbReady, setThumbReady] = useState(!!(r.org && r.org.thumb))
-  const [menuId] = useState(function () { return 'iwb-result-menu-' + Math.random().toString(36).slice(2, 9) })
-  const menu = useAnchoredMenu(function () { setDeleteArmed(false) })
   const path = r.files && r.files[0] ? historyImagePath(r.id, 0) : ''
   const done = r.status === 'done'
   const ok = done && path
@@ -200,17 +69,14 @@ function HistoryCard(props) {
     r.aspect ? ' · ' + r.aspect : '',
   ].join('')
   const detailTitle = [metaLine, unitCostText ? '单张费用 ' + unitCostText : '', usageLine].filter(Boolean).join(' · ')
-  const roleGroups = roleUsageOfRecord(r)
   const roleUsage = roleUsageText(r)
   const review = r.review && typeof r.review === 'object' ? r.review : null
   const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
   const isProblem = overall !== null && overall < 70
-  const canRetrySuggestion = !!(review && review.suggestedPrompt && isProblem && onRetrySuggestion)
   const tags = Array.isArray(r.tags) ? r.tags.filter(Boolean).slice(0, 8) : []
   const org = r.org && typeof r.org === 'object' ? r.org : null
   const dupLabel = org && org.duplicateKind === 'exact' ? '重复图' : org && org.duplicateKind === 'similar' ? '近似图' : org && org.duplicateKind === 'request' ? '同参数重复' : ''
   const archivedLabel = org && org.archivedLibrary ? '已归档素材库' : ''
-  const canUndoOrganize = !!(org && org.lastOpId && onUndoOrganize)
   function openPreview() {
     if (onOpenGallery && galleryIndex >= 0 && Array.isArray(galleryItems) && galleryItems.length) {
       onOpenGallery(galleryItems, galleryIndex, analyzeRef)
@@ -222,7 +88,10 @@ function HistoryCard(props) {
     const scoreText = overall !== null ? Math.round(overall) + ' 分' : ''
     const compactMeta = [r.aspect, r.resolution, scoreText].filter(Boolean)
     const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
-    return h('article', { className: cx('iwb-result-compact', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'), style: { width: compactWidth + 'px' } }, [
+    return h('article', {
+      className: cx('iwb-result-compact', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
+      style: { '--iwb-result-width': compactWidth + 'px' },
+    }, [
       h('button', {
         key: 'media', type: 'button', className: 'iwb-result-compact-media',
         title: '查看大图', 'aria-label': '查看 ' + (r.prompt || '生成结果') + ' 大图', onClick: openPreview,
@@ -260,26 +129,17 @@ function HistoryCard(props) {
   function handleDeleteClick() {
     if (!deleteArmed) { setDeleteArmed(true); return }
     setDeleteArmed(false)
-    menu.close(true)
     if (onDelete) onDelete(r)
   }
-  /** 危险操作统一：先武装再确认；失焦或菜单关闭即撤销武装。 */
-  function deleteButton(key, inMenu) {
+  /** 危险操作统一：先武装再确认；失焦即撤销武装。 */
+  function deleteButton(key) {
     return h('button', {
-      key: key, type: 'button', role: inMenu ? 'menuitem' : undefined,
+      key: key, type: 'button',
       className: cx('iwb-btn tiny danger', deleteArmed && 'confirm'),
       title: deleteArmed ? '再点一次确认删除；删除后图片移入回收站' : '删除这条生成记录（需要再点一次确认）',
       onClick: handleDeleteClick,
       onBlur: function () { setDeleteArmed(false) },
     }, deleteArmed ? '确认删除' : '删除')
-  }
-  function menuButton(key, label, title, action, className) {
-    return h('button', {
-      key: key, type: 'button', role: 'menuitem',
-      className: cx('iwb-btn tiny', className || ''),
-      title: title,
-      onClick: function () { menu.close(true); action() },
-    }, label)
   }
   return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new') }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
@@ -328,7 +188,7 @@ function HistoryCard(props) {
           onClick: function () { if (onRetry) onRetry(r) },
         }, '重试'),
         h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { if (onReuseParams) onReuseParams(r) } }, '复用参数'),
-        deleteButton('del', false),
+        deleteButton('del'),
       ]),
       // 次级信息：时间 / 模型 / 规格 / 单张费用 / 耗时，完整内容在 title 里
       h('div', { key: 'meta', className: 'iwb-result-meta', title: detailTitle }, [
@@ -339,36 +199,6 @@ function HistoryCard(props) {
         durationText ? h('span', { key: 'dur', className: 'iwb-result-meta-sub' }, durationText) : null,
       ].filter(Boolean)),
       roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
-      done ? h('button', {
-        key: 'more', ref: menu.triggerRef, type: 'button',
-        className: cx('iwb-result-more-btn', menu.open && 'open'),
-        'aria-haspopup': 'menu',
-        'aria-expanded': menu.open,
-        'aria-controls': menu.open ? menuId : undefined,
-        title: '更多操作：带入对话、角色参考、对比、下载、删除等',
-        onClick: function () { if (menu.open) menu.close(false); else menu.openMenu() },
-      }, ['更多操作', h('span', { key: 'c', className: 'iwb-result-more-caret', 'aria-hidden': true }, '▾')]) : null,
-      done && menu.open ? h('div', {
-        key: 'menu', ref: menu.menuRef, id: menuId, role: 'menu', 'aria-label': '更多操作',
-        popover: 'manual', className: 'iwb-result-more-menu',
-        style: menu.pos ? Object.assign({
-          left: menu.pos.left + 'px',
-          width: menu.pos.width + 'px',
-        }, menu.pos.top != null ? { top: menu.pos.top + 'px' } : { bottom: menu.pos.bottom + 'px' }) : undefined,
-      }, [
-        menuButton('fill', '带入对话', '把结果图与提示词带入对话输入框', function () { onFillChat(r) }),
-        menuButton('role-ref', '角色参考', '设为角色库中某个角色的参考图', function () { if (onUseAsRoleRef) onUseAsRoleRef(r) }),
-        roleGroups.length && onSetBaseline ? menuButton('baseline', '设为基准', '把这张结果设为本次所用角色的新基准 / 主参考', function () { onSetBaseline(r) }) : null,
-        canRetrySuggestion ? menuButton('retry-suggest', '按建议重跑', '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）', function () { onRetrySuggestion(r, review.suggestedPrompt) }) : null,
-        onAnalyzeReference ? menuButton('analyze', 'AI 理解', '用 DSH 视觉模型理解这张结果图', function () { onAnalyzeReference(analyzeRef) }) : null,
-        onTraceSession ? menuButton('trace', '追溯对话', '查看这张结果对应的 DSH 会话中的提示词决策过程', function () { onTraceSession(r) }) : null,
-        menuButton('compare', compareSelected ? '已选 A' : '对比', compareSelected ? '取消对比选择' : '选择两条结果进行 A/B 对比', function () { if (onCompare) onCompare(r) }, compareSelected ? 'active' : ''),
-        menuButton('params', '复用参数', '把提示词、模式、画幅和分辨率带回创作台', function () { if (onReuseParams) onReuseParams(r) }),
-        menuButton('download', '下载', '下载原图到本机', function () { if (onDownload) onDownload(r) }),
-        menuButton('asset', '存素材', '保存到本地素材库', function () { if (onSaveAsset) onSaveAsset(r) }),
-        canUndoOrganize ? menuButton('undo-org', '撤销自动整理', '撤销这张结果最近一次自动整理（标签 / 收藏 / 定稿 / 归档）', function () { onUndoOrganize(r) }) : null,
-        deleteButton('del', true),
-      ]) : null,
     ]),
   ])
 }
@@ -414,37 +244,95 @@ function ResultsPanel(props) {
   const list = useMemo(function () {
     return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
   }, [history])
+  const [undoingId, setUndoingId] = useState('')
+  const [traceState, setTraceState] = useState(null)
+  const openSessionTrace = useCallback(function (record) {
+    if (!record || !record.id) return
+    setTraceState({ record: record, loading: true, error: '', data: null })
+    apiPost('/sessions/trace', { historyId: record.id }).then(function (data) {
+      setTraceState(function (prev) {
+        if (!prev || prev.record.id !== record.id) return prev
+        return { record: record, loading: false, error: '', data: data }
+      })
+    }).catch(function (e) {
+      setTraceState(function (prev) {
+        if (!prev || prev.record.id !== record.id) return prev
+        return { record: record, loading: false, error: String((e && e.message) || e), data: null }
+      })
+    })
+  }, [])
+  const undoOrganizeOf = useCallback(function (record) {
+    if (!record || !record.id || undoingId) return
+    setUndoingId(record.id)
+    apiPost('/history/' + encodeURIComponent(record.id) + '/undo-organize', {}).then(function () {
+      if (refresh) refresh()
+    }).catch(function () { /* 刷新后可看到最新状态 */ }).finally(function () { setUndoingId('') })
+  }, [refresh, undoingId])
   const gallery = useMemo(function () {
     const items = []
     const firstIndex = new Map()
+    function actionsFor(r) {
+      if (!r || r.status !== 'done') return []
+      const review = r.review && typeof r.review === 'object' ? r.review : null
+      const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
+      const canRetry = !!(review && review.suggestedPrompt && overall !== null && overall < 70 && onRetrySuggestion)
+      const roleGroups = roleUsageOfRecord(r)
+      const org = r.org && typeof r.org === 'object' ? r.org : null
+      const canUndo = !!(org && org.lastOpId)
+      const selected = compareAId === r.id || (props.compareBId || '') === r.id
+      const actions = []
+      if (onFillChat) actions.push({ key: 'fill', label: '带入对话', title: '把结果图与提示词带入对话输入框', onClick: function () { onFillChat(r) } })
+      if (onUseAsRoleRef) actions.push({ key: 'role-ref', label: '角色参考', title: '设为角色库中某个角色的参考图', onClick: function () { onUseAsRoleRef(r) } })
+      if (roleGroups.length && onSetBaseline) actions.push({ key: 'baseline', label: '设为基准', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { onSetBaseline(r) } })
+      if (canRetry) actions.push({ key: 'retry-suggest', label: '按建议重跑', title: '使用 AI 评图建议的提示词重新生成 1 张图片（会先弹出确认）', onClick: function () { onRetrySuggestion(r, review.suggestedPrompt) } })
+      if (openSessionTrace) actions.push({ key: 'trace', label: '追溯对话', title: '查看这张结果对应的 DSH 会话中的提示词决策过程', onClick: function () { openSessionTrace(r) } })
+      if (onCompare) actions.push({ key: 'compare', label: compareAId === r.id ? '已选 A' : ((props.compareBId || '') === r.id ? '已选 B' : '对比'), title: selected ? '取消对比选择' : '选择两条结果进行 A/B 对比', active: selected, onClick: function () { onCompare(r) } })
+      if (onReuseParams) actions.push({ key: 'params', label: '复用参数', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { onReuseParams(r) } })
+      if (onDownload) actions.push({ key: 'download', label: '下载', title: '下载原图到本机', onClick: function () { onDownload(r) } })
+      if (onSaveAsset) actions.push({ key: 'asset', label: '存素材', title: '保存到本地素材库', onClick: function () { onSaveAsset(r) } })
+      if (canUndo && undoOrganizeOf) actions.push({ key: 'undo-org', label: '撤销自动整理', title: '撤销这张结果最近一次自动整理（标签 / 收藏 / 定稿 / 归档）', onClick: function () { undoOrganizeOf(r) } })
+      if (onDelete) actions.push({ key: 'delete', label: '删除', confirmLabel: '确认删除', danger: true, title: '删除这条生成记录（再次点击确认，删除后移入回收站）', onClick: function () { onDelete(r) } })
+      return actions
+    }
     list.forEach(function (r) {
       if (!r || r.status !== 'done' || !Array.isArray(r.files)) return
       const prompt = r.prompt || ''
       const count = r.files.length
+      const actions = actionsFor(r)
       let first = -1
       for (let i = 0; i < count; i++) {
         if (!r.files[i]) continue
         const path = historyImagePath(r.id, i)
         if (first < 0) first = items.length
+        const lightboxTitle = prompt ? (prompt.length > 36 ? prompt.slice(0, 36).trim() + '…' : prompt) : '生成结果'
         items.push({
           path: path,
           caption: count > 1 ? (prompt ? prompt + ' · 第 ' + (i + 1) + '/' + count + ' 张' : '第 ' + (i + 1) + '/' + count + ' 张') : prompt,
+          title: lightboxTitle,
+          body: prompt || '本次生成没有记录提示词。',
+          kindLabel: '生成结果',
+          meta: [
+            r.aspect,
+            r.resolution,
+            r.presetName || r.model,
+            r.review && Number.isFinite(Number(r.review.overall)) ? 'AI 评图 ' + r.review.overall + ' 分' : '',
+            count > 1 ? '第 ' + (i + 1) + ' / ' + count + ' 张' : '',
+          ],
           thumb: i === 0 ? historyThumbUrl(r.id) : '',
           ref: { type: 'history', historyId: r.id, index: i, name: prompt || r.id, path: path },
+          actions: actions,
         })
       }
       if (first >= 0) firstIndex.set(r.id, first)
     })
     return { items: items, firstIndex: firstIndex }
-  }, [list])
+  }, [list, compareAId, props.compareBId, onFillChat, onUseAsRoleRef, onSetBaseline, onRetrySuggestion, onCompare, onReuseParams, onDownload, onSaveAsset, onDelete, openSessionTrace, undoOrganizeOf])
   const bestId = useMemo(function () {
     const reviewed = list.filter(function (r) { return r.review && Number.isFinite(Number(r.review.overall)) })
     if (reviewed.length < 2) return ''
     const best = reviewed.reduce(function (acc, r) { return Number(r.review.overall) > Number(acc.review.overall) ? r : acc }, reviewed[0])
     return best ? best.id : ''
   }, [list])
-  const [undoingId, setUndoingId] = useState('')
-  const [traceState, setTraceState] = useState(null)
   const [rowEdges, setRowEdges] = useState({ left: false, right: false })
   const [newResultId, setNewResultId] = useState('')
   const initialPreference = useRef(collapsible ? readResultsCollapsedPreference() : null)
@@ -514,29 +402,6 @@ function ResultsPanel(props) {
     if (!el) return
     el.scrollBy({ left: direction * Math.max(260, el.clientWidth * 0.75), behavior: 'smooth' })
   }
-  function openSessionTrace(record) {
-    if (!record || !record.id) return
-    setTraceState({ record: record, loading: true, error: '', data: null })
-    apiPost('/sessions/trace', { historyId: record.id }).then(function (data) {
-      setTraceState(function (prev) {
-        if (!prev || prev.record.id !== record.id) return prev
-        return { record: record, loading: false, error: '', data: data }
-      })
-    }).catch(function (e) {
-      setTraceState(function (prev) {
-        if (!prev || prev.record.id !== record.id) return prev
-        return { record: record, loading: false, error: String((e && e.message) || e), data: null }
-      })
-    })
-  }
-  function undoOrganizeOf(record) {
-    if (!record || !record.id || undoingId) return
-    setUndoingId(record.id)
-    apiPost('/history/' + encodeURIComponent(record.id) + '/undo-organize', {}).then(function () {
-      if (refresh) refresh()
-    }).catch(function () { /* 刷新后可看到最新状态 */ }).finally(function () { setUndoingId('') })
-  }
-
   const isRunning = !!(job && (job.status === 'running' || job.status === 'submitting'))
   const countText = list.length
     ? (compact ? list.length + ' 条可用' : '最近 ' + list.length + ' 条' + (total ? ' / 共 ' + total + ' 条' : ''))
@@ -598,7 +463,7 @@ function ResultsPanel(props) {
             key: 'compare-hdr', type: 'button',
             className: cx('iwb-btn tiny iwb-compare-hdr', props.compareAId && 'active'),
             disabled: !props.compareAId,
-            title: props.compareBId ? 'A/B 对比已打开' : props.compareAId ? '点击取消对比选择' : '在结果卡片「更多操作」里选择两条结果进行 A/B 对比',
+            title: props.compareBId ? 'A/B 对比已打开' : props.compareAId ? '点击取消对比选择' : '打开结果大图的「操作」区域，选择两条结果进行 A/B 对比',
             onClick: function () { if (props.compareAId && props.onClearCompare) props.onClearCompare() },
           }, [h(Icon, { key: 'i', name: 'columns', size: 12 }), '对比 ' + (props.compareAId ? (props.compareBId ? 2 : 1) : 0) + ' / 2']) : null,
           toggleButton,
@@ -632,15 +497,14 @@ function ResultsPanel(props) {
             ? h('div', { className: 'iwb-empty' }, (query || favoriteOnly) ? '没有匹配的生成记录。' : '还没有生成记录，填写描述后生成第一张图吧。')
             : list.map(function (r) {
               return h(HistoryCardMemo, {
-                key: r.id, record: r, onReuse: onReuse, onFillChat: onFillChat, onOpenImage: onOpenImage,
+                key: r.id, record: r, onReuse: onReuse, onOpenImage: onOpenImage,
                 onOpenGallery: onOpenGallery, galleryItems: gallery.items, galleryIndex: gallery.firstIndex.get(r.id),
                 onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,
                 onRetry: onRetry, busy: busy,
-                onDownload: onDownload, onSaveAsset: onSaveAsset, onUseAsRoleRef: onUseAsRoleRef,
-                onSetBaseline: onSetBaseline,
-                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview, onRetrySuggestion: onRetrySuggestion, onAnalyzeReference: props.onAnalyzeReference, compareSelected: compareAId === r.id || (props.compareBId || '') === r.id,
-                 isBest: bestId === r.id, isNew: newResultId === r.id, onUndoOrganize: undoOrganizeOf, autoThumb: autoThumb, onTraceSession: openSessionTrace,
-                 compact: compact,
+                onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview,
+                compareSelected: compareAId === r.id || (props.compareBId || '') === r.id,
+                isBest: bestId === r.id, isNew: newResultId === r.id, autoThumb: autoThumb,
+                compact: compact,
               })
             }),
       ),

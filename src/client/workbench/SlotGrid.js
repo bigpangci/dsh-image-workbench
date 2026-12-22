@@ -135,10 +135,15 @@ function SlotGrid(props) {
         'aria-label': '选择' + def.label + '槽位',
         onClick: function (ev) { ev.stopPropagation(); if (setTargetSlot) setTargetSlot(slot) },
       }, [
-        h('span', { key: 'th', className: cx('iwb-slot-thumb', list.length && 'is-filled') }, visual && visual.path
-          ? h(Img, { key: 'im', path: visual.path, alt: visual.name })
-          : h(Icon, { key: 'i', name: 'plus', size: 17 })),
-        h('span', { key: 'name', className: cx('iwb-slot-asset', list.length && 'is-filled'), title: visual ? visual.name : '' },
+        h('span', { key: 'th', className: cx('iwb-slot-thumb', list.length && 'is-filled') }, [
+          visual && visual.path
+            ? h(Img, { key: 'im', path: visual.path, alt: visual.name })
+            : h(Icon, { key: 'i', name: 'plus', size: 17 }),
+          list.length > 1
+            ? h('span', { key: 'multi', className: 'iwb-slot-multi', title: '该槽位共 ' + list.length + ' 张参考图' }, String(list.length))
+            : null,
+        ]),
+        h('span', { key: 'name', className: cx('iwb-slot-asset', list.length && 'is-filled'), title: visual ? (visual.name + (list.length > 1 ? '（共 ' + list.length + ' 张）' : '')) : '' },
           list.length ? visual.name : (isTarget ? '当前目标' : '点击选择')),
       ]),
       uploadInput,

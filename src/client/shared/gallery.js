@@ -45,7 +45,7 @@ const GAL = {
   promises: {},
 }
 
-const GAL_LIBS = [['face', '人像'], ['costume', '服装'], ['pose', '姿势']]
+const GAL_LIBS = [['face', '发型'], ['costume', '服装'], ['pose', '姿势']]
 
 const IMG_RE = /\.(png|jpe?g|webp|gif|avif)(\?.*)?$/i
 
@@ -374,7 +374,7 @@ function galBlobDataUrl(blob) {
 function galRefDescription(item) {
   const angle = item.angles && item.angles[item.cur] ? item.angles[item.cur].angle : ''
   const base = [item.title, item.desc, item.cat, item.cat2].filter(Boolean).join('，')
-  if (item.lib === 'face') return clipText('人像参考：' + base + '。保持该人物的脸型、五官与发型', 360)
+  if (item.lib === 'face') return clipText('发型参考：' + base + '。只参考发型、发长、发色与刘海，不要改变人物脸型与五官，也不要用图中人物的脸替换角色', 360)
   if (item.lib === 'costume') return clipText('服装参考：' + base + '。保留款式、颜色与细节', 360)
   if (item.lib === 'pose') return clipText('姿势参考：' + base + (angle ? '（' + angle + '视角）' : '') + '。只参考动作与构图，不要保留人台外观', 360)
   return clipText(base, 360)

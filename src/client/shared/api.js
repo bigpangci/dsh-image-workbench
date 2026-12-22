@@ -220,7 +220,12 @@ function createBlobUrlCache(options) {
     }
   }
 
-  return { acquire: acquire, clear: clear }
+  function peek(key) {
+    const entry = entries.get(key)
+    return entry && entry.url ? entry.url : ''
+  }
+
+  return { acquire: acquire, peek: peek, clear: clear }
 }
 
 const appBlobCache = createBlobUrlCache({ maxEntries: 160, maxBytes: 128 * 1024 * 1024 })
@@ -237,16 +242,47 @@ function fetchBlobUrl(path) {
 }
 
 function useBlobUrl(path) {
-  const [url, setUrl] = useState('')
+  const key = path || ''
+  const [loaded, setLoaded] = useState(function () {
+    return { path: key, url: key ? appBlobCache.peek(key) : '' }
+  })
   useEffect(function () {
     let alive = true
-    setUrl('')
-    if (!path) return function () { alive = false }
+    if (!path) {
+      setLoaded(function (prev) { return prev.path === '' && prev.url === '' ? prev : { path: '', url: '' } })
+      return function () { alive = false }
+    }
+    const known = appBlobCache.peek(path)
+    if (known) {
+      setLoaded(function (prev) { return prev.path === path && prev.url === known ? prev : { path: path, url: known } })
+    }
     const lease = appBlobCache.acquire(path, function () { return fetchBlobUrl(path) })
-    lease.promise.then(function (u) { if (alive) setUrl(u) }).catch(function () {})
+    lease.promise.then(function (u) {
+      if (alive) setLoaded(function (prev) { return prev.path === path && prev.url === u ? prev : { path: path, url: u } })
+    }).catch(function () {})
     return function () { alive = false; lease.release() }
   }, [path])
-  return url
+  if (!path) return ''
+  if (loaded.path === path && loaded.url) return loaded.url
+  return appBlobCache.peek(path)
+}
+
+function preloadImageUrl(url) {
+  if (!url || typeof Image === 'undefined') return Promise.resolve()
+  return new Promise(function (resolve) {
+    const img = new Image()
+    img.onload = function () { resolve() }
+    img.onerror = function () { resolve() }
+    img.src = url
+  })
+}
+
+function prefetchBlobUrl(path) {
+  if (!path) return
+  const lease = appBlobCache.acquire(path, function () { return fetchBlobUrl(path) })
+  lease.promise.then(function (url) {
+    return preloadImageUrl(url)
+  }, function () {}).then(function () { lease.release() })
 }
 
 function fileToDataUrl(file) {
@@ -374,4 +410,4 @@ function readDroppedFiles(dataTransfer) {
   return Promise.resolve(Array.from((dataTransfer && dataTransfer.files) || []))
 }
 
-export { cx, readJson, copyText, apiGet, isAbortError, ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, ACTIVE_JOB_TTL_MS, readStoredJob, writeStoredJob, taskStore, useActiveTasks, apiPost, apiPut, apiPatch, apiDelete, createBlobUrlCache, appBlobCache, galleryBlobCache, fetchBlobUrl, useBlobUrl, fileToDataUrl, loadImageFromFile, prepareReferenceDataUrl, isImageFile, hasFileDrop, readFsEntry, readDroppedFiles }
+export { cx, readJson, copyText, apiGet, isAbortError, ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, ACTIVE_JOB_TTL_MS, readStoredJob, writeStoredJob, taskStore, useActiveTasks, apiPost, apiPut, apiPatch, apiDelete, createBlobUrlCache, appBlobCache, galleryBlobCache, fetchBlobUrl, useBlobUrl, prefetchBlobUrl, fileToDataUrl, loadImageFromFile, prepareReferenceDataUrl, isImageFile, hasFileDrop, readFsEntry, readDroppedFiles }

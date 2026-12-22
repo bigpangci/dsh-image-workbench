@@ -1,5 +1,4 @@
 // 工作台顶栏视图：Precision Studio v2 品牌 / 工作区导航 / 全局动作。
-import { openRightbarWorkbenchFromMain } from '../session.js'
 import { cx } from '../shared/api.js'
 import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
@@ -26,7 +25,7 @@ function actionButton(opts) {
 }
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, hasKey, historyTotal, loadAll, onFillChat, onOpenBudget, onOpenHistory, onOpenMaintenance, onOpenSearch, onOpenUsage, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace } = v
+  const { activeTasks, hasKey, onFillChat, onOpenHistory, onOpenSearch, onOpenUsage, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace } = v
   const busyTask = visibleCreateTask || (activeTasks && activeTasks.role) || null
   return h('header', { key: 'top', className: 'iwb-topbar' }, [
     h('div', { key: 'brand', className: 'iwb-brand' }, [
@@ -97,30 +96,6 @@ function renderWorkbenchTopbar(v) {
           title: '工作台设置（生成与模型 / 自动化与偏好 / 数据与存储）', 'aria-label': '工作台设置',
           onClick: function () { setShowConfig(true) },
         }, h(Icon, { name: 'gear', size: 16 })) : null,
-        h('details', { key: 'more', className: 'iwb-top-more' }, [
-          h('summary', { key: 's', className: 'iwb-top-more-btn', title: '更多操作', 'aria-label': '更多操作' }, h(Icon, { name: 'more', size: 16 })),
-          h('div', { key: 'menu', className: 'iwb-top-more-menu' }, [
-            onOpenBudget ? h('button', {
-              key: 'budget', type: 'button', className: 'iwb-top-more-item',
-              onClick: function (e) { const d = e.currentTarget.closest('details'); if (d) d.open = false; onOpenBudget() },
-            }, [h(Icon, { key: 'i', name: 'chart', size: 14 }), '费用与预算']) : null,
-            onOpenMaintenance ? h('button', {
-              key: 'maintenance', type: 'button', className: 'iwb-top-more-item iwb-maintenance-open',
-              onClick: function (e) { const d = e.currentTarget.closest('details'); if (d) d.open = false; onOpenMaintenance() },
-            }, [h(Icon, { key: 'i', name: 'trash', size: 14 }), '维护与备份']) : null,
-            h('button', {
-              key: 'rightbar', type: 'button', className: 'iwb-top-more-item iwb-rb-open',
-              onClick: function (e) {
-                const d = e.currentTarget.closest('details'); if (d) d.open = false
-                openRightbarWorkbenchFromMain(function (err) { showToast('无法打开右侧栏：' + String((err && err.message) || err), 'error') })
-              },
-            }, [h(Icon, { key: 'i', name: 'expand', size: 14 }), '在右侧栏打开']),
-            h('button', {
-              key: 'refresh', type: 'button', className: 'iwb-top-more-item',
-              onClick: function (e) { const d = e.currentTarget.closest('details'); if (d) d.open = false; loadAll() },
-            }, [h(Icon, { key: 'i', name: 'refresh', size: 14 }), '刷新数据']),
-          ]),
-        ]),
       ]),
       h('div', { key: 'status', className: 'iwb-top-status' }, [
         h('button', {

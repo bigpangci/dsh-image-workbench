@@ -665,9 +665,18 @@ function AssetLibraryWorkspace(props) {
     const found = list.findIndex(function (item) { return item.key === entry.key })
     const items = list.map(function (item) {
       const no = String(item.shotIndex + 1).padStart(2, '0')
+      const rec = workRecords[item.historyId] || null
+      const score = shotReviewScore(rec)
+      const path = historyImagePath(item.historyId, 0)
+      const title = item.shot.title || '未命名镜头'
       return {
-        path: historyImagePath(item.historyId, 0),
+        path: path,
         caption: [no, item.shot.title || '未命名镜头', item.project.name || ''].filter(Boolean).join(' · '),
+        title: title,
+        body: (rec && rec.prompt) || item.shot.prompt || item.shot.description || '项目定稿作品',
+        kindLabel: '项目定稿',
+        meta: [item.project.name, '镜头 ' + no, rec && rec.aspect, rec && rec.resolution, score !== null ? 'AI 评图 ' + score + ' 分' : ''],
+        ref: { type: 'history', historyId: item.historyId, index: 0, name: title, path: path },
       }
     })
     const index = found >= 0 ? found : 0
@@ -887,12 +896,6 @@ function AssetLibraryWorkspace(props) {
 
   const worksView = h('div', { key: 'works', className: 'iwb-works-layout' }, [
     h('aside', { key: 'side', className: 'iwb-side iwb-works-side' }, [
-      h('div', { key: 'head', className: 'iwb-side-head' }, [
-        h('div', { key: 't' }, [
-          h('div', { key: 'a', className: 'iwb-side-title' }, '项目定稿作品（来自项目）'),
-          h('div', { key: 'b', className: 'iwb-side-sub' }, '按项目系列归档；它们引用项目里已定稿的结果，素材库则是可复用的本地文件'),
-        ]),
-      ]),
       h('div', { key: 'list', className: 'iwb-works-side-list' }, [
         h('button', {
           key: 'all', type: 'button', className: cx('iwb-works-nav-item', !selectedSeriesId && 'active'),
@@ -997,7 +1000,17 @@ function AssetLibraryWorkspace(props) {
     if (!entry) return
     const imgs = Array.isArray(entry.images) ? entry.images : []
     const items = (imgs.length ? imgs : [{ file: file || entry.cover || '' }]).map(function (img) {
-      return { path: libraryFilePath(entry, img.file), caption: entry.name || '素材预览' }
+      const rel = img.file || file || entry.cover || ''
+      const path = libraryFilePath(entry, rel)
+      return {
+        path: path,
+        caption: entry.name || '素材预览',
+        title: entry.name || '素材预览',
+        body: entry.description || '这个素材还没有填写说明。',
+        kindLabel: '素材',
+        meta: [CAT_LABELS[entry.category] || entry.category, entry.assetType ? LIB_ASSET_TYPES[entry.assetType] : ''].concat(entry.tags || []),
+        ref: { type: 'library', category: entry.category, id: entry.id, file: rel, name: entry.name, path: path },
+      }
     })
     const target = libraryFilePath(entry, file || entry.cover || (imgs[0] && imgs[0].file) || '')
     const idx = Math.max(0, items.findIndex(function (it) { return it.path === target }))
@@ -1095,13 +1108,6 @@ function AssetLibraryWorkspace(props) {
     onDrop: onDrop,
   }, [
     h('aside', { key: 'side', className: 'iwb-side iwb-lib-side' }, [
-      h('div', { key: 'head', className: 'iwb-side-head' }, [
-        h('div', { key: 't' }, [
-          h('div', { key: 'a', className: 'iwb-side-title' }, '素材库'),
-          h('div', { key: 'b', className: 'iwb-side-sub' }, '统一管理本地素材'),
-        ]),
-      ]),
-      h('div', { key: 'actions-hint', className: 'iwb-foot-hint' }, '素材按分类与标签管理；AI 提取素材会调用生图模型并写入本地素材库'),
       h('div', { key: 'nav', className: 'iwb-lib-nav' }, [
         h('div', { key: 'cats', className: 'iwb-lib-nav-section' }, [
           h('div', { key: 't', className: 'iwb-lib-nav-title' }, '分类'),
@@ -1176,7 +1182,8 @@ function AssetLibraryWorkspace(props) {
                 h('button', { key: 'ext', type: 'button', className: 'iwb-btn small primary', onClick: function () { setExtractOpen(true) } }, 'AI 提取素材'),
               ]),
             ])
-              : h('div', { key: 'grid', className: 'iwb-library-grid' }, items.map(function (item) {
+              : h(React.Fragment, { key: 'grid-wrap' }, [
+                h('div', { key: 'grid', className: 'iwb-library-grid' }, items.map(function (item) {
                 const key = libraryKey(item)
                 const selected = selectedKey === key
                 const isChecked = !!checked[key]
@@ -1204,7 +1211,8 @@ function AssetLibraryWorkspace(props) {
                     item.source ? h('div', { key: 'source', className: 'iwb-lib-card-source', title: sourceText(item.source) }, '来源：' + sourceText(item.source)) : null,
                   ]),
                 ])
-              })),
+                })),
+              ]),
       ]),
       items.length < total ? h('div', { key: 'more', className: 'iwb-lib-more' }, [
         h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: loadingMore, onClick: function () { loadPage(items.length, true) } }, loadingMore ? '加载中…' : '加载更多（已显示 ' + items.length + ' / ' + total + '）'),

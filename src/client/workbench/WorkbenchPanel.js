@@ -5,22 +5,17 @@ import { UsageModal } from '../modals/UsageModal.js'
 import { ConfigModal } from '../modals/ConfigModal.js'
 import { DraftDiffModal } from '../modals/DraftDiffModal.js'
 import { GlobalSearchModal } from '../modals/GlobalSearchModal.js'
-import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
-import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { MaintenanceModal } from '../modals/MaintenanceModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
 import { RetryPresetModal } from '../modals/RetryPresetModal.js'
-import { PromptDetailModal } from '../modals/PromptDetailModal.js'
-import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { SpecialRefConfirmModal } from '../modals/SpecialRefConfirmModal.js'
-import { appendRoleItemToSlots, applyRolePlanToSlots, buildSmartRolePlanFromSlots, captureRolePlanFromSlots, insertRoleItemsInSlots, normalizeRoleMainInSlots, promoteRoleInSlots, readStoredRolePlans, removeRoleItemsFromSlots, roleRefToSlotItem, roleSummaryOf, shouldConfirmRoleLeave, slotsHaveRoleRefs, smartRoleRefsClient, sortedRoleRefsClient, writeStoredRolePlans } from '../roles/role-model.js'
-import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, requestFillChat, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
-import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, appBlobCache, cx, galleryBlobCache, isAbortError, prepareReferenceDataUrl, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
+import { readStoredRolePlans, roleSummaryOf, shouldConfirmRoleLeave, slotsHaveRoleRefs } from '../roles/role-model.js'
+import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
+import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiGet, apiPost, apiPut, isAbortError, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
 import { readCompareContext, readRefAnalysisCache, refAnalysisContextText, reviewContextText } from '../shared/ai-assist.js'
-import { ASPECTS, ASPECT_LABELS, CATS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_GROUP_LABELS, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
+import { ASPECTS, ASPECT_LABELS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
 import { effectiveCapabilities } from '../shared/config-model.js'
-import { baselineDefaultsForRecord, groupLibraryItems, resultFileExt, roleUsageOfRecord, slotLabel } from '../shared/format.js'
-import { ZoomableImage, galRefDescription } from '../shared/gallery.js'
+import { groupLibraryItems, slotLabel } from '../shared/format.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { activeRefsOf, emptySlots, refPayload } from '../shared/slots.js'
@@ -29,7 +24,6 @@ import { Icon, useDialogA11y, useGenerateConfirm, useStableCallback } from '../s
 import { AssetLibraryWorkspace } from './AssetLibraryWorkspace.js'
 import { AssistantDock } from './AssistantDock.js'
 import { ProjectWorkspace } from './ProjectWorkspace.js'
-import { CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
 import { PromptPanel } from './PromptPanel.js'
 import { HistoryModal, ResultsPanel } from './ResultsPanel.js'
 import { RoleWorkspace } from './RoleWorkspace.js'
@@ -619,7 +613,7 @@ function WorkbenchPanel(props) {
       prompt: prompt,
       requirement: requirement,
       style: style,
-      projectId: projectId,
+      projectId: activeShotId ? projectId : '',
       shotId: activeShotId,
       aspect: aspect,
       presetId: effectivePresetId,
@@ -708,7 +702,7 @@ function WorkbenchPanel(props) {
       prompt: prompt,
       requirement: requirement,
       style: style,
-      projectId: projectId,
+      projectId: activeShotId ? projectId : '',
       aspect: aspect,
       resolution: resolution,
       presetId: effectivePresetId,
@@ -812,7 +806,7 @@ function WorkbenchPanel(props) {
     } finally { setDraftUndoBusy(false) }
   }
 
-  const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext: syncWorkbenchContextNow, genConfirm, job, modeLabel: modeDef.label || effectiveMode, openConversation, projectId, presetId: effectivePresetId, shotId: activeShotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
+  const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext: syncWorkbenchContextNow, genConfirm, job, maxRefs, modeDef, modeLabel: modeDef.label || effectiveMode, openConversation, projectId: activeShotId ? projectId : '', presetId: effectivePresetId, shotId: activeShotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
   const { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, dropRefToSlot, uploadFiles, generate, cancel } = createActions
 
   function useLibraryEntryInCreate(entry) {
@@ -923,7 +917,10 @@ function WorkbenchPanel(props) {
                 }
               }).catch(function () { /* 回填失败不影响生成结果 */ })
           }
-          if (targetShotId && targetShotId === activeShotId) setActiveShotId('')
+          if (targetShotId && targetShotId === activeShotId) {
+            setActiveShotId('')
+            setProjectId('')
+          }
         }
         if (j.status === 'done') {
           const failedCount = Number(j.failed) || 0
@@ -1132,6 +1129,10 @@ function WorkbenchPanel(props) {
   const stableBatchReview = useStableCallback(function (records, force) { return runBatchReview(records, force) })
   const stableCloseBatchReview = useStableCallback(function () { setReviewBatchState(null) })
   const stableSelectProject = useStableCallback(function (id) { selectProject(id) })
+  const stableClearProjectContext = useStableCallback(function () {
+    setActiveShotId('')
+    setProjectId('')
+  })
   const stableOpenWorkProject = useStableCallback(function (project) {
     if (!project || !project.id) return
     selectProject(project.id)
@@ -1153,7 +1154,7 @@ function WorkbenchPanel(props) {
       prompt: prompt,
       requirement: requirement,
       style: style,
-      projectId: projectId,
+      projectId: activeShotId ? projectId : '',
       aspect: aspect,
       resolution: resolution,
       recentResult: latestResultPrompt(),
@@ -1175,7 +1176,7 @@ function WorkbenchPanel(props) {
       prompt: prompt,
       requirement: requirement,
       style: style,
-      projectId: projectId,
+      projectId: activeShotId ? projectId : '',
       aspect: aspect,
       resolution: resolution,
       recentResult: latestResultPrompt(),
@@ -1220,12 +1221,18 @@ function WorkbenchPanel(props) {
   const stableOpenGallery = useStableCallback(function (items, index, ref) {
     if (!Array.isArray(items) || !items.length) return
     const list = items.map(function (it) {
-      return {
+      const item = {
         path: (it && it.path) || '',
         caption: (it && it.caption) || '',
         thumb: (it && it.thumb) || '',
         ref: (it && it.ref) || null,
       }
+      if (it && it.title) item.title = it.title
+      if (it && Object.prototype.hasOwnProperty.call(it, 'body')) item.body = it.body
+      if (it && (it.kindLabel || it.kind)) item.kindLabel = it.kindLabel || it.kind
+      if (it && it.meta) item.meta = Array.isArray(it.meta) ? it.meta.slice(0, 8) : [it.meta]
+      if (it && Array.isArray(it.actions)) item.actions = it.actions.slice(0, 16)
+      return item
     })
     const idx = Math.max(0, Math.min(list.length - 1, Number(index) || 0))
     const item = list[idx] || {}
@@ -1308,7 +1315,6 @@ function WorkbenchPanel(props) {
     onCompare: stableCompareHistory,
     onViewPrompt: stableViewPrompt,
     onReview: stableOpenReview,
-    onAnalyzeReference: stableAnalyzeReference,
     onBatchReview: stableBatchReview,
     compareAId: compareA ? compareA.id : '',
     compareBId: compareB ? compareB.id : '',
@@ -1317,7 +1323,7 @@ function WorkbenchPanel(props) {
 
   return h('div', { className: 'iwb-root iwb-main-root' }, [
     h('div', { key: 'shell', className: 'iwb-root-shell' }, [
-    renderWorkbenchTopbar({ activeTasks, budgetInfo, hasKey, historyTotal, loadAll, onFillChat: stableOpenChatDrawer, onOpenBudget: stableOpenBudget, onOpenHistory: stableOpenHistory, onOpenMaintenance: stableOpenMaintenance, onOpenSearch: stableOpenSearch, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, showToast, visibleCreateTask, workspace }),
+    renderWorkbenchTopbar({ activeTasks, hasKey, onFillChat: stableOpenChatDrawer, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace }),
     dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     draftChange ? h('div', { key: 'agent-draft-banner', className: 'iwb-agent-draft-banner' }, [
       h(Icon, { key: 'i', name: 'sparkles', size: 14 }),
@@ -1329,7 +1335,7 @@ function WorkbenchPanel(props) {
       }, draftUndoBusy ? '撤销中…' : (draftChange.kind === 'undo' ? '继续撤销' : '撤销')) : null,
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭草稿变更提示', onClick: function () { setDraftChange(null) } }, h(Icon, { name: 'x', size: 12 })),
     ]) : null,
-    workspace === 'create' ? renderCreateWorkspace({ mobilePane: createPane, onMobilePane: stableSetCreatePane, dropRef: stableDropRef, resultsProps: historyPanelProps, MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'project' ? h(ProjectWorkspace, {
+    workspace === 'create' ? renderCreateWorkspace({ mobilePane: createPane, onMobilePane: stableSetCreatePane, dropRef: stableDropRef, resultsProps: historyPanelProps, MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, activeShotId, selectedProject, stableClearProjectContext, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'project' ? h(ProjectWorkspace, {
       key: 'project-workspace',
       projects: projects,
       roles: roles,

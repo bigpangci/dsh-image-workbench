@@ -4,10 +4,10 @@ import { ACTIVE_CREATE_JOB_KEY, apiPost, prepareReferenceDataUrl, taskStore, wri
 import { resultChatIntent, slotLabel } from '../shared/format.js'
 import { galRefDescription } from '../shared/gallery.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
-import { refPayload } from '../shared/slots.js'
+import { activeRefsOf, refPayload, slotForShelfAsset } from '../shared/slots.js'
 
 export function createWorkbenchCreateActions(ctx) {
-  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, modeLabel, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
+  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, maxRefs, modeDef, modeLabel, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
   function pickHistoryEntry(record, index) {
     if (!record || !record.files || !record.files[index]) {
       showToast('这条生成结果没有可用图片', 'error')
@@ -34,7 +34,7 @@ export function createWorkbenchCreateActions(ctx) {
   }
 
   function pickEntry(entry) {
-    const slot = targetSlot
+    const slot = slotForShelfAsset('library', entry && entry.category, targetSlot, modeDef)
     const ref = {
       uid: 'library:' + entry.category + ':' + entry.id,
       type: 'library',
@@ -46,8 +46,14 @@ export function createWorkbenchCreateActions(ctx) {
       description: entry.description || '',
       path: libraryPath(entry),
     }
+    const current = slots[slot] || []
+    const existing = current.some(function (r) { return r && r.uid === ref.uid })
+    const full = !existing && slot !== 'base' && maxRefs > 0 && activeRefsOf(slots, modeDef).length >= maxRefs
     addRef(slot, ref)
+    if (typeof setTargetSlot === 'function') setTargetSlot(slot)
     markLibraryUsed(entry.category, entry.id)
+    if (existing) showToast('已从「' + slotLabel(slot) + '」槽位移除', 'info')
+    else if (!full) showToast('已加入「' + slotLabel(slot) + '」槽位', 'success')
   }
 
   function useLibraryEntry(entry) {
@@ -67,19 +73,25 @@ export function createWorkbenchCreateActions(ctx) {
 
   async function pickGallery(item, dataUrl, fileName) {
     try {
+      const slot = slotForShelfAsset('gallery', item && item.lib, targetSlot, modeDef)
+      if (maxRefs > 0 && activeRefsOf(slots, modeDef).length >= maxRefs) {
+        showToast('参考图最多 ' + maxRefs + ' 张', 'error')
+        return
+      }
       const r = await apiPost('/upload-ref', { name: fileName, dataUrl: dataUrl })
-      const slot = targetSlot
+      const rawLabel = item.title || '在线参考'
       const ref = {
         uid: 'upload:' + r.ref.id,
         type: 'upload',
         tmpId: r.ref.id,
         name: item.title || fileName,
-        label: item.title || '在线参考',
+        label: item.lib === 'face' ? '发型·' + rawLabel : rawLabel,
         description: galRefDescription(item),
         path: r.ref.urlPath,
         online: true,
       }
       addRef(slot, ref)
+      if (typeof setTargetSlot === 'function') setTargetSlot(slot)
       showToast('已加入「' + slotLabel(slot) + '」槽位（在线参考仅作临时使用）', 'success')
     } catch (e) {
       showToast('添加在线参考失败：' + String(e.message || e), 'error')

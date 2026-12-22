@@ -6,6 +6,7 @@ import { formatTime, slotLabel } from '../shared/format.js'
 import { GAL_LIBS, GalleryThumb, ZoomableImage, galBlobDataUrl, galEnsureLib, galFetchBlob, galFullPath, galRefreshLib, galThumbPath } from '../shared/gallery.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../shared/paths.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { slotForShelfAsset } from '../shared/slots.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 
 const SHELF_CATS = ['outfits', 'scenes', 'props', 'characters', 'poses']
@@ -172,19 +173,6 @@ function Shelf(props) {
     } finally { setGalPickKey('') }
   }
 
-  function openPreview(e) {
-    const kindLabel = e.category === 'roles' ? '角色库' : e.category === 'history' ? '生成结果' : CAT_LABELS[e.category]
-    setPreview({
-      virtual: e.virtual || 'local',
-      entry: e,
-      name: e.name || '素材预览',
-      kindLabel: kindLabel,
-      tags: e.tags || [],
-      description: e.description || '',
-      path: e.virtual ? e.path : libraryPath(e),
-    })
-  }
-
   async function confirmPreview() {
     if (!preview || previewBusy) return
     if (preview.virtual === 'online') {
@@ -229,28 +217,50 @@ function Shelf(props) {
       }
     })
   })
+  function shelfCard(config) {
+    return h('button', {
+      key: config.key, type: 'button',
+      className: cx('iwb-shelf-card', config.className, config.used && 'is-used'),
+      title: config.title,
+      disabled: !!config.disabled,
+      draggable: !!config.draggable,
+      onDragStart: config.onDragStart,
+      onClick: config.onClick,
+    }, [
+      h('span', { key: 'thumb', className: 'iwb-shelf-card-thumb' }, [
+        config.thumb,
+        config.used ? h('span', { key: 'used', className: 'iwb-shelf-card-used' }, [
+          h(Icon, { key: 'i', name: 'check', size: 11 }),
+          String(config.used),
+        ]) : null,
+        h('span', { key: 'add', className: 'iwb-shelf-card-add', 'aria-hidden': true }, h(Icon, { key: 'i', name: 'plus', size: 13 })),
+      ]),
+      h('span', { key: 'meta', className: 'iwb-shelf-card-meta' }, [
+        h('b', { key: 'name', className: 'iwb-shelf-card-name', title: config.name }, config.name),
+        config.sub ? h('small', { key: 'sub', className: 'iwb-shelf-card-sub', title: config.subTitle || config.sub }, config.sub) : null,
+      ]),
+    ])
+  }
   const roleList = entries.length === 0
     ? h('div', { className: 'iwb-empty' }, [
       h('div', { key: 'a' }, emptyTitle),
       h('div', { key: 'b', className: 'iwb-empty-sub' }, emptySub),
     ])
-    : h('div', { key: 'roles', className: 'iwb-shelf-role-list' }, entries.map(function (e) {
+    : entries.map(function (e) {
       const statusLabel = e.role && e.role.status === '已锁定' ? '已锁定' : (e.roleStatus || '草稿')
-      return h('button', {
-        key: e.id, type: 'button', className: 'iwb-shelf-role-card',
+      const roleSub = statusLabel + ' · ' + (e.refsCount || 0) + ' 张'
+      return shelfCard({
+        key: e.id, className: 'iwb-shelf-card-role',
+        title: '关联角色「' + e.name + '」到参考槽位',
         onClick: function () { if (props.onPickRole) props.onPickRole(e.roleId) },
-      }, [
-        h('span', { key: 'av', className: 'iwb-shelf-role-avatar' }, e.path
+        thumb: e.path
           ? h(Img, { path: e.path, alt: e.name })
-          : h(Icon, { key: 'i', name: 'user', size: 16 })),
-        h('span', { key: 'tx', className: 'iwb-shelf-role-text' }, [
-          h('b', { key: 'n' }, e.name),
-          h('small', { key: 's' }, statusLabel + ' / 参考 ' + (e.refsCount || 0) + ' 张'),
-        ]),
-        h('span', { key: 'sp', className: 'iwb-spacer' }),
-        h(Icon, { key: 'p', name: 'plus', size: 15 }),
-      ])
-    }))
+          : h('span', { key: 'ph', className: 'iwb-shelf-card-ph' }, h(Icon, { key: 'i', name: 'user', size: 24 })),
+        name: e.name,
+        sub: roleSub,
+        subTitle: statusLabel + ' / 参考 ' + (e.refsCount || 0) + ' 张',
+      })
+    })
   const localList = (tab === 'local' && loading)
     ? h('div', { className: 'iwb-empty' }, '读取本地素材库…')
     : entries.length === 0
@@ -264,9 +274,11 @@ function Shelf(props) {
         const thumbPath = virtual ? e.path : libraryPath(e)
         const canDrag = virtual ? e.virtual === 'history' : true
         const used = usedCounts[key] || 0
-        return h('button', {
-          key: key, type: 'button', className: cx('iwb-asset-card', used && 'is-used'),
-          title: '装填到当前目标槽位',
+        const rawTags = Array.isArray(e.tags) ? e.tags : String(e.tags || '').split(/[，,]/).map(function (x) { return x.trim() }).filter(Boolean)
+        const sub = String(e.description || '').trim() || rawTags.slice(0, 2).join(' · ') || CAT_LABELS[e.category] || ''
+        return shelfCard({
+          key: key, className: 'iwb-shelf-card-entry', used: used,
+          title: '点击加入参考槽位，或拖到指定槽位',
           draggable: canDrag,
           onDragStart: function (ev) {
             if (!canDrag || !ev.dataTransfer) return
@@ -300,15 +312,12 @@ function Shelf(props) {
               onPick(e)
             }
           },
-        }, [
-          h('div', { key: 'thumb', className: 'iwb-asset-thumb' }, thumbPath
+          thumb: thumbPath
             ? h(Img, { path: thumbPath, alt: e.name })
-            : h('span', { key: 'init' }, String(e.name || '角').slice(0, 1))),
-          h('div', { key: 'meta', className: 'iwb-asset-meta' }, [
-            h('div', { key: 'n', className: 'iwb-asset-name', title: e.name }, e.name),
-            used ? h('span', { key: 'u', className: 'iwb-used-mark' }, [h(Icon, { key: 'i', name: 'check', size: 11 }), String(used)]) : null,
-          ]),
-        ])
+            : h('span', { key: 'init', className: 'iwb-shelf-card-ph' }, String(e.name || '角').slice(0, 1)),
+          name: e.name,
+          sub: sub,
+        })
       })
 
   const localListWithMore = (tab === 'local' && entries.length > 0 && props.onLoadMoreLibrary)
@@ -354,8 +363,10 @@ function Shelf(props) {
             : galleryFiltered.slice(0, galLimit).map(function (it) {
               const key = it.lib + ':' + it.id
               const angle = it.angles && it.angles[it.cur] ? it.angles[it.cur].angle : ''
-              return h('button', {
-                key: key, type: 'button', className: 'iwb-asset-card',
+              const tagText = [it.cat, it.cat2, angle].filter(Boolean).join(' · ') || it.lib
+              const sub = galPickKey === key ? '加入中…' : tagText
+              return shelfCard({
+                key: key, className: 'iwb-shelf-card-online',
                 title: [it.title, it.cat, it.cat2, it.desc].filter(Boolean).join(' · '),
                 disabled: !!galPickKey,
                 onClick: function () {
@@ -363,20 +374,17 @@ function Shelf(props) {
                     virtual: 'online',
                     item: it,
                     name: it.title || it.id,
-                    kindLabel: '在线参考',
+                    kindLabel: '在线' + ((GAL_LIBS.find(function (x) { return x[0] === it.lib }) || ['', '参考'])[1]),
                     tags: [it.cat, it.cat2, angle].filter(Boolean),
                     description: it.desc || '',
                     path: galThumbPath(it),
                   })
                 },
-              }, [
-                h('div', { key: 'thumb', className: 'iwb-asset-thumb' }, h(GalleryThumb, { path: galThumbPath(it), alt: it.title || '' })),
-                h('div', { key: 'meta', className: 'iwb-asset-meta' }, [
-                  h('div', { key: 'n', className: 'iwb-asset-name', title: it.title || it.id }, it.title || it.id),
-                  h('div', { key: 't', className: 'iwb-asset-tag' }, [it.cat, it.cat2, angle].filter(Boolean).join(' · ') || it.lib),
-                  galPickKey === key ? h('div', { key: 'p', className: 'iwb-asset-tag' }, '加入中…') : null,
-                ]),
-              ])
+                thumb: h(GalleryThumb, { path: galThumbPath(it), alt: it.title || '' }),
+                name: it.title || it.id,
+                sub: sub,
+                subTitle: tagText,
+              })
             }),
       galleryFiltered.length > galLimit
         ? h('button', { key: 'more', type: 'button', className: 'iwb-btn small', style: { marginTop: '2px' }, onClick: function () { setGalLimit(function (n) { return n + 48 }) } }, '加载更多（剩余 ' + (galleryFiltered.length - galLimit) + '）')
@@ -396,7 +404,7 @@ function Shelf(props) {
   })
   const histDoneTotal = (props.history || []).filter(function (record) { return record && record.status === 'done' }).length
   const shelfSub = tab === 'online'
-    ? '在线参考 · 点击加入「' + slotLabel(targetSlot) + '」'
+    ? '在线参考 · 按类别自动加入对应槽位'
     : tab === 'roles'
       ? '角色库 ' + (props.roles || []).length + ' 个'
       : tab === 'history'
@@ -404,29 +412,17 @@ function Shelf(props) {
         : tab === 'fav'
           ? '收藏 ' + favTotal + ' 项'
           : '本地 ' + localTotal + ' 项'
-  const searchPlaceholder = '搜索名称或标签'
+  const searchPlaceholder = tab === 'online' ? '搜索在线图库描述 / 标签' : '搜索名称或标签'
+  const previewSlot = preview && preview.virtual === 'online' && preview.item
+    ? slotForShelfAsset('gallery', preview.item.lib, targetSlot, props.modeDef)
+    : targetSlot
   return h(React.Fragment, null, [
   h('aside', { key: 'aside', className: cx('iwb-side', 'iwb-side-tab-' + tab) }, [
-    h('div', { key: 'head', className: 'iwb-side-head' }, [
-      h('div', { key: 't' }, [
-        h('div', { key: 'a', className: 'iwb-side-title' }, '素材架'),
-        h('div', { key: 'b', className: 'iwb-side-sub', title: shelfSub }, shelfSub),
-      ]),
-      h('div', { key: 'head-actions', className: 'iwb-side-head-actions' }, [
-        h('button', {
-          key: 'u', type: 'button', className: 'iwb-icon-btn',
-          disabled: uploading,
-          title: uploading ? '上传中…' : '上传参考图并加入当前槽位（不保存到素材库）',
-          'aria-label': uploading ? '上传中' : '上传参考图',
-          onClick: function () { if (fileInputRef.current) fileInputRef.current.click() },
-        }, uploading ? h('span', { key: 's', className: 'iwb-spinner' }) : h(Icon, { key: 'i', name: 'upload', size: 16 })),
-      ]),
-      h('input', { key: 'f', ref: fileInputRef, type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' }, onChange: onFiles }),
-    ]),
     h('div', { key: 'mode', className: 'iwb-side-tabs' }, [
       h('button', { key: 'local', type: 'button', className: cx('iwb-side-tab', tab === 'local' && 'active'), onClick: function () { setTab('local') }, title: '本地素材库' }, '素材'),
       h('button', { key: 'roles', type: 'button', className: cx('iwb-side-tab', tab === 'roles' && 'active'), onClick: function () { setTab('roles') }, title: '角色库' }, '角色'),
       h('button', { key: 'fav', type: 'button', className: cx('iwb-side-tab', tab === 'fav' && 'active'), onClick: function () { setTab('fav') }, title: '收藏的本地素材' }, '收藏'),
+      h('button', { key: 'online', type: 'button', className: cx('iwb-side-tab', tab === 'online' && 'active'), onClick: function () { setTab('online') }, title: '在线参考图库' }, '在线'),
     ]),
     h('div', { key: 'search', className: 'iwb-search-row' }, h(SearchInput, {
       key: 's', value: search, placeholder: searchPlaceholder,
@@ -443,9 +439,19 @@ function Shelf(props) {
         }, x[1])
       }),
     ) : null,
-    h('div', { key: 'list', className: 'iwb-shelf-list' }, tab === 'online' ? onlineList : (tab === 'roles' ? roleList : localListWithMore)),
+    h('div', { key: 'list', className: 'iwb-shelf-list' }, [
+      tab === 'online' ? onlineList : (tab === 'roles' ? roleList : localListWithMore),
+    ]),
     h('div', { key: 'foot', className: 'iwb-pane-foot' }, [
       h('span', { key: 'h', className: 'iwb-hint', title: shelfSub }, shelfSub),
+      h('button', {
+        key: 'u', type: 'button', className: 'iwb-icon-btn tiny iwb-pane-upload',
+        disabled: uploading,
+        title: uploading ? '上传中…' : '上传参考图并加入当前槽位（不保存到素材库）',
+        'aria-label': uploading ? '上传中' : '上传参考图',
+        onClick: function () { if (fileInputRef.current) fileInputRef.current.click() },
+      }, uploading ? h('span', { key: 's', className: 'iwb-spinner' }) : h(Icon, { key: 'i', name: 'upload', size: 14 })),
+      h('input', { key: 'f', ref: fileInputRef, type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' }, onChange: onFiles }),
       h('button', {
         key: 'm', type: 'button', className: 'iwb-link-btn',
         onClick: function () { if (onManageLibrary) onManageLibrary() },
@@ -472,10 +478,10 @@ function Shelf(props) {
       preview.description ? h('div', { key: 'desc', className: 'iwb-preview-desc' }, preview.description) : null,
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('div', { key: 'note', className: 'iwb-foot-note' }, preview.virtual === 'online' ? '确认后下载为临时参考并加入当前槽位' : '确认后加入当前槽位'),
+      h('div', { key: 'note', className: 'iwb-foot-note' }, preview.virtual === 'online' ? ('确认后下载为临时参考并加入「' + slotLabel(previewSlot) + '」槽位') : '确认后加入当前槽位'),
       h('div', { key: 'actions', className: 'iwb-row' }, [
         h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: previewBusy, onClick: function () { setPreview(null) } }, '取消'),
-        h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: previewBusy, onClick: confirmPreview }, previewBusy ? '加入中…' : ('使用并加入「' + slotLabel(targetSlot) + '」')),
+        h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: previewBusy, onClick: confirmPreview }, previewBusy ? '加入中…' : ('使用并加入「' + slotLabel(previewSlot) + '」')),
       ]),
     ]),
   ])) : null,

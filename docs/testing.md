@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**258 项**（40 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**261 项**（40 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -13,7 +13,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元/集成测试覆盖（共 258 项）：
+单元/集成测试覆盖（共 260 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -51,4 +51,3 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - AI 创作协作提升（M60）：创作 brief 预设 / 预算 / 项目进度 / 失败记忆 / nextActions、草稿 presetId 校验、`sourceHistoryId` 续改与 requirement、评图建议回写草稿与附带原图、`/image --preset / --project / edit`、分镜 `next` / 定稿回填、素材批量整理预览与应用、角色主参考 / 参考图整理、工具卡片动作与客户端纯逻辑
 - 画风样张：内置样张覆盖全部 16 个风格预设、`/state` 下发样张目录且不泄露文件路径、`/file?style=<id>` 返回 JPEG 并校验非法 id
 - 工作台助手操作条（M62）与 Agent 可观测性：助手操作条上下文快捷动作推荐与线程恢复 / 过期建议防护；`workbench_context` 刷新最近结果、会话范围与 generationLimits / 未定价用量；`role_library` / `image_history` 批量 id 查询；`image_generate` dryRun 预演与截断警告；冷启动刷新 DSH 凭据；提示词压缩截断 / 质量警告
-

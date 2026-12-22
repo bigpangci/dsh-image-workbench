@@ -301,7 +301,7 @@ function ImageWorkbenchSettings(props) {
           })),
         ]),
       ]) : null,
-      h('div', { key: 'hint', className: 'iwb-settings-hint' }, '自动整理只复制到素材库或修改标签 / 收藏 / 项目关联，不移动或删除原始输出；可在顶栏「维护」或生成结果卡片「更多操作 → 撤销自动整理」撤销。修改后点击页面底部「保存修改」。'),
+      h('div', { key: 'hint', className: 'iwb-settings-hint' }, '自动整理只复制到素材库或修改标签 / 收藏 / 项目关联，不移动或删除原始输出；可在顶栏「维护」或生成结果大图的「操作 → 撤销自动整理」撤销。修改后点击页面底部「保存修改」。'),
       automationResult ? h('div', { key: 'res', className: cx('iwb-settings-msg', automationResult.ok ? 'ok' : 'bad') }, automationResult.message) : null,
     ]),
   ]) : h('div', { key: 'group-automation', className: 'iwb-settings-hint' }, '读取到模型预设后才能编辑自动整理设置。')

@@ -18,6 +18,37 @@ function activeRefsOf(slots, modeDef) {
   return out
 }
 
+// 素材 / 在线图库的类别到自然槽位的映射。
+const SHELF_CATEGORY_SLOTS = {
+  characters: 'character',
+  hairs: 'character',
+  outfits: 'outfit',
+  poses: 'pose',
+  scenes: 'scene',
+  props: 'prop',
+}
+
+const GALLERY_LIB_SLOTS = {
+  face: 'extra',
+  costume: 'outfit',
+  pose: 'pose',
+}
+
+/**
+ * 根据素材类别选择目标槽位：优先自然槽位；不在当前模式时退到 extra；
+ * 用户明确选择 extra 时保留 extra，便于把任意素材装进补充槽位。
+ */
+function slotForShelfAsset(kind, value, targetSlot, modeDef) {
+  const allowed = (modeDef && modeDef.slots) || []
+  const current = typeof targetSlot === 'string' ? targetSlot : ''
+  const map = kind === 'gallery' ? GALLERY_LIB_SLOTS : SHELF_CATEGORY_SLOTS
+  const natural = value ? map[value] : ''
+  if (current === 'extra' && allowed.indexOf('extra') >= 0) return 'extra'
+  if (natural && allowed.indexOf(natural) >= 0) return natural
+  if (natural && allowed.length && allowed.indexOf('extra') >= 0) return 'extra'
+  return current || (allowed[0] || 'extra')
+}
+
 function refPayload(ref) {
   const out = {
     type: ref.type,
@@ -39,4 +70,4 @@ function refPayload(ref) {
   return out
 }
 
-export { emptySlots, activeRefsOf, refPayload }
+export { emptySlots, activeRefsOf, refPayload, slotForShelfAsset }

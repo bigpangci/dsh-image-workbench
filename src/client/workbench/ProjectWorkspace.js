@@ -188,7 +188,20 @@ function ProjectWorkspace(props) {
   const activeShots = shotBuckets.active
   const finalizedShots = shotBuckets.finalized
   const finalGalleryItems = finalizedShots.map(function (item) {
-    return { path: historyImagePath(item.finalHistoryId, 0), caption: (item.title || '未命名镜头') + ' · 定稿' }
+    const hid = item.finalHistoryId
+    const rec = hid ? records[hid] || null : null
+    const path = historyImagePath(hid, 0)
+    const title = item.title || '未命名镜头'
+    const score = shotReviewScore(rec)
+    return {
+      path: path,
+      caption: title + ' · 定稿',
+      title: title,
+      body: (rec && rec.prompt) || item.prompt || item.description || '项目定稿作品',
+      kindLabel: '项目定稿',
+      meta: [rec && rec.aspect, rec && rec.resolution, score !== null ? 'AI 评图 ' + score + ' 分' : '', '定稿'],
+      ref: { type: 'history', historyId: hid, index: 0, name: title, path: path },
+    }
   })
   const stageCounts = { planned: 0, running: 0, review: 0, failed: 0, final: 0, skipped: 0 }
   shots.forEach(function (shot) {
@@ -2172,9 +2185,18 @@ function ProjectWorkspace(props) {
       ]),
     ]) : null
     const candidateGallery = candidates.map(function (cid) {
+      const rec = records[cid] || null
+      const path = historyImagePath(cid, 0)
+      const title = shot.title || '未命名镜头'
+      const overall = shotReviewScore(rec)
       return {
-        path: historyImagePath(cid, 0),
-        caption: (shot.title || '未命名镜头') + (cid === shot.finalHistoryId ? ' · 定稿' : ' · 候选结果'),
+        path: path,
+        caption: title + (cid === shot.finalHistoryId ? ' · 定稿' : ' · 候选结果'),
+        title: title,
+        body: (rec && rec.prompt) || shot.prompt || shot.description || '镜头候选结果',
+        kindLabel: cid === shot.finalHistoryId ? '定稿作品' : '候选结果',
+        meta: [rec && rec.aspect, rec && rec.resolution, overall !== null ? 'AI 评图 ' + overall + ' 分' : '', cid === shot.finalHistoryId ? '当前定稿' : ''],
+        ref: { type: 'history', historyId: cid, index: 0, name: title, path: path },
       }
     })
     return h('article', { key: shot.id, className: cx('iwb-project-shot-card', editing && 'is-editing') }, [

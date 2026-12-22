@@ -4,21 +4,67 @@ import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { PromptDetailModal } from '../modals/PromptDetailModal.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { ReferenceBatchModal } from '../modals/ReferenceBatchModal.js'
-import { cx } from '../shared/api.js'
+import { cx, prefetchBlobUrl } from '../shared/api.js'
 import { ZoomableImage } from '../shared/gallery.js'
-import { h } from '../shared/react.js'
-import { Icon, Img } from '../shared/ui.js'
+import { lightboxItemView } from '../shared/lightbox.js'
+import { h, useEffect, useRef, useState } from '../shared/react.js'
+import { Icon, Img, useCopyFeedback } from '../shared/ui.js'
 import { BatchReviewModal, CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
 
-function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze) {
-  if (!lightbox) return null
-  const items = Array.isArray(lightbox.items) && lightbox.items.length
-    ? lightbox.items
-    : [{ path: lightbox.path || '', caption: lightbox.caption || '' }]
-  const index = Math.max(0, Math.min(items.length - 1, Number(lightbox.index) || 0))
+function LightboxView(props) {
+  const { lightbox, lightboxRef, setLightbox, runReferenceAnalyze } = props
+  const items = lightbox
+    ? (Array.isArray(lightbox.items) && lightbox.items.length
+      ? lightbox.items
+      : [{ path: lightbox.path || '', caption: lightbox.caption || '' }])
+    : []
+  const count = items.length
+  const index = Math.max(0, Math.min(count - 1, Number(lightbox.index) || 0))
   const current = items[index] || {}
   const path = current.path || ''
   const caption = current.caption || ''
+  const view = lightboxItemView(current)
+  const feedback = useCopyFeedback()
+  const stripRef = useRef(null)
+  const [checker, setChecker] = useState(false)
+  const [armedAction, setArmedAction] = useState('')
+
+  useEffect(function () {
+    setChecker(false)
+    setArmedAction('')
+  }, [path])
+
+  // 胶片带只横向滚动，不重建整页；当前项在可视区内时不滚动，离开时才把它带到中间。
+  useEffect(function () {
+    if (!lightbox || count < 2) return
+    const box = stripRef.current
+    if (!box) return
+    const active = box.querySelector('[data-active="true"]')
+    if (!active) return
+    const boxRect = box.getBoundingClientRect()
+    const activeRect = active.getBoundingClientRect()
+    const margin = 8
+    if (activeRect.left >= boxRect.left + margin && activeRect.right <= boxRect.right - margin) return
+    const currentLeft = box.scrollLeft
+    const activeLeft = activeRect.left - boxRect.left + currentLeft
+    const target = activeLeft - (box.clientWidth - activeRect.width) / 2
+    const max = Math.max(0, box.scrollWidth - box.clientWidth)
+    const next = Math.max(0, Math.min(max, target))
+    if (Math.abs(next - currentLeft) < 1) return
+    box.scrollLeft = next
+  }, [index, path, count])
+
+  // 预取前后图片并提前解码，切换上一张 / 下一张时不出现空白加载帧。
+  useEffect(function () {
+    if (!lightbox || count < 2) return
+    const offsets = [-2, -1, 1, 2]
+    offsets.forEach(function (off) {
+      const item = items[(index + off + count * 4) % count]
+      if (item && item.path) prefetchBlobUrl(item.path)
+    })
+  }, [lightbox, index, count, path])
+
+  if (!lightbox) return null
   function setIndex(next) {
     if (items.length < 2) return
     const i = (next + items.length) % items.length
@@ -31,48 +77,120 @@ function renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
       ref: Object.prototype.hasOwnProperty.call(item, 'ref') ? (item.ref || null) : lightbox.ref,
     }))
   }
+  const activeRef = Object.prototype.hasOwnProperty.call(current, 'ref') ? (current.ref || null) : (lightbox.ref || null)
+  const copyTarget = view.body || view.title
+  const copied = feedback.copied === 'lightbox'
+  const itemActions = Array.isArray(current.actions) ? current.actions : []
+  function runItemAction(action) {
+    if (!action) return
+    const key = action.key || action.label
+    if (action.danger && armedAction !== key) { setArmedAction(key); return }
+    setArmedAction('')
+    setLightbox(null)
+    if (typeof action.onClick === 'function') action.onClick()
+  }
+
   return h('div', {
     className: 'iwb-lightbox', ref: lightboxRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': '图片预览',
     onMouseDown: function (e) { if (e.target === e.currentTarget) setLightbox(null) },
   }, [
-    lightbox.ref && typeof runReferenceAnalyze === 'function' ? h('button', {
-      key: 'analyze', type: 'button', className: 'iwb-btn small iwb-lightbox-analyze',
-      onClick: function () { const ref = lightbox.ref; setLightbox(null); runReferenceAnalyze(ref) },
-    }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解参考图']) : null,
-    items.length > 1 ? h('button', {
-      key: 'prev', type: 'button', className: 'iwb-lightbox-nav prev', 'aria-label': '上一张', title: '上一张（←）',
-      onClick: function () { setIndex(index - 1) },
-    }, h(Icon, { name: 'chevronLeft', size: 22 })) : null,
-    items.length > 1 ? h('button', {
-      key: 'next', type: 'button', className: 'iwb-lightbox-nav next', 'aria-label': '下一张', title: '下一张（→）',
-      onClick: function () { setIndex(index + 1) },
-    }, h(Icon, { name: 'chevronRight', size: 22 })) : null,
-    h('div', { key: 'in', className: 'iwb-lightbox-inner' }, [
-      h(ZoomableImage, {
-        key: 'im', path: path, alt: caption || '', kind: 'app',
-        corner: h('button', {
-          key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lightbox-close',
+    h('div', { key: 'shell', className: 'iwb-lb-shell' }, [
+      h('header', { key: 'head', className: 'iwb-lb-head' }, [
+        h('div', { key: 'copy', className: 'iwb-lb-head-copy' }, [
+          h('span', { key: 'kind', className: 'iwb-lb-kind' }, view.kindLabel),
+          h('h2', { key: 'title', id: 'iwb-lb-title', className: 'iwb-lb-title', title: view.title }, view.title),
+        ]),
+        count > 1 ? h('span', { key: 'count', className: 'iwb-lb-counter' }, (index + 1) + ' / ' + count) : null,
+        h('button', {
+          key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lb-close',
           'aria-label': '关闭图片预览', title: '关闭（Esc）', onClick: function () { setLightbox(null) },
-        }, h(Icon, { name: 'x', size: 20 })),
-      }),
-      caption || items.length > 1 ? h('div', { key: 'caprow', className: 'iwb-lightbox-caprow' }, [
-        caption ? h('div', { key: 'cap', className: 'iwb-lightbox-cap' }, caption) : null,
-        items.length > 1 ? h('span', { key: 'cnt', className: 'iwb-lightbox-counter' }, (index + 1) + ' / ' + items.length) : null,
-      ]) : null,
-      items.length > 1 ? h('div', { key: 'strip', className: 'iwb-lightbox-strip' }, items.map(function (it, i) {
-        return h('button', {
-          key: i, type: 'button',
-          className: cx('iwb-lightbox-strip-item', i === index && 'active'),
-          title: (it && it.caption) || ('第 ' + (i + 1) + ' 张'),
-          onClick: function () { setIndex(i) },
-        }, h(Img, { key: 'im', path: (it && (it.thumb || it.path)) || '', alt: (it && it.caption) || '' }))
-      })) : null,
+        }, h(Icon, { name: 'x', size: 19 })),
+      ]),
+      h('div', { key: 'body', className: 'iwb-lb-body' }, [
+        h('section', { key: 'stage', className: cx('iwb-lb-stage', checker && 'is-checker'), 'aria-label': '图片查看区' }, [
+          count > 1 ? h('button', {
+            key: 'prev', type: 'button', className: 'iwb-lb-nav prev', 'aria-label': '上一张', title: '上一张（←）',
+            onClick: function () { setIndex(index - 1) },
+          }, h(Icon, { name: 'chevronLeft', size: 21 })) : null,
+          h('div', { key: 'canvas', className: 'iwb-lb-canvas' }, h(ZoomableImage, {
+            key: 'im', path: path, alt: view.title, kind: 'app',
+          })),
+          count > 1 ? h('section', { key: 'film', className: 'iwb-lb-film' }, [
+            h('div', { key: 'label', className: 'iwb-lb-label' }, '本组图片'),
+            h('div', { key: 'strip', className: 'iwb-lb-strip', ref: stripRef }, items.map(function (it, i) {
+              const itemTitle = lightboxItemView(it).title
+              return h('button', {
+                key: i, type: 'button',
+                className: cx('iwb-lb-strip-item', i === index && 'active'),
+                'data-active': i === index ? 'true' : undefined,
+                'aria-label': '第 ' + (i + 1) + ' 张：' + itemTitle,
+                'aria-current': i === index ? 'true' : undefined,
+                title: itemTitle,
+                onClick: function () { setIndex(i) },
+              }, h(Img, { key: 'im', path: (it && (it.thumb || it.path)) || '', alt: itemTitle }))
+            })),
+          ]) : null,
+          count > 1 ? h('button', {
+            key: 'next', type: 'button', className: 'iwb-lb-nav next', 'aria-label': '下一张', title: '下一张（→）',
+            onClick: function () { setIndex(index + 1) },
+          }, h(Icon, { name: 'chevronRight', size: 21 })) : null,
+          h('div', { key: 'stage-foot', className: 'iwb-lb-stage-foot' }, [
+            h('span', { key: 'hint', className: 'iwb-lb-zoom-hint' }, '滚轮 / 双击缩放 · 放大后拖拽'),
+            h('button', {
+              key: 'checker', type: 'button', className: cx('iwb-lb-bg-btn', checker && 'is-active'),
+              'aria-pressed': checker, title: '切换透明背景棋盘格',
+              onClick: function () { setChecker(function (v) { return !v }) },
+            }, '棋盘格'),
+          ]),
+        ]),
+        h('aside', { key: 'info', className: 'iwb-lb-info', 'aria-label': '图片信息' }, [
+          h('div', { key: 'scroll', className: 'iwb-lb-info-scroll' }, [
+            view.body ? h('section', { key: 'desc', className: 'iwb-lb-block' }, [
+              h('div', { key: 'label', className: 'iwb-lb-label' }, '提示词 / 说明'),
+              h('p', { key: 'text', className: 'iwb-lb-body-text' }, view.body),
+            ]) : null,
+            view.meta.length ? h('section', { key: 'meta', className: 'iwb-lb-block' }, [
+              h('div', { key: 'label', className: 'iwb-lb-label' }, '图片信息'),
+              h('div', { key: 'chips', className: 'iwb-lb-meta' }, view.meta.map(function (part, i) {
+                return h('span', { key: i, className: 'iwb-lb-meta-chip' }, part)
+              })),
+            ]) : null,
+            h('section', { key: 'actions', className: 'iwb-lb-block' }, [
+              h('div', { key: 'label', className: 'iwb-lb-label' }, '操作'),
+              h('div', { key: 'row', className: 'iwb-lb-actions' }, [
+                h('button', {
+                  key: 'copy', type: 'button', className: 'iwb-btn small', disabled: !copyTarget,
+                  title: copied ? '已复制到剪贴板' : '复制完整说明到剪贴板',
+                  onClick: function () { feedback.copy('lightbox', copyTarget) },
+                }, copied ? '已复制' : '复制提示词'),
+                activeRef && typeof runReferenceAnalyze === 'function' ? h('button', {
+                  key: 'analyze', type: 'button', className: 'iwb-btn small',
+                  onClick: function () { setLightbox(null); runReferenceAnalyze(activeRef) },
+                }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解参考图']) : null,
+                itemActions.map(function (action) {
+                  const key = action.key || action.label
+                  const armed = !!action.danger && armedAction === key
+                  return h('button', {
+                    key: 'item-' + key, type: 'button',
+                    className: cx('iwb-btn small', action.active && 'active', action.danger && 'danger', armed && 'confirm'),
+                    disabled: !!action.disabled,
+                    title: armed ? '再点一次确认' : (action.title || action.label),
+                    onClick: function () { runItemAction(action) },
+                  }, armed ? (action.confirmLabel || '确认') : action.label)
+                }),
+              ]),
+            ]),
+            h('p', { key: 'keys', className: 'iwb-lb-keys' }, '← → 切换图片 · Esc 关闭'),
+          ]),
+        ]),
+      ]),
     ]),
+    h('div', { key: 'live', className: 'iwb-sr-only', role: 'status', 'aria-live': 'polite' }, (index + 1) + ' / ' + count + '，' + view.title),
   ])
 }
 
 function renderWorkbenchModals(v) {
-  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleRoleRefSaved, lightbox, lightboxRef, onClearFinishedTasks, openJobWorkspace, promptAssist, promptViewRecord, refAnalyzeState, refreshJobs, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
+  const { MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleRoleRefSaved, lightbox, lightboxRef, onClearFinishedTasks, openJobWorkspace, promptViewRecord, refAnalyzeState, refreshJobs, reviewState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableCancelTaskJob, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast } = v
   return [
     h(MemoConfigModal, {
       key: 'config',
@@ -192,7 +310,13 @@ function renderWorkbenchModals(v) {
       h('span', { key: 'i', className: 'iwb-toast-icon', 'aria-hidden': true }, toast.kind === 'success' ? '✓' : toast.kind === 'error' ? '!' : 'i'),
       h('span', { key: 't' }, toast.message),
     ]) : null,
-    renderLightbox(lightbox, lightboxRef, setLightbox, runReferenceAnalyze)
+    lightbox ? h(LightboxView, {
+      key: 'lightbox',
+      lightbox: lightbox,
+      lightboxRef: lightboxRef,
+      setLightbox: setLightbox,
+      runReferenceAnalyze: runReferenceAnalyze,
+    }) : null,
   ]
 }
 

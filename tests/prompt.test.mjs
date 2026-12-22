@@ -60,6 +60,46 @@ test('buildPrompts: full prompt includes aspect/style/refs; compact respects max
   assert.ok(out.apiPrompt.includes('保持人物与构图'))
 })
 
+test('buildPrompts keeps pose constraints in compact prompt and warns when pose mode is not selected', () => {
+  const refs = [
+    { role: 'character', label: '头像', description: '黑长发女性角色头像，鹅蛋脸、唇下小痣、灰蓝色瞳孔、银色链条与真实皮肤质感' },
+    { role: 'character', label: '全身图', description: '黑长发女性角色全身设定，纤细高挑、肤色白皙、自然姿态与完整服装配饰参考' },
+    { role: 'character', label: '参考图', description: '第二角色外貌参考，中分微卷发、面部妆容、体态与气质必须保持一致' },
+    { role: 'character', label: '头像', description: '第二角色头像参考，清晰五官、发型发色、肤色与标志性配饰保持一致' },
+    { role: 'outfit', label: '辣妹包臀', description: '黑色无袖修身连衣裙与网纱绑带凉靴' },
+    { role: 'pose', label: '后仰坐・单膝立起', description: '姿势参考：后仰坐・单膝立起，全身单人，坐姿。只参考动作与构图，不要保留人台外观' },
+  ]
+  const free = buildPrompts({
+    mode: 'free',
+    prompt: '正面全身镜头，年轻女性穿着黑色无袖修身连衣裙，后仰坐着靠住支撑面，单膝立起，双手松放身侧',
+    refs,
+    aspect: '16:9',
+    compact: true,
+    maxChars: 300,
+  })
+  assert.equal(free.compacted, true)
+  assert.ok(free.apiPrompt.length <= 300, `apiPrompt length ${free.apiPrompt.length} > 300`)
+  assert.ok(free.apiPrompt.includes('姿势强约束：严格复刻图6「后仰坐・单膝立起」'))
+  assert.ok(free.apiPrompt.includes('不复刻人台外观'))
+  assert.ok(free.fullPrompt.includes('只参考动作与构图，不要保留人台外观'))
+  const freeCodes = free.warnings.map((w) => w.code)
+  assert.ok(freeCodes.includes('pose_mode_mismatch'))
+  assert.ok(freeCodes.includes('pose_refs_crowded'))
+
+  const pose = buildPrompts({
+    mode: 'pose',
+    prompt: '正面全身镜头，年轻女性穿着黑色无袖修身连衣裙，按姿势参考图复刻动作',
+    refs,
+    aspect: '3:4',
+    compact: true,
+    maxChars: 300,
+  })
+  assert.ok(pose.apiPrompt.includes('姿势强约束：严格复刻图6「后仰坐・单膝立起」'))
+  const poseCodes = pose.warnings.map((w) => w.code)
+  assert.equal(poseCodes.includes('pose_mode_mismatch'), false)
+  assert.ok(poseCodes.includes('pose_refs_crowded'))
+})
+
 test('edit and wardrobe accept an optional character reference', () => {
   const refs = [
     { role: 'base', label: '原图', description: '街拍人物' },

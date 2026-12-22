@@ -6,8 +6,11 @@ import { Icon } from '../shared/ui.js'
 import { CreateStage } from './CreateStage.js'
 
 function renderCreateWorkspace(v) {
-  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, mobilePane, onMobilePane, dropRef, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, resultsProps, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableCancel, stableCompareHistory, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, mobilePane, onMobilePane, dropRef, aspect, aspectLabels, aspects, busy, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, job, libLoading, libLoadingMore, library, loadAll, loadMoreLibrary, loading, maxRefs, mode, modeDef, modes, options, presets, presetId, onSelectPreset, prompt, providerCap, providerLabel, refCount, requirement, resetRequirement, resolution, resolutions, resultsProps, rolePlansRef, roles, activeShotId, selectedProject, stableClearProjectContext, setAspect, setCount, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableApplyRoleSelection, stableApplyTemplate, stableOpenPreferences, stableCancel, stableDeleteTemplate, stableFillCurrentToChat, stableFillCurrentChatFull, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableSelectRoleForMode, stableSetPrimaryRole, stableSwitchEditKind, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
   const assistantDock = options && options.assistantDock ? options.assistantDock : {}
+  const selectedShot = selectedProject && activeShotId && Array.isArray(selectedProject.shots)
+    ? (selectedProject.shots.find(function (s) { return s && s.id === activeShotId }) || null)
+    : null
   const modeIdOf = function (m) { return m && typeof m === 'object' ? (m.id || '') : String(m || '') }
   const createGroupIds = ['free', 'character', 'pose']
   const editGroupIds = ['edit', 'wardrobe', 'style']
@@ -83,6 +86,7 @@ function renderCreateWorkspace(v) {
           search: shelfSearch,
           setSearch: setShelfSearch,
           targetSlot: targetSlot,
+          modeDef: modeDef,
           slots: slots,
           libraryRoot: state && state.paths && state.paths.libraryRoot,
           libraryHasMore: !!(library && Number(library.loaded) < Number(library.total)),
@@ -112,7 +116,6 @@ function renderCreateWorkspace(v) {
               onOpenImage: stableOnOpenImage,
               onRemove: stableRemoveRef,
               onUploadFiles: stableUploadFiles,
-              uploading: uploading,
               onReuseLatest: resultsProps && resultsProps.onReuseParams,
               onCompareLatest: resultsProps && resultsProps.onCompare,
               compareAId: resultsProps && resultsProps.compareAId,
@@ -196,9 +199,9 @@ function renderCreateWorkspace(v) {
           onOpenAssistant: typeof assistantDock.onOpen === 'function' ? assistantDock.onOpen : null,
           assistantReveal: assistantDock.reveal || null,
           project: selectedProject,
-          projects: projects,
-          onSelectProject: stableSelectProject,
+          shot: selectedShot,
           onOpenProjectWorkspace: stableOpenProjectModal,
+          onClearProjectContext: stableClearProjectContext,
           onOpenPreferences: stableOpenPreferences,
           onApplyTemplate: stableApplyTemplate,
           onSaveTemplate: stableOpenSaveTemplate,

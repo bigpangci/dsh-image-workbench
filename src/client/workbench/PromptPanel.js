@@ -49,7 +49,7 @@ function PromptPanel(props) {
   const presets = Array.isArray(props.presets) ? props.presets : []
   const presetId = props.presetId || ''
   const project = props.project || null
-  const projects = Array.isArray(props.projects) ? props.projects : []
+  const shot = props.shot || null
   const templates = Array.isArray(props.templates) ? props.templates : []
   const styles = Array.isArray(props.styles) && props.styles.length ? props.styles : STYLE_PRESETS
   const styleGroups = props.styleGroups || STYLE_GROUP_LABELS
@@ -252,27 +252,30 @@ function PromptPanel(props) {
       return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
     })),
   ]) : null
-  const projectRow = h('div', { key: 'project', className: 'iwb-project-row' }, [
-    h('span', { key: 'l', className: 'iwb-project-row-label' }, '项目'),
-    h('select', {
-      key: 's', className: 'iwb-input iwb-project-select', value: project ? project.id : '',
-      'aria-label': '当前创作项目',
-      onChange: function (e) { if (props.onSelectProject) props.onSelectProject(e.target.value) },
+  const projectRow = project && shot ? h('div', { key: 'project-context', className: 'iwb-project-context-row' }, [
+    h('span', {
+      key: 'l', className: 'iwb-project-context-label',
+      title: (project.name || '未命名项目') + ' · ' + (shot.title || '未命名镜头'),
     }, [
-      h('option', { key: '', value: '' }, '不关联项目'),
-    ].concat(projects.map(function (p) { return h('option', { key: p.id, value: p.id }, p.name || '未命名项目') }))),
+      h(Icon, { key: 'i', name: 'folder', size: 12 }),
+      h('span', { key: 'p', className: 'iwb-project-context-project' }, project.name || '未命名项目'),
+      h('span', { key: 's', className: 'iwb-project-context-sep' }, '·'),
+      h('span', { key: 't', className: 'iwb-project-context-shot' }, shot.title || '未命名镜头'),
+    ]),
     h('button', {
-      key: 'm', type: 'button', className: 'iwb-btn tiny',
-      title: project
-        ? '打开项目工作区，编辑「' + (project.name || '未命名项目') + '」的 Style Bible / 分镜 / AI 助手'
-        : '打开项目工作区：创建项目、编辑 Style Bible 与分镜',
+      key: 'open', type: 'button', className: 'iwb-btn tiny',
+      title: '打开项目工作区，编辑 Style Bible / 分镜 / AI 助手',
       onClick: function () {
-        // 项目工作区是唯一完整入口；旧的项目管理弹窗仅作兼容保留。
         if (props.onOpenProjectWorkspace) props.onOpenProjectWorkspace()
         else if (props.onOpenProjectManager) props.onOpenProjectManager()
       },
-    }, project ? 'Style Bible' : '项目'),
-  ])
+    }, '打开项目'),
+    h('button', {
+      key: 'unlink', type: 'button', className: 'iwb-btn tiny',
+      title: '取消当前项目镜头关联（不会删除已经带入的参考图）',
+      onClick: function () { if (props.onClearProjectContext) props.onClearProjectContext() },
+    }, '取消关联'),
+  ]) : null
   return h(React.Fragment, null, [
     h('aside', { key: 'right', className: 'iwb-right' }, [
     h('div', { key: 'head', className: 'iwb-section-head' }, [

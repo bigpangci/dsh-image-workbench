@@ -53,7 +53,7 @@ const client = {
     }, 'dsh-image-workbench: modal exit animation')
 
     ctx.effect(function () {
-      const selector = '.iwb-project-more[open], .iwb-project-menu[open], .iwb-shot-assist[open], .iwb-role-gen-menu[open], .iwb-asset-more[open]'
+      const selector = '.iwb-project-more[open], .iwb-project-menu[open], .iwb-shot-assist[open], .iwb-asset-more[open]'
       const closeAll = function () {
         if (typeof document === 'undefined') return
         document.querySelectorAll(selector).forEach(function (details) { details.open = false })

@@ -10,7 +10,13 @@ function refSubLabel(ref) {
   if (!ref) return ''
   if (ref.type === 'role') return '角色参考'
   if (ref.type === 'history') return '生成结果'
-  if (ref.online) return '在线参考'
+  if (ref.online) {
+    const desc = String(ref.description || '')
+    if (desc.indexOf('发型参考') === 0) return '在线发型'
+    if (desc.indexOf('服装参考') === 0) return '在线服装'
+    if (desc.indexOf('姿势参考') === 0) return '在线姿势'
+    return '在线参考'
+  }
   if (ref.type === 'library') return '本地素材'
   return '上传'
 }
@@ -36,11 +42,13 @@ function CreateStage(props) {
   const latestScore = latest && latest.review && Number.isFinite(Number(latest.review.overall)) ? 'AI 评图 ' + Math.round(Number(latest.review.overall)) + ' 分' : ''
   const sub = showResult
     ? [latest.aspect || '', latest.resolution || '', latestScore, latest.createdAt ? formatTime(latest.createdAt) : ''].filter(Boolean).join(' / ')
-    : (ref ? [slotDef.label + '参考', props.aspect || '', refSubLabel(ref), '点击图片查看大图'].filter(Boolean).join(' / ') : '')
+    : (ref ? [slotDef.label + '参考', list.length > 1 ? '共 ' + list.length + ' 张' : '', props.aspect || '', refSubLabel(ref), '点击图片查看大图'].filter(Boolean).join(' / ') : '')
+  const capTitle = activePath ? caption : '暂无参考图'
+  const capSub = activePath ? sub : ('为「' + slotDef.label + '」槽位选择或上传一张参考图')
   const paneSub = showResult
     ? '最新结果' + (latest && latest.createdAt ? ' / ' + formatTime(latest.createdAt) : '')
     : slotDef.label + '槽位'
-  const compareLatest = !!(latest && (props.compareLatest || props.compareAId === latest.id || props.compareBId === latest.id || props.compareId === latest.id))
+  const compareLatest = !!(latest && (props.compareAId === latest.id || props.compareBId === latest.id))
   function focusShelf() {
     const el = document.querySelector('.iwb-workspace > .iwb-side .iwb-search-box .iwb-search-input')
     if (el && typeof el.focus === 'function') el.focus()
@@ -94,12 +102,12 @@ function CreateStage(props) {
             ]),
           ]),
       ]),
-      activePath ? h('div', { key: 'cap', className: 'iwb-stage-caption' }, [
+      h('div', { key: 'cap', className: 'iwb-stage-caption' }, [
         h('div', { key: 'copy', className: 'iwb-stage-caption-copy' }, [
-          h('b', { key: 'n', title: caption }, caption),
-          h('span', { key: 's', title: sub }, sub),
+          h('b', { key: 'n', title: capTitle }, capTitle),
+          h('span', { key: 's', title: capSub }, capSub),
         ]),
-        h('div', { key: 'acts', className: 'iwb-stage-caption-actions' }, showResult
+        activePath ? h('div', { key: 'acts', className: 'iwb-stage-caption-actions' }, showResult
           ? [
             props.onReuseLatest ? h('button', {
               key: 'reuse', type: 'button', className: 'iwb-btn small',
@@ -124,8 +132,8 @@ function CreateStage(props) {
               title: '移除当前参考',
               onClick: function () { if (typeof props.onRemove === 'function') props.onRemove(targetSlot, ref.uid) },
             }, [h(Icon, { key: 'i', name: 'trash', size: 13 }), '移除']) : null,
-          ]),
-      ]) : null,
+          ]) : null,
+      ]),
     ]),
   ])
 }
