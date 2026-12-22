@@ -108,6 +108,7 @@ function loadBundle() {
 test('已构建 bundle 的入口组件在渲染期不抛错', () => {
   const { test: components, settingsComponent } = loadBundle()
   const targets = [
+    ['AssistantDock', components.AssistantDock, { available: true, target: 'prompt', values: { prompt: '', requirement: '' }, context: {}, sessionId: 'render-test' }],
     ['WorkbenchPanel', components.WorkbenchPanel, { openConversation: function () {} }],
     ['ImageWorkbenchSettings', components.ImageWorkbenchSettings, { active: false }],
     ['settings.section', settingsComponent, {}],

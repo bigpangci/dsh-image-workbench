@@ -10,6 +10,7 @@ import { updateConfig, getConfig } from '../lib/config.js'
 import { resetCredentialBinding } from '../lib/credentials.js'
 import { abortAllJobs, getJob } from '../lib/engine.js'
 import { createHandler } from '../lib/http.js'
+import { apply } from '../lib/index.js'
 import { configPath } from '../lib/paths.js'
 
 function createMockService(initial = {}) {
@@ -105,6 +106,51 @@ test('DSH credentials service resolves and stores API key without config plainte
       assert.equal(service.store.has('ARK_API_KEY'), false)
       assert.ok(service.calls.unset.includes('ARK_API_KEY'))
     })
+  } finally {
+    resetCredentialBinding()
+    if (prevEnv === undefined) delete process.env.ARK_API_KEY
+    else process.env.ARK_API_KEY = prevEnv
+    cleanupRoot(dir)
+  }
+})
+
+test('workbench_context refreshes DSH credentials on cold start', async () => {
+  const dir = makeTempRoot()
+  const prevEnv = process.env.ARK_API_KEY
+  delete process.env.ARK_API_KEY
+  try {
+    const cfg0 = getConfig()
+    const presetId = cfg0.presets[0].id
+    updateConfig({
+      presets: [{ id: presetId, name: '冷启动预设', providerId: 'ark-seedream', baseUrl: 'https://example.test/api/v3', model: 'ep-cold', apiKey: '', apiKeyEnv: 'ARK_API_KEY' }],
+    })
+    const service = createMockService({ ARK_API_KEY: 'dsh-cold-7777' })
+    const tools = []
+    const effects = []
+    const pluginCtx = {
+      credentials: service,
+      get(name) { return name === 'credentials' ? service : undefined },
+      effect(fn) { const dispose = fn(); if (typeof dispose === 'function') effects.push(dispose) },
+      tools: { register(def) { tools.push(def); return () => {} } },
+      webServer: { register() { return () => {} } },
+      logger: { info() {}, warn() {}, error() {} },
+    }
+    try {
+      resetCredentialBinding()
+      apply(pluginCtx)
+      const tool = tools.find((item) => item.name === 'workbench_context')
+      assert.ok(tool)
+      const brief = JSON.parse(await tool.execute({}, {}))
+      const preset = brief.presets.find((item) => item.id === presetId)
+      assert.equal(preset.hasKey, true)
+      assert.equal(preset.keySource, 'dsh-credentials')
+      assert.equal(preset.keyHint, '••••7777')
+      assert.ok(service.calls.resolve.includes('ARK_API_KEY'))
+    } finally {
+      for (const dispose of effects.reverse()) {
+        try { dispose() } catch { /* ignore */ }
+      }
+    }
   } finally {
     resetCredentialBinding()
     if (prevEnv === undefined) delete process.env.ARK_API_KEY

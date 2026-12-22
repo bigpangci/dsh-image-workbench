@@ -6,6 +6,7 @@ import { IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND } from './shared/const
 import { h } from './shared/react.js'
 import { SidebarIcon } from './shared/SidebarIcon.js'
 import { injectStyles } from './shared/styles.js'
+import { AssistantDock } from './workbench/AssistantDock.js'
 import { ImageWorkbenchSettings } from './workbench/ImageWorkbenchSettings.js'
 import { RightbarWorkbench } from './workbench/RightbarWorkbench.js'
 import { ImageGenRow, WorkbenchToolRow } from './workbench/Tools.js'
@@ -188,6 +189,7 @@ const client = {
     }
   },
   __test: {
+    AssistantDock: AssistantDock,
     WorkbenchPanel: WorkbenchPanel,
     RightbarWorkbench: RightbarWorkbench,
     SessionWorkbenchBridge: SessionWorkbenchBridge,

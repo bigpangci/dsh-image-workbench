@@ -146,6 +146,7 @@ test('agent confirmation uses DSH native approval when available and falls back 
 
       const allowed = await tool.execute({ prompt: '原生审批生成', aspect: '1:1', resolution: '1K' }, exec)
       assert.equal(allowed.ok, true)
+      assert.equal(allowed.confirmation, 'native-allowed-once')
       assert.equal(seen.toolName, 'image_generate')
       assert.equal(seen.callId, 'call-approval-1')
       assert.match(seen.reason, /原生审批生成/)
@@ -156,11 +157,18 @@ test('agent confirmation uses DSH native approval when available and falls back 
       const rejected = await tool.execute({ prompt: '不应生成', aspect: '1:1', resolution: '1K' }, exec)
       assert.equal(rejected.ok, false)
       assert.equal(rejected.cancelled, true)
+      assert.equal(rejected.confirmation, 'native-rejected')
+
+      const warned = await tool.execute({ prompt: '长'.repeat(700), aspect: '1:1', resolution: '1K' }, exec)
+      assert.equal(warned.ok, false)
+      assert.match(seen.reason, /提示词长度/)
+      assert.match(seen.reason, /生成前检查/)
 
       mode = 'unavailable'
       const fallback = await tool.execute({ prompt: '回退确认令牌', aspect: '1:1', resolution: '1K' }, exec)
       assert.equal(fallback.pending, true)
       assert.equal(fallback.requiresConfirmation, true)
+      assert.equal(fallback.confirmation, 'confirm-token')
       assert.ok(fallback.confirmToken)
     } finally {
       h.dispose()

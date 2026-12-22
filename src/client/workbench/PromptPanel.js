@@ -2,10 +2,8 @@
 import { cx } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
-import { React, h, useState } from '../shared/react.js'
-import { promptContextItems } from '../shared/ai-assist.js'
+import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
-import { AiUndoBar, PromptAssistantDialog, usePromptAssistant } from '../shared/prompt-assistant.js'
 import { styleSamplePathOf } from '../shared/style-samples.js'
 import { Icon, Img, styleOptionNodes } from '../shared/ui.js'
 
@@ -50,34 +48,26 @@ function PromptPanel(props) {
   const styleSamples = Array.isArray(props.styleSamples) ? props.styleSamples : []
   const [tplDelete, setTplDelete] = useState('')
   const assistInfo = props.promptAssist || { available: false, model: '' }
-  const modeForAssist = modeDef.id || ''
-  const ai = usePromptAssistant({
-    available: !!assistInfo.available,
-    model: assistInfo.model || '',
-    prompt: prompt,
-    setPrompt: setPrompt,
-    resetKey: modeForAssist,
-    persistKey: 'create:' + modeForAssist,
-    runAssist: typeof props.onAssist === 'function' ? props.onAssist : null,
-    runChat: typeof props.onCreativeChat === 'function' ? props.onCreativeChat : null,
-  })
-  const assistBusy = ai.assistBusy
-  const chatBusy = ai.chatBusy
-  const assistContext = props.assistContext && typeof props.assistContext === 'object' ? props.assistContext : {}
-  const stylePresetForContext = styles.find(function (s) { return s.value === style }) || null
-  const assistContextItems = promptContextItems({
-    modeLabel: modeDef.label || '',
-    hasPrompt: !!String(prompt || '').trim(),
-    hasProject: !!project,
-    projectName: project && project.name ? project.name : '',
-    styleLabel: stylePresetForContext ? stylePresetForContext.label : (style || ''),
-    aspect: aspect,
-    resolution: resolution,
-    refsCount: assistContext.refsCount || props.refCount || 0,
-    hasRecentResult: !!assistContext.hasRecentResult,
-    hasPreferences: assistContext.hasPreferences !== false,
-    extra: assistContext.extra || '',
-  })
+  const promptFieldRef = useRef(null)
+  const requirementDetailsRef = useRef(null)
+  const assistantReveal = props.assistantReveal || null
+  useEffect(function () {
+    if (!assistantReveal || !assistantReveal.nonce) return
+    if (assistantReveal.target === 'requirement') {
+      const details = requirementDetailsRef.current
+      if (details) {
+        details.open = true
+        if (typeof details.scrollIntoView === 'function') {
+          try { details.scrollIntoView({ block: 'nearest' }) } catch (e) { /* ignore */ }
+        }
+      }
+      return
+    }
+    const field = promptFieldRef.current
+    if (field && typeof field.scrollIntoView === 'function') {
+      try { field.scrollIntoView({ block: 'nearest' }) } catch (e) { /* ignore */ }
+    }
+  }, [assistantReveal])
 
   const validation = composition && composition.validation
   const errors = (validation && validation.errors) || []
@@ -212,14 +202,6 @@ function PromptPanel(props) {
       }, '带入完整提示词'),
     ]) : null,
   ]) : (composeLoading ? h('div', { key: 'cl', className: 'iwb-note' }, '组装提示词中…') : null)
-  const assistantDialog = ai.panel ? h(PromptAssistantDialog, {
-    key: 'assistant-dialog',
-    ai: ai,
-    contextItems: assistContextItems,
-    onOpenPreferences: props.onOpenPreferences,
-    onFillChat: onFillChat,
-  }) : null
-  const undoNode = ai.undo ? h(AiUndoBar, { key: 'ai-undo', ai: ai }) : null
   const modelRow = presets.length > 1 ? h('div', { key: 'model-preset', className: 'iwb-project-row iwb-model-preset-row' }, [
     h('span', { key: 'l', className: 'iwb-project-row-label' }, '模型'),
     h('select', {
@@ -268,16 +250,15 @@ function PromptPanel(props) {
           h('div', { key: 'acts', className: 'iwb-prompt-head-actions' }, [
             h('button', {
               key: 'assist', type: 'button',
-              className: cx('iwb-assist-trigger', prompt.trim() && 'has-text', ai.busy && 'busy'),
+              className: cx('iwb-assist-trigger', prompt.trim() && 'has-text'),
               disabled: !assistInfo.available || busy,
-              'aria-busy': ai.busy,
               title: assistInfo.available
-                ? '打开 AI 助手：优化 / 帮写 / 问答（使用 ' + (assistInfo.model || 'DSH 当前对话模型') + '），多轮可继续调整'
+                ? '打开底部工作台助手：优化 / 帮写 / 问答（使用 ' + (assistInfo.model || 'DSH 当前对话模型') + '）'
                 : 'DSH 尚未配置可用对话模型，请先在 DSH 设置中选择模型',
-              onClick: function () { ai.open('assist') },
+              onClick: function () { if (props.onOpenAssistant) props.onOpenAssistant('prompt') },
             }, [
               h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
-              ai.busy ? 'AI 思考中…' : 'AI 助手',
+              'AI 助手',
             ]),
             h('button', {
               key: 'pref', type: 'button', className: 'iwb-assist-trigger iwb-pref-trigger',
@@ -290,14 +271,14 @@ function PromptPanel(props) {
           ]),
         ]),
         h('textarea', {
-          key: 'ta', id: 'iwb-prompt-textarea', className: 'iwb-textarea', rows: simple ? 4 : 7,
+          key: 'ta', ref: promptFieldRef, id: 'iwb-prompt-textarea', className: 'iwb-textarea', rows: simple ? 4 : 7,
           value: prompt,
           placeholder: simple ? '描述想改动的部分或画面要求…' : '描述你想要的画面，越具体越好…',
-          onChange: function (e) { ai.clearUndo(); setPrompt(e.target.value) },
+          onChange: function (e) { setPrompt(e.target.value) },
         }),
       ]),
       h('details', {
-        key: 'requirement', className: 'iwb-req-details',
+        key: 'requirement', ref: requirementDetailsRef, className: 'iwb-req-details',
         onToggle: function (ev) {
           if (!ev.currentTarget.open) return
           if (typeof ev.currentTarget.scrollIntoView === 'function') {
@@ -366,7 +347,6 @@ function PromptPanel(props) {
         : [optionsNode, previewNode],
       ]),
     ]),
-    undoNode,
     h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
       qualityWarnings.length ? h(PromptWarnings, { key: 'warnings', warnings: qualityWarnings, limit: 4 }) : null,
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,
@@ -391,7 +371,6 @@ function PromptPanel(props) {
       simple ? null : h('div', { key: 'hint', className: 'iwb-foot-hint' }, '图片生成可能需要几十秒；结果会保存到本地 outputs 目录。'),
     ]),
     ]),
-    assistantDialog,
   ])
 }
 
