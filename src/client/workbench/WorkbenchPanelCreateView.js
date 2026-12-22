@@ -5,7 +5,8 @@ import { React, h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
 function renderCreateWorkspace(v) {
-  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const { MemoPromptPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId, onSelectPreset, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, selectedProject, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableCancel, stableCompareHistory, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const assistantDock = options && options.assistantDock ? options.assistantDock : {}
   const modeIdOf = function (m) { return m && typeof m === 'object' ? (m.id || '') : String(m || '') }
   const createGroupIds = ['free', 'character', 'pose']
   const editGroupIds = ['edit', 'wardrobe']
@@ -167,17 +168,12 @@ function renderCreateWorkspace(v) {
           styles: options.styles || STYLE_PRESETS,
           styleGroups: options.styleGroups || STYLE_GROUP_LABELS,
           promptAssist: options.promptAssist || null,
-          assistContext: {
-            refsCount: refCount,
-            hasRecentResult: !!(history && history.length),
-            hasPreferences: true,
-          },
+          onOpenAssistant: typeof assistantDock.onOpen === 'function' ? assistantDock.onOpen : null,
+          assistantReveal: assistantDock.reveal || null,
           project: selectedProject,
           projects: projects,
           onSelectProject: stableSelectProject,
           onOpenProjectWorkspace: stableOpenProjectModal,
-          onAssist: stableAssistPrompt,
-          onCreativeChat: stableCreativeChat,
           onOpenPreferences: stableOpenPreferences,
           onApplyTemplate: stableApplyTemplate,
           onSaveTemplate: stableOpenSaveTemplate,
@@ -185,8 +181,7 @@ function renderCreateWorkspace(v) {
           onDeleteTemplate: stableDeleteTemplate,
         }),
       ]),
-        h(MemoResultsPanel, Object.assign({ key: 'results', collapsible: true }, v.resultsProps || {})),
-      ])
+  ])
 }
 
 export { renderCreateWorkspace }

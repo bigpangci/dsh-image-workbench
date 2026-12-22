@@ -71,6 +71,36 @@ test('prompt assist exposes availability and calls the DSH default model with mo
   assert.equal(result.goal, '更有电影感')
 })
 
+test('prompt assist rewrites the automatic requirement target separately from the prompt', async () => {
+  const { ctx, calls } = mockContext('{"requirement":"保持角色发型与服装一致；背景干净无文字","notes":"补全约束"}')
+  const result = await refinePrompt(ctx, {
+    target: 'requirement',
+    mode: 'character',
+    prompt: '雨夜街头的银发少女',
+    requirement: '保持人物一致',
+    goal: '更清晰',
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.target, 'requirement')
+  assert.equal(result.requirement, '保持角色发型与服装一致；背景干净无文字')
+  assert.equal(result.notes, '补全约束')
+  assert.equal(Object.hasOwn(result, 'prompt'), false)
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].system, /自动要求助手/)
+  assert.doesNotMatch(calls[0].system, /改写后的提示词/)
+  const userText = calls[0].messages[0].content[0].text
+  assert.match(userText, /当前自动要求/)
+  assert.match(userText, /优化目标：更清晰/)
+  assert.match(userText, /只返回 JSON：\{"requirement"/)
+
+  assert.equal(promptAssistTest.normalizeInput({ target: 'requirement' }).target, 'requirement')
+  assert.equal(promptAssistTest.normalizeInput({ target: 'prompt' }).target, 'prompt')
+  assert.equal(promptAssistTest.normalizeInput({}).target, 'prompt')
+  assert.equal(promptAssistTest.parseModelOutput('{"requirement":"背景干净无文字","notes":"约束"}', 'requirement').prompt, '背景干净无文字')
+  assert.equal(promptAssistTest.parseModelOutput('```json\n{"requirement":"无文字","notes":"n"}\n```', 'requirement').notes, 'n')
+  assert.equal(promptAssistTest.cleanRequirement('自动要求：保持发型一致'), '保持发型一致')
+})
+
 test('creative chat sends conversation and workbench context through the DSH default model', async () => {
   const { ctx, calls } = mockContext('方向一：雨夜街头\n方向二：天台逆光')
   const result = await creativeChat(ctx, {

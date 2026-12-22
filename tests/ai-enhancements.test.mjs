@@ -9,14 +9,14 @@ import { updateConfig } from '../lib/config.js'
 import { getWorkbenchContext, setWorkbenchContext, __resetContextForTest } from '../lib/context.js'
 import { creativeBriefSnapshot, projectProgressOf } from '../lib/creative-brief.js'
 import { workbenchDraftUpdateTool, imageReviewTool, projectManageTool, storyboardManageTool } from '../lib/creative-tools.js'
-import { assetManage, roleManage } from '../lib/agent-tools.js'
+import { assetManage, historyQuery, roleManage } from '../lib/agent-tools.js'
 import { registerImageCommand } from '../lib/commands.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { getJob } from '../lib/engine.js'
 import { outputsRoot } from '../lib/paths.js'
 import { saveEntry, getEntry } from '../lib/library.js'
 import { createProject } from '../lib/projects.js'
-import { createRole, getRole } from '../lib/roles.js'
+import { createRole, getRole, roleLibraryText } from '../lib/roles.js'
 import { cardActionPrompt, cardActionAttachment, toolCardActions } from '../src/client/shared/tool-actions.js'
 
 const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
@@ -160,6 +160,64 @@ test('creative brief exposes presets, budget, progress, failures and next action
   }
 })
 
+test('creative brief refreshes recentResult, session scope, unpriced usage and generation limits', () => {
+  const dir = makeTempRoot()
+  try {
+    __resetContextForTest()
+    appendHistory({
+      id: 'other-session-new', status: 'done', sessionId: 'other-session', prompt: '其他会话新图',
+      files: ['2026-01/other.png'], costKnown: false, cost: null, createdAt: '2026-12-21T10:00:00.000Z',
+    })
+    appendHistory({
+      id: 'hist-a', status: 'done', sessionId: 'brief-session-2', prompt: '旧结果',
+      files: ['2026-01/a.png'], costKnown: false, cost: null, createdAt: '2026-12-20T10:00:00.000Z',
+    })
+    appendHistory({
+      id: 'hist-b', status: 'done', sessionId: 'brief-session-2', prompt: '最新结果',
+      files: ['2026-01/b.png'], costKnown: false, cost: null, createdAt: '2026-12-21T09:00:00.000Z',
+    })
+    setWorkbenchContext({
+      workspace: 'create', mode: 'free', prompt: '继续', refs: [],
+      recentResult: { id: 'old-context', prompt: '旧上下文', files: [] },
+    }, 'brief-session-2')
+
+    const brief = creativeBriefSnapshot('brief-session-2')
+    assert.equal(brief.recentResult.id, 'hist-b')
+    assert.equal(brief.recentResult.prompt, '最新结果')
+    assert.equal(brief.recentResults[0].id, 'hist-b')
+    assert.equal(brief.recentResults.some((item) => item.id === 'other-session-new'), false)
+    assert.equal(brief.recentFailures.some((item) => item.id === 'other-session-new'), false)
+    assert.equal(brief.budget.summary.unpricedCount, 2)
+    assert.equal(brief.budget.summary.unpricedImages, 2)
+    assert.equal(brief.budget.pricing.configured, false)
+    assert.equal(brief.generationLimits.promptMaxChars, 600)
+    assert.equal(brief.generationLimits.maxRefs, 10)
+    assert.equal(brief.generationLimits.agentConfirmBeforeGenerate, true)
+  } finally {
+    cleanupRoot(dir)
+  }
+})
+
+test('role_library and image_history support batch id queries', async () => {
+  const dir = makeTempRoot()
+  try {
+    const a = createRole({ name: '批量角色甲', appearance: '银发' })
+    const b = createRole({ name: '批量角色乙', appearance: '黑发' })
+    const text = roleLibraryText({ ids: [a.id, b.id, 'missing-role'] })
+    assert.match(text, /批量角色甲/)
+    assert.match(text, /批量角色乙/)
+    assert.match(text, /没找到角色：「missing-role」/)
+    appendHistory({ id: 'hist-batch-a', status: 'done', prompt: '历史 A', files: ['2026-01/a.png'] })
+    appendHistory({ id: 'hist-batch-b', status: 'done', prompt: '历史 B', files: ['2026-01/b.png'] })
+    const out = historyQuery({ ids: ['hist-batch-a', 'hist-batch-b', 'missing-history'] })
+    assert.equal(out.ok, true)
+    assert.deepEqual(out.items.map((item) => item.id), ['hist-batch-a', 'hist-batch-b'])
+    assert.deepEqual(out.missing, ['missing-history'])
+  } finally {
+    cleanupRoot(dir)
+  }
+})
+
 test('image_generate sourceHistoryId continues from history and passes requirement', async () => {
   const dir = makeTempRoot()
   const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
@@ -204,6 +262,15 @@ test('image_generate sourceHistoryId continues from history and passes requireme
       assert.deepEqual(normalized.refs.map((r) => r.type), ['history', 'upload'])
       assert.equal(normalized.refs[0].role, 'base')
       assert.equal(normalized.refs[1].tmpId, 'tmp-1')
+      const inherited = indexTest.normalizeToolArgs({ sourceHistoryId: 'source-h', prompt: '继承源参数' })
+      assert.equal(inherited.mode, 'edit')
+      assert.equal(inherited.aspect, '1:1')
+      assert.equal(inherited.resolution, '1K')
+      assert.ok(inherited.inheritedFrom.includes('aspect'))
+      assert.ok(inherited.inheritedFrom.includes('resolution'))
+      const overridden = indexTest.normalizeToolArgs({ sourceHistoryId: 'source-h', prompt: '覆盖画幅', aspect: '3:4' })
+      assert.equal(overridden.aspect, '3:4')
+      assert.equal(overridden.inheritedFrom.includes('aspect'), false)
     } finally {
       h.dispose()
     }

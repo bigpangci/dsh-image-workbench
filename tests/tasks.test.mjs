@@ -8,7 +8,7 @@ import {
 import { abortAllJobs, getJob, listJobs, runToolGeneration } from '../lib/engine.js'
 import { getTask, listTasks, recoverInterruptedTasks, saveTask } from '../lib/tasks.js'
 import { createHandler } from '../lib/http.js'
-import { updateConfig } from '../lib/config.js'
+import { getConfig, updateConfig } from '../lib/config.js'
 import { apply } from '../lib/index.js'
 
 async function withMock(fn) {
@@ -96,6 +96,67 @@ test('tool generation creates a persisted task record with prompt metadata', asy
   })
 })
 
+test('image_generate dryRun exposes prompt warnings and confirmation metadata without side effects', async () => {
+  await withMock(async ({ mock }) => {
+    const current = getConfig().defaults
+    updateConfig({ defaults: { ...current, agentConfirmBeforeGenerate: false, promptMaxChars: 120, compactPrompt: true } })
+    const tools = []
+    const effects = []
+    const pluginCtx = {
+      credentials: null,
+      effect(fn) { const dispose = fn(); if (typeof dispose === 'function') effects.push(dispose) },
+      tools: { register(def) { tools.push(def); return () => {} } },
+      webServer: { register() { return () => {} } },
+      logger: { info() {}, warn() {}, error() {} },
+    }
+    try {
+      apply(pluginCtx)
+      const tool = tools.find((t) => t.name === 'image_generate')
+      assert.ok(tool)
+      const longPrompt = '雨夜街头的银发少女与霓虹灯牌'.repeat(12)
+      const dry = await tool.execute({ prompt: longPrompt, requirement: '保持人物一致，不要文字', dryRun: true }, {})
+      assert.equal(dry.ok, true)
+      assert.equal(dry.dryRun, true)
+      assert.equal(dry.compacted, true)
+      assert.equal(dry.maxChars, 120)
+      assert.equal(dry.promptChars <= 120, true)
+      assert.equal(dry.confirmation, 'none')
+      assert.equal(Array.isArray(dry.warnings), true)
+      assert.ok(dry.warnings.some((w) => w.code === 'prompt_truncated' || w.code === 'requirement_truncated'))
+      assert.equal(dry.files.length, 0)
+      assert.equal(mock.requests.length, 0)
+      assert.equal(listTasks(50).filter((task) => task.kind === 'tool-generate').length, 0)
+      const rendered = tool.output.render({}, dry)[0].text
+      assert.match(rendered, /预演完成/)
+      assert.match(rendered, /提示词：\d+ \/ 120（已压缩）/)
+      assert.match(rendered, /确认：none/)
+      assert.match(rendered, /费用未知（未计价）/)
+      assert.match(rendered, /生成前检查/)
+
+      const done = await tool.execute({ prompt: longPrompt, requirement: '保持人物一致，不要文字' }, {})
+      assert.equal(done.ok, true)
+      assert.equal(done.compacted, true)
+      assert.equal(done.confirmation, 'none')
+      assert.equal(done.costKnown, false)
+      assert.equal(done.maxChars, 120)
+      assert.ok(done.warnings.some((w) => w.code === 'prompt_truncated' || w.code === 'requirement_truncated'))
+      assert.equal(mock.requests.length, 1)
+      const meta = tool.output.presentationMeta({}, done)
+      assert.equal(meta.compacted, true)
+      assert.equal(meta.warnings.length, done.warnings.length)
+      assert.equal(meta.confirmation, 'none')
+      const doneText = tool.output.render({}, done)[0].text
+      assert.match(doneText, /提示词：\d+ \/ 120（已压缩）/)
+      assert.match(doneText, /确认：none/)
+      assert.match(doneText, /费用未知（未计价）/)
+    } finally {
+      for (const dispose of effects.reverse()) {
+        try { dispose() } catch { /* ignore */ }
+      }
+    }
+  })
+})
+
 test('agent confirmation policy pauses image_generate until confirmToken is provided', async () => {
   await withMock(async ({ mock }) => {
     updateConfig({ defaults: { agentConfirmBeforeGenerate: true } })
@@ -118,6 +179,7 @@ test('agent confirmation policy pauses image_generate until confirmToken is prov
       assert.equal(pending.ok, false)
       assert.equal(pending.pending, true)
       assert.equal(pending.requiresConfirmation, true)
+      assert.equal(pending.confirmation, 'confirm-token')
       assert.ok(pending.confirmToken)
       assert.ok(pending.apiPrompt.includes('等待确认的猫'))
       assert.equal(pending.apiPrompt, pending.fullPrompt)
@@ -129,6 +191,7 @@ test('agent confirmation policy pauses image_generate until confirmToken is prov
       assert.ok(done.id)
       assert.ok(done.jobId)
       assert.equal(done.apiPrompt, pending.apiPrompt)
+      assert.equal(done.confirmation, 'confirm-token')
       assert.equal(mock.requests.length, 1)
       assert.equal(mock.requests[0].body.prompt, pending.apiPrompt)
       const job = getJob(done.jobId)

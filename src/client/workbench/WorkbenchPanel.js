@@ -26,6 +26,7 @@ import { activeRefsOf, emptySlots, refPayload } from '../shared/slots.js'
 import { readStyleDrafts, writeStyleDrafts } from '../shared/style-drafts.js'
 import { Icon, useDialogA11y, useGenerateConfirm, useStableCallback } from '../shared/ui.js'
 import { AssetLibraryWorkspace } from './AssetLibraryWorkspace.js'
+import { AssistantDock } from './AssistantDock.js'
 import { ProjectWorkspace } from './ProjectWorkspace.js'
 import { CompareModal, HistoryToRoleRefModal, SaveHistoryAssetModal, TaskCenterModal, TemplateSaveModal } from './HistoryModals.js'
 import { PromptPanel } from './PromptPanel.js'
@@ -89,6 +90,9 @@ function WorkbenchPanel(props) {
   const [mode, setMode] = useState('free')
   const [editKind, setEditKind] = useState('edit')
   const [prompt, setPrompt] = useState(FALLBACK_MODES.free.prompt)
+  const [assistantTarget, setAssistantTarget] = useState('prompt')
+  const [assistantOpenNonce, setAssistantOpenNonce] = useState(0)
+  const [assistantReveal, setAssistantReveal] = useState(null)
   const [drafts, setDrafts] = useState({})
   const [styleDrafts, setStyleDrafts] = useState({})
   const [requirementEdits, setRequirementEdits] = useState({})
@@ -104,6 +108,13 @@ function WorkbenchPanel(props) {
   const rolePlansRef = useRef({})
   const rolePlanRestoreKeyRef = useRef('')
   const [targetSlot, setTargetSlot] = useState('character')
+  const requestOpenAssistant = useCallback(function (target) {
+    setAssistantTarget(target === 'requirement' ? 'requirement' : 'prompt')
+    setAssistantOpenNonce(function (n) { return n + 1 })
+  }, [])
+  const changeAssistantTarget = useCallback(function (next) {
+    setAssistantTarget(next === 'requirement' ? 'requirement' : 'prompt')
+  }, [])
 
   const [uploading, setUploading] = useState(false)
   const [showConfig, setShowConfig] = useState(false)
@@ -290,6 +301,12 @@ function WorkbenchPanel(props) {
     supportsTransparent: providerCap.supportsTransparent !== undefined ? providerCap.supportsTransparent !== false : rawOptions.supportsTransparent,
     maxRefs: Number(providerCap.maxRefs) || rawOptions.maxRefs,
     maxImagesPerRequest: Number(providerCap.maxImagesPerRequest) || rawOptions.maxImagesPerRequest,
+    assistantDock: {
+      target: assistantTarget,
+      openNonce: assistantOpenNonce,
+      reveal: assistantReveal,
+      onOpen: requestOpenAssistant,
+    },
   })
   const selectedProject = useMemo(function () { return (projects || []).find(function (p) { return p.id === projectId }) || null }, [projects, projectId])
   const maxRefs = Math.max(1, Math.round(Number(options.maxRefs || providerCap.maxRefs) || MAX_REFS))
@@ -1111,9 +1128,12 @@ function WorkbenchPanel(props) {
     setWorkspace('project')
   })
   const stableApplyProjectShot = useStableCallback(function (project, shot) { applyProjectShot(project, shot) })
-  const stableAssistPrompt = useStableCallback(function (iteration, goal, messages, signal) {
+  const stableAssistPrompt = useStableCallback(function (request) {
+    const req = request && typeof request === 'object' ? request : {}
+    const target = req.target === 'requirement' ? 'requirement' : 'prompt'
     const body = {
       mode: effectiveMode,
+      target: target,
       prompt: prompt,
       requirement: requirement,
       style: style,
@@ -1124,16 +1144,18 @@ function WorkbenchPanel(props) {
       recentReview: latestReviewContext(),
       recentCompare: latestCompareContext(),
       refs: buildAssistRefs(),
-      iteration: iteration || 0,
-      goal: goal || '',
+      iteration: Math.max(0, Number(req.iteration) || 0),
+      goal: typeof req.goal === 'string' ? req.goal : '',
     }
-    if (Array.isArray(messages) && messages.length) body.messages = messages
-    return apiPost('/prompt/assist', body, signal ? { signal: signal } : undefined)
+    if (Array.isArray(req.messages) && req.messages.length) body.messages = req.messages
+    return apiPost('/prompt/assist', body, req.signal ? { signal: req.signal } : undefined)
   })
 
-  const stableCreativeChat = useStableCallback(function (messages, signal) {
+  const stableCreativeChat = useStableCallback(function (request) {
+    const req = request && typeof request === 'object' ? request : {}
     return apiPost('/creative/chat', {
       mode: effectiveMode,
+      target: req.target === 'requirement' ? 'requirement' : 'prompt',
       prompt: prompt,
       requirement: requirement,
       style: style,
@@ -1144,8 +1166,37 @@ function WorkbenchPanel(props) {
       recentReview: latestReviewContext(),
       recentCompare: latestCompareContext(),
       refs: buildAssistRefs(),
-      messages: Array.isArray(messages) ? messages : [],
-    }, signal ? { signal: signal } : undefined)
+      messages: Array.isArray(req.messages) ? req.messages : [],
+    }, req.signal ? { signal: req.signal } : undefined)
+  })
+
+  const stableAssistantApply = useStableCallback(function (target, value) {
+    if (target === 'requirement') updateRequirement(value)
+    else setPrompt(value)
+    setAssistantReveal(function (prev) {
+      return {
+        target: target === 'requirement' ? 'requirement' : 'prompt',
+        nonce: ((prev && prev.nonce) || 0) + 1,
+      }
+    })
+  })
+
+  const stableAssistantHandoff = useStableCallback(function (payload) {
+    const p = payload && typeof payload === 'object' ? payload : {}
+    const target = p.target === 'requirement' ? 'requirement' : 'prompt'
+    const value = String(target === 'requirement' ? requirement : prompt || '').trim()
+    const inputText = String(p.input || '').trim()
+    const lines = []
+    if (inputText) lines.push(inputText)
+    if (target === 'requirement' && value) lines.push('当前自动要求：' + value)
+    if (target !== 'prompt' && String(prompt || '').trim()) lines.push('当前画面描述：' + String(prompt || '').trim())
+    if (!lines.length && value) lines.push((target === 'requirement' ? '继续处理当前自动要求' : '用当前工作台提示词继续创作') + '：' + value)
+    if (!lines.length) lines.push('用当前工作台草稿继续创作')
+    lines.push('请先读取工作台上下文，保持当前模式、画风、参考图与参数一致。')
+    const specs = activeRefs.filter(function (r) { return r.path }).map(function (r, i) {
+      return { path: r.path, name: (r.role || 'ref') + '-' + (i + 1) + '-' + (r.name || 'image') }
+    })
+    startFillChat({ text: lines.join('\n'), fileSpecs: specs })
   })
   const stableOnShelfError = useStableCallback(function (message) { showToast(message, 'error') })
   const stableOnOpenImage = useStableCallback(function (path, caption, ref) { setLightbox({ path: path, caption: caption, ref: ref || null }) })
@@ -1192,6 +1243,21 @@ function WorkbenchPanel(props) {
   const runningJobCount = taskJobs.filter(function (j) { return j && j.status === 'running' }).length
   const visibleCreateTask = activeTasks.create && (!activeSessionId || !activeTasks.create.sessionId || activeTasks.create.sessionId === activeSessionId) ? activeTasks.create : null
   const modeLabel = modeDef.label || '图片创作'
+  const assistantStyles = Array.isArray(options.styles) && options.styles.length ? options.styles : STYLE_PRESETS
+  const assistantStylePreset = assistantStyles.find(function (s) { return s && s.value === style }) || null
+  const assistantContext = {
+    modeLabel: modeLabel,
+    styleLabel: assistantStylePreset ? assistantStylePreset.label : (style || ''),
+    aspect: aspect,
+    resolution: resolution,
+    refsCount: refCount,
+    projectName: selectedProject && selectedProject.name ? selectedProject.name : '',
+    hasRecentResult: !!(history && history.length),
+    recentReview: latestReviewContext(),
+    recentCompare: latestCompareContext(),
+    qualityWarnings: composition && Array.isArray(composition.warnings) ? composition.warnings : [],
+    hasPreferences: true,
+  }
   const simpleMode = mode !== 'free'
   const shelfVisible = true
   const historyPanelProps = {
@@ -1315,6 +1381,22 @@ function WorkbenchPanel(props) {
         toast: showToast,
       }),
     ]),
+    workspace === 'create' ? h(AssistantDock, {
+      key: 'assistant-dock',
+      sessionId: activeSessionId,
+      available: !!(options.promptAssist && options.promptAssist.available),
+      model: (options.promptAssist && options.promptAssist.model) || '',
+      target: assistantTarget,
+      onTargetChange: changeAssistantTarget,
+      values: { prompt: prompt, requirement: requirement },
+      context: assistantContext,
+      onApply: stableAssistantApply,
+      onRewrite: stableAssistPrompt,
+      onChat: stableCreativeChat,
+      onHandoff: stableAssistantHandoff,
+      onOpenPreferences: stableOpenPreferences,
+      openNonce: assistantOpenNonce,
+    }) : null,
     ]),
     ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit: stableApplyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, openJobWorkspace, projectId, projects, promptAssist: options.promptAssist || null, promptViewRecord, refAnalyzeState, refBatchState, setRefBatchState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, sessionId: activeSessionId, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableAnalyzeReference, stableAnalyzeRefs, stableRetrySuggestion, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast }),
     draftDiffOpen && draftChange ? h(DraftDiffModal, {

@@ -14,7 +14,9 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 
 ## 功能
 
+- **工作台助手底部操作条（M62）**：主工作台「图片创作」底部新增收起态助手操作条（展开后为浮层会话，不挤压画布）：可在「画面描述 / 自动要求」间切换目标，按当前模式、画风、项目、参考图与最近评图 / 对比上下文用规则推荐 2–4 个快捷动作（帮写 / 优化 / 更具体 / 去 AI 味 / 按评图建议优化 / 诊断问题等），不打开时不会自动调用模型；快捷动作走 `/prompt/assist` 返回可编辑建议卡片（支持目标变更检测、重新生成、替换 / 追加、应用后撤销，多轮反馈可在展开的会话中继续），问答走 `/creative/chat` 并支持把回复里的建议提示词填入当前目标；`/prompt/assist` 新增 `target: "requirement"` 仅改写自动要求；角色 / 项目 / 镜头等固定 AI 流程与读图能力继续保持原入口；高级操作可一键「交给 DSH 对话」带入当前上下文。
 - **多套生图模型预设**：配置升级为 `version: 2` 的 `presets[]` 模型预设列表，旧版单 Provider 配置自动迁移并保留 Key；设置页 / 配置弹窗支持预设新建、复制、删除、设为默认、JSON 导入导出（不含 Key 明文）、独立凭据与共用凭据提示，以及分辨率 / 画幅 / 背景 / 参考图上限等预设级能力覆盖；创作台、项目默认模型、角色生成、素材提取、Agent 工具与导演模式支持 `presetId`；确认令牌绑定预设 / 模型 / Base URL，任务队列按预设隔离并发，历史、任务与消费账本记录预设信息；原预设被删除时历史重试会要求选择替代预设
+- **Agent 后台调用可观测性**：`workbench_context` 增加 `generationLimits`、`budget.pricing` 与 `budget.summary.unpricedCount / unpricedImages`，`recentResult` 按当前会话与项目刷新，调用前先刷新 DSH 凭据避免冷启动误报无 API Key；`image_generate` 支持 `dryRun` 只读预演，返回 `compacted / promptChars / maxChars / truncation / warnings / confirmation / costKnown / inheritedFrom`，截断与质量警告会出现在原生审批预览和工具文本中；`sourceHistoryId` 在未显式传参时继承源记录的 `aspect / resolution / style / projectId / presetId`；`role_library` 与 `image_history` 支持 `ids` 批量查询。
 - **AI 创作协作提升（M60）**：`workbench_context` 输出统一创作 brief（预设能力 / 价格 / 是否有 Key、预算与已用、项目进度与 `nextShot`、最近结果、失败 / 低分记录、草稿冲突与 `nextActions`），草稿上下文新增 `presetId`；`image_generate` 支持 `sourceHistoryId` / `sourceIndex` 直接续改历史结果、`requirement` 与历史 / 上传参考图，并返回预设信息与卡片动作；`image_review` 单张返回 `suggestedDraftPatch` / `suggestedActions`，支持 `applyToDraft`（可 `previewDraft` 先预览、`includeParams`、`attachSource` 把原结果作为原图），主工作台评图弹窗新增「带入原图继续修改」；对话工具卡片新增继续修改 / 复用参数 / 带入对话 / AI 评图 / 生成变体 / 存素材操作；`/image` 支持 `--preset`、`--project` 与 `edit <historyId>`；`storyboard_manage(next)` 自动载入下一个待处理镜头并支持 `attach_result(final:true)` 定稿；`asset_manage(list / update / batch_update)` 与 `role_manage(setPrimaryRef / updateRef)` 支持整理前先预览再应用
 - **历史会话搜索联动与导演模式**：全局搜索新增「会话」范围，调用 DSH `ctx.sessionQuery` 按当前工作区搜索历史会话并把匹配片段带入提示词；生成结果「更多操作 → 追溯对话」可查看对应 DSH 会话中的用户消息 / 工具调用事件并带入提示词；项目「更多 → 导演模式」与 Agent `director_manage` 提供持久化目标 / 待办（Goal/Plan/Todo），批量生成必须先预览并确认令牌，完成后自动评图并给出低分 / 失败镜头重跑建议（重跑同样需确认）；同步 DSH 原生 Goal / Plan mode / `todo_write`，提供只读子 Agent 并行简报（分镜草案 / 风格评审 / 一致性评审）并从插件侧禁止子 Agent 写入计划或触发付费生成，任务中心展示导演阶段摘要
 - **自动后处理与归档**：生成完成后可选自动打标签 / 分类建议、SHA-256 与同参数重复检测、项目镜头候选回填、缩略图与浏览器 Canvas dHash 近似图索引；评图后可自动收藏高分结果、可选高分自动定稿（不覆盖已有定稿）及可选自动归档到素材库；所有自动动作写入操作记录并可单条 / 按任务撤销，不移动或删除原始输出
@@ -200,7 +202,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元/集成测试覆盖（共 249 项）：
+单元/集成测试覆盖（共 257 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词

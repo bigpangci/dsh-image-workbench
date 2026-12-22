@@ -217,6 +217,18 @@ test('buildPrompts keeps outfit text and shot description when compacting', () =
   assert.equal(out.fullPrompt.includes(outfit), true)
 })
 
+test('buildPrompts compacts long English prompts on word boundaries', () => {
+  const prompt = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega'
+  const out = buildPrompts({ mode: 'free', prompt, compact: true, maxChars: 100 })
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 100)
+  const marker = out.apiPrompt.indexOf('…')
+  assert.ok(marker > 0)
+  const before = out.apiPrompt.slice(0, marker)
+  const lastToken = before.split(/\s+/).pop() || ''
+  assert.ok(prompt.split(' ').includes(lastToken), `last token "${lastToken}" should be a full word`)
+})
+
 test('buildPrompts supports custom requirement override and empty requirement', () => {
   const custom = buildPrompts({
     mode: 'free',

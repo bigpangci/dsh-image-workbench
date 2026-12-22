@@ -6,6 +6,10 @@ import {
   dropAiThread, extractPromptCandidates, promptApplyLabel, promptContextItems, readAiThread, readCompareContext, readRefAnalysisCache,
   refAnalysisContextText, reviewContextText, saveCompareContext, saveRefAnalysisCache, writeAiThread,
 } from '../src/client/shared/ai-assist.js'
+import {
+  DOCK_TARGETS, MAX_DOCK_CHAT_MESSAGES, chatMessagesFromEntries, dockTargetOf, dockThreadStorageKey,
+  isSuggestionStale, readDockThread, recommendDockActions, reviveDockEntries, writeDockThread,
+} from '../src/client/shared/assistant-dock.js'
 import { activeRefsOf, emptySlots, refPayload } from '../src/client/shared/slots.js'
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, recordUnitCostText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
@@ -722,6 +726,87 @@ test('role slots capture, sanitize and apply plans while respecting reference ca
   assert.equal(applied.outfit.length, 1)
   assert.equal(applied.outfit[0].refId, 'pose')
   assert.equal(applied.outfit[0].roleMain, true)
+})
+
+test('assistant dock recommends context actions without calling a model', () => {
+  assert.deepEqual(DOCK_TARGETS.map((t) => t.id), ['prompt', 'requirement'])
+  assert.equal(dockTargetOf('unknown').id, 'prompt')
+  assert.equal(dockTargetOf('requirement').label, '自动要求')
+  assert.deepEqual(recommendDockActions({ target: 'prompt', value: '', context: {}, available: false }), [])
+
+  const empty = recommendDockActions({ target: 'prompt', value: '', context: {}, available: true })
+  assert.deepEqual(empty.map((a) => a.id), ['prompt-write'])
+  assert.equal(empty[0].primary, true)
+
+  const basic = recommendDockActions({ target: 'prompt', value: '雨夜少女', context: {}, available: true })
+  assert.deepEqual(basic.map((a) => a.id), ['prompt-optimize', 'prompt-concrete', 'prompt-deai', 'prompt-concise'])
+  assert.equal(basic[0].primary, true)
+  assert.ok(basic.length <= 4)
+  assert.ok(basic.every((a) => a.kind === 'rewrite'))
+
+  const reviewed = recommendDockActions({ target: 'prompt', value: '雨夜少女', context: { recentReview: '综合评分：72/100' }, available: true })
+  assert.equal(reviewed[0].id, 'prompt-review')
+  assert.equal(reviewed[0].primary, true)
+  assert.equal(reviewed[0].goal.includes('评图'), true)
+  assert.equal(reviewed.filter((a) => a.id === 'prompt-optimize').length, 1)
+
+  const compared = recommendDockActions({ target: 'prompt', value: '雨夜少女', context: { recentCompare: '推荐：B' }, available: true })
+  assert.equal(compared[0].id, 'prompt-compare')
+
+  const reqEmpty = recommendDockActions({ target: 'requirement', value: '', context: {}, available: true })
+  assert.equal(reqEmpty[0].id, 'requirement-write')
+  const req = recommendDockActions({ target: 'requirement', value: '保持人物一致', context: {}, available: true })
+  assert.deepEqual(req.map((a) => a.id), ['requirement-optimize', 'requirement-concise'])
+  assert.equal(req[0].primary, true)
+})
+
+test('assistant dock guards stale suggestions and restores compact threads safely', () => {
+  assert.equal(isSuggestionStale({ baseValue: '旧值' }, '旧值'), false)
+  assert.equal(isSuggestionStale({ baseValue: '旧值' }, '新值'), true)
+  assert.equal(isSuggestionStale(null, '新值'), false)
+
+  const entries = [
+    { id: 'u1', kind: 'chat', role: 'user', content: '  问一句  ' },
+    { id: 's1', kind: 'suggestion', target: 'prompt', text: '建议文本', status: 'running' },
+    { id: 's2', kind: 'suggestion', target: 'requirement', baseline: 'x', baseValue: '旧要求', text: '新要求', status: 'ready', applied: 'replace', actionLabel: '优化要求' },
+    { id: 'e1', kind: 'suggestion', target: 'prompt', text: '失败', status: 'error' },
+    { id: 'a1', kind: 'chat', role: 'assistant', content: '  回复  ', model: 'm1' },
+  ]
+  const revived = reviveDockEntries({ entries })
+  assert.deepEqual(revived.map((e) => e.id), ['u1', 's2', 'a1'])
+  assert.equal(revived[1].target, 'requirement')
+  assert.equal(revived[1].targetLabel, '自动要求')
+  assert.equal(revived[1].applied, 'replace')
+  assert.equal(revived[1].status, 'ready')
+  assert.deepEqual(chatMessagesFromEntries(entries), [
+    { role: 'user', content: '问一句' },
+    { role: 'assistant', content: '回复' },
+  ])
+  const many = []
+  for (let i = 0; i < MAX_DOCK_CHAT_MESSAGES + 4; i++) many.push({ id: 'c' + i, kind: 'chat', role: i % 2 ? 'assistant' : 'user', content: '内容 ' + i })
+  assert.equal(chatMessagesFromEntries(many).length, MAX_DOCK_CHAT_MESSAGES)
+  assert.equal(chatMessagesFromEntries(many).slice(-1)[0].content, '内容 ' + (MAX_DOCK_CHAT_MESSAGES + 3))
+
+  assert.equal(dockThreadStorageKey('s1'), 'dsh-iwb:assistant-dock:v1:s1')
+  assert.equal(dockThreadStorageKey(''), 'dsh-iwb:assistant-dock:v1:default')
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem(k) { return store.has(k) ? store.get(k) : null },
+    setItem(k, v) { store.set(k, String(v)) },
+    removeItem(k) { store.delete(k) },
+  }
+  try {
+    writeDockThread('s1', revived)
+    const loaded = readDockThread('s1')
+    assert.deepEqual(loaded.map((e) => e.id), ['u1', 's2', 'a1'])
+    writeDockThread('s1', [])
+    assert.deepEqual(readDockThread('s1'), [])
+    assert.equal(store.has(dockThreadStorageKey('s1')), false)
+  } finally {
+    if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage)
+    else delete globalThis.localStorage
+  }
 })
 
 test('path helpers encode ids and keep the shared API prefix', () => {
