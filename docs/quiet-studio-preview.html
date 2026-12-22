@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>静室 · 简约质感工作台概念预览</title>
+<style>
+  :root {
+    --bg: #f3f2ee;
+    --surface: #fbfaf7;
+    --surface-2: #eae8e2;
+    --well: #e6e4de;
+    --line: rgba(28,28,26,.09);
+    --line-strong: rgba(28,28,26,.2);
+    --ink: #1c1c1a;
+    --ink-2: #5f5e59;
+    --ink-3: #95938c;
+    --danger: #b5483a;
+    --ok: #547a5e;
+    --sans: "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: "SFMono-Regular", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #e7e5df; color: var(--ink); font-family: var(--sans); font-size: 13px; -webkit-font-smoothing: antialiased; }
+  body { display: flex; align-items: center; justify-content: center; padding: 24px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+
+  .app {
+    width: min(1360px, 100%); height: min(840px, 92vh);
+    background: var(--bg);
+    border: 1px solid rgba(28,28,26,.14);
+    border-radius: 8px;
+    display: grid; grid-template-rows: 56px 1fr;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(28,28,26,.08);
+  }
+
+  /* 顶栏 */
+  .topbar { display: flex; align-items: center; padding: 0 22px; gap: 32px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+  .brand b { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+  .brand span { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+  .nav { display: flex; gap: 26px; height: 100%; align-items: stretch; }
+  .nav button { position: relative; font-size: 13px; color: var(--ink-3); padding: 0 1px; transition: color .15s; }
+  .nav button:hover { color: var(--ink-2); }
+  .nav button.active { color: var(--ink); font-weight: 500; }
+  .nav button.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1.5px; background: var(--ink); }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 12px; color: var(--ink-2); }
+  .status { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
+  .dot.busy { background: var(--danger); }
+  .sep { width: 1px; height: 14px; background: var(--line-strong); }
+  .quiet-btn { padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; color: var(--ink-2); }
+  .quiet-btn:hover { border-color: var(--ink); color: var(--ink); }
+
+  /* 三区 */
+  .main { display: grid; grid-template-columns: 224px minmax(0, 1fr) 316px; min-height: 0; }
+
+  .col-label { font-size: 11px; letter-spacing: .06em; color: var(--ink-3); font-weight: 500; }
+
+  /* 左：参考 */
+  .refs { border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
+  .head { height: 48px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+  .head b { font-size: 12px; font-weight: 600; }
+  .count { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+  .ref-list { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .ref { display: flex; align-items: center; gap: 11px; padding: 8px; border-radius: 5px; text-align: left; width: 100%; border: 1px solid transparent; }
+  .ref:hover { background: var(--bg); }
+  .ref.active { background: var(--bg); border-color: var(--line-strong); }
+  .ref-img { width: 38px; height: 38px; flex-shrink: 0; border-radius: 3px; background: var(--well); overflow: hidden; display: grid; place-items: center; }
+  .ref-img i { display: block; width: 100%; height: 100%; }
+  .ref-tx { min-width: 0; flex: 1; }
+  .ref-tx b { display: block; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ref-tx span { display: block; margin-top: 2px; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .add-ref { margin-top: 6px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: 5px; text-align: center; font-size: 12px; color: var(--ink-3); }
+  .add-ref:hover { color: var(--ink); border-color: var(--ink-3); }
+  .ref-foot { padding: 14px 18px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3); line-height: 1.7; }
+
+  /* 中：结果 */
+  .canvas { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  .canvas-head { height: 48px; padding: 0 22px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+  .canvas-head .title { display: flex; align-items: baseline; gap: 10px; }
+  .canvas-head b { font-size: 13px; font-weight: 600; }
+  .canvas-head span { font-size: 11px; color: var(--ink-3); }
+  .view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; }
+  .view-toggle button { padding: 4px 10px; border-radius: 3px; font-size: 11px; color: var(--ink-3); }
+  .view-toggle button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(28,28,26,.06); }
+  .gallery { flex: 1; overflow: auto; padding: 22px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-content: start; }
+  .work { text-align: left; padding: 0; background: none; }
+  .work-frame { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 7px; transition: border-color .15s, box-shadow .15s; }
+  .work:hover .work-frame { border-color: var(--line-strong); }
+  .work.active .work-frame { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .work-pic { aspect-ratio: 4 / 3; background: var(--well); border-radius: 2px; overflow: hidden; }
+  .work-pic i { display: block; width: 100%; height: 100%; }
+  .work-meta { padding: 10px 2px 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .work-meta .p { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .work-meta .t { font-family: var(--mono); font-size: 10px; color: var(--ink-3); flex-shrink: 0; }
+  .work.active .work-meta .p { color: var(--ink); }
+  .work-mark { position: absolute; right: 13px; top: 13px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); opacity: 0; }
+  .work.active .work-mark { opacity: 1; }
+
+  /* 温和的摄影占位色调 */
+  .t1 { background: linear-gradient(150deg, #c9b39e 0%, #8e7a6b 52%, #4b4540 100%); }
+  .t2 { background: linear-gradient(160deg, #b7c0b8 0%, #7d8c81 55%, #3e4742 100%); }
+  .t3 { background: linear-gradient(120deg, #d2c6b8 0%, #9e8c7d 45%, #5b524b 100%); }
+  .t4 { background: linear-gradient(145deg, #c2ab9a 0%, #7d6357 48%, #332c29 100%); }
+  .t5 { background: linear-gradient(165deg, #aeb6bb 0%, #767e82 50%, #3b4043 100%); }
+  .t6 { background: linear-gradient(135deg, #cfc4b1 0%, #8f8577 55%, #45413a 100%); }
+  .r1 { background: linear-gradient(145deg, #a88f7b, #52463e); }
+  .r2 { background: linear-gradient(145deg, #8b9b91, #3d4741); }
+  .r3 { background: linear-gradient(145deg, #b7a99a, #554d46); }
+
+  /* 右：参数 */
+  .panel { border-left: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
+  .panel-body { flex: 1; overflow: auto; padding: 20px 20px 24px; display: flex; flex-direction: column; gap: 22px; }
+  .field { display: flex; flex-direction: column; gap: 9px; }
+  .field label { font-size: 11px; letter-spacing: .04em; color: var(--ink-3); }
+  textarea {
+    width: 100%; min-height: 104px; resize: vertical;
+    border: 1px solid var(--line-strong); border-radius: 5px;
+    background: var(--bg); color: var(--ink);
+    padding: 11px 12px; font: inherit; font-size: 12.5px; line-height: 1.65; outline: none;
+  }
+  textarea:focus { border-color: var(--ink); background: var(--surface); }
+  .choice { display: flex; gap: 6px; }
+  .choice button { flex: 1; height: 32px; border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; color: var(--ink-2); background: var(--bg); }
+  .choice button:hover { border-color: var(--line-strong); color: var(--ink); }
+  .choice button.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+  .rows { border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .row span { color: var(--ink-3); }
+  .row b { font-weight: 500; font-family: var(--mono); font-size: 11px; }
+  .panel-foot { padding: 16px 20px 20px; border-top: 1px solid var(--line); background: var(--surface); }
+  .foot-note { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); margin-bottom: 11px; }
+  .primary { width: 100%; height: 40px; border-radius: 5px; background: var(--ink); color: var(--surface); font-size: 13px; font-weight: 500; letter-spacing: .03em; }
+  .primary:hover { background: #33322e; }
+
+  @media (max-width: 1080px) {
+    .main { grid-template-columns: 180px minmax(0, 1fr) 276px; }
+    .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .topbar { gap: 18px; padding: 0 14px; }
+    .nav { gap: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="app" role="application" aria-label="简约质感工作台概念预览">
+
+  <header class="topbar">
+    <div class="brand"><b>图像工作台</b><span>0.32</span></div>
+    <nav class="nav" aria-label="工作区">
+      <button class="active" type="button">图片创作</button>
+      <button type="button">素材库</button>
+      <button type="button">角色库</button>
+    </nav>
+    <div class="top-right">
+      <span class="status"><i class="dot"></i> 服务就绪</span>
+      <span class="sep"></span>
+      <span>Seedream 5.5</span>
+      <button class="quiet-btn" type="button">设置</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- 参考 -->
+    <aside class="refs" aria-label="参考图">
+      <div class="head"><b>参考图</b><span class="count">3 / 10</span></div>
+      <div class="ref-list">
+        <button class="ref active" type="button">
+          <span class="ref-img"><i class="r1"></i></span>
+          <span class="ref-tx"><b>主角形象</b><span>角色库 · 阿岚 v3</span></span>
+        </button>
+        <button class="ref" type="button">
+          <span class="ref-img"><i class="r2"></i></span>
+          <span class="ref-tx"><b>服装设定</b><span>素材库 · 外套 02</span></span>
+        </button>
+        <button class="ref" type="button">
+          <span class="ref-img"><i class="r3"></i></span>
+          <span class="ref-tx"><b>场景光效</b><span>历史结果 · 12:09</span></span>
+        </button>
+        <button class="add-ref" type="button">+ 添加参考</button>
+      </div>
+      <div class="ref-foot">按列表顺序送入模型，主参考排在第一位。</div>
+    </aside>
+
+    <!-- 结果 -->
+    <main class="canvas" aria-label="生成结果">
+      <div class="canvas-head">
+        <div class="title"><b>生成结果</b><span>最近 24 小时 · 6 张</span></div>
+        <div class="view-toggle" role="group" aria-label="视图">
+          <button class="on" type="button">网格</button>
+          <button type="button">列表</button>
+        </div>
+      </div>
+      <div class="gallery">
+        <button class="work" type="button" data-prompt="秋日街角，侧逆光，浅景深，柔和胶片色调" data-time="12:04">
+          <span class="work-frame"><i class="work-mark"></i><span class="work-pic"><i class="t1"></i></span></span>
+          <span class="work-meta"><span class="p">秋日街角，侧逆光，浅景深，柔和胶片色调</span><span class="t">12:04</span></span>
+        </button>
+        <button class="work" type="button" data-prompt="林间薄雾，冷调漫射光，中景人像" data-time="12:09">
+          <span class="work-frame"><i class="work-mark"></i><span class="work-pic"><i class="t2"></i></span></span>
+          <span class="work-meta"><span class="p">林间薄雾，冷调漫射光，中景人像</span><span class="t">12:09</span></span>
+        </button>
+        <button class="work" type="button" data-prompt="室内窗光，木质背景，自然姿态，安静氛围" data-time="12:11">
+          <span class="work-frame"><i class="work-mark"></i><span class="work-pic"><i class="t3"></i></span></span>
+          <span class="work-meta"><span class="p">室内窗光，木质背景，自然姿态，安静氛围</span><span class="t">12:11</span></span>
+        </button>
+        <button class="work active" type="button" data-prompt="雨后的巷口，暖光映在湿地面，电影级构图" data-time="12:17">
+          <span class="work-frame"><i class="work-mark"></i><span class="work-pic"><i class="t4"></i></span></span>
+          <span class="work-meta"><span class="p">雨后的巷口，暖光映在湿地面，电影级构图</span><span class="t">12:17</span></span>
+        </button>
+        <button class="work" type="button" data-prompt="黄昏天台，风吹起衣摆，柔和轮廓光" data-time="12:21">
+          <span class="work-frame"><i class="work-mark"></i><span class="work-pic"><i class="t5"></i></span></span>
+          <span class="work-meta"><span class="p">黄昏天台，风吹起衣摆，柔和轮廓光</span><span class="t">12:21</span></span>
+        </button>
+        <button class="work" type="button" data-prompt="清晨书房，纸帘透光，低饱和色调" data-time="12:26">
+          <span class="work-frame"><i class="work-mark"></i><span class="work-pic"><i class="t6"></i></span></span>
+          <span class="work-meta"><span class="p">清晨书房，纸帘透光，低饱和色调</span><span class="t">12:26</span></span>
+        </button>
+      </div>
+    </main>
+
+    <!-- 参数 -->
+    <section class="panel" aria-label="提示词与参数">
+      <div class="head"><b>提示词与参数</b><span class="count">12:17</span></div>
+      <div class="panel-body">
+        <div class="field">
+          <label for="prompt">提示词</label>
+          <textarea id="prompt">雨后的巷口，暖光映在湿地面，电影级构图</textarea>
+        </div>
+        <div class="field">
+          <label>画幅</label>
+          <div class="choice" role="group" aria-label="画幅">
+            <button type="button">1:1</button>
+            <button class="on" type="button">3:4</button>
+            <button type="button">4:3</button>
+            <button type="button">16:9</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>分辨率</label>
+          <div class="choice" role="group" aria-label="分辨率">
+            <button type="button">1K</button>
+            <button class="on" type="button">2K</button>
+            <button type="button">4K</button>
+          </div>
+        </div>
+        <div class="rows">
+          <div class="row"><span>模型</span><b>Seedream 5.5</b></div>
+          <div class="row"><span>参考图</span><b>3 张</b></div>
+          <div class="row"><span>生成数量</span><b>2</b></div>
+          <div class="row"><span>水印</span><b>关闭</b></div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <div class="foot-note"><span>确认后提交生成</span><span>2 张 · 2K</span></div>
+        <button class="primary" type="button">生成</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  const works = Array.from(document.querySelectorAll('.work'))
+  const prompt = document.getElementById('prompt')
+  const time = document.querySelector('.panel .count')
+  works.forEach(function (work) {
+    work.addEventListener('click', function () {
+      works.forEach(function (w) { w.classList.remove('active') })
+      work.classList.add('active')
+      prompt.value = work.dataset.prompt
+      time.textContent = work.dataset.time
+    })
+  })
+  document.querySelectorAll('.roll-tab, .nav button, .choice button, .view-toggle button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.parentNode) btn.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.remove('on', 'active') })
+      btn.classList.add(btn.closest('.nav') ? 'active' : 'on')
+    })
+  })
+</script>
+</body>
+</html>

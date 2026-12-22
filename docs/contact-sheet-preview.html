@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接触印相 · 工作台概念预览</title>
+<style>
+  :root {
+    --bench: #141312;
+    --bench-2: #1b1a18;
+    --bench-3: #23211e;
+    --rule: #35322d;
+    --rule-soft: #292724;
+    --paper: #e8e3d8;
+    --paper-2: #f3efe6;
+    --ink: #1c1a17;
+    --ink-soft: #5b554c;
+    --muted: #9a9387;
+    --safe: #d95031;
+    --safe-soft: rgba(217, 80, 49, .14);
+    --dev: #78a884;
+    --mono: "SFMono-Regular", "JetBrains Mono", Consolas, monospace;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0a0a; color: var(--paper); font-family: var(--sans); font-size: 12px; }
+  body { display: flex; align-items: center; justify-content: center; padding: 18px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--safe); outline-offset: 2px; }
+
+  .sheet {
+    width: min(1400px, 100%); height: min(860px, 94vh);
+    background: var(--bench);
+    border: 1px solid var(--rule);
+    display: grid; grid-template-rows: 40px 30px 1fr 26px;
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,.6);
+  }
+
+  /* 01 · 片卷头 */
+  .roll-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--rule); background: var(--bench-2); }
+  .roll-mark { width: 40px; display: grid; place-items: center; background: var(--safe); color: #141312; font-family: var(--mono); font-weight: 700; font-size: 14px; }
+  .roll-id { display: flex; align-items: center; gap: 14px; padding: 0 16px; border-right: 1px solid var(--rule); font-family: var(--mono); letter-spacing: .04em; }
+  .roll-id b { font-weight: 700; color: var(--paper); }
+  .roll-id span { color: var(--muted); }
+  .roll-tabs { display: flex; align-items: stretch; }
+  .roll-tab { padding: 0 18px; border-right: 1px solid var(--rule-soft); color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; position: relative; }
+  .roll-tab .no { font-family: var(--mono); font-size: 10px; opacity: .7; }
+  .roll-tab:hover { color: var(--paper); background: var(--bench-3); }
+  .roll-tab.active { color: var(--paper); background: var(--bench); }
+  .roll-tab.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--safe); }
+  .roll-readout { margin-left: auto; display: flex; align-items: center; gap: 0; font-family: var(--mono); font-size: 11px; }
+  .readout-cell { padding: 0 14px; border-left: 1px solid var(--rule-soft); height: 100%; display: flex; align-items: center; gap: 7px; color: var(--muted); }
+  .readout-cell b { color: var(--paper); font-weight: 600; }
+  .meter { display: inline-block; width: 6px; height: 6px; background: var(--dev); }
+  .meter.idle { background: var(--safe); }
+
+  /* 02 · 片卷副条 */
+  .roll-sub { display: flex; align-items: center; padding: 0 16px; gap: 18px; border-bottom: 1px solid var(--rule); color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: .06em; background: var(--bench); }
+  .roll-sub .sep { color: var(--rule); }
+  .roll-sub em { font-style: normal; color: var(--paper); }
+
+  /* 03 · 三区主体 */
+  .body { display: grid; grid-template-columns: 216px minmax(0, 1fr) 312px; min-height: 0; }
+
+  /* 左 · 片夹 */
+  .tray { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+  .band { height: 30px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--muted); }
+  .band b { color: var(--paper); font-weight: 600; }
+  .tray-scroll { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .slot { border: 1px solid var(--rule); background: var(--bench-2); display: grid; grid-template-columns: 42px 1fr; min-height: 58px; position: relative; }
+  .slot::before { content: ''; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 2px; background: transparent; }
+  .slot.active { border-color: var(--safe); background: var(--bench-3); }
+  .slot.active::before { background: var(--safe); }
+  .slot-thumb { border-right: 1px solid var(--rule); background: #26231f; display: grid; place-items: center; }
+  .slot-thumb .ph { width: 26px; height: 32px; border: 1px solid #6b6358; background: linear-gradient(140deg, #5b5348, #2b2723); }
+  .slot-thumb .ph.b { background: linear-gradient(140deg, #78564a, #312420); }
+  .slot-thumb .ph.c { background: linear-gradient(140deg, #4a5b53, #232b27); }
+  .slot-info { padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .slot-top { display: flex; justify-content: space-between; gap: 4px; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+  .slot-name { font-size: 12px; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot-sub { font-size: 10px; color: var(--muted); }
+  .tray-add { border: 1px dashed var(--rule); padding: 9px; text-align: center; color: var(--muted); font-size: 11px; }
+  .tray-add:hover { border-color: var(--safe); color: var(--paper); }
+  .tray-note { margin-top: auto; padding: 10px 12px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.7; }
+  .tray-note b { color: var(--paper); }
+
+  /* 中 · 接触印相台 */
+  .contact { display: flex; flex-direction: column; min-height: 0; background:
+      linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(0deg, var(--rule-soft) 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--bench); }
+  .contact-head { height: 30px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); background: var(--bench); font-family: var(--mono); font-size: 10px; letter-spacing: .06em; color: var(--muted); }
+  .contact-head b { color: var(--paper); }
+  .contact-grid { flex: 1; overflow: auto; padding: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 12px; align-content: start; }
+
+  .frame { border: 1px solid var(--rule); background: var(--bench-2); position: relative; }
+  .frame.selected { border-color: var(--safe); box-shadow: 0 0 0 1px var(--safe); }
+  .frame.selected::before, .frame.selected::after {
+    content: ''; position: absolute; width: 10px; height: 10px; z-index: 3; pointer-events: none;
+  }
+  .frame.selected::before { left: -4px; top: -4px; border-left: 2px solid var(--safe); border-top: 2px solid var(--safe); }
+  .frame.selected::after { right: -4px; bottom: -4px; border-right: 2px solid var(--safe); border-bottom: 2px solid var(--safe); }
+  .frame-edge { height: 22px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .frame.selected .frame-edge { background: var(--safe-soft); color: var(--paper); }
+  .frame-no { font-weight: 700; letter-spacing: .05em; }
+  .frame-status { font-size: 9px; letter-spacing: .04em; }
+  .frame-status.ok { color: var(--dev); }
+  .frame-status.wait { color: var(--safe); }
+  .frame-status.draft { color: var(--muted); }
+  .film { display: grid; grid-template-columns: 10px 1fr 10px; background: #0d0c0b; }
+  .sprocket { background-image: repeating-linear-gradient(180deg, transparent 0 6px, #3a3630 6px 12px, transparent 12px 18px); background-position: center; background-size: 4px 100%; background-repeat: no-repeat; }
+  .pic { aspect-ratio: 4 / 3; position: relative; overflow: hidden; }
+  .pic::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.02) 0 1px, transparent 1px 3px); pointer-events: none; }
+  .p1 { background: radial-gradient(circle at 62% 32%, #e5b08d 0 14%, transparent 15%), linear-gradient(155deg, #b96b4f, #5d3b33 60%, #1d1917); }
+  .p2 { background: radial-gradient(ellipse at 38% 60%, #d7c3a1 0 22%, transparent 23%), linear-gradient(120deg, #4b5c54, #29332e 55%, #141715); }
+  .p3 { background: linear-gradient(90deg, #1b1a18 0 30%, #9b7a5c 30% 52%, #ded1bd 52% 72%, #2a2622 72%); }
+  .p4 { background: radial-gradient(circle at 50% 45%, #e0d3bd 0 18%, #9a6a4c 19% 34%, transparent 35%), linear-gradient(160deg, #5a4638, #171412); }
+  .p5 { background: linear-gradient(135deg, #2e3336 0 40%, #b7a68d 40% 68%, #40382f 68%); }
+  .p6 { background: radial-gradient(circle at 30% 30%, #f0e2c9 0 10%, transparent 11%), radial-gradient(circle at 70% 70%, #8a5a4b 0 20%, transparent 21%), linear-gradient(180deg, #3a3d3a, #1a1917); }
+  .frame-note { padding: 7px 8px 8px; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 4px; }
+  .frame-note .line { font-size: 11px; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame-note .meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+  .frame-tape { position: absolute; right: 8px; bottom: -6px; background: var(--paper); color: var(--ink); font-family: var(--mono); font-size: 9px; padding: 2px 5px; letter-spacing: .04em; transform: rotate(-1.5deg); }
+
+  /* 右 · 显影参数单 */
+  .slip { border-left: 1px solid var(--rule); background: var(--paper); color: var(--ink); display: flex; flex-direction: column; min-height: 0; }
+  .slip-head { padding: 13px 16px 11px; border-bottom: 2px solid var(--ink); display: flex; align-items: flex-end; justify-content: space-between; }
+  .slip-head .k { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--ink-soft); }
+  .slip-head h1 { margin: 3px 0 0; font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+  .slip-head .no { font-family: var(--mono); font-size: 11px; border: 1px solid var(--ink); padding: 2px 6px; }
+  .slip-scroll { flex: 1; overflow: auto; }
+  .field { padding: 11px 16px; border-bottom: 1px solid rgba(28,26,23,.18); }
+  .field-label { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10px; color: var(--ink-soft); letter-spacing: .06em; margin-bottom: 7px; }
+  .field-label .idx { color: var(--safe); font-weight: 700; }
+  .slip-prompt { font-size: 12px; line-height: 1.65; color: var(--ink); border-left: 2px solid var(--safe); padding-left: 9px; }
+  .slip-prompt small { display: block; margin-top: 6px; font-family: var(--mono); font-size: 10px; color: var(--ink-soft); }
+  .opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .opt { height: 28px; border: 1px solid rgba(28,26,23,.35); font-family: var(--mono); font-size: 10px; display: grid; place-items: center; }
+  .opt.on { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 700; }
+  .opt:hover:not(.on) { border-color: var(--safe); color: var(--safe); }
+  .kv-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 11px; }
+  .kv-row span { color: var(--ink-soft); }
+  .kv-row b { font-family: var(--mono); font-weight: 600; }
+  .rule-line { height: 1px; background: rgba(28,26,23,.18); margin: 6px 0; }
+  .slip-foot { padding: 12px 16px 14px; border-top: 2px solid var(--ink); background: var(--paper-2); }
+  .slip-foot .hint { font-family: var(--mono); font-size: 10px; color: var(--ink-soft); margin-bottom: 9px; display: flex; justify-content: space-between; }
+  .develop { width: 100%; height: 38px; background: var(--safe); color: #fff; font-weight: 700; font-size: 13px; letter-spacing: .06em; border: 1px solid var(--ink); }
+  .develop:hover { background: var(--ink); color: var(--paper); }
+
+  /* 04 · 暗房底部读数条 */
+  .foot { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-top: 1px solid var(--rule); background: var(--bench-2); font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: .04em; }
+  .foot b { color: var(--paper); }
+  .foot .safe-lamp { color: var(--safe); }
+
+  @media (max-width: 1080px) {
+    .body { grid-template-columns: 172px minmax(0, 1fr) 270px; }
+    .contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .roll-readout .readout-cell:nth-child(1) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet" role="application" aria-label="接触印相工作台概念预览">
+
+  <!-- 片卷头 -->
+  <header class="roll-head">
+    <div class="roll-mark" aria-hidden="true">片</div>
+    <div class="roll-id"><b>ROLL 042</b><span>2026·12·22</span></div>
+    <nav class="roll-tabs" aria-label="工作区">
+      <button class="roll-tab active" type="button"><span class="no">01</span>片仓 / 创作</button>
+      <button class="roll-tab" type="button"><span class="no">02</span>接触印相</button>
+      <button class="roll-tab" type="button"><span class="no">03</span>片库 / 角色</button>
+    </nav>
+    <div class="roll-readout">
+      <div class="readout-cell"><i class="meter"></i> API <b>就绪</b></div>
+      <div class="readout-cell">SEEDREAM <b>5.5</b></div>
+      <div class="readout-cell">队列 <b>2 / 4</b> <i class="meter idle"></i></div>
+    </div>
+  </header>
+
+  <!-- 片卷副条 -->
+  <div class="roll-sub">
+    <span>卷号 <em>042-A</em></span><span class="sep">/</span>
+    <span>画幅 <em>3:4 · 2K</em></span><span class="sep">/</span>
+    <span>参考片 <em>3 张</em></span><span class="sep">/</span>
+    <span>已定影 <em>04</em> · 显影中 <em>01</em> · 废片 <em>01</em></span>
+    <span style="margin-left:auto">曝光表 <em>ISO 400</em> · 安全灯 <em>ON</em></span>
+  </div>
+
+  <div class="body">
+    <!-- 左：片夹 -->
+    <aside class="tray" aria-label="参考片夹">
+      <div class="band"><b>片夹 / SLOTS</b><span>03 / 10</span></div>
+      <div class="tray-scroll">
+        <button class="slot active" type="button" aria-label="槽位 01 主角形象，已装片">
+          <span class="slot-thumb"><span class="ph"></span></span>
+          <span class="slot-info">
+            <span class="slot-top"><span>№ 01</span><span>主参考</span></span>
+            <span class="slot-name">主角形象</span>
+            <span class="slot-sub">角色库 · 阿岚 v3</span>
+          </span>
+        </button>
+        <button class="slot" type="button" aria-label="槽位 02 服装设定，已装片">
+          <span class="slot-thumb"><span class="ph b"></span></span>
+          <span class="slot-info">
+            <span class="slot-top"><span>№ 02</span><span>服装</span></span>
+            <span class="slot-name">服装设定</span>
+            <span class="slot-sub">素材库 · 外套 02</span>
+          </span>
+        </button>
+        <button class="slot" type="button" aria-label="槽位 03 场景光效，已装片">
+          <span class="slot-thumb"><span class="ph c"></span></span>
+          <span class="slot-info">
+            <span class="slot-top"><span>№ 03</span><span>场景</span></span>
+            <span class="slot-name">场景光效</span>
+            <span class="slot-sub">历史结果 · № 011A</span>
+          </span>
+        </button>
+        <button class="tray-add" type="button">+ 装片 / 拖入参考</button>
+      </div>
+      <div class="tray-note">
+        <b>片夹说明</b><br>
+        参考片按装片顺序进入 apiPrompt,<br>
+        主参考始终排在第 1 位。
+      </div>
+    </aside>
+
+    <!-- 中：接触印相 -->
+    <main class="contact" aria-label="接触印相栅格">
+      <div class="contact-head">
+        <span><b>接触印相 / CONTACT SHEET</b> · 点击片格调入显影参数单</span>
+        <span>6 格 · 选中 <b>014B</b></span>
+      </div>
+      <div class="contact-grid">
+        <button class="frame" type="button" data-no="012A" data-status="已定影" data-note="秋日街角，侧逆光，浅景深，胶片颗粒" data-meta="3:4 · 2K · Seedream 5.5">
+          <span class="frame-edge"><span class="frame-no">№ 012A</span><span class="frame-status ok">[ 已定影 ]</span></span>
+          <span class="film"><span class="sprocket"></span><span class="pic p1"></span><span class="sprocket"></span></span>
+          <span class="frame-note"><span class="line">秋日街角，侧逆光，浅景深，胶片颗粒</span><span class="meta"><span>3:4 · 2K</span><span>12:04</span></span></span>
+        </button>
+        <button class="frame" type="button" data-no="013A" data-status="已定影" data-note="林间雾气，冷调漫射光，中景人像" data-meta="3:4 · 2K · Seedream 5.5">
+          <span class="frame-edge"><span class="frame-no">№ 013A</span><span class="frame-status ok">[ 已定影 ]</span></span>
+          <span class="film"><span class="sprocket"></span><span class="pic p2"></span><span class="sprocket"></span></span>
+          <span class="frame-note"><span class="line">林间雾气，冷调漫射光，中景人像</span><span class="meta"><span>3:4 · 2K</span><span>12:09</span></span></span>
+        </button>
+        <button class="frame" type="button" data-no="013B" data-status="废片" data-note="手部畸变，参考权重过高，建议重显" data-meta="3:4 · 2K · Seedream 5.5">
+          <span class="frame-edge"><span class="frame-no">№ 013B</span><span class="frame-status wait">[ 废片 ]</span></span>
+          <span class="film"><span class="sprocket"></span><span class="pic p3"></span><span class="sprocket"></span></span>
+          <span class="frame-note"><span class="line">手部畸变，参考权重过高，建议重显</span><span class="meta"><span>3:4 · 2K</span><span>12:09</span></span></span>
+        </button>
+        <button class="frame selected" type="button" data-no="014B" data-status="已定影" data-note="暴雨后的霓虹巷口，暖光反射在湿地面，电影级构图" data-meta="3:4 · 2K · Seedream 5.5">
+          <span class="frame-edge"><span class="frame-no">№ 014B</span><span class="frame-status ok">[ 已定影 ]</span></span>
+          <span class="film"><span class="sprocket"></span><span class="pic p4"></span><span class="sprocket"></span></span>
+          <span class="frame-note"><span class="line">暴雨后的霓虹巷口，暖光反射在湿地面，电影级构图</span><span class="meta"><span>3:4 · 2K</span><span>12:17</span></span></span>
+          <span class="frame-tape">★ 选用</span>
+        </button>
+        <button class="frame" type="button" data-no="015A" data-status="显影中" data-note="天台黄昏，风吹起衣摆，轮廓光" data-meta="3:4 · 2K · Seedream 5.5">
+          <span class="frame-edge"><span class="frame-no">№ 015A</span><span class="frame-status wait">[ 显影中 ]</span></span>
+          <span class="film"><span class="sprocket"></span><span class="pic p5"></span><span class="sprocket"></span></span>
+          <span class="frame-note"><span class="line">天台黄昏，风吹起衣摆，轮廓光</span><span class="meta"><span>3:4 · 2K</span><span>12:21</span></span></span>
+        </button>
+        <button class="frame" type="button" data-no="015B" data-status="待显影" data-note="空片位 · 点击填入提示词后开始显影" data-meta="3:4 · 2K · 待定">
+          <span class="frame-edge"><span class="frame-no">№ 015B</span><span class="frame-status draft">[ 待显影 ]</span></span>
+          <span class="film"><span class="sprocket"></span><span class="pic p6"></span><span class="sprocket"></span></span>
+          <span class="frame-note"><span class="line">空片位 · 点击填入提示词后开始显影</span><span class="meta"><span>3:4 · 2K</span><span>—</span></span></span>
+        </button>
+      </div>
+    </main>
+
+    <!-- 右：显影参数单 -->
+    <section class="slip" aria-label="显影参数单">
+      <div class="slip-head">
+        <div><div class="k">PROCESSING SLIP / 显影参数单</div><h1>片格 <span id="slip-no">014B</span></h1></div>
+        <span class="no" id="slip-status">已定影</span>
+      </div>
+      <div class="slip-scroll">
+        <div class="field">
+          <div class="field-label"><span class="idx">01</span> 曝光批注 / PROMPT</div>
+          <div class="slip-prompt" id="slip-note">暴雨后的霓虹巷口，暖光反射在湿地面，电影级构图</div>
+        </div>
+        <div class="field">
+          <div class="field-label"><span class="idx">02</span> 画幅 / FORMAT</div>
+          <div class="opts" role="group" aria-label="画幅选择">
+            <button class="opt" type="button">1:1</button>
+            <button class="opt on" type="button">3:4</button>
+            <button class="opt" type="button">4:3</button>
+            <button class="opt" type="button">16:9</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><span class="idx">03</span> 显影档 / RESOLUTION</div>
+          <div class="opts" role="group" aria-label="分辨率选择">
+            <button class="opt" type="button">1K</button>
+            <button class="opt on" type="button">2K</button>
+            <button class="opt" type="button">4K</button>
+            <button class="opt" type="button">自定义</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><span class="idx">04</span> 片卷记录 / RECORD</div>
+          <div class="kv-row"><span>显影引擎</span><b>Seedream 5.5</b></div>
+          <div class="kv-row"><span>参考片</span><b>3 张 · 主参考 № 01</b></div>
+          <div class="kv-row"><span>副本数</span><b>2</b></div>
+          <div class="rule-line"></div>
+          <div class="kv-row"><span>参数摘要</span><b id="slip-meta">3:4 · 2K · Seedream 5.5</b></div>
+        </div>
+      </div>
+      <div class="slip-foot">
+        <div class="hint"><span>确认前核对批注与参数</span><span>2 张 · 预计 24s</span></div>
+        <button class="develop" type="button">确认显影 · 2 张</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 底部读数 -->
+  <footer class="foot">
+    <span>暗房读数 <b>ROLL 042-A</b> · 帧 <b>014B</b> · 缓存 <b>1.8 GB</b></span>
+    <span class="safe-lamp">● 安全灯</span>
+    <span>接触印相 · 概念预览（静态示意，非运行时界面）</span>
+  </footer>
+</div>
+<script>
+  const frames = Array.from(document.querySelectorAll('.frame'))
+  const noEl = document.getElementById('slip-no')
+  const statusEl = document.getElementById('slip-status')
+  const noteEl = document.getElementById('slip-note')
+  const metaEl = document.getElementById('slip-meta')
+  frames.forEach(function (frame) {
+    frame.addEventListener('click', function () {
+      frames.forEach(function (f) { f.classList.remove('selected') })
+      frame.classList.add('selected')
+      noEl.textContent = frame.dataset.no
+      statusEl.textContent = frame.dataset.status
+      noteEl.textContent = frame.dataset.note
+      metaEl.textContent = frame.dataset.meta
+    })
+  })
+  document.querySelectorAll('.roll-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.roll-tab').forEach(function (t) { t.classList.remove('active') })
+      tab.classList.add('active')
+    })
+  })
+  document.querySelectorAll('.opt').forEach(function (opt) {
+    opt.addEventListener('click', function () {
+      opt.parentNode.querySelectorAll('.opt').forEach(function (o) { o.classList.remove('on') })
+      opt.classList.add('on')
+    })
+  })
+</script>
+</body>
+</html>
