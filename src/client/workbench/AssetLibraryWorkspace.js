@@ -1172,11 +1172,11 @@ function AssetLibraryWorkspace(props) {
           h('button', { key: 'r', type: 'button', className: 'iwb-btn small', onClick: function () { loadPage(0, false) } }, '重试'),
         ])
           : loading && !items.length ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取素材库…'])
-            : items.length === 0 ? h('div', { key: 'empty', className: 'iwb-empty iwb-asset-empty' }, [
-              h(Icon, { key: 'i', name: 'folder', size: 30 }),
-              h('div', { key: 'a' }, assetFiltering ? '没有匹配的素材' : '素材库还是空的'),
-              h('div', { key: 'b', className: 'iwb-empty-sub' }, assetFiltering ? '清空筛选条件后重新查看，或换个关键词。' : '导入图片，或用 AI 提取素材从参考图中提取干净素材'),
-              h('div', { key: 'acts', className: 'iwb-row' }, [
+            : items.length === 0 ? h('div', { key: 'empty', className: 'iwb-empty iwb-asset-empty iwb-library-empty' }, [
+              h(Icon, { key: 'i', name: 'folder', size: 48, className: 'iwb-library-empty-icon' }),
+              h('div', { key: 'a', className: 'iwb-library-empty-title' }, assetFiltering ? '没有匹配的素材' : '素材库还是空的'),
+              h('div', { key: 'b', className: 'iwb-empty-sub iwb-library-empty-sub' }, assetFiltering ? '清空筛选条件后重新查看，或换个关键词。' : '导入图片，或用 AI 提取素材从参考图中提取干净素材'),
+              h('div', { key: 'acts', className: 'iwb-row iwb-library-empty-acts' }, [
                 assetFiltering ? h('button', { key: 'reset', type: 'button', className: 'iwb-btn small', onClick: clearAssetFilters }, '清空筛选') : null,
                 h('button', { key: 'add', type: 'button', className: 'iwb-btn small', onClick: function () { openAdd([]) } }, '添加素材'),
                 h('button', { key: 'ext', type: 'button', className: 'iwb-btn small primary', onClick: function () { setExtractOpen(true) } }, 'AI 提取素材'),

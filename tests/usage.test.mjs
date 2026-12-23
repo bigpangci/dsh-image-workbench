@@ -140,6 +140,13 @@ test('successful generation records usage even without price and survives histor
       assert.equal(first.models[0].providerLabel, '火山引擎方舟 · Seedream 5.5')
       assert.equal(first.recent[0].historyId, historyId)
       assert.equal(first.recent[0].kind, 'generate')
+      assert.equal(first.totals.cost, 0.13)
+      assert.equal(first.totals.costCurrency, 'CNY')
+      assert.equal(first.recent[0].width, 1)
+      assert.equal(first.recent[0].height, 1)
+      assert.equal(first.recent[0].responseFormat, 'url')
+      assert.equal(first.recent[0].requestId, 'req-test-1')
+      assert.equal(first.recent[0].cost, 0.13)
 
       // 删除历史后用量仍保留（ledger 独立）
       const del = await fetch(`${base}/api/image-workbench/history/${encodeURIComponent(historyId)}`, { method: 'DELETE' })
@@ -161,7 +168,9 @@ test('successful generation records usage even without price and survives histor
       assert.equal(second.totals.models, 2)
       const alt = second.models.find((m) => m.model === 'doubao-seedream-5-5-alt')
       assert.equal(alt.images, 1)
+      assert.equal(alt.cost, 0.13)
       assert.equal(second.recent[0].model, 'doubao-seedream-5-5-alt')
+      assert.equal(second.totals.cost, 0.26)
     })
   } finally {
     await mock.close()

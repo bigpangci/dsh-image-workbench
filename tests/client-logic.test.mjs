@@ -10,7 +10,7 @@ import {
   DOCK_TARGETS, MAX_DOCK_CHAT_MESSAGES, chatMessagesFromEntries, dockTargetOf, dockThreadStorageKey,
   isSuggestionStale, readDockThread, recommendDockActions, reviveDockEntries, writeDockThread,
 } from '../src/client/shared/assistant-dock.js'
-import { activeRefsOf, emptySlots, refPayload, slotForShelfAsset } from '../src/client/shared/slots.js'
+import { activeRefsOf, emptySlots, lineageOfRefs, refPayload, slotForShelfAsset } from '../src/client/shared/slots.js'
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
 import { lightboxItemView } from '../src/client/shared/lightbox.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, recordUnitCostText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
@@ -604,6 +604,17 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: true }), storageBase)
   assert.notEqual(storageSettingsSnapshot({ root: 'E:/data', libraryDir: '', outputsDir: '', migrate: false }), storageBase)
   assert.equal(stableStringify({ b: 1, a: 2 }), stableStringify({ a: 2, b: 1 }))
+})
+
+test('annotation base ref preserves history lineage and marks request payload', () => {
+  const source = { type: 'history', historyId: 'h-ann', index: 2 }
+  const annotated = {
+    type: 'upload', role: 'base', tmpId: 'u-ann', annotation: true, annotationSource: source,
+  }
+  assert.deepEqual(lineageOfRefs([annotated]), { parentHistoryId: 'h-ann', parentImageIndex: 2 })
+  assert.equal(refPayload(annotated).annotation, true)
+  assert.equal(Object.hasOwn(refPayload(annotated), 'annotationSource'), false)
+  assert.equal(lineageOfRefs([{ type: 'upload', role: 'base', annotation: true, annotationSource: { type: 'history', historyId: 'h2', index: 0 } }]).parentHistoryId, 'h2')
 })
 
 test('role lifecycle derives read-only progress from refs, consistency and manual status', () => {

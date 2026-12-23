@@ -244,24 +244,30 @@ test('budget estimates cost, requires explicit override, blocks over limit and p
   }
 })
 
-test('budget report exposes missing pricing and explicitly disables cost protection', async () => {
+test('budget report uses official Seedream pricing when manual price is unset', async () => {
   const dir = makeTempRoot()
   const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
   configureMockProvider(mock.baseUrl)
   try {
     await withServer(async ({ base }) => {
       const report = await fetch(`${base}/api/image-workbench/budget`).then((r) => r.json())
-      assert.equal(report.pricing.configured, false)
-      assert.equal(report.pricing.unitPrice, 0)
+      assert.equal(report.pricing.configured, true)
+      assert.equal(report.pricing.unitPrice, 0.13)
+      assert.equal(report.pricing.inputUnitPrice, 0.05)
+      assert.equal(report.pricing.mode, 'provider')
       assert.ok(report.pricing.presetName.length > 0)
+      assert.equal(report.pricing.pricing.inputPerImage, 0.05)
       const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, {
-        sessionId: 'sess-no-price', mode: 'free', prompt: '未配置价格预算测试', aspect: '1:1', resolution: '1K', count: 1,
+        sessionId: 'sess-official-price', mode: 'free', prompt: '官方价格预算测试', aspect: '1:1', resolution: '1K', count: 1,
       }).then((r) => r.json())
       assert.equal(preview.ok, true)
-      assert.equal(preview.budget.status, 'unknown')
-      assert.equal(preview.budget.known, false)
-      assert.equal(preview.budget.amount, null)
-      assert.match(preview.budget.message, /未启用费用保护/)
+      assert.equal(preview.budget.status, 'ok')
+      assert.equal(preview.budget.known, true)
+      assert.equal(preview.budget.amount, 0.13)
+      assert.equal(preview.preview.cost.amount, 0.13)
+      assert.equal(preview.preview.cost.outputAmount, 0.13)
+      assert.equal(preview.preview.cost.inputAmount, 0)
+      assert.match(preview.budget.message, /本次预计 0\.13/)
       assert.deepEqual(preview.budget.limits, { currency: 'CNY', requestLimit: 0, sessionLimit: 0, projectLimit: 0 })
     })
   } finally {

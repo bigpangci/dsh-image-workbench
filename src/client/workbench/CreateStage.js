@@ -1,10 +1,11 @@
 // 创作工作区参考舞台：当前目标槽位的参考图与最近生成结果大图预览。
-import { cx } from '../shared/api.js'
+import { apiPost, cx } from '../shared/api.js'
 import { SLOT_DEFS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
 import { h, useRef, useState } from '../shared/react.js'
 import { Icon, Img } from '../shared/ui.js'
+import { AnnotationModal } from './AnnotationModal.js'
 
 function refSubLabel(ref) {
   if (!ref) return ''
@@ -31,6 +32,9 @@ function CreateStage(props) {
   const resultPath = latest ? historyImagePath(latest.id, 0) : ''
   const initialTab = ref || !resultPath ? 'ref' : 'result'
   const [tab, setTab] = useState(initialTab)
+  const [annotOpen, setAnnotOpen] = useState(false)
+  const [annotBusy, setAnnotBusy] = useState(false)
+  const [annotError, setAnnotError] = useState('')
   const uploadInputRef = useRef(null)
   const modeDef = props.modeDef || {}
   const slotDef = SLOT_DEFS[targetSlot] || { label: targetSlot, hint: '' }
@@ -61,6 +65,36 @@ function CreateStage(props) {
       if (files.length && typeof props.onUploadFiles === 'function') props.onUploadFiles(files, targetSlot)
     },
   })
+  const canAnnotate = !!(targetSlot === 'base' && ref && ref.path && (props.interactiveEdit !== false))
+  async function applyAnnotation(dataUrl, boxes) {
+    if (!ref || annotBusy) return
+    setAnnotBusy(true)
+    setAnnotError('')
+    try {
+      const uploaded = await apiPost('/upload-ref', {
+        name: '标注区域-' + (ref.name || ref.label || '原图') + '.png',
+        dataUrl: dataUrl,
+      })
+      if (!uploaded || !uploaded.ref || !uploaded.ref.id) throw new Error('标注图上传失败')
+      const annotatedRef = {
+        uid: 'upload:' + uploaded.ref.id,
+        type: 'upload',
+        tmpId: uploaded.ref.id,
+        name: '标注区域-' + (ref.name || ref.label || '原图'),
+        label: '标注区域',
+        description: '带框选标注的原图（只修改标记区域）',
+        path: uploaded.ref.urlPath,
+        annotation: true,
+        annotationSource: ref.annotationSource || ref,
+      }
+      if (typeof props.onApplyAnnotation === 'function') props.onApplyAnnotation(annotatedRef)
+      setAnnotOpen(false)
+    } catch (e) {
+      setAnnotError(String((e && e.message) || e))
+    } finally {
+      setAnnotBusy(false)
+    }
+  }
   return h('section', { className: 'iwb-stage', 'aria-label': '参考舞台' }, [
     h('div', { key: 'head', className: 'iwb-pane-head iwb-stage-head' }, [
       h('div', { key: 'title', className: 'iwb-pane-title' }, [
@@ -122,6 +156,11 @@ function CreateStage(props) {
             }, [h(Icon, { key: 'i', name: 'columns', size: 13 }), '加入对比']) : null,
           ]
           : [
+            canAnnotate ? h('button', {
+              key: 'annotate', type: 'button', className: 'iwb-btn small',
+              title: '在原图上框选要修改的区域，生成带标注的原图参考',
+              onClick: function () { setAnnotError(''); setAnnotOpen(true) },
+            }, '标注区域') : null,
             h('button', {
               key: 'replace', type: 'button', className: 'iwb-btn small',
               title: '替换当前槽位参考图',
@@ -135,6 +174,15 @@ function CreateStage(props) {
           ]) : null,
       ]),
     ]),
+    annotOpen ? h(AnnotationModal, {
+      key: 'annotation-modal',
+      open: annotOpen,
+      imagePath: ref && ref.path ? ref.path : '',
+      busy: annotBusy,
+      error: annotError,
+      onCancel: function () { if (!annotBusy) { setAnnotOpen(false); setAnnotError('') } },
+      onApply: applyAnnotation,
+    }) : null,
   ])
 }
 

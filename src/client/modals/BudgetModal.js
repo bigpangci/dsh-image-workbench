@@ -24,6 +24,15 @@ function hasBudgetLimits(settings) {
   return Number(s.requestLimit) > 0 || Number(s.sessionLimit) > 0 || Number(s.projectLimit) > 0
 }
 
+function pricingHint(pricing) {
+  if (!pricing || pricing.configured === false) return ''
+  if (pricing.mode === 'manual') return '人工单价 ' + moneyText(pricing.unitPrice) + ' ' + (pricing.currency || 'CNY') + '/张（按张数覆盖，不叠加参考图费）'
+  const parts = []
+  if (Number(pricing.inputUnitPrice) > 0) parts.push('参考图 ' + moneyText(pricing.inputUnitPrice) + ' ' + (pricing.currency || 'CNY') + '/张')
+  parts.push('输出 ' + moneyText(pricing.unitPrice) + ' ' + (pricing.currency || 'CNY') + '/张（按像素档位）')
+  return parts.join(' · ')
+}
+
 function limitSummary(settings, pricing) {
   const s = settings || {}
   const parts = []
@@ -141,6 +150,7 @@ function BudgetModal(props) {
           h('div', { key: 's', className: 'iwb-budget-warning-s' }, '已配置模型单价，但未设置任何上限：本次只显示估算费用，不会拦截。设置单次、会话或项目上限后才会按金额保护。'),
         ]),
       ]) : null,
+      data && pricingHint(pricing) ? h('div', { key: 'price-info', className: 'iwb-settings-hint' }, '当前计费口径：' + pricingHint(pricing)) : null,
       data ? h('div', { key: 'stats', className: 'iwb-budget-stats' }, [
         h('div', { key: 'total', className: 'iwb-budget-stat' }, [
           h('div', { key: 'l', className: 'iwb-budget-stat-label' }, '累计消费'),
@@ -173,7 +183,7 @@ function BudgetModal(props) {
           h(Field, { key: 'proj', label: '项目预算上限', hint: '0 = 不限制；按项目累计成功生成的估算费用' },
             h('input', { type: 'number', min: 0, step: '0.01', className: 'iwb-input', value: form.projectLimit, onChange: function (e) { update('projectLimit', Number(e.target.value)) } })),
         ]),
-        h('div', { key: 'hint', className: 'iwb-budget-hint' }, '模型单张价格在「设置 → 生成与模型 → 编辑预设」的基本配置里填写（「单张价格（用于预算估算）」与「价格币种」），保存模型配置后生效。未填写时只提示张数与提示词，无法按金额拦截。'),
+        h('div', { key: 'hint', className: 'iwb-budget-hint' }, '「单张价格」填 0 时使用 Provider 官方静态价格（含输入参考图费用）；填大于 0 时按人工总价覆盖并只乘张数。模型单张价格在「设置 → 生成与模型 → 编辑预设」填写，保存后生效。'),
       ]),
       recent.length ? h('div', { key: 'recent', className: 'iwb-budget-recent' }, [
         h('div', { key: 't', className: 'iwb-budget-recent-title' }, '最近消费记录'),
@@ -224,7 +234,7 @@ function BudgetSettingsCard(props) {
       h('div', { key: 'body', className: 'iwb-settings-card-body' }, [
         error ? h('div', { key: 'e', className: 'iwb-settings-hint' }, '读取预算失败：' + error) : null,
         data && data.warning ? h('div', { key: 'w', className: 'iwb-settings-hint' }, data.warning) : null,
-        data && data.pricing && data.pricing.configured === false ? h('div', { key: 'poff', className: 'iwb-settings-hint iwb-budget-off-hint' }, '当前模型未配置单张价格，费用估算和预算拦截未启用') : null,
+        data && data.pricing && data.pricing.configured === false ? h('div', { key: 'poff', className: 'iwb-settings-hint iwb-budget-off-hint' }, '当前模型没有官方静态价格且未填写单张价格，费用估算和预算拦截未启用') : null,
         summary ? h('div', { key: 'stats', className: 'iwb-settings-hint' }, '累计消费 ' + moneyText(summary.total) + ' ' + (summary.currency || 'CNY') + ' · 共 ' + (summary.count || 0) + ' 条记录') : null,
         h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
           h('button', { key: 'open', type: 'button', className: 'iwb-btn small', onClick: function () { setOpen(true) } }, '设置预算与查看消费'),

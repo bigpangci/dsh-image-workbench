@@ -28,14 +28,21 @@ test('normalizeConfig: defaults, bounds, transparent -> png', () => {
   assert.equal(ark.retry, 5)
   assert.equal(ark.concurrency, 1)
   assert.equal(ark.apiKey, 'key-1234')
-  assert.equal(c.defaults.resolution, '1K')
+  assert.equal(c.defaults.resolution, '1.5K')
   assert.equal(c.defaults.aspect, '3:4')
   assert.equal(c.defaults.background, 'transparent')
   assert.equal(c.defaults.outputFormat, 'png')
   assert.equal(c.defaults.promptMaxChars, 100)
   assert.equal(c.defaults.watermark, true)
-  assert.equal(c.defaults.responseFormat, 'b64_json')
+  assert.equal(c.defaults.responseFormat, 'url')
   assert.equal(c.defaults.agentConfirmBeforeGenerate, true)
+
+  const kept = normalizeConfig({
+    providers: { 'ark-seedream': { apiKey: 'k' } },
+    defaults: { resolution: '1K', responseFormat: 'b64_json' },
+  })
+  assert.equal(kept.defaults.resolution, '1K')
+  assert.equal(kept.defaults.responseFormat, 'b64_json')
 })
 
 test('loadConfig migrates v1 provider config into presets without losing key or active provider', () => {
