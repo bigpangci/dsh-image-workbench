@@ -25,6 +25,15 @@ function formatTime(iso) {
   return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hh + ':' + mm
 }
 
+/** 历史记录里记录的图片实际像素（宽×高）；旧记录没有时返回空串。 */
+function imageSizeText(record) {
+  if (!record) return ''
+  const width = Number(record.width)
+  const height = Number(record.height)
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return ''
+  return Math.round(width) + '×' + Math.round(height)
+}
+
 function formatDurationMs(ms) {
   const n = Number(ms)
   if (!Number.isFinite(n) || n <= 0) return ''
@@ -202,4 +211,4 @@ function friendlyTaskError(raw) {
   return { summary, detail, requestId }
 }
 
-export { groupLibraryItems, formatTime, formatDurationMs, resultUsageText, recordUnitCostText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf, friendlyTaskError, resultChatIntent }
+export { groupLibraryItems, formatTime, formatDurationMs, imageSizeText, resultUsageText, recordUnitCostText, roleUsageOfRecord, roleUsageText, baselineRefRoleForPrompt, baselineDefaultsForPrompt, baselineDefaultsForRecord, resultFileExt, aspectBox, slotLabel, clipText, fileKeyOf, outfitSummaryOf, friendlyTaskError, resultChatIntent }

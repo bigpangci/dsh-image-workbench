@@ -4,7 +4,7 @@ import { PROVIDER_FIELD_HINTS, PROVIDER_FIELD_LABELS, presetConfigPatch } from '
 import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
 
-const ADVANCED_KEYS = ['baseUrl', 'apiKeyEnv', 'timeoutSec', 'retry', 'concurrency']
+const ADVANCED_KEYS = ['baseUrl', 'apiKeyEnv', 'timeoutSec', 'downloadTimeoutSec', 'retry', 'concurrency']
 
 function ModelPresetPanel(props) {
   const ws = props.ws

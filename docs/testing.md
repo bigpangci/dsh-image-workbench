@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**261 项**（40 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**270 项**（41 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -13,7 +13,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元/集成测试覆盖（共 260 项）：
+单元/集成测试覆盖（共 270 项）：
 
 - 配置归一化、Key 掩码与保留、环境变量 Key 回退、DSH credentials 适配（resolve/set/unset/请求头）、透明背景 PNG 约束
 - 模式必填槽位、参考图上限、完整/精简提示词
@@ -50,4 +50,5 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - Batch 7 自然语言检索与预算保护：统一搜索（历史 / 未使用素材 / 稳定角色版本 / 胶片风时间检索 / 分镜镜头 / 版本基准）、HTTP `/search`、`workbench_search`、预算估算与确认 / 拦截 / 消费账本持久化、Agent `ask_user_question` 拒绝与同意、role / asset / batch 预算闸门、pending 令牌 + `budgetOverride`
 - AI 创作协作提升（M60）：创作 brief 预设 / 预算 / 项目进度 / 失败记忆 / nextActions、草稿 presetId 校验、`sourceHistoryId` 续改与 requirement、评图建议回写草稿与附带原图、`/image --preset / --project / edit`、分镜 `next` / 定稿回填、素材批量整理预览与应用、角色主参考 / 参考图整理、工具卡片动作与客户端纯逻辑
 - 画风样张：内置样张覆盖全部 16 个风格预设、`/state` 下发样张目录且不泄露文件路径、`/file?style=<id>` 返回 JPEG 并校验非法 id
+- 借鉴批次 1（dsh-imagegen）：HTTP 请求准入（跨站 / Origin 拒绝、远端需宿主 connection.admit + owner peer、默认只读、`remoteAccess: trusted-write` 只能手改 config.json 且 HTTP 补丁不能提权）；结果图下载预算可配（10–600s 钳制）与失败保留上游 URL、`/history/:id/download-retry` 不重新生成即可补图；图片尺寸头解析（PNG / GIF / WebP / JPEG）写入历史并在结果卡展示实际像素
 - 工作台助手操作条（M62）与 Agent 可观测性：助手操作条上下文快捷动作推荐与线程恢复 / 过期建议防护；`workbench_context` 刷新最近结果、会话范围与 generationLimits / 未定价用量；`role_library` / `image_history` 批量 id 查询；`image_generate` dryRun 预演与截断警告；冷启动刷新 DSH 凭据；提示词压缩截断 / 质量警告

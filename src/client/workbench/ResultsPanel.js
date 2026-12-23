@@ -1,6 +1,6 @@
 // 生成结果与历史列表。
 import { apiGet, apiPost, cx } from '../shared/api.js'
-import { formatDurationMs, formatTime, recordUnitCostText, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { formatDurationMs, formatTime, imageSizeText, recordUnitCostText, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
@@ -33,6 +33,7 @@ function HistoryCard(props) {
   const onDelete = props.onDelete
   const onReuseParams = props.onReuseParams
   const onRetry = props.onRetry
+  const onRetryDownload = props.onRetryDownload
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
@@ -61,6 +62,8 @@ function HistoryCard(props) {
   const unitCostText = recordUnitCostText(r)
   const durationValue = formatDurationMs(r.ms)
   const durationText = durationValue ? '耗时 ' + durationValue : ''
+  const actualSizeText = imageSizeText(r)
+  const canRetryDownload = !done && r.downloadFailed === true && !!r.remoteUrl && typeof onRetryDownload === 'function'
   const metaLine = [
     createdTime,
     r.presetName ? ' · ' + r.presetName : '',
@@ -68,7 +71,7 @@ function HistoryCard(props) {
     r.resolution ? ' · ' + r.resolution : '',
     r.aspect ? ' · ' + r.aspect : '',
   ].join('')
-  const detailTitle = [metaLine, unitCostText ? '单张费用 ' + unitCostText : '', usageLine].filter(Boolean).join(' · ')
+  const detailTitle = [metaLine, actualSizeText ? '实际像素 ' + actualSizeText : '', unitCostText ? '单张费用 ' + unitCostText : '', usageLine].filter(Boolean).join(' · ')
   const roleUsage = roleUsageText(r)
   const review = r.review && typeof r.review === 'object' ? r.review : null
   const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
@@ -86,7 +89,7 @@ function HistoryCard(props) {
   }
   if (props.compact) {
     const scoreText = overall !== null ? Math.round(overall) + ' 分' : ''
-    const compactMeta = [r.aspect, r.resolution, scoreText].filter(Boolean)
+    const compactMeta = [r.aspect, r.resolution, actualSizeText, scoreText].filter(Boolean)
     const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
     return h('article', {
       className: cx('iwb-result-compact', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
@@ -182,20 +185,26 @@ function HistoryCard(props) {
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
         h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', title: '查看大图', onClick: openPreview }, '大图'),
       ] : [
+        canRetryDownload ? h('button', {
+          key: 'retry-download', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
+          title: '图片已生成但下载失败：只重新下载结果，不会重新调用生成模型，也不产生生成费用',
+          onClick: function () { onRetryDownload(r) },
+        }, '重试下载') : null,
         h('button', {
-          key: 'retry', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
-          title: '使用保存的原始提示词与参考图来源重新提交生成',
+          key: 'retry', type: 'button', className: cx('iwb-btn tiny', !canRetryDownload && 'primary'), disabled: busy,
+          title: '使用保存的原始提示词与参考图来源重新提交生成（会先确认，可能产生费用）',
           onClick: function () { if (onRetry) onRetry(r) },
-        }, '重试'),
+        }, '重新生成'),
         h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { if (onReuseParams) onReuseParams(r) } }, '复用参数'),
         deleteButton('del'),
-      ]),
+      ].filter(Boolean)),
       // 次级信息：时间 / 模型 / 规格 / 单张费用 / 耗时，完整内容在 title 里
       h('div', { key: 'meta', className: 'iwb-result-meta', title: detailTitle }, [
         createdTime ? h('span', { key: 'time', className: 'iwb-result-meta-time' }, createdTime) : null,
         unitCostText ? h('span', { key: 'cost', className: 'iwb-result-meta-cost' }, unitCostText) : null,
         r.model ? h('span', { key: 'model', className: 'iwb-result-meta-model', title: r.model }, r.model) : null,
         metaSubLine ? h('span', { key: 'sub', className: 'iwb-result-meta-sub' }, metaSubLine) : null,
+        actualSizeText ? h('span', { key: 'size', className: 'iwb-result-meta-sub', title: '实际像素 ' + actualSizeText }, actualSizeText) : null,
         durationText ? h('span', { key: 'dur', className: 'iwb-result-meta-sub' }, durationText) : null,
       ].filter(Boolean)),
       roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
@@ -500,7 +509,7 @@ function ResultsPanel(props) {
                 key: r.id, record: r, onReuse: onReuse, onOpenImage: onOpenImage,
                 onOpenGallery: onOpenGallery, galleryItems: gallery.items, galleryIndex: gallery.firstIndex.get(r.id),
                 onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,
-                onRetry: onRetry, busy: busy,
+                onRetry: onRetry, onRetryDownload: onRetryDownload, busy: busy,
                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview,
                 compareSelected: compareAId === r.id || (props.compareBId || '') === r.id,
                 isBest: bestId === r.id, isNew: newResultId === r.id, autoThumb: autoThumb,

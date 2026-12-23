@@ -101,6 +101,23 @@ export function createWorkbenchHistoryActions(ctx) {
     )
   }
 
+  async function retryDownloadRecord(record) {
+    if (!record || !record.id) return
+    try {
+      const res = await apiPost('/history/' + encodeURIComponent(record.id) + '/download-retry', {})
+      const updated = res && res.record
+      if (updated) {
+        setHistoryView(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, updated) : x }) })
+        setHistory(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, updated) : x }) })
+      } else {
+        await refreshHistory()
+      }
+      showToast('已重新下载结果并保存', 'success')
+    } catch (e) {
+      showToast('重试下载失败：' + String((e && e.message) || e), 'error')
+    }
+  }
+
   async function retryHistoryRecord(record, overridePrompt, retryOptions) {
     if (!record) return
     if (job && (job.status === 'running' || job.status === 'submitting')) {
@@ -171,5 +188,5 @@ export function createWorkbenchHistoryActions(ctx) {
       showToast('重试准备失败：' + message, 'error')
     }
   }
-  return { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord }
+  return { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord, retryDownloadRecord }
 }

@@ -4,7 +4,7 @@ import { mainWorkbenchIntent, openMainWorkbenchFromRightbar, requestFillChat, re
 import { ACTIVE_CREATE_JOB_KEY, apiDelete, apiGet, apiPost, cx, isAbortError, readStoredJob, taskStore, writeStoredJob } from '../shared/api.js'
 import { ASPECTS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { effectiveCapabilities } from '../shared/config-model.js'
-import { baselineDefaultsForRecord, formatTime, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { baselineDefaultsForRecord, formatTime, imageSizeText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
 import { promptContextItems, readCompareContext, reviewContextText } from '../shared/ai-assist.js'
 import { AiUndoBar, PromptAssistantPanel, usePromptAssistant } from '../shared/prompt-assistant.js'
@@ -548,6 +548,7 @@ function RightbarWorkbench(props) {
       detail.model ? detail.model : '',
       detail.resolution || '',
       detail.aspect || '',
+      imageSizeText(detail) ? '实际 ' + imageSizeText(detail) : '',
     ].filter(Boolean).join(' · ')),
     roleUsageText(detail) ? h('div', { key: 'roles', className: 'iwb-result-roles iwb-rb-detail-roles', title: roleUsageText(detail) }, roleUsageText(detail)) : null,
     detail.review ? h('div', { key: 'review', className: 'iwb-rb-review' }, [
