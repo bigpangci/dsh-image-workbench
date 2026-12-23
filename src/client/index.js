@@ -9,6 +9,7 @@ import { injectStyles } from './shared/styles.js'
 import { AssistantDock } from './workbench/AssistantDock.js'
 import { ImageWorkbenchSettings } from './workbench/ImageWorkbenchSettings.js'
 import { RightbarWorkbench } from './workbench/RightbarWorkbench.js'
+import { HistoryModal, ResultsPanel } from './workbench/ResultsPanel.js'
 import { ImageGenRow, WorkbenchToolRow } from './workbench/Tools.js'
 import { WorkbenchPanel } from './workbench/WorkbenchPanel.js'
 
@@ -192,6 +193,8 @@ const client = {
     AssistantDock: AssistantDock,
     WorkbenchPanel: WorkbenchPanel,
     RightbarWorkbench: RightbarWorkbench,
+    ResultsPanel: ResultsPanel,
+    HistoryModal: HistoryModal,
     SessionWorkbenchBridge: SessionWorkbenchBridge,
     ConfigModal: ConfigModal,
     MaintenanceModal: MaintenanceModal,

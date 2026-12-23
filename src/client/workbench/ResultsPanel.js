@@ -225,6 +225,7 @@ function ResultsPanel(props) {
   const onDelete = props.onDelete
   const onReuseParams = props.onReuseParams
   const onRetry = props.onRetry
+  const onRetryDownload = props.onRetryDownload
   const onDownload = props.onDownload
   const onSaveAsset = props.onSaveAsset
   const onUseAsRoleRef = props.onUseAsRoleRef

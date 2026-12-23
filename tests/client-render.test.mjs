@@ -107,8 +107,14 @@ function loadBundle() {
 
 test('已构建 bundle 的入口组件在渲染期不抛错', () => {
   const { test: components, settingsComponent } = loadBundle()
+  const sampleHistory = [
+    { id: 'h-done', status: 'done', files: ['a.png'], width: 1024, height: 1536, aspect: '2:3', resolution: '2K', createdAt: '2026-12-23T00:00:00Z' },
+    { id: 'h-failed', status: 'failed', error: '下载结果失败', downloadFailed: true, remoteUrl: 'http://127.0.0.1/x.png', createdAt: '2026-12-23T00:01:00Z' },
+  ]
   const targets = [
     ['AssistantDock', components.AssistantDock, { available: true, target: 'prompt', values: { prompt: '', requirement: '' }, context: {}, sessionId: 'render-test' }],
+    ['ResultsPanel', components.ResultsPanel, { history: sampleHistory, job: null, onRetryDownload: function () {} }],
+    ['HistoryModal', components.HistoryModal, { open: true, onClose: function () {}, history: sampleHistory, counts: { all: 2, done: 1, failed: 1, cancelled: 0, fav: 0 }, total: 2, onRetryDownload: function () {} }],
     ['WorkbenchPanel', components.WorkbenchPanel, { openConversation: function () {} }],
     ['ImageWorkbenchSettings', components.ImageWorkbenchSettings, { active: false }],
     ['settings.section', settingsComponent, {}],
