@@ -80,6 +80,7 @@ function BudgetModal(props) {
   if (!open) return null
   const summary = (data && data.summary) || { total: 0, sessionSpent: 0, projectSpent: 0, recent: [], currency: form.currency }
   const recent = Array.isArray(summary.recent) ? summary.recent : []
+  const pendingReview = summary.pendingReview && Number(summary.pendingReview.count) > 0 ? summary.pendingReview : null
   const pricing = data && data.pricing ? data.pricing : null
   const pricingOff = !!(pricing && pricing.configured === false)
   const limitsOff = !hasBudgetLimits(form)
@@ -139,6 +140,13 @@ function BudgetModal(props) {
         h('div', { key: 'tx' }, [
           h('div', { key: 't', className: 'iwb-budget-warning-t' }, '尚未设置预算上限'),
           h('div', { key: 's', className: 'iwb-budget-warning-s' }, '已配置模型单价，但未设置任何上限：本次只显示估算费用，不会拦截。设置单次、会话或项目上限后才会按金额保护。'),
+        ]),
+      ]) : null,
+      pendingReview ? h('div', { key: 'pending-review', className: 'iwb-budget-warning soft' }, [
+        h(Icon, { key: 'i', name: 'gear', size: 14 }),
+        h('div', { key: 'tx' }, [
+          h('div', { key: 't', className: 'iwb-budget-warning-t' }, '待核对消费 ' + pendingReview.count + ' 项'),
+          h('div', { key: 's', className: 'iwb-budget-warning-s' }, '这些请求已发出但结果失败或取消，无法确认是否计费；已按估算 ' + moneyText(pendingReview.amount) + ' ' + (pendingReview.currency || form.currency) + ' 计入预占，避免重复提交超出预算。'),
         ]),
       ]) : null,
       data ? h('div', { key: 'stats', className: 'iwb-budget-stats' }, [

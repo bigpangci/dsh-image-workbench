@@ -1,5 +1,6 @@
 // 格式化与结果展示辅助（纯函数）。
 import { CATS, SLOT_DEFS } from './constants.js'
+import { redactTechnicalDetail } from './issue.js'
 
 function groupLibraryItems(items) {
   const entries = {}
@@ -181,7 +182,7 @@ function resultChatIntent(record) {
 }
 
 function friendlyTaskError(raw) {
-  const detail = String(raw || '').trim()
+  const detail = redactTechnicalDetail(String(raw || '').trim())
   if (!detail) return { summary: '', detail: '', requestId: '' }
   const lower = detail.toLowerCase()
   const ridMatch = /request\s*id\s*[:：]?\s*([A-Za-z0-9-]{6,})/i.exec(detail)

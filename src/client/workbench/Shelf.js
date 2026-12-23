@@ -3,9 +3,11 @@ import { rolePrimaryRefOf } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
 import { CAT_LABELS } from '../shared/constants.js'
 import { formatTime, slotLabel } from '../shared/format.js'
+import { IssueNotice } from '../shared/IssueNotice.js'
 import { GAL_LIBS, GalleryThumb, ZoomableImage, galBlobDataUrl, galEnsureLib, galFetchBlob, galFullPath, galRefreshLib, galThumbPath } from '../shared/gallery.js'
 import { historyImagePath, libraryPath, roleRefPath } from '../shared/paths.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { clearRefDragPayload, setRefDragPayload } from '../shared/ref-drag.js'
 import { slotForShelfAsset } from '../shared/slots.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 
@@ -206,6 +208,14 @@ function Shelf(props) {
       : (category === 'all' && !search && (roleCount || historyCount))
         ? (roleCount ? '角色库有 ' + roleCount + ' 个角色' : '') + (roleCount && historyCount ? '，' : '') + (historyCount ? '生成结果有 ' + historyCount + ' 张' : '') + '，可在上方标签查看；本地素材放到 ' + libraryRoot
         : '可以直接上传参考图；或把素材放到 ' + libraryRoot
+  const emptyActionButtons = []
+  if (String(search || '').trim()) {
+    emptyActionButtons.push(h('button', { key: 'clear-search', type: 'button', className: 'iwb-btn small', onClick: function () { if (typeof setSearch === 'function') setSearch('') } }, '清空搜索'))
+  }
+  if (tab !== 'roles' && tab !== 'history' && category && category !== 'all') {
+    emptyActionButtons.push(h('button', { key: 'all-cat', type: 'button', className: 'iwb-btn small', onClick: function () { if (typeof setCategory === 'function') setCategory('all') } }, '查看全部分类'))
+  }
+  const emptyActionsNode = emptyActionButtons.length ? h('div', { key: 'acts', className: 'iwb-empty-actions' }, emptyActionButtons) : null
   const usedCounts = {}
   const slotState = props.slots || {}
   Object.keys(slotState).forEach(function (slot) {
@@ -225,6 +235,7 @@ function Shelf(props) {
       disabled: !!config.disabled,
       draggable: !!config.draggable,
       onDragStart: config.onDragStart,
+      onDragEnd: config.onDragEnd || clearRefDragPayload,
       onClick: config.onClick,
     }, [
       h('span', { key: 'thumb', className: 'iwb-shelf-card-thumb' }, [
@@ -245,6 +256,7 @@ function Shelf(props) {
     ? h('div', { className: 'iwb-empty' }, [
       h('div', { key: 'a' }, emptyTitle),
       h('div', { key: 'b', className: 'iwb-empty-sub' }, emptySub),
+      emptyActionsNode,
     ])
     : entries.map(function (e) {
       const statusLabel = e.role && e.role.status === '已锁定' ? '已锁定' : (e.roleStatus || '草稿')
@@ -267,6 +279,7 @@ function Shelf(props) {
       ? h('div', { className: 'iwb-empty' }, [
         h('div', { key: 'a' }, emptyTitle),
         h('div', { key: 'b', className: 'iwb-empty-sub' }, emptySub),
+        emptyActionsNode,
       ])
       : entries.map(function (e) {
         const key = e.category + ':' + e.id
@@ -302,7 +315,9 @@ function Shelf(props) {
             ev.dataTransfer.effectAllowed = 'copy'
             ev.dataTransfer.setData('application/x-iwb-ref', JSON.stringify(payload))
             ev.dataTransfer.setData('text/plain', e.name || '')
+            setRefDragPayload(payload)
           },
+          onDragEnd: clearRefDragPayload,
           onClick: function () {
             if (e.virtual === 'role') {
               if (props.onPickRole) props.onPickRole(e.roleId)
@@ -351,15 +366,21 @@ function Shelf(props) {
         h('button', { key: 'refresh', type: 'button', className: 'iwb-chip', title: '刷新在线数据', onClick: refreshGallery }, '刷新'),
       ])),
       galLoading
-        ? h('div', { key: 'gl', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 加载在线图库…'])
-        : galError
-          ? h('div', { key: 'ge', className: 'iwb-empty' }, [
-            h('div', { key: 'a' }, '在线图库加载失败'),
-            h('div', { key: 'b', className: 'iwb-empty-sub' }, galError),
-            h('button', { key: 'r', type: 'button', className: 'iwb-btn small', style: { marginTop: '8px' }, onClick: refreshGallery }, '重试'),
-          ])
-          : galleryFiltered.length === 0
-            ? h('div', { key: 'g0', className: 'iwb-empty' }, '没有匹配的在线参考')
+          ? h('div', { key: 'gl', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 加载在线图库…'])
+          : galError
+            ? h('div', { key: 'ge', className: 'iwb-empty-online-error' }, h(IssueNotice, {
+              error: galError, onRetry: refreshGallery, copyId: 'gallery-error',
+            }))
+            : galleryFiltered.length === 0
+              ? h('div', { key: 'g0', className: 'iwb-empty' }, [
+                h('div', { key: 'a' }, '没有匹配的在线参考'),
+                h('div', { key: 'b', className: 'iwb-empty-sub' }, '清空搜索、切换图库或关闭安全过滤后再试。'),
+                h('div', { key: 'acts', className: 'iwb-empty-actions' }, [
+                  String(search || '').trim() ? h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: function () { if (typeof setSearch === 'function') setSearch('') } }, '清空搜索') : null,
+                  !galSafe ? h('button', { key: 'safe', type: 'button', className: 'iwb-btn small', onClick: function () { setGalSafe(true) } }, '开启安全过滤') : null,
+                  h('button', { key: 'refresh', type: 'button', className: 'iwb-btn small', onClick: refreshGallery }, '刷新图库'),
+                ]),
+              ])
             : galleryFiltered.slice(0, galLimit).map(function (it) {
               const key = it.lib + ':' + it.id
               const angle = it.angles && it.angles[it.cur] ? it.angles[it.cur].angle : ''
@@ -418,6 +439,10 @@ function Shelf(props) {
     : targetSlot
   return h(React.Fragment, null, [
   h('aside', { key: 'aside', className: cx('iwb-side', 'iwb-side-tab-' + tab) }, [
+    h('div', { key: 'heading', className: 'iwb-shelf-heading' }, [
+      h('strong', { key: 'title' }, '素材架'),
+      h('span', { key: 'slot', title: '当前参考槽位' }, '目标 · ' + slotLabel(targetSlot)),
+    ]),
     h('div', { key: 'mode', className: 'iwb-side-tabs' }, [
       h('button', { key: 'local', type: 'button', className: cx('iwb-side-tab', tab === 'local' && 'active'), onClick: function () { setTab('local') }, title: '本地素材库' }, '素材'),
       h('button', { key: 'roles', type: 'button', className: cx('iwb-side-tab', tab === 'roles' && 'active'), onClick: function () { setTab('roles') }, title: '角色库' }, '角色'),

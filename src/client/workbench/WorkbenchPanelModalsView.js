@@ -27,6 +27,18 @@ function LightboxView(props) {
   const feedback = useCopyFeedback()
   const stripRef = useRef(null)
   const [checker, setChecker] = useState(false)
+  const [infoHidden, setInfoHidden] = useState(false)
+  const [immersive, setImmersive] = useState(false)
+  useEffect(() => {
+    function release() { setImmersive(false) }
+    function up(e) { if (e.code === 'Space') release() }
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', release)
+    }
+  }, [])
   const [armedAction, setArmedAction] = useState('')
 
   useEffect(function () {
@@ -81,6 +93,8 @@ function LightboxView(props) {
   const copyTarget = view.body || view.title
   const copied = feedback.copied === 'lightbox'
   const itemActions = Array.isArray(current.actions) ? current.actions : []
+  const primaryAction = itemActions.find(function (action) { return action && action.key === 'edit' }) || null
+  const moreActions = itemActions.filter(function (action) { return action && action.key !== 'edit' })
   function runItemAction(action) {
     if (!action) return
     const key = action.key || action.label
@@ -94,7 +108,14 @@ function LightboxView(props) {
     className: 'iwb-lightbox', ref: lightboxRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': '图片预览',
     onMouseDown: function (e) { if (e.target === e.currentTarget) setLightbox(null) },
   }, [
-    h('div', { key: 'shell', className: 'iwb-lb-shell' }, [
+    h('div', {
+      key: 'shell', className: cx('iwb-lb-shell', infoHidden && 'info-hidden', immersive && 'immersive'),
+      onKeyDown: e => {
+        if (e.code !== 'Space' || e.target.closest('input,textarea,button,select,[contenteditable]')) return
+        e.preventDefault()
+        setImmersive(true)
+      },
+    }, [
       h('header', { key: 'head', className: 'iwb-lb-head' }, [
         h('div', { key: 'copy', className: 'iwb-lb-head-copy' }, [
           h('span', { key: 'kind', className: 'iwb-lb-kind' }, view.kindLabel),
@@ -102,12 +123,19 @@ function LightboxView(props) {
         ]),
         count > 1 ? h('span', { key: 'count', className: 'iwb-lb-counter' }, (index + 1) + ' / ' + count) : null,
         h('button', {
+          key: 'info', type: 'button', className: 'iwb-btn small', 'aria-expanded': !infoHidden,
+          onClick: () => setInfoHidden(v => !v),
+        }, infoHidden ? '显示信息' : '收起信息'),
+        h('button', {
           key: 'x', type: 'button', className: 'iwb-icon-btn iwb-lb-close',
           'aria-label': '关闭图片预览', title: '关闭（Esc）', onClick: function () { setLightbox(null) },
         }, h(Icon, { name: 'x', size: 19 })),
       ]),
       h('div', { key: 'body', className: 'iwb-lb-body' }, [
-        h('section', { key: 'stage', className: cx('iwb-lb-stage', checker && 'is-checker'), 'aria-label': '图片查看区' }, [
+        h('section', {
+          key: 'stage', tabIndex: 0, className: cx('iwb-lb-stage', checker && 'is-checker'), 'aria-label': '图片查看区',
+          onPointerDown: e => { if (!e.target.closest('button')) e.currentTarget.focus({ preventScroll: true }) },
+        }, [
           count > 1 ? h('button', {
             key: 'prev', type: 'button', className: 'iwb-lb-nav prev', 'aria-label': '上一张', title: '上一张（←）',
             onClick: function () { setIndex(index - 1) },
@@ -135,7 +163,7 @@ function LightboxView(props) {
             onClick: function () { setIndex(index + 1) },
           }, h(Icon, { name: 'chevronRight', size: 21 })) : null,
           h('div', { key: 'stage-foot', className: 'iwb-lb-stage-foot' }, [
-            h('span', { key: 'hint', className: 'iwb-lb-zoom-hint' }, '滚轮 / 双击缩放 · 放大后拖拽'),
+            h('span', { key: 'hint', className: 'iwb-lb-zoom-hint' }, '滚轮缩放 · 双击切换 · 聚焦画面后按住空格隐藏工具'),
             h('button', {
               key: 'checker', type: 'button', className: cx('iwb-lb-bg-btn', checker && 'is-active'),
               'aria-pressed': checker, title: '切换透明背景棋盘格',
@@ -167,17 +195,28 @@ function LightboxView(props) {
                   key: 'analyze', type: 'button', className: 'iwb-btn small',
                   onClick: function () { setLightbox(null); runReferenceAnalyze(activeRef) },
                 }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 理解参考图']) : null,
-                itemActions.map(function (action) {
+                primaryAction ? (function (action) {
                   const key = action.key || action.label
-                  const armed = !!action.danger && armedAction === key
                   return h('button', {
-                    key: 'item-' + key, type: 'button',
-                    className: cx('iwb-btn small', action.active && 'active', action.danger && 'danger', armed && 'confirm'),
-                    disabled: !!action.disabled,
-                    title: armed ? '再点一次确认' : (action.title || action.label),
+                    key: 'item-primary', type: 'button', className: 'iwb-btn small primary',
+                    disabled: !!action.disabled, title: action.title || action.label,
                     onClick: function () { runItemAction(action) },
-                  }, armed ? (action.confirmLabel || '确认') : action.label)
-                }),
+                  }, action.label)
+                })(primaryAction) : null,
+                moreActions.length ? h('details', { key: 'more', className: 'iwb-lb-more' }, [
+                  h('summary', { key: 's', className: 'iwb-btn small' }, '更多操作'),
+                  h('div', { key: 'm', className: 'iwb-lb-more-menu' }, moreActions.map(function (action) {
+                    const key = action.key || action.label
+                    const armed = !!action.danger && armedAction === key
+                    return h('button', {
+                      key: 'item-' + key, type: 'button',
+                      className: cx('iwb-btn small', action.active && 'active', action.danger && 'danger', armed && 'confirm'),
+                      disabled: !!action.disabled,
+                      title: armed ? '再点一次确认' : (action.title || action.label),
+                      onClick: function () { runItemAction(action) },
+                    }, armed ? (action.confirmLabel || '确认') : action.label)
+                  })),
+                ]) : null,
               ]),
             ]),
             h('p', { key: 'keys', className: 'iwb-lb-keys' }, '← → 切换图片 · Esc 关闭'),
@@ -250,6 +289,9 @@ function renderWorkbenchModals(v) {
       key: 'task-center',
       open: showTasks,
       jobs: taskJobs,
+      focusJobId: v.taskFocusId || '',
+      history: v.taskHistory,
+      onRetry: v.retryTaskImage,
       loading: taskJobsBusy,
       cancelBusy: taskCancelBusy,
       onClose: function () { setShowTasks(false) },
@@ -309,6 +351,10 @@ function renderWorkbenchModals(v) {
     toast ? h('div', { key: 'toast', className: cx('iwb-toast', toast.kind), role: 'status' }, [
       h('span', { key: 'i', className: 'iwb-toast-icon', 'aria-hidden': true }, toast.kind === 'success' ? '✓' : toast.kind === 'error' ? '!' : 'i'),
       h('span', { key: 't' }, toast.message),
+      toast.action ? h('button', {
+        key: 'a', type: 'button', className: 'iwb-toast-action',
+        onClick: function () { toast.action.onClick() },
+      }, toast.action.label || '查看') : null,
     ]) : null,
     lightbox ? h(LightboxView, {
       key: 'lightbox',

@@ -4,6 +4,7 @@ import { formatDurationMs, formatTime, recordUnitCostText, resultUsageText, role
 import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { taskItemStatusLabel, taskStatusInfo } from '../shared/studio-model.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 
 const RESULTS_COLLAPSED_KEY = 'dsh-iwb:results-collapsed:v2'
@@ -22,6 +23,32 @@ function readResultsCollapsedPreference() {
   return null
 }
 
+// 预览使用现有缩略图。延迟挂载，快速划过胶片时不额外加载图片。
+function FilmPreview({ anchor, path, label }) {
+  const node = useRef(null)
+  useEffect(() => {
+    const popup = node.current
+    if (!popup?.showPopover || !anchor.isConnected) return
+    const rect = anchor.getBoundingClientRect()
+    const width = Math.min(280, window.innerWidth - 24)
+    popup.style.width = width + 'px'
+    popup.style.left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + (rect.width - width) / 2)) + 'px'
+    popup.style.bottom = Math.max(12, window.innerHeight - rect.top + 8) + 'px'
+    popup.showPopover()
+    const hide = () => popup.hidePopover()
+    window.addEventListener('scroll', hide, true)
+    window.addEventListener('resize', hide)
+    return () => {
+      window.removeEventListener('scroll', hide, true)
+      window.removeEventListener('resize', hide)
+    }
+  }, [anchor])
+  return h('div', { className: 'iwb-film-preview', popover: 'manual', ref: node, 'aria-hidden': true }, [
+    h(Img, { key: 'photo', path, alt: '' }),
+    h('span', { key: 'label' }, label),
+  ])
+}
+
 function HistoryCard(props) {
   const r = props.record
   const onReuse = props.onReuse
@@ -37,10 +64,18 @@ function HistoryCard(props) {
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
   const compareSelected = !!props.compareSelected
+  const compareLabel = props.compareLabel || (compareSelected ? 'A' : '')
   const isBest = !!props.isBest
   const isNew = !!props.isNew
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
+  const [previewAnchor, setPreviewAnchor] = useState(null)
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  function dismissPreview() {
+    clearTimeout(timer.current)
+    setPreviewAnchor(null)
+  }
   const [thumbReady, setThumbReady] = useState(!!(r.org && r.org.thumb))
   const path = r.files && r.files[0] ? historyImagePath(r.id, 0) : ''
   const done = r.status === 'done'
@@ -89,21 +124,34 @@ function HistoryCard(props) {
     const compactMeta = [r.aspect, r.resolution, scoreText].filter(Boolean)
     const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
     return h('article', {
-      className: cx('iwb-result-compact', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
+      className: cx('iwb-result-compact', props.current && 'is-current', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
       style: { '--iwb-result-width': compactWidth + 'px' },
+      'data-result-id': r.id,
     }, [
       h('button', {
         key: 'media', type: 'button', className: 'iwb-result-compact-media',
-        title: '查看大图', 'aria-label': '查看 ' + (r.prompt || '生成结果') + ' 大图', onClick: openPreview,
+        title: props.filmstrip ? undefined : '点击查看大图',
+        onPointerEnter: e => {
+          const anchor = e.currentTarget
+          if (!ok || !props.filmstrip || props.current || e.pointerType !== 'mouse' || !anchor.showPopover) return
+          clearTimeout(timer.current)
+          timer.current = setTimeout(() => setPreviewAnchor(anchor), 420)
+        },
+        onPointerLeave: dismissPreview,
+        onPointerDown: dismissPreview,
+        'aria-current': props.current ? 'true' : undefined,
+        'aria-label': (props.onSelectResult && !props.current ? '在画布查看：' : '查看大图：') + (r.prompt || '生成结果'),
+        onClick: ok && props.onSelectResult && !props.current ? () => props.onSelectResult(r.id) : openPreview,
       }, ok
         ? h(Img, { path: displayPath, alt: r.prompt || '生成结果' })
         : h('div', { key: 'fail', className: 'iwb-result-fail' }, h(Icon, { name: 'photo', size: 18 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
+      previewAnchor && !props.current ? h(FilmPreview, { key: 'preview', anchor: previewAnchor, path: displayPath, label: [createdTime, ...compactMeta].filter(Boolean).join(' · ') }) : null,
       h('div', { key: 'info', className: 'iwb-result-compact-info' }, [
         h('button', {
           key: 'title', type: 'button', className: 'iwb-result-compact-title',
-          title: (r.prompt || '') + ' · 点击查看完整提示词',
+          title: (r.prompt || '') + ' · 点击查看完整提示词', 'aria-label': '查看完整提示词',
           onClick: function () { if (onViewPrompt) onViewPrompt(r) },
-        }, r.prompt || '（无提示词）'),
+        }, props.filmstrip ? h(Icon, { name: 'eye', size: 14 }) : r.prompt || '（无提示词）'),
         compactMeta.length ? h('div', { key: 'meta', className: 'iwb-result-compact-meta' }, compactMeta.map(function (item, i) {
           return h('span', { key: item + ':' + i, className: scoreText && i === compactMeta.length - 1 ? 'is-score' : undefined }, item)
         })) : null,
@@ -116,13 +164,13 @@ function HistoryCard(props) {
         }, h(Icon, { name: 'star', size: 14 })),
         h('button', {
           key: 'compare', type: 'button', className: cx('iwb-result-foot-btn', compareSelected && 'is-on'),
-          title: '加入 A/B 对比', 'aria-label': '加入 A/B 对比', 'aria-pressed': compareSelected,
+          title: compareLabel ? '当前对比选中 ' + compareLabel + '，点击取消' : '加入 A/B 对比', 'aria-label': compareLabel ? '取消对比选中 ' + compareLabel : '加入 A/B 对比', 'aria-pressed': compareSelected,
           onClick: function () { if (onCompare) onCompare(r) },
-        }, h(Icon, { name: 'columns', size: 14 })),
+        }, compareLabel || h(Icon, { name: 'columns', size: 14 })),
         h('button', {
           key: 'reuse', type: 'button', className: 'iwb-result-foot-reuse',
           title: '把提示词与参考图带回创作台复用', onClick: function () { if (onReuse) onReuse(r) },
-        }, '复用'),
+        }, '继续修改'),
       ]),
     ])
   }
@@ -141,13 +189,14 @@ function HistoryCard(props) {
       onBlur: function () { setDeleteArmed(false) },
     }, deleteArmed ? '确认删除' : '删除')
   }
-  return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new') }, [
+  return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'), 'data-result-id': r.id }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
       ok
         ? h(Img, { path: displayPath, alt: r.prompt || '生成结果', onClick: openPreview })
         : h('div', { className: 'iwb-result-fail' }, h(Icon, { name: ok ? 'image' : 'x', size: 20 }), h('span', null, r.status === 'failed' ? '生成失败' : r.status === 'cancelled' ? '已取消' : '无图片'))),
     h('div', { key: 'body', className: 'iwb-result-body' }, [
       h('div', { key: 'top', className: 'iwb-result-top' }, [
+        compareLabel ? h('span', { key: 'compare-label', className: 'iwb-pill ok iwb-result-compare-badge', title: '当前对比选中 ' + compareLabel }, '对比 ' + compareLabel) : null,
         h('button', {
           key: 'prompt', type: 'button', className: 'iwb-result-prompt iwb-result-prompt-btn',
           title: (r.prompt || '') + ' · 点击查看本次执行的完整提示词',
@@ -178,7 +227,7 @@ function HistoryCard(props) {
       ].filter(Boolean)) : null,
       // 主操作
       h('div', { key: 'actions', className: 'iwb-result-actions' }, done ? [
-        h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '用于修改'),
+        h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '继续修改'),
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
         h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', title: '查看大图', onClick: openPreview }, '大图'),
       ] : [
@@ -244,6 +293,17 @@ function ResultsPanel(props) {
   const list = useMemo(function () {
     return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
   }, [history])
+  useEffect(function () {
+    const id = props.focusRecordId
+    if (!id || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return
+    const nodes = document.querySelectorAll('[data-result-id]')
+    let hit = null
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]
+      if (node && typeof node.getAttribute === 'function' && node.getAttribute('data-result-id') === id) { hit = node; break }
+    }
+    if (hit && typeof hit.scrollIntoView === 'function') hit.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [props.focusRecordId, props.focusNonce, list.length])
   const [undoingId, setUndoingId] = useState('')
   const [traceState, setTraceState] = useState(null)
   const openSessionTrace = useCallback(function (record) {
@@ -281,6 +341,9 @@ function ResultsPanel(props) {
       const canUndo = !!(org && org.lastOpId)
       const selected = compareAId === r.id || (props.compareBId || '') === r.id
       const actions = []
+      if (onReuse) actions.push({ key: 'edit', label: '继续修改', onClick: () => onReuse(r) })
+      if (onFavorite) actions.push({ key: 'favorite', label: r.favorite ? '取消收藏' : '收藏', active: r.favorite, onClick: () => onFavorite(r) })
+      if (onReview) actions.push({ key: 'review', label: 'AI 评图', onClick: () => onReview(r) })
       if (onFillChat) actions.push({ key: 'fill', label: '带入对话', title: '把结果图与提示词带入对话输入框', onClick: function () { onFillChat(r) } })
       if (onUseAsRoleRef) actions.push({ key: 'role-ref', label: '角色参考', title: '设为角色库中某个角色的参考图', onClick: function () { onUseAsRoleRef(r) } })
       if (roleGroups.length && onSetBaseline) actions.push({ key: 'baseline', label: '设为基准', title: '把这张结果设为本次所用角色的新基准 / 主参考', onClick: function () { onSetBaseline(r) } })
@@ -326,7 +389,7 @@ function ResultsPanel(props) {
       if (first >= 0) firstIndex.set(r.id, first)
     })
     return { items: items, firstIndex: firstIndex }
-  }, [list, compareAId, props.compareBId, onFillChat, onUseAsRoleRef, onSetBaseline, onRetrySuggestion, onCompare, onReuseParams, onDownload, onSaveAsset, onDelete, openSessionTrace, undoOrganizeOf])
+  }, [list, compareAId, props.compareBId, onReuse, onReview, onFavorite, onFillChat, onUseAsRoleRef, onSetBaseline, onRetrySuggestion, onCompare, onReuseParams, onDownload, onSaveAsset, onDelete, openSessionTrace, undoOrganizeOf])
   const bestId = useMemo(function () {
     const reviewed = list.filter(function (r) { return r.review && Number.isFinite(Number(r.review.overall)) })
     if (reviewed.length < 2) return ''
@@ -424,10 +487,14 @@ function ResultsPanel(props) {
         h('span', { key: 'c', className: 'iwb-section-sub' }, countText),
         collapsed && isRunning ? h('span', { key: 'run', className: 'iwb-results-running' }, [
           h('span', { key: 's', className: 'iwb-spinner' }),
-          (job && job.stage) || '生成中…',
+          (job && job.stage) || taskStatusInfo(job).label + '…',
         ]) : null,
         collapsed && pendingNew ? h('span', { key: 'new', className: 'iwb-pill ok iwb-results-new-dot' }, '有新结果') : null,
         collapsed && !pendingNew && !isRunning && latestTime ? h('span', { key: 'latest', className: 'iwb-results-latest' }, '最新 ' + latestTime) : null,
+        !collapsed && compareAId && !props.compareBId ? h('span', { key: 'compare-hint', className: 'iwb-results-compare-hint' }, [
+          h('span', { key: 't' }, '已选 A，再选一张对比'),
+          props.onClearCompare ? h('button', { key: 'c', type: 'button', className: 'iwb-results-compare-cancel', onClick: props.onClearCompare }, '取消') : null,
+        ]) : null,
       ]),
       collapsed
         ? h('div', { key: 'tools', className: 'iwb-history-tools iwb-history-tools-collapsed' }, [toggleButton])
@@ -475,7 +542,7 @@ function ResultsPanel(props) {
           ? h(Img, { key: 'im', path: it.filePath, alt: '生成中', onClick: function () { onOpenImage(it.filePath, '') } })
           : h('div', { key: 'ph', className: 'iwb-live-ph' }, [
             it.status === 'failed' || it.status === 'cancelled' ? h(Icon, { key: 'i', name: 'x', size: 16 }) : h('span', { key: 's', className: 'iwb-spinner' }),
-            h('span', { key: 't' }, it.status === 'queued' ? '排队中' : it.status === 'running' ? '生成中' : it.status === 'failed' ? '失败' : '已取消'),
+            h('span', { key: 't' }, taskItemStatusLabel(it.status) || '等待中'),
           ]),
         it.error ? h('div', { key: 'e', className: 'iwb-live-err' }, it.error) : null,
       ])
@@ -503,8 +570,12 @@ function ResultsPanel(props) {
                 onRetry: onRetry, busy: busy,
                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview,
                 compareSelected: compareAId === r.id || (props.compareBId || '') === r.id,
+                compareLabel: compareAId === r.id ? 'A' : ((props.compareBId || '') === r.id ? 'B' : ''),
                 isBest: bestId === r.id, isNew: newResultId === r.id, autoThumb: autoThumb,
                 compact: compact,
+                filmstrip: props.filmstrip,
+                current: props.activeId === r.id,
+                onSelectResult: props.onSelectResult,
               })
             }),
       ),
@@ -561,11 +632,15 @@ function ResultsPanel(props) {
 function HistoryModal(props) {
   const open = !!props.open
   const dialogRef = useRef(null)
-  const [histFilter, setHistFilter] = useState('all')
+  const [histFilter, setHistFilter] = useState(props.initialFilter || 'all')
   const [statusRows, setStatusRows] = useState(null)
   const [counts, setCounts] = useState({ all: Number(props.total) || 0, fav: 0, done: 0, failed: 0, cancelled: 0 })
   useDialogA11y(open, function () { if (props.onClose) props.onClose() }, dialogRef)
-  useEffect(function () { if (open) { setHistFilter('all'); setStatusRows(null) } }, [open])
+  function changeFilter(next) {
+    setHistFilter(next)
+    if (typeof props.onFilterChange === 'function') props.onFilterChange(next)
+  }
+  useEffect(function () { if (open) { setHistFilter(props.initialFilter || 'all'); setStatusRows(null) } }, [open, props.initialFilter])
   useEffect(function () {
     if (!open) return undefined
     let alive = true
@@ -649,7 +724,7 @@ function HistoryModal(props) {
                 key: f[0], type: 'button',
                 className: cx('iwb-history-filter', histFilter === f[0] && 'active'),
                 'aria-pressed': histFilter === f[0],
-                onClick: function () { setHistFilter(f[0]) },
+                onClick: function () { changeFilter(f[0]) },
               }, [
                 h('span', { key: 'l' }, f[1]),
                 h('span', { key: 'c', className: 'iwb-history-count' }, String(f[0] === 'all' ? Math.max(counts.all || 0, counts.done + counts.failed + counts.cancelled) : (counts[f[0]] || 0))),
@@ -666,8 +741,8 @@ function HistoryModal(props) {
             minimalTools: true,
             favoriteOnly: false,
             onFavoriteOnlyChange: function () {},
-            onReuse: closeThen(props.onReuse),
-            onReuseParams: closeThen(props.onReuseParams),
+            onReuse: closeThen(function (record) { return props.onReuse ? props.onReuse(record, { origin: 'history' }) : undefined }),
+            onReuseParams: closeThen(function (record) { return props.onReuseParams ? props.onReuseParams(record, { origin: 'history' }) : undefined }),
             onFillChat: closeThen(props.onFillChat),
           }))),
       ])),

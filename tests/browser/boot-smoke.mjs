@@ -82,6 +82,26 @@ function pageHtml() {
 <div id="fixture">
   <div class="iwb-workspace-switch"><button type="button" class="iwb-ws-btn active">图片创作</button><button type="button" class="iwb-ws-btn">素材库</button></div>
   <select class="iwb-workspace-select"><option>图片创作</option><option>素材库</option></select>
+  <div class="iwb-root iwb-main-root" style="height:80vh">
+  <div class="iwb-workspace">
+    <aside class="iwb-side"><div class="iwb-shelf-heading"><strong>素材架</strong></div></aside>
+    <main class="iwb-canvas iwb-studio">
+      <div class="iwb-canvas-inner">
+        <section class="iwb-stage"><div class="iwb-canvas-image"><div class="iwb-canvas-tools"><button>适应</button></div></div></section>
+        <div class="iwb-slots-wrap"><div class="iwb-slot-grid"><div class="iwb-slot"></div></div></div>
+      </div>
+      <div class="iwb-results-dock"><section class="iwb-results"></section></div>
+    </main>
+    <aside class="iwb-right"><div class="iwb-style-chips"><button>自动</button><button>电影感</button><button>插画</button></div></aside>
+  </div>
+  <div style="position:absolute;left:-2000px;width:800px">
+    <div class="iwb-library-studio" style="--tile-size:176px;--tile-fit:contain">
+      <div class="iwb-library-grid"><div class="iwb-lib-card"><div class="iwb-lib-cover"><img class="iwb-img" alt=""></div><div class="iwb-lib-card-meta">素材名称</div></div></div>
+    </div>
+    <div class="iwb-pair-box split"><div class="iwb-pair-pane"></div><div class="iwb-pair-pane"></div></div>
+    <div class="iwb-lb-shell immersive"><div class="iwb-lb-info"></div><div class="iwb-lb-head"></div></div>
+  </div>
+  </div>
 </div>
 <script>
 (function () {
@@ -383,6 +403,17 @@ function pageHtml() {
           }
           resolve({
             viewportWidth: window.innerWidth,
+            slotHeight: document.querySelector('.iwb-studio .iwb-slot').offsetHeight,
+            stageHeight: document.querySelector('.iwb-studio .iwb-stage').offsetHeight,
+            filmHeight: document.querySelector('.iwb-studio .iwb-results').offsetHeight,
+            zoomHeight: document.querySelector('.iwb-canvas-tools button').offsetHeight,
+            styleColumns: getComputedStyle(document.querySelector('.iwb-style-chips')).gridTemplateColumns.split(' ').length,
+            shelfHeight: document.querySelector('.iwb-shelf-heading').offsetHeight,
+            coverFit: getComputedStyle(document.querySelector('.iwb-lib-cover img')).objectFit,
+            cardMeta: getComputedStyle(document.querySelector('.iwb-lib-card-meta')).position,
+            split: getComputedStyle(document.querySelector('.iwb-pair-pane')).position,
+            immersive: !info('.iwb-lb-info').rendered && !info('.iwb-lb-head').rendered,
+            accent: getComputedStyle(document.querySelector('.iwb-root')).getPropertyValue('--iwb-accent').trim(),
             switchEl: info('.iwb-workspace-switch'),
             selectEl: info('.iwb-workspace-select'),
           })
@@ -819,6 +850,18 @@ async function main() {
     check('1200px 时 .iwb-workspace-switch 可见', wide.switchEl.display !== 'none' && wide.switchEl.rendered, JSON.stringify(wide.switchEl))
     check('1200px 时 .iwb-workspace-select 隐藏', wide.selectEl.display === 'none' && !wide.selectEl.rendered, JSON.stringify(wide.selectEl))
 
+    await setViewport(2280, 1392)
+    const desktop = await evaluate('window.__smoke__.cssProbe()')
+    check('大屏参考槽位保持紧凑', desktop.slotHeight >= 58 && desktop.slotHeight <= 86, JSON.stringify(desktop))
+    check('大屏新增高度留给画布', desktop.stageHeight > wide.stageHeight + 240, JSON.stringify(desktop))
+    check('结果栏按单行缩略图高度布局', desktop.filmHeight > 120 && desktop.filmHeight < 200, JSON.stringify(desktop))
+    check('画布工具、素材架和画风选项使用新版尺寸', desktop.zoomHeight >= 30 && desktop.shelfHeight >= 44 && desktop.styleColumns === 3, JSON.stringify(desktop))
+    check('素材封面可完整展示且名称与图片分离', desktop.coverFit === 'contain' && desktop.cardMeta === 'static', JSON.stringify(desktop))
+    check('双图支持叠加，专注模式隐藏标题和信息栏', desktop.split === 'absolute' && desktop.immersive, JSON.stringify(desktop))
+    await evaluate('document.body.setAttribute("data-ds-dark-theme", "true")')
+    const dark = await evaluate('window.__smoke__.cssProbe()')
+    check('深浅主题切换后强调色变化且布局稳定', dark.accent && desktop.accent && dark.accent !== desktop.accent && dark.stageHeight === desktop.stageHeight, JSON.stringify(dark))
+    await evaluate('document.body.removeAttribute("data-ds-dark-theme")')
     await setViewport(700, 900)
     const narrow = await evaluate('window.__smoke__.cssProbe()')
     check('700px 视口宽度生效', narrow.viewportWidth === 700, String(narrow.viewportWidth))

@@ -21,20 +21,75 @@ function refSubLabel(ref) {
   return '上传'
 }
 
+// 用图片的实际显示尺寸约束平移。换图后通过 key 重置缩放，不修改生成画幅。
+function CanvasImage({ path, caption, onOpen }) {
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const drag = useRef(null)
+  function resize(value) {
+    setPan({ x: 0, y: 0 })
+    setZoom(Math.min(4, Math.max(1, value)))
+  }
+  function move(e) {
+    const start = drag.current
+    if (!start || start.id !== e.pointerId) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (!start.moved && Math.hypot(dx, dy) < 4) return
+    start.moved = true
+    const img = e.currentTarget.querySelector('img')
+    if (!img) return
+    const limit = (value, bound) => Math.sign(value) * Math.min(Math.abs(value), Math.max(0, bound / 2))
+    setPan({
+      x: limit(start.pan.x + dx, img.offsetWidth * zoom - e.currentTarget.clientWidth),
+      y: limit(start.pan.y + dy, img.offsetHeight * zoom - e.currentTarget.clientHeight),
+    })
+  }
+  function tool(name, label, onClick, disabled) {
+    return h('button', { key: name, type: 'button', title: label, 'aria-label': label, onClick, disabled },
+      h(Icon, { name, size: 15 }))
+  }
+  return h('div', { className: cx('iwb-canvas-image', zoom > 1 && 'zoomed') }, [
+    h('button', {
+      key: 'img', type: 'button', className: 'iwb-stage-image-btn',
+      'aria-label': '查看大图：' + caption,
+      onDragStart: e => e.preventDefault(),
+      onPointerDown: e => {
+        drag.current = null
+        if (zoom === 1 || e.button !== 0) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, pan }
+      },
+      onPointerMove: move,
+      onLostPointerCapture: () => { if (drag.current) drag.current.id = null },
+      onClick: e => { if (!e.detail || !drag.current?.moved) onOpen() },
+    }, h('span', {
+      className: 'iwb-canvas-transform',
+      style: { transform: 'translate(' + pan.x + 'px,' + pan.y + 'px) scale(' + zoom + ')' },
+    }, h(Img, { path, alt: caption }))),
+    h('div', { key: 'tools', className: 'iwb-canvas-tools', role: 'group', 'aria-label': '图片查看工具' }, [
+      tool('minus', '缩小', () => resize(zoom - .25), zoom <= 1),
+      h('button', { key: 'fit', type: 'button', title: '适应画布', onClick: () => resize(1) }, zoom === 1 ? '适应' : Math.round(zoom * 100) + '%'),
+      tool('plus', '放大', () => resize(zoom + .25), zoom >= 4),
+      tool('expand', '打开大图', onOpen),
+    ]),
+  ])
+}
+
 function CreateStage(props) {
   const slots = props.slots || {}
   const targetSlot = props.targetSlot || 'character'
   const list = slots[targetSlot] || []
   const ref = list.find(function (r) { return r && (r.path || r.type === 'role') }) || list[0] || null
   const history = Array.isArray(props.history) ? props.history : []
-  const latest = history.find(function (r) { return r && r.status === 'done' && Array.isArray(r.files) && r.files.length > 0 }) || null
+  const latest = props.selected || history.find(function (r) { return r && r.status === 'done' && Array.isArray(r.files) && r.files.length > 0 }) || null
   const resultPath = latest ? historyImagePath(latest.id, 0) : ''
-  const initialTab = ref || !resultPath ? 'ref' : 'result'
-  const [tab, setTab] = useState(initialTab)
+  // 历史记录可能晚于首次渲染到达。手动切换前优先显示当前槽位，其次显示最新作品。
+  const { tab, onTab: setTab } = props
   const uploadInputRef = useRef(null)
   const modeDef = props.modeDef || {}
   const slotDef = SLOT_DEFS[targetSlot] || { label: targetSlot, hint: '' }
-  const showResult = tab === 'result' && !!resultPath
+  const showResult = !!resultPath && (tab === 'result' || (tab === 'auto' && !ref))
   const activePath = showResult ? resultPath : (ref && ref.path ? ref.path : '')
   const caption = showResult
     ? (latest.apiPrompt || latest.prompt || '最近生成结果')
@@ -44,14 +99,23 @@ function CreateStage(props) {
     ? [latest.aspect || '', latest.resolution || '', latestScore, latest.createdAt ? formatTime(latest.createdAt) : ''].filter(Boolean).join(' / ')
     : (ref ? [slotDef.label + '参考', list.length > 1 ? '共 ' + list.length + ' 张' : '', props.aspect || '', refSubLabel(ref), '点击图片查看大图'].filter(Boolean).join(' / ') : '')
   const capTitle = activePath ? caption : '暂无参考图'
+  const shortTitle = showResult ? (latest.prompt || caption).slice(0, 48) : capTitle
   const capSub = activePath ? sub : ('为「' + slotDef.label + '」槽位选择或上传一张参考图')
   const paneSub = showResult
-    ? '最新结果' + (latest && latest.createdAt ? ' / ' + formatTime(latest.createdAt) : '')
+    ? (props.selected ? '已选作品' : '最新结果') + (latest.createdAt ? ' · ' + formatTime(latest.createdAt) : '')
     : slotDef.label + '槽位'
   const compareLatest = !!(latest && (props.compareAId === latest.id || props.compareBId === latest.id))
   function focusShelf() {
     const el = document.querySelector('.iwb-workspace > .iwb-side .iwb-search-box .iwb-search-input')
     if (el && typeof el.focus === 'function') el.focus()
+  }
+  function focusPrompt() {
+    const el = typeof document !== 'undefined' ? document.getElementById('iwb-prompt-textarea') : null
+    if (!el) return
+    if (typeof el.scrollIntoView === 'function') {
+      try { el.scrollIntoView({ block: 'nearest' }) } catch (e) { /* ignore */ }
+    }
+    if (typeof el.focus === 'function') el.focus()
   }
   const uploadInput = h('input', {
     key: 'file', ref: uploadInputRef, type: 'file', accept: 'image/*', multiple: false, style: { display: 'none' },
@@ -64,7 +128,7 @@ function CreateStage(props) {
   return h('section', { className: 'iwb-stage', 'aria-label': '参考舞台' }, [
     h('div', { key: 'head', className: 'iwb-pane-head iwb-stage-head' }, [
       h('div', { key: 'title', className: 'iwb-pane-title' }, [
-        h('h2', { key: 't' }, '参考舞台'),
+        h('h2', { key: 't' }, '创作画布'),
         h('span', { key: 's', className: 'iwb-pane-sub', title: paneSub }, paneSub),
       ]),
       h('div', { key: 'tabs', className: 'iwb-stage-tabs', role: 'tablist', 'aria-label': '舞台显示内容' }, [
@@ -81,37 +145,38 @@ function CreateStage(props) {
           disabled: !resultPath,
           title: resultPath ? '查看最近生成结果' : '还没有生成结果',
           onClick: function () { setTab('result') },
-        }, '最新结果'),
+        }, props.selected && showResult ? '返回最新' : '最新结果'),
       ]),
     ]),
     h('div', { key: 'scroll', className: 'iwb-stage-scroll' }, [
       h('div', { key: 'area', className: cx('iwb-stage-area', showResult && 'is-result') }, [
         activePath
-          ? h('button', {
-            key: 'img', type: 'button', className: 'iwb-stage-image-btn',
-            title: '点击查看大图', 'aria-label': '查看大图：' + caption,
-            onClick: function () { if (typeof props.onOpenImage === 'function') props.onOpenImage(activePath, caption) },
-          }, h(Img, { key: 'im', path: activePath, alt: caption }))
+          ? h(CanvasImage, {
+            key: activePath, path: activePath, caption,
+            onOpen: () => props.onOpenImage?.(activePath, caption),
+          })
           : h('div', { key: 'empty', className: 'iwb-stage-empty', 'data-drop-slot': targetSlot }, [
             h('span', { key: 'i', className: 'iwb-stage-empty-icon' }, h(Icon, { name: 'photo', size: 22 })),
-            h('b', { key: 't' }, '还没有为「' + slotDef.label + '」装填参考'),
-            h('p', { key: 'p' }, (modeDef.required && modeDef.required.indexOf(targetSlot) >= 0) ? '当前模式必须提供这张参考图。' : '可以从左侧素材架选择，或把图片拖到这里。'),
+            h('b', { key: 't' }, '从这里开始'),
+            h('p', { key: 'p' }, (modeDef.required && modeDef.required.indexOf(targetSlot) >= 0)
+              ? '写描述，或放一张「' + slotDef.label + '」参考图；当前模式需要参考图，写描述和放图都可以。'
+              : '写一句画面描述，或从素材架放一张参考图；之后可随时补充。'),
             h('div', { key: 'a', className: 'iwb-stage-empty-actions' }, [
-              h('button', { key: 'pick', type: 'button', className: 'iwb-btn iwb-btn-secondary small', onClick: focusShelf }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), '选择素材']),
-              h('label', { key: 'u', className: 'iwb-btn small' }, [h(Icon, { key: 'i', name: 'upload', size: 13 }), '上传图片', uploadInput]),
+              h('button', { key: 'write', type: 'button', className: 'iwb-btn iwb-btn-secondary small primary', onClick: focusPrompt }, [h(Icon, { key: 'i', name: 'edit', size: 13 }), '写描述']),
+              h('button', { key: 'pick', type: 'button', className: 'iwb-btn iwb-btn-secondary small', onClick: focusShelf, title: '从素材架选择或上传参考图' }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), '放参考图']),
             ]),
           ]),
       ]),
       h('div', { key: 'cap', className: 'iwb-stage-caption' }, [
         h('div', { key: 'copy', className: 'iwb-stage-caption-copy' }, [
-          h('b', { key: 'n', title: capTitle }, capTitle),
+          h('b', { key: 'n', title: capTitle }, shortTitle + (showResult && (latest.prompt || caption).length > 48 ? '…' : '')),
           h('span', { key: 's', title: capSub }, capSub),
         ]),
         activePath ? h('div', { key: 'acts', className: 'iwb-stage-caption-actions' }, showResult
           ? [
             props.onReuseLatest ? h('button', {
               key: 'reuse', type: 'button', className: 'iwb-btn small',
-              title: '复用最近结果的提示词与参数',
+              title: '复用当前作品的提示词与参数',
               onClick: function () { props.onReuseLatest(latest) },
             }, [h(Icon, { key: 'i', name: 'refresh', size: 13 }), '复用参数']) : null,
             props.onCompareLatest ? h('button', {
@@ -135,6 +200,7 @@ function CreateStage(props) {
           ]) : null,
       ]),
     ]),
+    uploadInput,
   ])
 }
 

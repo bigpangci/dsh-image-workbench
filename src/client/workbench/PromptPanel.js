@@ -3,8 +3,10 @@ import { cx } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { aspectBox } from '../shared/format.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
+import { IssueNotice } from '../shared/IssueNotice.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
 import { styleSamplePathOf } from '../shared/style-samples.js'
+import { taskProgressText, taskStatusInfo } from '../shared/studio-model.js'
 import { Icon, Img } from '../shared/ui.js'
 
 function PromptPanel(props) {
@@ -419,13 +421,24 @@ function PromptPanel(props) {
       modelRow,
     ]),
     h('div', { key: 'footer', className: 'iwb-prompt-footer' }, [
+      props.hasKey === false ? h('div', { key: 'missing-key', className: 'iwb-config-missing', role: 'status' }, [
+        h(Icon, { key: 'i', name: 'gear', size: 14 }),
+        h('div', { key: 't', className: 'iwb-config-missing-copy' }, [
+          h('b', { key: 'a' }, '还没有配置模型凭据'),
+          h('span', { key: 'b' }, '在设置中填写 API Key 后返回；已填写的提示词、参数与参考图会保留。'),
+        ]),
+        h('button', {
+          key: 'go', type: 'button', className: 'iwb-btn small',
+          onClick: function () { if (props.onOpenSettings) props.onOpenSettings() },
+        }, '打开模型设置'),
+      ]) : null,
       qualityWarnings.length ? h(PromptWarnings, { key: 'warnings', warnings: qualityWarnings, limit: 4 }) : null,
       h('div', { key: 'summary', className: 'iwb-gen-summary' }, [
         h('span', { key: 's' }, count + ' 张 / ' + resolution + ' / ' + aspect + (transparent ? ' / 透明' : '')),
         h('span', { key: 'h', className: 'iwb-hint' }, '先看提示词，再确认提交'),
       ]),
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,
-      composeError ? h('div', { key: 'cerr', className: 'iwb-validation' }, composeError) : null,
+      composeError ? h(IssueNotice, { key: 'cerr', error: composeError, compact: true, copyId: 'compose-error' }) : null,
       h('div', { key: 'actions', className: 'iwb-gen-actions' }, [
         h('button', {
           key: 'fill', type: 'button', className: 'iwb-btn', disabled: busy,
@@ -435,14 +448,18 @@ function PromptPanel(props) {
         h('button', {
           key: 'go', type: 'button', className: 'iwb-btn primary big', disabled: busy || !ok,
           onClick: onGenerate,
-        }, busy ? [h('span', { key: 's', className: 'iwb-spinner' }), '生成中…'] : [h(Icon, { key: 'start', name: 'sparkles', size: 14 }), modeId === 'free' ? '生成预览' : (modeDef.button || '开始生成'), h(Icon, { key: 'end', name: 'arrowUpRight', size: 14, className: 'iwb-btn-end' })]),
+        }, busy ? [h('span', { key: 's', className: 'iwb-spinner' }), (job ? taskStatusInfo(job).label : '生成中') + '…'] : [h(Icon, { key: 'start', name: 'sparkles', size: 14 }), modeId === 'free' ? '生成预览' : (modeDef.button || '开始生成'), h(Icon, { key: 'end', name: 'arrowUpRight', size: 14, className: 'iwb-btn-end' })]),
         busy && job && job.id ? h('button', { key: 'cancel', type: 'button', className: 'iwb-btn danger', title: '取消当前生成任务', onClick: onCancel }, '取消') : null,
       ]),
       busy && job ? h('div', { key: 'job', className: 'iwb-job-line' }, [
         h('span', { key: 'sp', className: 'iwb-spinner' }),
-        h('span', { key: 'st' }, job.stage || '生成中…'),
+        h('span', { key: 'st' }, job.stage || taskStatusInfo(job).label + '…'),
+        h('span', { key: 'pg', className: 'iwb-hint' }, taskProgressText(job)),
       ]) : null,
-      job && (job.status === 'failed' || job.status === 'cancelled') && job.error ? h('div', { key: 'jerr', className: 'iwb-validation' }, job.error) : null,
+      job && (job.status === 'failed' || job.status === 'cancelled') && job.error ? h(IssueNotice, {
+        key: 'jerr', error: job.error, compact: true, copyId: 'job-error:' + (job.id || ''),
+        onRetry: typeof onGenerate === 'function' ? onGenerate : null,
+      }) : null,
     ]),
     ]),
   ])

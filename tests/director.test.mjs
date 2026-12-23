@@ -110,6 +110,28 @@ test('director run persists todos, requires confirm token, backfills shots, and 
   }
 })
 
+test('director preview narrows to selected shotIds for retry subset', async () => {
+  await withServer(async ({ base }) => {
+    configureMockProvider('http://127.0.0.1:1/api/v3')
+    const project = createProject({ name: '导演子集项目', brief: '子集预览' })
+    const shots = addShots(project.id, [
+      { title: '镜头一', prompt: '雨夜', mode: 'free' },
+      { title: '镜头二', prompt: '天台', mode: 'free' },
+    ]).shots
+    const run = createDirectorRun({ projectId: project.id, goal: '子集预览', shotIds: shots.map((s) => s.id) })
+    const res = await fetch(`${base}/api/image-workbench/director/runs/${encodeURIComponent(run.id)}/preview`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ shotIds: [shots[1].id] }),
+    }).then((r) => r.json())
+    assert.equal(res.ok, true)
+    assert.deepEqual(res.preview.shotIds, [shots[1].id])
+    assert.equal(res.preview.count, 1)
+    assert.equal(res.preview.total, 1)
+    assert.equal(Array.isArray(res.preview.items) && res.preview.items.length, 1)
+    assert.equal(res.preview.items[0].shotId, shots[1].id)
+  })
+})
+
 test('director manage syncs native goal, plan mode, native todos, briefs, and rejects subagent mutations', async () => {
   await withServer(async () => {
     const appended = []

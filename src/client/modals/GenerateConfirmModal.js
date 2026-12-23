@@ -2,7 +2,7 @@
 import { cx } from '../shared/api.js'
 import { PromptExecutionList, PromptRefsList, PromptWarnings } from '../shared/prompt-display.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
-import { Icon, useDialogA11y } from '../shared/ui.js'
+import { Icon, Img, useDialogA11y } from '../shared/ui.js'
 
 function moneyText(n) {
   const v = Number(n)
@@ -14,8 +14,10 @@ function GenerateConfirmModal(props) {
   const busy = !!props.busy
   const error = props.error || ''
   const dialogRef = useRef(null)
+  const confirmingRef = useRef(false)
   const [budgetAck, setBudgetAck] = useState(false)
-  useEffect(function () { setBudgetAck(false) }, [request])
+  useEffect(function () { setBudgetAck(false); confirmingRef.current = false }, [request])
+  useEffect(function () { if (!busy) confirmingRef.current = false }, [busy, error])
   useDialogA11y(!!request, function () { if (!busy && props.onCancel) props.onCancel() }, dialogRef)
   if (!request) return null
   const preview = request.preview || {}
@@ -49,7 +51,8 @@ function GenerateConfirmModal(props) {
   else if (preview.background === 'opaque') chips.push('纯色背景')
   if (preview.watermark === false) chips.push('无水印')
   const cost = preview.cost || (budget && budget.known ? { known: true, amount: budget.amount, currency: budget.currency } : null)
-  if (cost && cost.known) chips.push('预计 ' + moneyText(cost.amount) + ' ' + (cost.currency || ''))
+  const estimate = cost?.known && Number.isFinite(cost.amount) ? moneyText(cost.amount) + ' ' + (cost.currency || '') : '费用未知'
+  chips.push('估算 ' + estimate)
   return h('div', {
     className: 'iwb-modal-overlay',
     onMouseDown: function (e) { if (e.target === e.currentTarget && !busy) props.onCancel() },
@@ -69,6 +72,13 @@ function GenerateConfirmModal(props) {
         return h('span', { key: i, className: 'iwb-confirm-chip' }, c)
       })) : null,
       warnings.length ? h(PromptWarnings, { key: 'warnings', warnings: warnings, limit: 5 }) : null,
+      request.referencePaths?.length === refs.length && refs.length > 0 && request.referencePaths.some(Boolean)
+        ? h('div', { key: 'images', className: 'iwb-confirm-images' }, refs.map((ref, i) =>
+          h('div', { key: i }, [
+            request.referencePaths[i] ? h(Img, { key: 'img', path: request.referencePaths[i], alt: ref.label }) : null,
+            h('span', { key: 'label', title: ref.description || ref.label }, (i + 1) + ' · ' + ref.label),
+          ])))
+        : h(PromptRefsList, { key: 'refs', refs }),
       h('div', { key: 'prompts', className: 'iwb-confirm-prompts' }, h(PromptExecutionList, {
         prompts: preview.prompts,
         prompt: preview.prompt,
@@ -76,7 +86,6 @@ function GenerateConfirmModal(props) {
         apiPrompt: preview.apiPrompt,
         compacted: preview.compacted,
       })),
-      h(PromptRefsList, { key: 'refs', refs: refs }),
       budget ? h('div', {
         key: 'budget',
         className: cx('iwb-confirm-budget', budgetBlocked && 'blocked', budgetNeedsAck && 'warn', budget.status === 'unknown' && 'off'),
@@ -105,14 +114,20 @@ function GenerateConfirmModal(props) {
       h('div', { key: 'note', className: 'iwb-confirm-note' }, request.note || '确认后会提交任务并调用模型，可能产生费用。'),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('div', { key: 'hint', className: 'iwb-foot-note' }, error ? '请重新发起操作，获取新的确认令牌' : (budgetBlocked ? '已超过预算上限，本次不会提交' : '提示词与参数已锁定；取消不会发起生成')),
+      h('div', { key: 'hint', className: 'iwb-foot-note' }, error ? '请重新发起操作，获取新的确认令牌' : (budgetBlocked ? '已超过预算上限，本次不会提交' : '预计费用 · ' + estimate)),
       h('div', { key: 'actions', className: 'iwb-row' }, [
-        error ? null : h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy, onClick: props.onCancel }, busy ? '提交中…' : '取消'),
+        error ? null : h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy, onClick: props.onCancel }, busy ? '提交中…' : (request.cancelLabel || '返回修改')),
         h('button', {
           key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: busy || (!error && !canConfirm),
+          onKeyDown: function (e) {
+            if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault()
+          },
           onClick: function () {
-            if (error) props.onCancel()
-            else props.onConfirm({ budgetOverride: !!(budgetNeedsAck && budgetAck) })
+            if (confirmingRef.current) return
+            if (error) { props.onCancel(); return }
+            if (busy || !canConfirm) return
+            confirmingRef.current = true
+            props.onConfirm({ budgetOverride: !!(budgetNeedsAck && budgetAck) })
           },
         }, [
           busy ? h('span', { key: 's', className: 'iwb-spinner' }) : null,

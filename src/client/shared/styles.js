@@ -1,5 +1,7 @@
 // 工作台样式注入。
 import CSS from '../styles.css'
+import studio from '../studio.css'
+import library from '../library.css'
 
 function injectStyles() {
   const id = 'dsh-image-workbench-styles'
@@ -10,7 +12,7 @@ function injectStyles() {
     style.setAttribute('data-plugin', 'dsh-image-workbench')
     document.head.appendChild(style)
   }
-  style.textContent = CSS
+  style.textContent = [CSS, studio, library].join('\n')
   return function () {
     const el = document.getElementById(id)
     if (el && el.parentNode) el.parentNode.removeChild(el)

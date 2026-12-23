@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
-import { addRoleRef, createRole, getRole, importLegacyCharacters, listRoles, recordConsistency } from '../lib/roles.js'
+import { addRoleRef, createRole, getRole, importLegacyCharacters, listRoles, recordConsistency, rollbackRole, updateRole } from '../lib/roles.js'
 import {
   generateRoleImage, generateRoleThreeView, previewRoleGeneration, runRoleConsistency, startRoleConsistencyJob, startRoleGenerationJob,
 } from '../lib/role-actions.js'
@@ -46,6 +46,32 @@ test('three-view and consistency run through provider with role refs', async () 
     assert.equal(scored.consistency.score, 92)
     assert.equal(scored.consistency.note, '两张测试通过')
     assert.equal(scored.consistency.results.length, 2)
+  } finally {
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
+test('rollback keeps original role version reference in old history', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    const role = createRole({ name: '回滚追溯角色', appearance: '旧外观' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    updateRole(role.id, { appearance: '新外观' }, '外观更新')
+    const before = getRole(role.id)
+    const versionBefore = before.versions[before.versions.length - 1].version
+    const generated = await generateRoleImage(role.id, { kind: 'portrait' })
+    const record = findHistory(generated.historyId)
+    const ref = (record.refs || []).find((r) => r && r.roleId === role.id)
+    assert.ok(ref)
+    assert.equal(ref.roleVersion, versionBefore)
+    rollbackRole(role.id, 'v1')
+    const after = findHistory(generated.historyId)
+    const refAfter = (after.refs || []).find((r) => r && r.roleId === role.id)
+    assert.equal(refAfter.roleVersion, versionBefore)
+    assert.equal(getRole(role.id).appearance, '旧外观')
   } finally {
     await mock.close()
     cleanupRoot(dir)

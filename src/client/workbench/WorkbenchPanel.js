@@ -3,6 +3,7 @@ import { BudgetModal } from '../modals/BudgetModal.js'
 import { ChatFillDrawer } from '../modals/ChatFillDrawer.js'
 import { UsageModal } from '../modals/UsageModal.js'
 import { ConfigModal } from '../modals/ConfigModal.js'
+import { ContinueEditModal } from '../modals/ContinueEditModal.js'
 import { DraftDiffModal } from '../modals/DraftDiffModal.js'
 import { GlobalSearchModal } from '../modals/GlobalSearchModal.js'
 import { MaintenanceModal } from '../modals/MaintenanceModal.js'
@@ -13,7 +14,7 @@ import { readStoredRolePlans, roleSummaryOf, shouldConfirmRoleLeave, slotsHaveRo
 import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
 import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiGet, apiPost, apiPut, isAbortError, readStoredJob, taskStore, useActiveTasks, writeStoredJob } from '../shared/api.js'
 import { readCompareContext, readRefAnalysisCache, refAnalysisContextText, reviewContextText } from '../shared/ai-assist.js'
-import { ASPECTS, ASPECT_LABELS, FALLBACK_MODES, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
+import { ASPECTS, ASPECT_LABELS, FALLBACK_MODES, JOB_KIND_LABELS, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
 import { effectiveCapabilities } from '../shared/config-model.js'
 import { groupLibraryItems, slotLabel } from '../shared/format.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
@@ -22,6 +23,7 @@ import { activeRefsOf, emptySlots, refPayload } from '../shared/slots.js'
 import { readStyleDrafts, writeStyleDrafts } from '../shared/style-drafts.js'
 import { Icon, useDialogA11y, useGenerateConfirm, useStableCallback } from '../shared/ui.js'
 import { AssetLibraryWorkspace } from './AssetLibraryWorkspace.js'
+import { planLibrarySelection, taskStatusInfo } from '../shared/studio-model.js'
 import { AssistantDock } from './AssistantDock.js'
 import { ProjectWorkspace } from './ProjectWorkspace.js'
 import { PromptPanel } from './PromptPanel.js'
@@ -115,6 +117,7 @@ function WorkbenchPanel(props) {
 
   const [uploading, setUploading] = useState(false)
   const [showConfig, setShowConfig] = useState(false)
+  const [slotUndo, setSlotUndo] = useState(null)
   const [workspace, setWorkspaceState] = useState('create')
   const roleDirtyRef = useRef(false)
   const setWorkspace = useStableCallback(function (next) {
@@ -143,6 +146,10 @@ function WorkbenchPanel(props) {
   const [draftChange, setDraftChange] = useState(null)
   const [draftDiffOpen, setDraftDiffOpen] = useState(false)
   const [retryPresetRequest, setRetryPresetRequest] = useState(null)
+  const [continueEditRequest, setContinueEditRequest] = useState(null)
+  const [returnContext, setReturnContext] = useState(null)
+  const [historyFilter, setHistoryFilter] = useState('all')
+  const [resultFocus, setResultFocus] = useState({ id: '', nonce: 0 })
   const [draftUndoBusy, setDraftUndoBusy] = useState(false)
   const [showPreferences, setShowPreferences] = useState(false)
   const [showMaintenance, setShowMaintenance] = useState(false)
@@ -168,15 +175,20 @@ function WorkbenchPanel(props) {
   const pendingRoleIdsRef = useRef(null)
   const [assetSaveTarget, setAssetSaveTarget] = useState(null)
   const [roleRefTarget, setRoleRefTarget] = useState(null)
+  const [roleOverrides, setRoleOverrides] = useState({})
   const [specialRefPending, setSpecialRefPending] = useState(null)
+  useEffect(function () { setRoleOverrides({}) }, [activeSessionId])
+  const stableSetRoleOverrides = useStableCallback(function (next) { setRoleOverrides(next && typeof next === 'object' ? next : {}) })
   const baselineBusyRef = useRef(false)
   const [compareA, setCompareA] = useState(null)
   const [compareB, setCompareB] = useState(null)
   const [promptViewRecord, setPromptViewRecord] = useState(null)
   const [showTasks, setShowTasks] = useState(false)
+  const [taskFocusId, setTaskFocusId] = useState('')
   const [taskJobs, setTaskJobs] = useState([])
   const [taskJobsBusy, setTaskJobsBusy] = useState(false)
   const [taskCancelBusy, setTaskCancelBusy] = useState('')
+  const knownTaskStatusRef = useRef(new Map())
   const initRef = useRef(false)
   const toastTimer = useRef(null)
   const lightboxRef = useRef(null)
@@ -207,10 +219,10 @@ function WorkbenchPanel(props) {
     return function () { window.removeEventListener('keydown', onKey) }
   }, [lightbox])
 
-  const showToast = useCallback(function (message, kind) {
-    setToast({ message: String(message || ''), kind: kind || 'info' })
+  const showToast = useCallback(function (message, kind, action) {
+    setToast({ message: String(message || ''), kind: kind || 'info', action: action && typeof action.onClick === 'function' ? action : null })
     clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(function () { setToast(null) }, 3200)
+    toastTimer.current = setTimeout(function () { setToast(null) }, action && typeof action.onClick === 'function' ? 6000 : 3200)
   }, [])
 
   useEffect(function () {
@@ -344,6 +356,32 @@ function WorkbenchPanel(props) {
     const timer = setInterval(function () { refreshJobs(false) }, 1500)
     return function () { clearInterval(timer) }
   }, [showTasks, refreshJobs])
+
+  // 切走会话后原任务仍在后台运行；完成后给出可定位任务中心的通知。
+  useEffect(function () {
+    const previous = knownTaskStatusRef.current
+    const next = new Map()
+    for (const job of taskJobs) {
+      if (!job || !job.id) continue
+      next.set(job.id, { status: job.status || '', sessionId: job.sessionId || '' })
+      const before = previous.get(job.id)
+      const wasRunning = !!before && (before.status === 'running' || before.status === 'submitting')
+      const finished = job.status && job.status !== 'running' && job.status !== 'submitting'
+      const otherSession = !!job.sessionId && job.sessionId !== activeSessionId
+      if (!wasRunning || !finished || !otherSession) continue
+      const info = taskStatusInfo(job)
+      const kindLabel = JOB_KIND_LABELS[job.kind] || job.kind || '后台任务'
+      const kind = info.key === 'failed' ? 'error' : (info.key === 'done' || info.key === 'partial') ? 'success' : 'info'
+      showToast(kindLabel + info.label + '（其他会话）', kind, {
+        label: '查看任务',
+        onClick: function () {
+          setTaskFocusId(job.id)
+          setShowTasks(true)
+        },
+      })
+    }
+    knownTaskStatusRef.current = next
+  }, [taskJobs, activeSessionId, showToast])
 
   const refreshProjects = useCallback(function () {
     return apiGet('/projects').then(function (r) {
@@ -786,8 +824,40 @@ function WorkbenchPanel(props) {
       try { current.apply() } catch (e) { /* ignore */ }
     }
   })
-  const roleSlots = createWorkbenchRoleSlots({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, requestSpecialRefConfirm, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setModelPresetId, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setStyleDrafts: updateStyleDrafts, setTargetSlot, setTransparent, showToast, slots, slotsRef, style, styleDrafts, targetSlot })
+  const roleSlots = createWorkbenchRoleSlots({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, requestSpecialRefConfirm, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setModelPresetId, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setSlotUndo, setStyle, setStyleDrafts: updateStyleDrafts, setTargetSlot, setTransparent, showToast, slots, slotsRef, style, styleDrafts, targetSlot })
   const { restoreRolePlan, saveRolePlanForMode, commitRoleSlots, applySelectedRoleIds, applyAgentDraft, applyAssetEntry, applyShotRefs, prepareRoleSlotsForMode, switchMode, switchEditKind, addRef, removeRef, roleRefsForSlots, roleSlotOf, roleAssociated, countRefsInSlots, toggleRoleRef, applyRoleSelection, setPrimaryRole, removeRole, selectRoleForMode } = roleSlots
+
+  function reorderSlotRef(slot, uid, direction) {
+    const prev = slotsRef.current || slots
+    const list = Array.isArray(prev[slot]) ? prev[slot].slice() : []
+    const index = list.findIndex(function (item) { return item && item.uid === uid })
+    const target = index + (Number(direction) < 0 ? -1 : 1)
+    if (index < 0 || target < 0 || target >= list.length) return
+    const moved = list[index]
+    list[index] = list[target]
+    list[target] = moved
+    const next = Object.assign({}, prev, { [slot]: list })
+    slotsRef.current = next
+    setSlots(next)
+    saveRolePlanForMode(effectiveMode, next)
+  }
+
+  function undoSlotReplace() {
+    if (!slotUndo) return
+    const prev = slotsRef.current || slots
+    const current = (prev.base || [])[0]
+    if (!current || current.uid !== slotUndo.afterUid) {
+      setSlotUndo(null)
+      showToast('原图槽位已被再次修改，无法撤销之前的替换', 'info')
+      return
+    }
+    const next = Object.assign({}, prev, { base: Array.isArray(slotUndo.before) ? slotUndo.before.slice() : [] })
+    slotsRef.current = next
+    setSlots(next)
+    saveRolePlanForMode(effectiveMode, next)
+    setSlotUndo(null)
+    showToast('已撤销原图替换（期间修改的描述和其他槽位保持不变）', 'success')
+  }
 
   async function undoAgentDraft() {
     if (!activeSessionId || draftUndoBusy) return
@@ -806,7 +876,7 @@ function WorkbenchPanel(props) {
     } finally { setDraftUndoBusy(false) }
   }
 
-  const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext: syncWorkbenchContextNow, genConfirm, job, maxRefs, modeDef, modeLabel: modeDef.label || effectiveMode, openConversation, projectId: activeShotId ? projectId : '', presetId: effectivePresetId, shotId: activeShotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
+  const createActions = createWorkbenchCreateActions({ activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext: syncWorkbenchContextNow, genConfirm, job, maxRefs, modeDef, modeLabel: modeDef.label || effectiveMode, openConversation, projectId: activeShotId ? projectId : '', presetId: effectivePresetId, roleOverrides, shotId: activeShotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent })
   const { pickHistoryEntry, markLibraryUsed, pickEntry, useLibraryEntry, pickGallery, startFillChat, fillCurrentToChat, fillRecordToChat, dropRefToSlot, uploadFiles, generate, cancel } = createActions
 
   function useLibraryEntryInCreate(entry) {
@@ -1029,18 +1099,56 @@ function WorkbenchPanel(props) {
   const stableFillCurrentToChat = useStableCallback(fillCurrentToChat)
   const stableFillCurrentChatFull = useStableCallback(function () { return fillCurrentToChat('full') })
   const stableFillRecordToChat = useStableCallback(fillRecordToChat)
-  const stableReuseRecord = useStableCallback(reuseRecord)
+  function openContinueEdit(kind, record, extra) {
+    if (!record) return
+    const ex = extra && typeof extra === 'object' ? extra : {}
+    const project = record.projectId && Array.isArray(projects) ? projects.find(function (p) { return p && p.id === record.projectId }) : null
+    setContinueEditRequest({
+      kind,
+      record,
+      origin: typeof ex.origin === 'string' && ex.origin ? ex.origin : 'results',
+      promptOverride: typeof ex.promptOverride === 'string' ? ex.promptOverride : '',
+      projectName: project ? (project.name || project.id) : '',
+      draft: {
+        modeLabel: (modeDef && modeDef.label) || effectiveMode || mode,
+        prompt: prompt || '',
+        refCount: Number(refCount) || 0,
+        projectName: selectedProject ? (selectedProject.name || selectedProject.id) : '',
+        aspect: aspect || '',
+        resolution: resolution || '',
+        style: style || '',
+        presetName: (selectedPreset && (selectedPreset.name || selectedPreset.model)) || '',
+      },
+    })
+  }
+  function confirmContinueEdit(presetId) {
+    const req = continueEditRequest
+    if (!req) return
+    setContinueEditRequest(null)
+    const applied = req.kind === 'params'
+      ? reuseParams(req.record, { presetId })
+      : reuseRecord(req.record, { presetId, promptOverride: req.promptOverride })
+    if (!applied) return
+    setReturnContext({ recordId: req.record.id || '', origin: req.origin || 'results', label: req.record.prompt || req.record.id || '' })
+    setResultFocus({ id: req.record.id || '', nonce: Date.now() })
+  }
+  function returnToSource() {
+    const ctx = returnContext
+    if (!ctx) return
+    setReturnContext(null)
+    setWorkspace('create')
+    setResultFocus({ id: ctx.recordId, nonce: Date.now() })
+    if (ctx.origin === 'history') setShowHistory(true)
+  }
+  const stableReuseRecord = useStableCallback(function (record, opts) { openContinueEdit('edit', record, opts) })
   const stableApplyReviewSuggestionEdit = useStableCallback(function (record, prompt) {
     if (!record) return
-    reuseRecord(record)
-    if (prompt) setPrompt(prompt)
+    openContinueEdit('edit', record, { promptOverride: prompt || '', origin: 'review' })
     setReviewState(null)
-    setWorkspace('create')
-    showToast('已把结果作为原图并填入建议提示词，可继续修改后生成', 'success')
   })
   const stableToggleFavorite = useStableCallback(toggleHistoryFavorite)
   const stableDeleteHistory = useStableCallback(deleteHistoryRecord)
-  const stableReuseParams = useStableCallback(reuseParams)
+  const stableReuseParams = useStableCallback(function (record, opts) { openContinueEdit('params', record, opts) })
   const stableRetryHistory = useStableCallback(retryHistoryRecord)
   const stableRetrySuggestion = useStableCallback(function (record, prompt) { return retryHistoryRecord(record, prompt) })
   const stableUndoAgentDraft = useStableCallback(undoAgentDraft)
@@ -1239,6 +1347,7 @@ function WorkbenchPanel(props) {
     setLightbox({ path: item.path || '', caption: item.caption || '', ref: ref || item.ref || null, items: list, index: idx })
   })
   const stableCloseConfig = useStableCallback(function () { setShowConfig(false) })
+  const stableOpenConfig = useStableCallback(function () { setShowConfig(true) })
   const stableOnRoleCreated = useStableCallback(function () { refreshRoles() })
   const stableOnRoleMutation = useStableCallback(applyRoleMutation)
   const stableRefreshAssetLists = useStableCallback(function () {
@@ -1252,8 +1361,8 @@ function WorkbenchPanel(props) {
   const applyMainWorkbenchIntent = useStableCallback(function () {
     const intent = mainWorkbenchIntent.take()
     if (!intent) return
-    if (intent.action === 'modify') reuseRecord(intent.record)
-    else if (intent.action === 'reuse') reuseParams(intent.record)
+    if (intent.action === 'modify') openContinueEdit('edit', intent.record, { origin: 'rightbar' })
+    else if (intent.action === 'reuse') openContinueEdit('params', intent.record, { origin: 'rightbar' })
     else if (intent.action === 'create') setWorkspace('create')
   })
   useEffect(function () {
@@ -1316,6 +1425,8 @@ function WorkbenchPanel(props) {
     onViewPrompt: stableViewPrompt,
     onReview: stableOpenReview,
     onBatchReview: stableBatchReview,
+    focusRecordId: resultFocus.id,
+    focusNonce: resultFocus.nonce,
     compareAId: compareA ? compareA.id : '',
     compareBId: compareB ? compareB.id : '',
     onClearCompare: closeCompare,
@@ -1323,7 +1434,7 @@ function WorkbenchPanel(props) {
 
   return h('div', { className: 'iwb-root iwb-main-root' }, [
     h('div', { key: 'shell', className: 'iwb-root-shell' }, [
-    renderWorkbenchTopbar({ activeTasks, hasKey, onFillChat: stableOpenChatDrawer, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace }),
+    renderWorkbenchTopbar({ activeTasks, hasKey, onFillChat: stableOpenChatDrawer, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks: function () { setTaskFocusId(''); setShowTasks(true) }, setWorkspace, visibleCreateTask, workspace }),
     dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     draftChange ? h('div', { key: 'agent-draft-banner', className: 'iwb-agent-draft-banner' }, [
       h(Icon, { key: 'i', name: 'sparkles', size: 14 }),
@@ -1335,7 +1446,13 @@ function WorkbenchPanel(props) {
       }, draftUndoBusy ? '撤销中…' : (draftChange.kind === 'undo' ? '继续撤销' : '撤销')) : null,
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭草稿变更提示', onClick: function () { setDraftChange(null) } }, h(Icon, { name: 'x', size: 12 })),
     ]) : null,
-    workspace === 'create' ? renderCreateWorkspace({ mobilePane: createPane, onMobilePane: stableSetCreatePane, dropRef: stableDropRef, resultsProps: historyPanelProps, MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, activeShotId, selectedProject, stableClearProjectContext, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading }) : workspace === 'project' ? h(ProjectWorkspace, {
+    returnContext ? h('div', { key: 'return-context-banner', className: 'iwb-return-banner' }, [
+      h(Icon, { key: 'i', name: 'history', size: 14 }),
+      h('span', { key: 't', className: 'iwb-return-banner-text' }, '已从历史结果继续修改；原筛选与位置已保留'),
+      h('button', { key: 'v', type: 'button', className: 'iwb-btn tiny', onClick: returnToSource }, '返回原结果'),
+      h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭续改来源提示', onClick: function () { setReturnContext(null) } }, h(Icon, { name: 'x', size: 12 })),
+    ]) : null,
+    workspace === 'create' ? renderCreateWorkspace({ mobilePane: createPane, onMobilePane: stableSetCreatePane, dropRef: stableDropRef, resultsProps: historyPanelProps, MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, roleOverrides, onRoleOverridesChange: stableSetRoleOverrides, activeShotId, selectedProject, stableClearProjectContext, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading, hasKey: hasKey, onOpenSettings: stableOpenConfig, slotUndo: slotUndo, onUndoSlot: undoSlotReplace, onReorderSlot: reorderSlotRef, onDropRejected: function (slot, reason) { showToast(reason || '无法放入该槽位', 'error') } }) : workspace === 'project' ? h(ProjectWorkspace, {
       key: 'project-workspace',
       projects: projects,
       roles: roles,
@@ -1367,6 +1484,16 @@ function WorkbenchPanel(props) {
       ]) : null,
       h(AssetLibraryWorkspace, {
         key: 'library',
+        selectionContext: { slots, modeDef, maxRefs, session: activeSessionId },
+        onApplySelection: (entries, target) => {
+          const plan = planLibrarySelection(entries, slotsRef.current, modeDef, maxRefs, target)
+          if (!plan.valid) return showToast('槽位已变化，请重新核对选材', 'error')
+          commitRoleSlots(() => plan.next)
+          setTargetSlot(plan.rows[0].slot)
+          entries.forEach(entry => markLibraryUsed(entry.category, entry.id))
+          setWorkspace('create')
+          showToast('已加入 ' + entries.length + ' 张参考图', 'success')
+        },
         history: history,
         projects: projects,
         roles: roles,
@@ -1425,7 +1552,7 @@ function WorkbenchPanel(props) {
       openNonce: assistantOpenNonce,
     }) : null,
     ]),
-    ...renderWorkbenchModals({ MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit: stableApplyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, onClearFinishedTasks: stableClearFinishedJobs, openJobWorkspace, projectId, projects, promptAssist: options.promptAssist || null, promptViewRecord, refAnalyzeState, refBatchState, setRefBatchState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, sessionId: activeSessionId, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableAnalyzeReference, stableAnalyzeRefs, stableRetrySuggestion, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast, onOpenBudget: stableOpenBudget, onOpenMaintenance: stableOpenMaintenance, onRefreshData: loadAll, onOpenRightbar: function () { openRightbarWorkbenchFromMain(function (err) { showToast('无法打开右侧栏：' + String((err && err.message) || err), 'error') }) } }),
+    ...renderWorkbenchModals({ taskHistory: history, taskFocusId: taskFocusId, retryTaskImage: stableRetryHistory, MemoConfigModal, applyRefAnalysisPrompt, applyRefAnalysisSettings, applyReviewPrompt, applyReviewSuggestionEdit: stableApplyReviewSuggestionEdit, assetSaveTarget, closeCompare, compareA, compareB, genConfirm, handleAssetSaved, handleProjectDeleted, handleProjectsChanged, handleRoleRefSaved, lightbox, lightboxRef, onClearFinishedTasks: stableClearFinishedJobs, openJobWorkspace, projectId, projects, promptAssist: options.promptAssist || null, promptViewRecord, refAnalyzeState, refBatchState, setRefBatchState, refreshJobs, refreshProjects, reviewState, reviewBatchState, roleRefTarget, roles, runImageReview, runReferenceAnalyze, saveRefAnalysisAsset, saveTemplateDraft, selectProject, sessionId: activeSessionId, setAssetSaveTarget, setLightbox, setPromptViewRecord, setRefAnalyzeState, setReviewState, setRoleRefTarget, setShowTasks, setTemplateDraft, showConfig, showTasks, showToast, stableAnalyzeReference, stableAnalyzeRefs, stableRetrySuggestion, stableApplyProjectShot, stableBatchReview, stableCancelTaskJob, stableCloseBatchReview, stableCloseConfig, stableOnSavedConfig, stableOnStorageSaved, taskCancelBusy, taskJobs, taskJobsBusy, templateDraft, toast, onOpenBudget: stableOpenBudget, onOpenMaintenance: stableOpenMaintenance, onRefreshData: loadAll, onOpenRightbar: function () { openRightbarWorkbenchFromMain(function (err) { showToast('无法打开右侧栏：' + String((err && err.message) || err), 'error') }) } }),
     draftDiffOpen && draftChange ? h(DraftDiffModal, {
       key: 'draft-diff',
       change: draftChange,
@@ -1491,8 +1618,18 @@ function WorkbenchPanel(props) {
     showHistory ? h(HistoryModal, Object.assign({
       key: 'history',
       open: true,
+      initialFilter: historyFilter,
+      onFilterChange: setHistoryFilter,
       onClose: function () { setShowHistory(false) },
     }, historyPanelProps)) : null,
+    continueEditRequest ? h(ContinueEditModal, {
+      key: 'continue-edit',
+      request: continueEditRequest,
+      presets: presets,
+      activePresetId: activePresetId,
+      onCancel: function () { setContinueEditRequest(null) },
+      onConfirm: confirmContinueEdit,
+    }) : null,
     retryPresetRequest ? h(RetryPresetModal, {
       key: 'retry-preset',
       request: retryPresetRequest,
@@ -1521,7 +1658,7 @@ function WorkbenchPanel(props) {
       onApplyShot: stableSearchApplyShot,
       onOpenHistory: stableOpenHistory,
       onOpenSettings: function () { setShowConfig(true) },
-      onOpenTasks: function () { setShowTasks(true) },
+      onOpenTasks: function () { setTaskFocusId(''); setShowTasks(true) },
       onNewProject: function () { setShowSearch(false); setWorkspace('project') },
     }),
   ])

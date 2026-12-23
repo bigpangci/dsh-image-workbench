@@ -1,10 +1,12 @@
 // 本地素材库管理工作区。
 import { apiDelete, apiGet, apiPost, apiPut, cx, hasFileDrop, isImageFile, readDroppedFiles } from '../shared/api.js'
 import { CATS, CAT_LABELS, LIB_ASSET_TYPES, LIB_PAGE_SIZE, LIB_SORT_OPTIONS } from '../shared/constants.js'
-import { formatTime } from '../shared/format.js'
+import { formatTime, slotLabel } from '../shared/format.js'
+import { planLibrarySelection } from '../shared/studio-model.js'
 import { historyImagePath, libraryFilePath, libraryKey, libraryPath } from '../shared/paths.js'
 import { shotReviewScore, shotStageOf } from '../shared/project-model.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { IssueNotice } from '../shared/IssueNotice.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { AssetWorkspace } from './AssetWorkspace.js'
@@ -59,6 +61,48 @@ function AssetLibraryWorkspace(props) {
   const [detailArmed, setDetailArmed] = useState(false)
   const [detailMoveCat, setDetailMoveCat] = useState('outfits')
   const [checked, setChecked] = useState({})
+  const [density, setDensity] = useState(176)
+  const [fit, setFit] = useState('contain')
+  // 管理勾选只作用于当前列表；选材托盘可以跨分类，不参与移动、收藏或删除。
+  const [tray, setTray] = useState([])
+  const [target, setTarget] = useState('')
+  const [checking, setChecking] = useState(false)
+  const context = props.selectionContext
+  const plan = context && planLibrarySelection(tray, context.slots, context.modeDef, context.maxRefs, target)
+  const selectionVersion = useRef(0)
+  useEffect(() => {
+    setTray([])
+    setTarget('')
+  }, [context?.session])
+  useEffect(() => {
+    setChecking(false)
+    return () => { selectionVersion.current++ }
+  }, [tray, target, context?.slots, context?.session, context?.modeDef?.id, context?.maxRefs])
+  function toggleTray(entry) {
+    const key = libraryKey(entry)
+    setTray(prev => prev.some(e => libraryKey(e) === key)
+      ? prev.filter(e => libraryKey(e) !== key)
+      : prev.concat(entry))
+  }
+  async function applyTray() {
+    if (checking || !plan?.valid) return
+    const version = ++selectionVersion.current
+    setChecking(true)
+    try {
+      const fresh = await Promise.all(tray.map(async entry => {
+        const data = await apiGet('/library/' + encodeURIComponent(entry.category) + '/' + encodeURIComponent(entry.id))
+        if (!data?.entry || libraryKey(data.entry) !== libraryKey(entry) || data.entry.cover !== entry.cover) {
+          throw new Error('「' + entry.name + '」已变化，请刷新后重新选择')
+        }
+        return data.entry
+      }))
+      if (version === selectionVersion.current) props.onApplySelection(fresh, target)
+    } catch (error) {
+      if (version === selectionVersion.current) props.toast('未加入素材：' + error.message, 'error')
+    } finally {
+      if (version === selectionVersion.current) setChecking(false)
+    }
+  }
   const [batchCat, setBatchCat] = useState('outfits')
   const [batchArmed, setBatchArmed] = useState(false)
   const [batchBusy, setBatchBusy] = useState(false)
@@ -1101,7 +1145,8 @@ function AssetLibraryWorkspace(props) {
 
   const assetView = h('div', {
     key: 'assets',
-    className: cx('iwb-library-layout', !detail && !detailLoading && 'iwb-library-layout-no-detail'),
+    className: cx('iwb-library-layout iwb-library-studio', !detail && !detailLoading && 'iwb-library-layout-no-detail'),
+    style: { '--tile-size': density + 'px', '--tile-fit': fit },
     onDragEnter: onDragEnter,
     onDragOver: onDragOver,
     onDragLeave: onDragLeave,
@@ -1135,6 +1180,16 @@ function AssetLibraryWorkspace(props) {
       ]),
     ]),
     h('main', { key: 'main', className: 'iwb-canvas iwb-lib-main' }, [
+      h('header', { key: 'gallery-head', className: 'iwb-lib-gallery-head' }, [
+        h('strong', { key: 'title' }, favoriteOnly ? '我的收藏' : CAT_LABELS[category] || '全部素材'),
+        h('span', { key: 'count' }, total + ' 项'),
+        h('label', { key: 'scale' }, ['缩略图', h('input', {
+          key: 'range', type: 'range', min: 124, max: 288, step: 4, value: density, 'aria-label': '缩略图大小',
+          onChange: e => setDensity(Number(e.target.value)),
+        })]),
+        h('button', { key: 'fit', type: 'button', className: 'iwb-btn small', onClick: () => setFit(fit === 'contain' ? 'cover' : 'contain') },
+          fit === 'contain' ? '切换铺满' : '显示全图'),
+      ]),
       h('div', { key: 'toolbar', className: 'iwb-lib-toolbar', role: 'toolbar', 'aria-label': '素材库工具栏' }, [
         h(SearchInput, {
           key: 'q', className: 'iwb-lib-search', value: query, placeholder: '搜索名称、标签、描述',
@@ -1154,10 +1209,16 @@ function AssetLibraryWorkspace(props) {
           h(Icon, { key: 'i', name: allChecked ? 'x' : 'check', size: 12 }),
           allChecked ? '取消全选（已加载）' : '全选已加载',
         ]),
-        h('span', { key: 'cnt', className: 'iwb-lib-count-text' }, total + ' 个素材' + (items.length < total ? '（已加载 ' + items.length + '，全选只针对已加载项）' : '')),
+        items.length < total && h('span', { key: 'cnt', className: 'iwb-lib-count-text' }, '已加载 ' + items.length + ' / ' + total),
       ]),
       selectedItems.length ? h('div', { key: 'batch', className: 'iwb-lib-batchbar', role: 'toolbar', 'aria-label': '素材库批量操作' }, [
         h('span', { key: 'n', className: 'iwb-lib-batch-count' }, '已选 ' + selectedItems.length + ' 项'),
+        plan && h('button', { key: 'tray', type: 'button', className: 'iwb-btn tiny', disabled: batchBusy || checking,
+          onClick: () => {
+            setTray(prev => prev.concat(selectedItems.filter(item => !prev.some(e => libraryKey(e) === libraryKey(item)))))
+            setChecked({})
+            setBatchArmed(false)
+          } }, '加入选材'),
         h('select', { key: 'cat', className: 'iwb-input small', value: batchCat, disabled: batchBusy, onChange: function (e) { setBatchCat(e.target.value) } },
           CATS.map(function (c) { return h('option', { key: c, value: c }, CAT_LABELS[c] || c) })),
         h('button', { key: 'move', type: 'button', className: 'iwb-btn tiny', disabled: batchBusy, onClick: batchMove }, batchBusy ? '处理中…' : '移动到'),
@@ -1166,11 +1227,9 @@ function AssetLibraryWorkspace(props) {
         h('button', { key: 'clear', type: 'button', className: 'iwb-btn tiny', disabled: batchBusy, onClick: function () { setChecked({}); setBatchArmed(false) } }, '取消选择'),
       ]) : null,
       h('div', { key: 'content', className: 'iwb-library-content' }, [
-        error ? h('div', { key: 'err', className: 'iwb-empty' }, [
-          h('div', { key: 'a' }, '读取素材库失败'),
-          h('div', { key: 'b', className: 'iwb-empty-sub' }, error),
-          h('button', { key: 'r', type: 'button', className: 'iwb-btn small', onClick: function () { loadPage(0, false) } }, '重试'),
-        ])
+        error ? h('div', { key: 'err', className: 'iwb-empty-online-error' }, h(IssueNotice, {
+          error: error, onRetry: function () { loadPage(0, false) }, copyId: 'asset-load',
+        }))
           : loading && !items.length ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取素材库…'])
             : items.length === 0 ? h('div', { key: 'empty', className: 'iwb-empty iwb-asset-empty' }, [
               h(Icon, { key: 'i', name: 'folder', size: 30 }),
@@ -1187,12 +1246,13 @@ function AssetLibraryWorkspace(props) {
                 const key = libraryKey(item)
                 const selected = selectedKey === key
                 const isChecked = !!checked[key]
+                const order = tray.findIndex(e => libraryKey(e) === key)
                 const catLabel = CAT_LABELS[item.category] || item.category
                 const rawTypeLabel = LIB_ASSET_TYPES[item.assetType] || ''
                 const typeLabel = rawTypeLabel && rawTypeLabel !== catLabel ? rawTypeLabel : ''
                 return h('div', {
                   key: key, role: 'button', tabIndex: 0,
-                  className: cx('iwb-lib-card', selected && 'active', isChecked && 'checked'),
+                  className: cx('iwb-lib-card', selected && 'active', isChecked && 'checked', order >= 0 && 'in-tray'),
                   onClick: function () { selectEntry(item) },
                   onKeyDown: function (ev) { if (ev.target !== ev.currentTarget) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectEntry(item) } },
                 }, [
@@ -1202,6 +1262,15 @@ function AssetLibraryWorkspace(props) {
                     h(Img, { key: 'im', path: libraryPath(item), alt: item.name }),
                     item.imageCount > 1 ? h('span', { key: 'n', className: 'iwb-lib-img-count' }, item.imageCount + ' 张') : null,
                   ]),
+                  plan && h('button', {
+                    key: 'pick', type: 'button', className: 'iwb-tray-pick', 'aria-pressed': order >= 0,
+                    title: order >= 0 ? '从选材移除' : '加入选材', 'aria-label': (order >= 0 ? '移除选材 ' : '加入选材 ') + item.name,
+                    onClick: e => { e.stopPropagation(); toggleTray(item) },
+                  }, order >= 0 ? order + 1 : h(Icon, { name: 'plus', size: 15 })),
+                  h('button', {
+                    key: 'preview', type: 'button', className: 'iwb-lib-quick', title: '查看封面', 'aria-label': '查看封面 ' + item.name,
+                    onClick: e => { e.stopPropagation(); openDetailGallery(item, item.cover) },
+                  }, h(Icon, { name: 'expand', size: 15 })),
                   h('div', { key: 'meta', className: 'iwb-lib-card-meta' }, [
                     h('div', { key: 'name', className: 'iwb-lib-card-name', title: item.name }, item.name),
                     h('div', { key: 'tags', className: 'iwb-lib-card-tags' }, [
@@ -1213,6 +1282,24 @@ function AssetLibraryWorkspace(props) {
                 ])
                 })),
               ]),
+      ]),
+      plan && tray.length > 0 && h('section', { key: 'tray', className: 'iwb-tray', 'aria-label': '待加入创作的素材' }, [
+        h('div', { key: 'items', className: 'iwb-tray-items' }, plan.rows.map(({ entry, slot, error }, i) =>
+          h('button', {
+            key: libraryKey(entry), type: 'button', className: error ? 'invalid' : '', title: entry.name + ' · 点击移除',
+            onClick: () => toggleTray(entry),
+          }, [
+            h(Img, { key: 'img', path: libraryPath(entry), alt: entry.name }),
+            h('span', { key: 'name' }, (i + 1) + ' · ' + (error || slotLabel(slot))),
+            h(Icon, { key: 'remove', name: 'x', size: 13 }),
+          ]))),
+        h('div', { key: 'bar', className: 'iwb-row' }, [
+          h('strong', { key: 'count' }, '选材 ' + tray.length + ' · 可加入 ' + plan.available + ' 张'),
+          h('select', { key: 'target', className: 'iwb-input small', value: target, 'aria-label': '选材目标槽位', onChange: e => setTarget(e.target.value) },
+            ['', ...context.modeDef.slots.filter(slot => slot !== 'base')].map(slot => h('option', { key: slot, value: slot }, slot ? slotLabel(slot) : '按类别分配'))),
+          h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: () => setTray([]) }, '清空选材'),
+          h('button', { key: 'apply', type: 'button', className: 'iwb-btn small primary', disabled: checking || !plan.valid, onClick: applyTray }, checking ? '核对中…' : '带入当前创作'),
+        ]),
       ]),
       items.length < total ? h('div', { key: 'more', className: 'iwb-lib-more' }, [
         h('button', { key: 'b', type: 'button', className: 'iwb-btn small', disabled: loadingMore, onClick: function () { loadPage(items.length, true) } }, loadingMore ? '加载中…' : '加载更多（已显示 ' + items.length + ' / ' + total + '）'),

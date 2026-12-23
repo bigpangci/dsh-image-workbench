@@ -1,7 +1,8 @@
 // AI 评图弹窗。
 import { cx } from '../shared/api.js'
 import { historyImagePath } from '../shared/paths.js'
-import { React, h, useRef } from '../shared/react.js'
+import { React, h, useRef, useState, useEffect } from '../shared/react.js'
+import { reviewSuggestionText } from '../shared/studio-model.js'
 import { Icon, Img, useDialogA11y } from '../shared/ui.js'
 
 function ImageReviewModal(props) {
@@ -9,10 +10,20 @@ function ImageReviewModal(props) {
   const record = state.record
   const busy = !!state.busy
   const result = state.result
+  const [picked, setPicked] = useState([])
+  const [edit, setEdit] = useState(null)
+  useEffect(() => { setPicked([]); setEdit(null) }, [record?.id, result])
   const error = state.error || ''
   const dialogRef = useRef(null)
   useDialogA11y(!!record, function () { if (!busy && props.onClose) props.onClose() }, dialogRef)
   if (!record) return null
+  const suggestion = reviewSuggestionText({
+    prompt: record.prompt || '',
+    suggestions: result?.suggestions,
+    picked,
+    suggestedPrompt: result?.suggestedPrompt || '',
+    edited: edit,
+  })
   const path = record.files && record.files[0] ? historyImagePath(record.id, 0) : ''
   const scores = (result && result.scores) || {}
   const scoreRows = [
@@ -74,28 +85,34 @@ function ImageReviewModal(props) {
                 ]) : null,
                 result.suggestions && result.suggestions.length ? h('div', { key: 'sugs', className: 'iwb-review-block' }, [
                   h('div', { key: 't', className: 'iwb-review-block-title' }, '修改建议'),
-                  h('ul', { key: 'list' }, result.suggestions.map(function (x, i) { return h('li', { key: i }, x) })),
+                  h('div', { key: 'hint', className: 'iwb-foot-hint' }, '勾选后仅将所选建议追加到原描述。清空选择可恢复完整建议。'),
+                  ...result.suggestions.map((x, i) => h('label', { key: i, className: 'iwb-review-choice' }, [
+                    h('input', { key: 'check', type: 'checkbox', checked: picked.includes(i), disabled: edit !== null,
+                      onChange: () => setPicked(p => p.includes(i) ? p.filter(n => n !== i) : [...p, i]) }),
+                    x,
+                  ])),
                 ]) : null,
-                result.suggestedPrompt ? h('div', { key: 'sp', className: 'iwb-review-block' }, [
+                suggestion || edit !== null ? h('div', { key: 'sp', className: 'iwb-review-block' }, [
                   h('div', { key: 't', className: 'iwb-review-block-title' }, '建议提示词'),
-                  h('pre', { key: 'p', className: 'iwb-role-preview-text' }, result.suggestedPrompt),
+                  h('textarea', { key: 'p', className: 'iwb-textarea', rows: 5, value: suggestion, 'aria-label': '编辑建议提示词', onChange: e => setEdit(e.target.value) }),
+                  edit !== null && h('button', { key: 'reset', type: 'button', className: 'iwb-btn tiny', onClick: () => setEdit(null) }, '撤销手动编辑，继续选择建议'),
                 ]) : null,
                 result.notes ? h('div', { key: 'notes', className: 'iwb-review-notes' }, result.notes) : null,
                 h('div', { key: 'acts', className: 'iwb-review-actions' }, [
-                  result.suggestedPrompt && props.onApplyPrompt ? h('button', {
+                  suggestion.trim() && props.onApplyPrompt ? h('button', {
                     key: 'apply', type: 'button', className: 'iwb-btn',
                     title: '把建议提示词填入工作台提示词（不会立即生成）',
-                    onClick: function () { props.onApplyPrompt(result.suggestedPrompt) },
+                    onClick: function () { props.onApplyPrompt(suggestion) },
                   }, '采用建议提示词') : null,
-                  result.suggestedPrompt && props.onApplySuggestionEdit ? h('button', {
+                  suggestion.trim() && props.onApplySuggestionEdit ? h('button', {
                     key: 'apply-edit', type: 'button', className: 'iwb-btn',
                     title: '把这张结果作为原图放入局部修改，并填入建议提示词（不会立即生成）',
-                    onClick: function () { props.onApplySuggestionEdit(result.suggestedPrompt) },
+                    onClick: function () { props.onApplySuggestionEdit(suggestion) },
                   }, '带入原图继续修改') : null,
-                  result.suggestedPrompt && props.onRetrySuggestion ? h('button', {
+                  suggestion.trim() && props.onRetrySuggestion ? h('button', {
                     key: 'retry-suggestion', type: 'button', className: 'iwb-btn primary',
                     title: '使用建议提示词重新生成 1 张图片（会先弹出确认）',
-                    onClick: function () { props.onRetrySuggestion(result.suggestedPrompt) },
+                    onClick: function () { props.onRetrySuggestion(suggestion) },
                   }, '按建议重跑') : null,
                   h('button', { key: 'again', type: 'button', className: 'iwb-btn', disabled: busy, onClick: function () { if (props.onRun) props.onRun() } }, '重新评图'),
                 ]),

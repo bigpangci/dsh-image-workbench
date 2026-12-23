@@ -6,6 +6,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 
 ## 文档
 
+- [开发交接与迭代看板（0.33–0.38）](./docs/iteration-plan-0.33.md) · 接手开发先看这里，按任务 ID 查进度、代码入口和验收条件。
 - [功能一览](./docs/features.md)
 - [阶段记录（M2–M61 / UX 核心流程改造）](./docs/changelog.md)
 - [开发与测试](./docs/testing.md)
@@ -139,7 +140,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 261 项）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 283 项）
 npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动烟测（无浏览器时 SKIP）
 npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致

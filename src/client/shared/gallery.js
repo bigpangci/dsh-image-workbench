@@ -406,7 +406,7 @@ function ZoomableImage(props) {
   const galUrl = useGalleryBlobUrl(kind === 'gallery' ? path : '')
   const url = kind === 'gallery' ? galUrl : appUrl
   const MIN_SCALE = 1
-  const MAX_SCALE = 8
+  const MAX_SCALE = 32
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
@@ -544,7 +544,11 @@ function ZoomableImage(props) {
   function onDoubleClick(ev) {
     if (ev.target && ev.target.closest && ev.target.closest('.iwb-zoom-tools')) return
     if (scaleRef.current > 1.01) resetZoom()
-    else zoomAtPoint(2.5, ev.clientX, ev.clientY)
+    else {
+      const img = imgRef.current
+      const original = img?.offsetWidth ? img.naturalWidth / img.offsetWidth : 1
+      zoomAtPoint(original > 1.01 ? original : 2, ev.clientX, ev.clientY)
+    }
   }
 
   return h('div', {
@@ -579,13 +583,20 @@ function ZoomableImage(props) {
         disabled: scale <= 1.001, onClick: function () { applyScale(scaleRef.current / 1.25) },
       }, '−'),
       h('button', {
-        key: 'pct', type: 'button', className: 'iwb-zoom-pct', title: '点击重置为 100%', 'aria-label': '重置缩放',
+        key: 'pct', type: 'button', className: 'iwb-zoom-pct', title: '适应窗口，百分比相对于适应尺寸', 'aria-label': '重置缩放',
         onClick: resetZoom,
       }, Math.round(scale * 100) + '%'),
       h('button', {
         key: 'in', type: 'button', className: 'iwb-zoom-btn', title: '放大（滚轮向上）', 'aria-label': '放大',
         disabled: scale >= MAX_SCALE - 0.001, onClick: function () { applyScale(scaleRef.current * 1.25) },
       }, '＋'),
+      h('button', {
+        key: 'native', type: 'button', className: 'iwb-zoom-btn', title: '原始尺寸', 'aria-label': '原始尺寸',
+        onClick: function () {
+          const img = imgRef.current
+          if (img?.offsetWidth) applyScale(img.naturalWidth / img.offsetWidth, 0, 0)
+        },
+      }, '1:1'),
     ]),
   ])
 }

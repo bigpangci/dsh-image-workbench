@@ -7,7 +7,7 @@ import { historyImagePath, libraryPath } from '../shared/paths.js'
 import { activeRefsOf, refPayload, slotForShelfAsset } from '../shared/slots.js'
 
 export function createWorkbenchCreateActions(ctx) {
-  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, maxRefs, modeDef, modeLabel, openConversation, projectId, presetId, shotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
+  const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, maxRefs, modeDef, modeLabel, openConversation, projectId, presetId, roleOverrides, shotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
   function pickHistoryEntry(record, index) {
     if (!record || !record.files || !record.files[index]) {
       showToast('这条生成结果没有可用图片', 'error')
@@ -239,6 +239,7 @@ export function createWorkbenchCreateActions(ctx) {
       background: transparent ? 'transparent' : (defaults.background || 'opaque'),
       watermark: defaults.watermark !== false,
       refs: activeRefs.map(refPayload),
+      ...(roleOverrides && Object.keys(roleOverrides).length ? { roleOverrides } : {}),
     }
     setJob({ id: '', status: 'submitting', stage: '准备执行提示词…', items: [], count: count })
     try {
@@ -249,6 +250,7 @@ export function createWorkbenchCreateActions(ctx) {
         title: '确认本次生成',
         subtitle: '请核对将发送给模型的提示词与参数，确认后才会提交任务',
         preview: previewRes.preview,
+        referencePaths: activeRefs.map(ref => ref.path || ''),
         budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
         confirmLabel: payload.count > 1 ? '确认并生成 ' + payload.count + ' 张' : '确认并生成',

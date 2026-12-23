@@ -1,13 +1,17 @@
 // 历史结果相关弹窗（存素材、转角色参考、对比、任务中心、模板等）。
 import { apiPost, cx, fileToDataUrl, hasFileDrop, isImageFile, readDroppedFiles } from '../shared/api.js'
 import { saveCompareContext } from '../shared/ai-assist.js'
+import { CompareCanvas } from './CompareCanvas.js'
+import { taskProgressText, taskStatusInfo, taskSummary } from '../shared/studio-model.js'
 import { formatBytes } from '../shared/config-model.js'
 import { ASSET_SAVE_CATEGORIES, CATS, CAT_LABELS, JOB_KIND_LABELS, ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
-import { baselineDefaultsForRecord, fileKeyOf, formatDurationMs, formatTime, friendlyTaskError, resultUsageText } from '../shared/format.js'
+import { baselineDefaultsForRecord, fileKeyOf, formatDurationMs, formatTime, resultUsageText } from '../shared/format.js'
+import { IssueNotice } from '../shared/IssueNotice.js'
+import { classifyWorkbenchIssue } from '../shared/issue.js'
 import { historyImagePath } from '../shared/paths.js'
 import { PromptExecutionList } from '../shared/prompt-display.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
-import { Field, Icon, Img, useCopyFeedback, useDialogA11y } from '../shared/ui.js'
+import { Field, Icon, Img, useDialogA11y } from '../shared/ui.js'
 
 function SaveHistoryAssetModal(props) {
   const record = props.record
@@ -182,7 +186,6 @@ function CompareModal(props) {
         h('span', { key: 'l', className: 'iwb-pill ok' }, label),
         h('span', { key: 't', className: 'iwb-foot-hint' }, formatTime(record.createdAt || record.updatedAt)),
       ]),
-      h('div', { key: 'im', className: 'iwb-compare-img' }, h(Img, { path: path, alt: record.prompt || label })),
       h('div', { key: 'p', className: 'iwb-compare-prompt' }, record.prompt || '（无提示词）'),
       h('div', { key: 'm', className: 'iwb-foot-hint' }, [record.model, record.resolution, record.aspect, resultUsageText(record)].filter(Boolean).join(' · ')),
       onAnalyzeReference ? h('div', { key: 'act', className: 'iwb-row' }, [
@@ -248,8 +251,11 @@ function CompareModal(props) {
       ]),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭 A/B 对比', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
-    h('div', { key: 'body', className: 'iwb-modal-body iwb-compare-body' }, [card(a, 'A'), card(b, 'B')]),
-    diffNode,
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-pair-scroll' }, [
+      h(CompareCanvas, { key: JSON.stringify([aId, bId]), a, b }),
+      h('div', { key: 'cards', className: 'iwb-compare-body' }, [card(a, 'A'), card(b, 'B')]),
+      diffNode,
+    ]),
   ]))
 }
 
@@ -337,18 +343,21 @@ function TaskCenterModal(props) {
   const jobs = Array.isArray(props.jobs) ? props.jobs : []
   const onClose = props.onClose
   const dialogRef = useRef(null)
+  const focusRowRef = useRef(null)
   const [clearing, setClearing] = useState(false)
-  const copyFeedback = useCopyFeedback(1400)
   useDialogA11y(open, onClose, dialogRef)
+  useEffect(function () {
+    if (open && focusRowRef.current && typeof focusRowRef.current.scrollIntoView === 'function') {
+      focusRowRef.current.scrollIntoView({ block: 'nearest' })
+    }
+  }, [open, props.focusJobId])
   if (!open) return null
   const hasFinished = jobs.some(function (job) { return job && job.status !== 'running' })
+  const records = new Map((props.history || []).map(r => [r.id, r]))
   async function clearFinished() {
     if (clearing || !props.onClearFinished) return
     setClearing(true)
     try { await props.onClearFinished() } catch (e) { /* 父级 toast */ } finally { setClearing(false) }
-  }
-  function statusLabel(status) {
-    return status === 'running' ? '进行中' : status === 'done' ? '已完成' : status === 'cancelled' ? '已取消' : '失败'
   }
   const body = props.loading && jobs.length === 0
     ? h('div', { key: 'loading', className: 'iwb-modal-loading' }, '读取任务中…')
@@ -360,16 +369,29 @@ function TaskCenterModal(props) {
         const isAsset = job.kind === 'asset-extract'
         const running = job.status === 'running'
         const dir = job.director && typeof job.director === 'object' ? job.director : null
-        const errInfo = job.error ? friendlyTaskError(job.error) : null
-        return h('div', { key: job.id, className: 'iwb-task-row' }, [
+        const issue = job.error ? classifyWorkbenchIssue(job.error) : null
+        const summary = taskSummary(job, records)
+        const statusInfo = taskStatusInfo(job)
+        const focused = props.focusJobId === job.id
+        return h('div', {
+          key: job.id, ref: focused ? focusRowRef : undefined, 'data-job-id': job.id,
+          className: cx('iwb-task-row', focused && 'active'),
+        }, [
           h('div', { key: 'main', className: 'iwb-task-main' }, [
             h('div', { key: 'top', className: 'iwb-row' }, [
               h('span', { key: 'k', className: 'iwb-pill' }, kindLabel),
               dir ? h('span', { key: 'd', className: 'iwb-pill' }, '导演模式') : null,
-              h('span', { key: 'st', className: cx('iwb-pill', job.status === 'done' && 'ok', job.status === 'failed' && 'lock') }, statusLabel(job.status)),
+              h('span', { key: 'st', className: cx('iwb-pill', (statusInfo.key === 'done' || statusInfo.key === 'partial') && 'ok', statusInfo.key === 'failed' && 'lock') }, statusInfo.label),
               h('span', { key: 't', className: 'iwb-foot-hint' }, formatTime(new Date(job.createdAt || Date.now()).toISOString())),
             ]),
-            h('div', { key: 'stage', className: 'iwb-task-stage' }, job.stage || (running ? '进行中…' : statusLabel(job.status))),
+            h('div', { key: 'stage', className: 'iwb-task-stage' }, (job.stage || (running ? statusInfo.label + '…' : statusInfo.label)) + (running ? '' : '')),
+            h('progress', { key: 'progress', className: 'iwb-task-progress', max: summary.count, value: summary.processed, 'aria-label': '已处理任务项' }),
+            h('div', { key: 'stats', className: 'iwb-task-stats' }, [
+              h('span', { key: 'done' }, '成功 ' + summary.done),
+              h('span', { key: 'fail' }, '失败 ' + summary.failed),
+              h('span', { key: 'cancel' }, '取消 ' + summary.cancelled),
+              h('span', { key: 'cost' }, summary.amount ? '成功项估算 ' + summary.amount : '费用未知'),
+            ]),
             dir ? h('div', { key: 'dir', className: 'iwb-task-stage' }, [
               '导演：', dir.statusLabel || dir.status || '',
               dir.todoSummary ? ' · ' + dir.todoSummary : '',
@@ -378,27 +400,15 @@ function TaskCenterModal(props) {
               dir.retryCount ? ' · 已重跑 ' + dir.retryCount + '/' + dir.maxRetries : '',
             ].join('')) : null,
             h('div', { key: 'meta', className: 'iwb-foot-hint' }, [
-              job.count > 1 ? '完成 ' + job.completed + ' / ' + job.count : '',
-              Number(job.cancelled) > 0 ? '已取消 ' + Number(job.cancelled) : '',
+              taskProgressText(job),
               job.elapsedMs ? '耗时 ' + formatDurationMs(job.elapsedMs) : '',
               job.roleId ? '角色 ' + job.roleId : '',
               dir ? '导演计划 ' + dir.runId : '',
               job.sessionId ? '会话 ' + String(job.sessionId).slice(-8) : '',
             ].filter(Boolean).join(' · ')),
-            errInfo ? h('div', { key: 'err', className: 'iwb-live-err iwb-task-error' }, [
-              h('div', { key: 'msg', className: 'iwb-task-error-msg' }, errInfo.summary || job.error),
-              errInfo.detail && errInfo.detail !== errInfo.summary ? h('details', { key: 'tech', className: 'iwb-task-error-details' }, [
-                h('summary', { key: 's' }, '技术详情'),
-                h('div', { key: 'tools', className: 'iwb-task-error-tools' }, [
-                  errInfo.requestId ? h('span', { key: 'rid', className: 'iwb-task-error-rid' }, 'Request ID: ' + errInfo.requestId) : null,
-                  h('button', {
-                    key: 'copy', type: 'button', className: 'iwb-btn tiny',
-                    onClick: function () { copyFeedback.copy('job:' + job.id, errInfo.detail) },
-                  }, copyFeedback.copied === 'job:' + job.id ? '已复制' : '复制原始错误'),
-                ]),
-                h('pre', { key: 'pre', className: 'iwb-task-error-pre' }, errInfo.detail),
-              ]) : null,
-            ]) : null,
+            issue ? h('div', { key: 'err', className: 'iwb-live-err iwb-task-error' }, h(IssueNotice, {
+              issue: issue, compact: true, copyId: 'job:' + job.id,
+            })) : null,
             (Array.isArray(job.prompts) && job.prompts.length) || job.apiPrompt || job.fullPrompt || job.prompt ? h('details', { key: 'prompt', className: 'iwb-task-prompt' }, [
               h('summary', { key: 's', className: 'iwb-task-prompt-summary' }, [
                 '本次执行提示词',
@@ -415,6 +425,13 @@ function TaskCenterModal(props) {
             ]) : null,
           ]),
           h('div', { key: 'actions', className: 'iwb-task-actions' }, [
+            !running && !isRole && !isAsset && props.onRetry && summary.retries.map(item => h('button', {
+              key: item.historyId, type: 'button', className: 'iwb-btn tiny',
+              onClick: () => {
+                onClose()
+                props.onRetry(records.get(item.historyId) || { id: item.historyId, presetId: job.presetId })
+              },
+            }, '预览重试第 ' + (job.items.indexOf(item) + 1) + ' 张')),
             running ? h('button', {
               key: 'cancel', type: 'button', className: 'iwb-btn tiny',
               disabled: props.cancelBusy === job.id,

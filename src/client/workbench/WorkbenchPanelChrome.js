@@ -59,7 +59,7 @@ function renderWorkbenchTopbar(v) {
       onClick: onOpenSearch,
     }, [
       h(Icon, { key: 'i', name: 'search', size: 14 }),
-      h('span', { key: 't' }, '搜索与跳转'),
+      h('span', { key: 't' }, '搜索作品、素材、角色…'),
       h('kbd', { key: 'k' }, 'Ctrl K'),
     ]) : null,
     h('span', { key: 'spacer', className: 'iwb-top-spacer' }),

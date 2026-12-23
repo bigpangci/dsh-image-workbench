@@ -1,6 +1,6 @@
 // 角色库主视图：两种模式（参考图 / 提示词）与统一的元素设定、生成流程。
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
-import { ROLE_ELEMENT_FIELDS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, normalizeLocksClient, roleConsistencyStateOf, roleKindLabel, roleLifecycleOf, rolePrimaryRefOf, roleRefTypeOfClient, roleRefUseContainClient, roleRefsByOrigin, roleVersionDiffRows } from '../roles/role-model.js'
+import { ROLE_ELEMENT_FIELDS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, normalizeLocksClient, roleConsistencyStateOf, roleKindLabel, roleLifecycleOf, rolePrimaryRefOf, roleRefTypeOfClient, roleRefUseContainClient, roleRefsByOrigin, roleVersionCompare } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
 import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
@@ -1002,9 +1002,27 @@ function renderSidebar(v) {
 }
 
 function renderCompareModal(v) {
-  const { compare, compareDialogRef, selectedRole, setCompare, latestVersion } = v
+  const { compare, compareDialogRef, selectedRole, setCompare, latestVersion, onOpenImage } = v
   if (!compare) return null
-  const rows = selectedRole ? roleVersionDiffRows(compare.snapshot, selectedRole) : []
+  const snapshot = compare.snapshot
+  const cmp = selectedRole ? roleVersionCompare(snapshot, selectedRole) : null
+  const locked = !!(selectedRole && selectedRole.status === '已锁定')
+  function sideCard(key, title, role, primary, score) {
+    const path = primary ? roleRefPath(selectedRole.id, primary.id) : ''
+    const refs = Array.isArray(role && role.refs) ? role.refs.length : 0
+    return h('div', { key, className: 'iwb-version-compare-side' }, [
+      h('div', { key: 'h', className: 'iwb-version-compare-side-title' }, title),
+      path
+        ? h('div', { key: 'im', className: 'iwb-version-compare-media' }, h(Img, {
+          path, alt: primary.label || '主参考',
+          onClick: function () { if (typeof onOpenImage === 'function') onOpenImage(path, title + ' · ' + (primary.label || '主参考')) },
+        }))
+        : h('div', { key: 'im', className: 'iwb-version-compare-media empty' }, '无主参考图'),
+      h('div', { key: 'p', className: 'iwb-foot-hint' }, '主参考：' + (primary ? (primary.label || primary.refRole || '已设置') : '未设置') + ' · 参考图 ' + refs + ' 张'),
+      h('div', { key: 's', className: 'iwb-foot-hint' }, '一致性评分：' + score.text),
+    ])
+  }
+  const rows = cmp ? cmp.rows : []
   return h('div', {
     key: 'compare-modal', className: 'iwb-modal-overlay',
     onMouseDown: function (e) { if (e.target === e.currentTarget) setCompare(null) },
@@ -1016,17 +1034,28 @@ function renderCompareModal(v) {
       ]),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭版本对比', onClick: function () { setCompare(null) }, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
-    h('div', { key: 'body', className: 'iwb-modal-body' }, !selectedRole ? null : (rows.length === 0
-      ? h('div', { key: 'same', className: 'iwb-empty' }, [h('div', { key: 'a' }, '这个版本与当前版本没有差异'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '可以继续修改或回滚到其他版本')])
-      : h('div', { key: 'diffs', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, rows.map(function (r, i) {
-        return h('div', { key: i, className: 'iwb-version-row', style: { alignItems: 'flex-start' } }, [
-          h('div', { key: 'm', style: { flex: 1, minWidth: 0 } }, [
-            h('div', { key: 'l', className: 'iwb-version-note' }, r.label),
-            h('div', { key: 'o', className: 'iwb-foot-hint', style: { whiteSpace: 'pre-wrap' } }, '旧：' + (r.before || '（空）')),
-            h('div', { key: 'n', className: 'iwb-foot-hint', style: { whiteSpace: 'pre-wrap', color: 'var(--iwb-text)' } }, '新：' + (r.now || '（空）')),
-          ]),
-        ])
-      })))),
+    h('div', { key: 'body', className: 'iwb-modal-body' }, !selectedRole ? null : [
+      locked ? h('div', { key: 'locked', className: 'iwb-validation' }, '角色已锁定：可以查看版本对比，但回滚不可用；请先在顶部状态菜单解锁。') : null,
+      h('div', { key: 'sides', className: 'iwb-version-compare-grid' }, [
+        sideCard('old', compare.version, snapshot, cmp.beforePrimary, cmp.beforeScore),
+        sideCard('now', '当前 ' + latestVersion, selectedRole, cmp.afterPrimary, cmp.afterScore),
+      ]),
+      h('div', { key: 'refs', className: 'iwb-version-compare-refs' }, [
+        h('div', { key: 'add', className: 'iwb-foot-hint' }, '新增引用：' + (cmp.added.length ? cmp.added.join('、') : '无')),
+        h('div', { key: 'rm', className: 'iwb-foot-hint' }, '移除引用：' + (cmp.removed.length ? cmp.removed.join('、') : '无')),
+      ]),
+      rows.length === 0
+        ? h('div', { key: 'same', className: 'iwb-empty' }, [h('div', { key: 'a' }, '这个版本与当前版本没有字段差异'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '仍可对照主参考与一致性评分')])
+        : h('div', { key: 'diffs', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, rows.map(function (r, i) {
+          return h('div', { key: i, className: 'iwb-version-row', style: { alignItems: 'flex-start' } }, [
+            h('div', { key: 'm', style: { flex: 1, minWidth: 0 } }, [
+              h('div', { key: 'l', className: 'iwb-version-note' }, r.label),
+              h('div', { key: 'o', className: 'iwb-foot-hint', style: { whiteSpace: 'pre-wrap' } }, '旧：' + (r.before || '（空）')),
+              h('div', { key: 'n', className: 'iwb-foot-hint', style: { whiteSpace: 'pre-wrap', color: 'var(--iwb-text)' } }, '新：' + (r.now || '（空）')),
+            ]),
+          ])
+        })),
+    ]),
   ]))
 }
 

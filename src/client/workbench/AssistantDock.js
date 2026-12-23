@@ -1,6 +1,6 @@
 // 工作台底部助手操作条：上下文推荐的快捷动作、单字段回填与按需展开的本地会话。
 import { cx, isAbortError } from '../shared/api.js'
-import { AI_CHAT_QUICK_ACTIONS, applyPromptSuggestion, extractPromptCandidates, promptContextItems } from '../shared/ai-assist.js'
+import { AI_CHAT_QUICK_ACTIONS, applyPromptSuggestion, extractPromptCandidates, promptContextItems, promptSuggestionDiff } from '../shared/ai-assist.js'
 import {
   DOCK_TARGETS,
   MAX_DOCK_ENTRIES,
@@ -45,6 +45,7 @@ function AssistantDock(props) {
   const [error, setError] = useState('')
   const [failedChat, setFailedChat] = useState('')
   const [undo, setUndo] = useState(null)
+  const [diffMode, setDiffMode] = useState('replace')
 
   const mountedRef = useRef(true)
   const storageKeyRef = useRef(sessionSeed)
@@ -421,6 +422,9 @@ function AssistantDock(props) {
     const titleLabel = entry.actionLabel || (entry.source === 'chat' ? '来自对话' : 'AI 建议')
     const running = entry.status === 'running' && busyEntryId === entry.id
     const modeText = entry.applied === 'append' ? '已追加到' : (entry.applied === 'replace' ? '已替换' : '')
+    const diffSegments = !entry.applied && !stale && entry.status === 'ready' && String(entry.text || '').trim()
+      ? promptSuggestionDiff(current, entry.text, diffMode)
+      : []
     return h('article', { key: entry.id, className: cx('iwb-dock-card', entry.status === 'error' && 'is-error', entry.applied && 'is-applied') }, [
       h('div', { key: 'head', className: 'iwb-dock-card-head' }, [
         h('span', { key: 't', className: 'iwb-dock-card-title' }, [
@@ -432,7 +436,11 @@ function AssistantDock(props) {
           : (running ? h('span', { key: 'run', className: 'iwb-dock-card-badge' }, '生成中…') : null),
       ]),
       running
-        ? h('div', { key: 'loading', className: 'iwb-dock-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '正在结合当前上下文生成…'])
+        ? h('div', { key: 'loading', className: 'iwb-dock-loading' }, [
+          h('span', { key: 's', className: 'iwb-spinner' }),
+          h('span', { key: 't' }, '正在结合当前上下文生成…'),
+          h('button', { key: 'stop', type: 'button', className: 'iwb-btn tiny', onClick: requestStop }, '取消'),
+        ])
         : entry.status === 'error'
           ? h('div', { key: 'err', className: 'iwb-dock-card-error' }, [
             h('span', { key: 'm' }, entry.error || '生成失败'),
@@ -456,6 +464,33 @@ function AssistantDock(props) {
             stale ? h('div', { key: 'stale', className: 'iwb-dock-card-stale' }, [
               h('span', { key: 't' }, '目标内容在生成后已变化，建议重新生成或先撤销修改。'),
               entry.goal ? h('button', { key: 'regen', type: 'button', className: 'iwb-btn tiny', disabled: !available || busy, onClick: function () { rerunSuggestion(entry) } }, '重新生成') : null,
+            ]) : null,
+            diffSegments.length ? h('div', { key: 'diff', className: 'iwb-dock-diff' }, [
+              h('div', { key: 'head', className: 'iwb-dock-diff-head' }, [
+                h('span', { key: 't', className: 'iwb-dock-diff-title' }, '修改差异 · 写入' + targetInfo.label),
+                h('div', { key: 'mode', className: 'iwb-dock-diff-modes' }, [
+                  h('button', {
+                    key: 'replace', type: 'button', className: cx('iwb-btn tiny', diffMode === 'replace' && 'primary'),
+                    'aria-pressed': diffMode === 'replace',
+                    onClick: function () { setDiffMode('replace') },
+                  }, '替换效果'),
+                  h('button', {
+                    key: 'append', type: 'button', className: cx('iwb-btn tiny', diffMode === 'append' && 'primary'),
+                    'aria-pressed': diffMode === 'append',
+                    onClick: function () { setDiffMode('append') },
+                  }, '追加效果'),
+                ]),
+              ]),
+              h('div', { key: 'body', className: 'iwb-dock-diff-body' }, diffSegments.map(function (seg, idx) {
+                if (seg.kind === 'add') return h('ins', { key: idx, className: 'iwb-dock-diff-add' }, seg.text)
+                if (seg.kind === 'remove') return h('del', { key: idx, className: 'iwb-dock-diff-del' }, seg.text)
+                return h('span', { key: idx, className: 'iwb-dock-diff-same' }, seg.text)
+              })),
+              h('div', { key: 'legend', className: 'iwb-dock-diff-legend' }, [
+                h('span', { key: 'add', className: 'iwb-dock-diff-add' }, '新增'),
+                h('span', { key: 'del', className: 'iwb-dock-diff-del' }, '删除'),
+                h('span', { key: 'tip' }, '确认后再点下方按钮写入，不会自动触发生成'),
+              ]),
             ]) : null,
             h('div', { key: 'actions', className: 'iwb-dock-card-actions' }, entry.applied ? [
               h('button', { key: 'rm', type: 'button', className: 'iwb-btn tiny', onClick: function () { removeEntry(entry.id) } }, '移除记录'),

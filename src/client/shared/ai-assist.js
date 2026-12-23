@@ -211,6 +211,58 @@ function promptApplyLabel(mode) {
   return mode === 'append' ? '追加' : '替换'
 }
 
+function tokenizeDiffText(text) {
+  return String(text || '').match(/[\u4e00-\u9fff]|[A-Za-z0-9]+|\s+|[^\s]/g) || []
+}
+
+function diffPromptText(before, after) {
+  const prev = String(before || '')
+  const next = String(after || '')
+  if (prev === next) return prev ? [{ kind: 'same', text: prev }] : []
+  const a = tokenizeDiffText(prev)
+  const b = tokenizeDiffText(next)
+  if (a.length > 320 || b.length > 320) {
+    return [
+      prev ? { kind: 'remove', text: prev } : null,
+      next ? { kind: 'add', text: next } : null,
+    ].filter(Boolean)
+  }
+  const rows = a.length + 1
+  const cols = b.length + 1
+  const table = new Uint16Array(rows * cols)
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      table[i * cols + j] = a[i] === b[j]
+        ? table[(i + 1) * cols + j + 1] + 1
+        : Math.max(table[(i + 1) * cols + j], table[i * cols + j + 1])
+    }
+  }
+  const ops = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { ops.push({ kind: 'same', text: a[i] }); i++; j++ }
+    else if (table[(i + 1) * cols + j] >= table[i * cols + j + 1]) { ops.push({ kind: 'remove', text: a[i] }); i++ }
+    else { ops.push({ kind: 'add', text: b[j] }); j++ }
+  }
+  while (i < a.length) { ops.push({ kind: 'remove', text: a[i] }); i++ }
+  while (j < b.length) { ops.push({ kind: 'add', text: b[j] }); j++ }
+  const segments = []
+  ops.forEach(function (op) {
+    const last = segments[segments.length - 1]
+    if (last && last.kind === op.kind) last.text += op.text
+    else segments.push({ kind: op.kind, text: op.text })
+  })
+  return segments
+}
+
+/** 建议应用到当前目标后的差异片段：same / add / remove，供应用前预览。 */
+function promptSuggestionDiff(current, suggestion, mode) {
+  const before = String(current || '')
+  const after = applyPromptSuggestion(before, suggestion, mode)
+  return diffPromptText(before, after)
+}
+
 function reviewContextText(review) {
   if (!review || typeof review !== 'object') return ''
   const lines = []
@@ -377,6 +429,7 @@ export {
   promptContextItems,
   applyPromptSuggestion,
   promptApplyLabel,
+  promptSuggestionDiff,
   aiThreadStorageKey,
   readAiThread,
   writeAiThread,

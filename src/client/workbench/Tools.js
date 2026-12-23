@@ -3,6 +3,7 @@ import { apiGet, useBlobUrl } from '../shared/api.js'
 import { historyImagePath } from '../shared/paths.js'
 import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
+import { taskStatusLabel } from '../shared/studio-model.js'
 import { cardActionAttachment, cardActionNeedsChat, cardActionPrompt, toolCardActions } from '../shared/tool-actions.js'
 import { clientService, globalToast, mainWorkbenchIntent, openMainWorkbenchFromRightbar, requestFillChat } from '../session.js'
 
@@ -143,8 +144,9 @@ function WorkbenchToolRow(props) {
   }
   if (meta.ok === false) {
     const message = meta.error || meta.jobError || meta.message || (block && block.isError ? String(block.error || '操作失败') : '操作失败')
+    const cancelled = meta.jobStatus === 'cancelled' || meta.cancelled === true
     return h('div', { className: 'iwb-toolcard error' }, [
-      h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'x', size: 14 }), toolTitle + '未完成']),
+      h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'x', size: 14 }), cancelled ? toolTitle + '已取消' : toolTitle + '未完成']),
       h('div', { key: 'm', className: 'iwb-tool-msg error' }, message),
     ])
   }
@@ -153,7 +155,7 @@ function WorkbenchToolRow(props) {
   const summary = []
   if (meta.role && meta.role.name) summary.push('角色：' + meta.role.name)
   if (meta.entry && meta.entry.name) summary.push('素材：' + meta.entry.name + (meta.category ? '（' + meta.category + '）' : ''))
-  if (meta.jobId) summary.push('任务 ' + String(meta.jobId).slice(0, 18) + (meta.jobStatus || meta.status ? ' · ' + (meta.jobStatus || meta.status) : ''))
+  if (meta.jobId) summary.push('任务 ' + String(meta.jobId).slice(0, 18) + (taskStatusLabel(meta.jobStatus || meta.status) ? ' · ' + taskStatusLabel(meta.jobStatus || meta.status) : ''))
   if (meta.count && tool === 'image_batch_generate') summary.push(meta.count + ' 项')
   if (meta.count && action === 'consistency') summary.push(meta.count + ' 个测试场景')
   const canOpenWorkbench = tool === 'workbench_draft_update' || tool === 'project_manage' || tool === 'storyboard_manage' || tool === 'director_manage'
@@ -211,8 +213,9 @@ function ImageGenRow(props) {
     }
     if (!ok) {
       const message = meta.message || (block && block.isError ? String(block.error || '生成失败') : '没有生成图片')
+      const cancelled = meta.jobStatus === 'cancelled' || meta.cancelled === true
       return h('div', { className: 'iwb-toolcard error' }, [
-        h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'x', size: 14 }), '图片未生成']),
+        h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'x', size: 14 }), cancelled ? '图片生成已取消' : '图片未生成']),
         h('div', { key: 'm', className: 'iwb-tool-msg error' }, message),
       ])
     }

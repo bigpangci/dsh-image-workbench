@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
 import {
   AI_ASSIST_GOALS, aiThreadStorageKey, applyPromptSuggestion, comparisonContextText, compactAiHistory,
-  dropAiThread, extractPromptCandidates, promptApplyLabel, promptContextItems, readAiThread, readCompareContext, readRefAnalysisCache,
+  dropAiThread, extractPromptCandidates, promptApplyLabel, promptContextItems, promptSuggestionDiff, readAiThread, readCompareContext, readRefAnalysisCache,
   refAnalysisContextText, reviewContextText, saveCompareContext, saveRefAnalysisCache, writeAiThread,
 } from '../src/client/shared/ai-assist.js'
 import {
@@ -11,11 +11,14 @@ import {
   isSuggestionStale, readDockThread, recommendDockActions, reviveDockEntries, writeDockThread,
 } from '../src/client/shared/assistant-dock.js'
 import { activeRefsOf, emptySlots, refPayload, slotForShelfAsset } from '../src/client/shared/slots.js'
+import { nextTargetSlot, slotDropIntent } from '../src/client/shared/ref-drag.js'
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
 import { lightboxItemView } from '../src/client/shared/lightbox.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, recordUnitCostText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
+import { classifyWorkbenchIssue, redactTechnicalDetail } from '../src/client/shared/issue.js'
 import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey } from '../src/client/shared/style-drafts.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
+import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, filterReviewSequence, nextReviewItem, nextSelectedProjectId, projectShotSelection, projectSwitchState, shotAdjacentDiffHints } from '../src/client/workbench/project-workspace-model.js'
 import {
   automationPatch, automationSettingsSnapshot, effectiveCapabilities, formatBytes, generationDefaultsPatch,
   modelSettingsSnapshot, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
@@ -35,10 +38,13 @@ import {
   roleLifecycleOf,
   roleRefOriginOf,
   roleRefTypeOfClient,
+  roleConsistencyScoreInfo,
   roleRefUseContainClient,
   roleRefsByOrigin,
   roleToDraft,
+  roleVersionCompare,
   roleVersionDiffRows,
+  roleVersionRefChanges,
   sanitizeRolePlans,
   shouldConfirmRoleLeave,
   smartRoleRefsClient,
@@ -62,6 +68,19 @@ test('shared AI assistant helpers summarize context, apply prompts and trim hist
   assert.equal(applyPromptSuggestion('旧提示词', '新提示词', 'append'), '旧提示词\n新提示词')
   assert.equal(applyPromptSuggestion('', '新提示词', 'append'), '新提示词')
   assert.equal(applyPromptSuggestion('旧提示词', '   ', 'replace'), '旧提示词')
+  const replaceDiff = promptSuggestionDiff('雨夜街道，红伞', '雨夜街道，蓝伞', 'replace')
+  assert.equal(replaceDiff.filter((seg) => seg.kind === 'same').map((seg) => seg.text).join(''), '雨夜街道，伞')
+  assert.match(replaceDiff.filter((seg) => seg.kind === 'remove').map((seg) => seg.text).join(''), /红/)
+  assert.match(replaceDiff.filter((seg) => seg.kind === 'add').map((seg) => seg.text).join(''), /蓝/)
+  const appendDiff = promptSuggestionDiff('雨夜街道', '增加霓虹倒影', 'append')
+  assert.equal(appendDiff.filter((seg) => seg.kind === 'remove').length, 0)
+  assert.match(appendDiff.filter((seg) => seg.kind === 'add').map((seg) => seg.text).join(''), /增加霓虹倒影/)
+  const freshDiff = promptSuggestionDiff('', '全新画面', 'replace')
+  assert.deepEqual(freshDiff.map((seg) => seg.kind), ['add'])
+  assert.equal(promptSuggestionDiff('相同', '相同', 'replace')[0].kind, 'same')
+  const longBefore = '旧'.repeat(400)
+  const longAfter = '新'.repeat(400)
+  assert.deepEqual(promptSuggestionDiff(longBefore, longAfter, 'replace').map((seg) => seg.kind), ['remove', 'add'])
   const history = compactAiHistory([
     { role: 'user', content: ' 你好 ' },
     { role: 'system', content: '忽略' },
@@ -234,6 +253,55 @@ test('task error helper maps upstream failures to friendly summaries and keeps t
   const generic = friendlyTaskError('{"error":{"code":"E_UNKNOWN","message":"upstream failed"}}')
   assert.ok(generic.summary.length > 0)
   assert.equal(generic.detail.includes('E_UNKNOWN'), true)
+})
+
+test('workbench issue classification gives next steps and redacts secrets', () => {
+  const offline = classifyWorkbenchIssue('TypeError: fetch failed network error')
+  assert.equal(offline.kind, 'offline')
+  assert.equal(offline.canRetry, true)
+  assert.match(offline.hint, /草稿|提示词/)
+  const missing = classifyWorkbenchIssue('尚未配置 API Key')
+  assert.equal(missing.kind, 'unconfigured')
+  assert.equal(missing.canOpenSettings, true)
+  assert.match(missing.actionLabel, /设置/)
+  const unavailable = classifyWorkbenchIssue('HTTP 503 Service Unavailable: upstream busy')
+  assert.equal(unavailable.kind, 'unavailable')
+  assert.equal(unavailable.canRetry, true)
+  const empty = classifyWorkbenchIssue('no rows', { kind: 'empty', query: '雨夜' })
+  assert.equal(empty.kind, 'empty')
+  assert.equal(empty.canClearSearch, true)
+  assert.match(empty.title, /雨夜/)
+  const raw = '401 Unauthorized api_key=sk-live-secret123456 Authorization: Bearer abc.def.ghi key 123e4567-e89b-12d3-a456-426614174000 https://x.test/?token=topsecret'
+  const redacted = redactTechnicalDetail(raw)
+  assert.equal(/sk-live-secret123456|abc\.def\.ghi|123e4567-e89b|topsecret/.test(redacted), false)
+  assert.match(redacted, /••••/)
+  const issues = classifyWorkbenchIssue(raw)
+  assert.equal(issues.kind, 'unconfigured')
+  assert.equal(/secret123456|topsecret/.test(issues.copyText), false)
+  assert.equal(/secret123456|topsecret/.test(friendlyTaskError(raw).detail), false)
+})
+
+test('slot drop intent distinguishes append, replace and reject before drop', () => {
+  const mode = { slots: ['base', 'character', 'outfit', 'extra'] }
+  const libPayload = { kind: 'library', entry: { category: 'outfits', id: 'o1' } }
+  const empty = slotDropIntent({ base: [], character: [], outfit: [], extra: [] }, 'outfit', libPayload, mode, 3)
+  assert.equal(empty.action, 'append')
+  assert.equal(empty.label, '追加到服饰')
+  const replace = slotDropIntent({ base: [{ uid: 'old' }], character: [], outfit: [], extra: [] }, 'base', libPayload, mode, 3)
+  assert.equal(replace.action, 'replace')
+  assert.equal(replace.label, '替换原图')
+  const duplicate = slotDropIntent({ base: [], character: [], outfit: [{ uid: 'library:outfits:o1' }], extra: [] }, 'outfit', libPayload, mode, 3)
+  assert.equal(duplicate.action, 'reject')
+  assert.match(duplicate.reason, /已在/)
+  const full = slotDropIntent({ base: [], character: [{ uid: 'a' }], outfit: [{ uid: 'b' }], extra: [{ uid: 'c' }] }, 'outfit', libPayload, mode, 3)
+  assert.equal(full.action, 'reject')
+  assert.match(full.reason, /已满 3 张/)
+  const missing = slotDropIntent({}, 'scene', libPayload, mode, 3)
+  assert.equal(missing.action, 'reject')
+  assert.match(missing.reason, /没有/)
+  assert.equal(nextTargetSlot(['character', 'outfit', 'pose'], 'outfit', 1), 'pose')
+  assert.equal(nextTargetSlot(['character', 'outfit', 'pose'], 'pose', 1), 'character')
+  assert.equal(nextTargetSlot(['character', 'outfit', 'pose'], 'character', -1), 'pose')
 })
 
 test('role draft dirty detection covers fields, locks and version note', () => {
@@ -666,6 +734,102 @@ test('role reference origin split and version diff rows', () => {
     { appearance: '新外观', locks: ['face', 'hair'], refs: [{ id: 'r1', label: '正面', refRole: '参考图', origin: 'upload' }, { id: 'r2', label: '头像', refRole: '头像', origin: 'generated' }] },
   )
   assert.deepEqual(rows.map((r) => r.label), ['外观描述', '固定字段', '参考图 / 角色资产'])
+
+  assert.equal(roleConsistencyScoreInfo({ consistency: { status: 'pending' } }).label, '无评分')
+  assert.equal(roleConsistencyScoreInfo({ consistency: { status: 'failed', score: 0 } }).label, '0 分')
+  assert.equal(roleConsistencyScoreInfo({ consistency: { status: 'passed', score: 0 } }).text, '0 分 · 通过')
+  assert.deepEqual(
+    roleVersionRefChanges(
+      { refs: [{ id: 'r1', label: '正面' }, { id: 'r2', label: '旧发型' }] },
+      { refs: [{ id: 'r1', label: '正面' }, { id: 'r3', label: '新服装' }] },
+    ),
+    { added: ['新服装'], removed: ['旧发型'] },
+  )
+  const compare = roleVersionCompare(
+    { appearance: '旧外观', refs: [{ id: 'r1', label: '正面', primary: true }], consistency: { score: 0, status: 'failed' } },
+    { appearance: '新外观', refs: [{ id: 'r1', label: '正面' }, { id: 'r2', label: '头像', primary: true }], consistency: { status: 'pending' } },
+  )
+  assert.deepEqual(compare.added, ['头像'])
+  assert.deepEqual(compare.removed, [])
+  assert.equal(compare.beforeScore.label, '0 分')
+  assert.equal(compare.afterScore.label, '无评分')
+  assert.equal(compare.beforePrimary.id, 'r1')
+  assert.equal(compare.afterPrimary.id, 'r2')
+  assert.ok(compare.rows.some((r) => r.label === '外观描述'))
+})
+
+test('project switch resets shot editing/filter/compare and keeps candidates scoped to current project', () => {
+  const projects = [
+    { id: 'p1', name: '项目一', characterIds: ['r1'], shots: [{ id: 's1', status: 'done', historyId: 'h1', candidateHistoryIds: ['h1'] }] },
+    { id: 'p2', name: '项目二', shots: [{ id: 's2', status: 'planned' }, { id: 's3', status: 'done', historyId: 'h2', candidateHistoryIds: ['h2', 'h3'] }] },
+  ]
+  assert.equal(nextSelectedProjectId({ projects, selectedId: 'missing', activeId: 'p2' }), 'p2')
+  assert.equal(nextSelectedProjectId({ projects, selectedId: 'p1', activeId: 'p2' }), 'p1')
+  assert.equal(nextSelectedProjectId({ projects: [], selectedId: 'p1', activeId: 'p1' }), '')
+  assert.equal(nextSelectedProjectId({ projects, selectedId: 'p1', newMode: true }), '')
+
+  const switched = projectSwitchState(projects[1])
+  assert.equal(switched.selectedId, 'p2')
+  assert.equal(switched.shotFilter, 'all')
+  assert.equal(switched.editingShotId, '')
+  assert.equal(switched.activeTab, 'shots')
+  assert.equal(switched.compareA, null)
+  assert.deepEqual(switched.castIds, [])
+  assert.equal(switched.draft.name, '项目二')
+
+  assert.deepEqual(candidateIdsOfProject(projects[0].shots), ['h1'])
+  assert.deepEqual(candidateIdsOfProject(projects[1].shots), ['h2', 'h3'])
+
+  const selection = projectShotSelection(projects[1].shots, { shotFilter: 'review', batchRunningIds: ['s2'] })
+  assert.deepEqual(selection.activeShots.map((s) => s.id), ['s2', 's3'])
+  assert.deepEqual(selection.filteredShots.map((s) => s.id), ['s3'])
+  assert.equal(selection.stageCounts.running, 1)
+  assert.equal(selection.stageCounts.review, 1)
+  const runningFilter = projectShotSelection(projects[1].shots, { shotFilter: 'running', batchRunningIds: ['s2'] })
+  assert.deepEqual(runningFilter.filteredShots.map((s) => s.id), ['s2'])
+
+  assert.equal(buildExportQuery({ includeAssets: true, includeRoles: false, includeFinals: true }), '?assets=1&roles=0&finals=1')
+  assert.equal(buildExportQuery(), '?assets=0&roles=0&finals=0')
+  assert.equal(bytesLabelOf(0), '0 B')
+  assert.equal(bytesLabelOf(2048), '2.0 KB')
+
+  const shots = [
+    { id: 'a', title: '一', status: 'done', finalHistoryId: 'h-a', historyId: 'h-a' },
+    { id: 'b', title: '二', status: 'done', historyId: 'h-b' },
+    { id: 'c', title: '三', status: 'failed' },
+  ]
+  const sequence = buildReviewSequence(shots, { 'h-a': { id: 'h-a', review: { overall: 88 } }, 'h-b': { id: 'h-b', review: { overall: 55 } } })
+  const unfinalized = filterReviewSequence(sequence, 'unfinalized')
+  assert.deepEqual(unfinalized.map((item) => item.shot.id), ['b', 'c'])
+  const issues = filterReviewSequence(sequence, 'issues')
+  assert.deepEqual(issues.map((item) => item.shot.id), ['b', 'c'])
+  assert.equal(issues[0].low, true)
+  assert.equal(issues[1].failed, true)
+  assert.equal(unfinalized[0].prevFinalized.shot.id, 'a')
+  assert.equal(nextReviewItem(unfinalized, 'b').shot.id, 'c')
+  assert.equal(nextReviewItem(unfinalized, 'c'), null)
+
+  const project = { characterIds: ['role-1'], outfitMode: 'inherit', outfit: '', refs: [] }
+  const adjacent = [
+    { id: 's1', status: 'done', finalHistoryId: 'h1', outfitMode: 'text', outfit: '白衬衫', refs: [] },
+    { id: 's2', status: 'planned', outfitMode: 'text', outfit: '蓝外套', refs: [] },
+  ]
+  const hints = shotAdjacentDiffHints(project, adjacent)
+  assert.ok(hints.some((hint) => hint.key === 'outfit'))
+  const targetHint = hints.find((hint) => hint.key === 'outfit')
+  const intended = acknowledgeShotDiff({}, targetHint)
+  assert.equal(activeShotDiffHints(project, adjacent, intended).some((hint) => hint.key === 'outfit'), false)
+  adjacent[1].outfit = '红外套'
+  assert.equal(activeShotDiffHints(project, adjacent, intended).some((hint) => hint.key === 'outfit'), true)
+
+  const gallery = buildShotCandidateGallery(
+    { id: 's9', title: '候选镜头', prompt: '雨夜', historyId: 'h2', finalHistoryId: 'h1', candidateHistoryIds: ['h1', 'h2'] },
+    { h1: { id: 'h1', prompt: '定稿提示', aspect: '16:9', review: { overall: 88 } }, h2: { id: 'h2', prompt: '候选提示', aspect: '16:9' } },
+  )
+  assert.deepEqual(gallery.map((item) => item.ref.historyId), ['h1', 'h2'])
+  assert.match(gallery[0].caption, /定稿/)
+  assert.match(gallery[1].caption, /候选结果/)
+  assert.match(gallery[0].meta.join(' '), /AI 评图 88 分/)
 })
 
 test('role reference helper keeps full-body and pose sheets contained in thumbnails', () => {

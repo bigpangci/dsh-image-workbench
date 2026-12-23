@@ -10,8 +10,15 @@ export function createWorkbenchHistoryActions(ctx) {
     if (typeof setStyleDrafts !== 'function') return
     setStyleDrafts(function (prev) { return Object.assign({}, prev, { [modeId]: String(value || '') }) })
   }
-  function reuseRecord(record) {
-    if (!record || !record.files || !record.files[0]) return
+  function reuseRecord(record, options) {
+    if (!record || !record.files || !record.files[0]) return false
+    const opts = options && typeof options === 'object' ? options : {}
+    const hasPreset = Array.isArray(presets) && presets.length > 0
+    const recordPresetExists = !!(record.presetId && hasPreset && presets.some(function (p) { return p.id === record.presetId }))
+    if (record.presetId && !recordPresetExists && !opts.presetId) {
+      showToast('原模型预设已不存在，请选择替代预设', 'error')
+      return false
+    }
     if (mode !== 'edit' || editKind !== 'edit') {
       setDrafts(function (prev) { return Object.assign({}, prev, { [effectiveMode]: prompt }) })
       const def = findModeDef(modes, 'edit')
@@ -21,6 +28,9 @@ export function createWorkbenchHistoryActions(ctx) {
       setPrompt(drafts.edit !== undefined ? drafts.edit : (def.prompt || ''))
       setStyle(styleDrafts && styleDrafts.edit !== undefined ? styleDrafts.edit : '')
     }
+    const nextPresetId = opts.presetId || (recordPresetExists ? record.presetId : '')
+    if (nextPresetId && typeof setModelPresetId === 'function') setModelPresetId(nextPresetId)
+    if (typeof opts.promptOverride === 'string' && opts.promptOverride.trim()) setPrompt(opts.promptOverride.trim())
     const ref = {
       uid: 'history:' + record.id + ':0',
       type: 'history',
@@ -35,6 +45,7 @@ export function createWorkbenchHistoryActions(ctx) {
     if (typeof setActiveShotId === 'function') setActiveShotId('')
     setWorkspace('create')
     showToast('已放入「原图」槽位，可以继续修改', 'success')
+    return true
   }
 
   async function toggleHistoryFavorite(record) {
@@ -67,8 +78,15 @@ export function createWorkbenchHistoryActions(ctx) {
     }
   }
 
-  function reuseParams(record) {
-    if (!record) return
+  function reuseParams(record, overrides) {
+    if (!record) return false
+    const opts = overrides && typeof overrides === 'object' ? overrides : {}
+    const hasPreset = Array.isArray(presets) && presets.length > 0
+    const recordPresetExists = !!(record.presetId && hasPreset && presets.some(function (p) { return p.id === record.presetId }))
+    if (record.presetId && !recordPresetExists && !opts.presetId) {
+      showToast('原模型预设已不存在，请选择替代预设', 'error')
+      return false
+    }
     const rawMode = record.mode === 'style' ? 'style' : (record.mode || 'free')
     const legacySheet = rawMode === 'sheet'
     const nextMode = rawMode === 'style' ? 'edit' : (isSelectableMode(rawMode) && !legacySheet ? rawMode : 'free')
@@ -89,7 +107,8 @@ export function createWorkbenchHistoryActions(ctx) {
     })
     if (record.aspect && aspects.indexOf(record.aspect) >= 0) setAspect(record.aspect)
     if (record.resolution && resolutions.indexOf(record.resolution) >= 0) setResolution(record.resolution)
-    if (record.presetId && Array.isArray(presets) && presets.some(function (p) { return p.id === record.presetId }) && typeof setModelPresetId === 'function') setModelPresetId(record.presetId)
+    const nextPresetId = opts.presetId || (recordPresetExists ? record.presetId : '')
+    if (nextPresetId && Array.isArray(presets) && presets.some(function (p) { return p.id === nextPresetId }) && typeof setModelPresetId === 'function') setModelPresetId(nextPresetId)
     setTransparent(record.background === 'transparent' && options.supportsTransparent !== false)
     if (typeof setActiveShotId === 'function') setActiveShotId('')
     setWorkspace('create')
@@ -99,6 +118,7 @@ export function createWorkbenchHistoryActions(ctx) {
         : (record.refs && record.refs.length ? '已复用参数；参考图需要重新选择' : '已复用提示词与参数'),
       'success',
     )
+    return true
   }
 
   async function retryHistoryRecord(record, overridePrompt, retryOptions) {

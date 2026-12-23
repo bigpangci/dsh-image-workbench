@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { build } from 'esbuild'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -21,7 +22,7 @@ function makeFakeReact() {
     if (typeof comp === 'function') return comp(p)
     return { type: type, props: p }
   }
-  R.Fragment = function Fragment() {}
+  R.Fragment = function Fragment(props) { return props.children }
   R.memo = function (component) {
     const wrapped = function (props) { return component(props) }
     wrapped.__iwbMemoOf = component
@@ -50,8 +51,7 @@ function makeFakeReact() {
   return R
 }
 
-function loadBundle() {
-  const code = readFileSync(BUNDLE, 'utf8')
+function loadBundle(code = readFileSync(BUNDLE, 'utf8')) {
   const noop = function () {}
   const fakeReact = makeFakeReact()
   let captured = null
@@ -104,6 +104,358 @@ function loadBundle() {
   })
   return { test: mod.__test || {}, settingsComponent }
 }
+
+test('素材库、对比、评图、任务和生成确认可渲染，超限未授权时禁止提交', async () => {
+  // 单独打包二级界面，不增加正式插件的导出。
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: path.join(ROOT, 'src/client'),
+      contents: `
+        import { AssetLibraryWorkspace } from './workbench/AssetLibraryWorkspace.js'
+        import { CompareModal, TaskCenterModal } from './workbench/HistoryModals.js'
+        import { ContinueEditModal } from './modals/ContinueEditModal.js'
+        import { GenerateConfirmModal } from './modals/GenerateConfirmModal.js'
+        import { ImageReviewModal } from './modals/ImageReviewModal.js'
+        import { ImageGenRow, WorkbenchToolRow } from './workbench/Tools.js'
+        import { SlotGrid } from './workbench/SlotGrid.js'
+        import { ProjectExportModal } from './workbench/ProjectExportModal.js'
+        import { ProjectReviewView } from './workbench/ProjectReviewView.js'
+        import { ProjectFinalGallery } from './workbench/ProjectFinalGallery.js'
+        import { ProjectShotBoard } from './workbench/ProjectShotBoard.js'
+        import { ProjectShotCandidates } from './workbench/ProjectShotCandidates.js'
+        import { ProjectWorkspace } from './workbench/ProjectWorkspace.js'
+        import { createWorkbenchHistoryActions } from './workbench/WorkbenchHistoryActions.js'
+        export function apply() {}
+        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectWorkspace, ContinueEditModal, createWorkbenchHistoryActions }
+      `,
+    },
+    write: false, bundle: true, format: 'cjs', external: ['react'],
+    banner: { js: 'window.__ModuleLoader__.load({ factory(require) { const module = { exports: {} }' },
+    footer: { js: 'return module.exports } })' },
+  })
+  const { test: ui } = loadBundle(outputFiles[0].text)
+  const a = { id: 'h1', prompt: '清晨', files: ['a.png'], aspect: '1:1', status: 'done' }
+  const b = { ...a, id: 'h2', aspect: '4:3' }
+  ui.AssetLibraryWorkspace({ selectionContext: { slots: {}, modeDef: { slots: ['scene'] }, maxRefs: 3 } })
+  assert.match(JSON.stringify(ui.CompareModal({ a, b })), /滑动对比/)
+  assert.match(JSON.stringify(ui.ImageReviewModal({ state: { record: a, result: { suggestions: ['调整光线'] } } })), /调整光线/)
+  const jobs = [{ id: 'j', kind: 'generate', status: 'failed', failed: 1, count: 1, items: [{ status: 'failed', historyId: 'h3' }] }]
+  assert.match(JSON.stringify(ui.TaskCenterModal({ jobs, open: true, onRetry() {} })), /预览重试第 1 张/)
+
+  const mixedJob = {
+    id: 'mixed', kind: 'generate', status: 'done', stage: '完成（2 张成功，1 张失败，1 张已取消）',
+    count: 4, completed: 2, failed: 1, cancelled: 1, sessionId: 'sess-other',
+    items: [{ status: 'done', historyId: 'a' }, { status: 'done', historyId: 'b' }, { status: 'cancelled' }, { status: 'failed', historyId: 'c' }],
+  }
+  const mixedTree = ui.TaskCenterModal({
+    jobs: [mixedJob], history: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], open: true, focusJobId: 'mixed', onRetry() {},
+  })
+  const mixedText = JSON.stringify(mixedTree)
+  assert.match(mixedText, /部分完成/)
+  assert.match(mixedText, /已完成 4 \/ 4 张/)
+  assert.match(mixedText, /iwb-task-row active/)
+  assert.equal(mixedText.split('预览重试第 4 张').length - 1, 1)
+  assert.doesNotMatch(mixedText, /预览重试第 1 张|预览重试第 2 张/)
+
+  const toolCard = ui.WorkbenchToolRow({
+    phase: 'result',
+    block: { meta: { ok: true, jobId: 'job-1234567890', jobStatus: 'done', workbenchTool: 'role_manage', action: 'generate' } },
+  })
+  assert.match(JSON.stringify(toolCard), /已完成/)
+  assert.doesNotMatch(JSON.stringify(toolCard), /· done/)
+  const cancelledCard = ui.ImageGenRow({ phase: 'result', block: { meta: { ok: false, jobStatus: 'cancelled', message: '已取消' } } })
+  assert.match(JSON.stringify(cancelledCard), /图片生成已取消/)
+
+  const reuseRecordExample = {
+    id: 'hist-continue', prompt: '窗边少女', files: ['a.png'], aspect: '3:4', resolution: '1K',
+    presetId: 'preset-a', presetName: '预设 A', projectId: 'proj-1',
+  }
+  let continueConfirmed = 0
+  const continueTree = ui.ContinueEditModal({
+    request: {
+      kind: 'edit', record: reuseRecordExample, projectName: '项目甲',
+      draft: { modeLabel: '局部修改', prompt: '当前草稿内容', refCount: 2, projectName: '当前项目', aspect: '1:1', resolution: '2K', style: 'film' },
+    },
+    presets: [{ id: 'preset-a', name: '预设 A', model: 'm' }],
+    activePresetId: 'preset-a',
+    onConfirm: function (presetId) { continueConfirmed = presetId },
+  })
+  const continueText = JSON.stringify(continueTree)
+  assert.match(continueText, /窗边少女/)
+  assert.match(continueText, /项目甲/)
+  assert.match(continueText, /将被覆盖的当前草稿/)
+  assert.match(continueText, /当前草稿内容/)
+  assert.match(continueText, /2 张/)
+  const continueButtons = []
+  function collectContinue(node) {
+    if (Array.isArray(node)) return node.forEach(collectContinue)
+    if (node?.type === 'button') continueButtons.push(node.props)
+    if (node?.props) collectContinue(node.props.children)
+  }
+  collectContinue(continueTree)
+  assert.equal(continueButtons.at(-1).disabled, false)
+  continueButtons.at(-1).onClick()
+  assert.equal(continueConfirmed, 'preset-a')
+
+  const missingTree = ui.ContinueEditModal({
+    request: { kind: 'params', record: { ...reuseRecordExample, presetId: 'preset-gone', presetName: '已删除预设' }, draft: {} },
+    presets: [{ id: 'preset-b', name: '预设 B', model: 'm' }],
+    activePresetId: 'preset-b',
+  })
+  assert.match(JSON.stringify(missingTree), /原模型预设已不存在/)
+  const missingButtons = []
+  function collectMissing(node) {
+    if (Array.isArray(node)) return node.forEach(collectMissing)
+    if (node?.type === 'button') missingButtons.push(node.props)
+    if (node?.props) collectMissing(node.props.children)
+  }
+  collectMissing(missingTree)
+  assert.equal(missingButtons.at(-1).disabled, true)
+
+  const calls = []
+  const noop = function () {}
+  const actions = ui.createWorkbenchHistoryActions({
+    activeSessionId: 's', aspects: ['1:1'], drafts: {}, editKind: 'free', effectiveMode: 'free',
+    findModeDef: function () { return { prompt: '' } }, historyFavOnly: false, job: null, mode: 'free', modes: [],
+    options: { supportsTransparent: false }, presets: [{ id: 'preset-b', name: '预设 B' }], prompt: '当前', resolutions: ['1K'],
+    setAspect: noop, setDrafts: noop, setEditKind: noop, setHistory: noop, setHistoryView: noop, setJob: noop, setMode: noop,
+    setModelPresetId: function (id) { calls.push(['preset', id]) }, setPrompt: noop, setRequirementEdits: noop, setResolution: noop,
+    setActiveShotId: noop, setSlots: noop, setStyle: noop, setStyleDrafts: noop, setTargetSlot: noop, setTransparent: noop,
+    setWorkspace: noop, showToast: function (message) { calls.push(['toast', message]) }, style: '', styleDrafts: {},
+  })
+  assert.equal(actions.reuseRecord(reuseRecordExample), false)
+  assert.equal(actions.reuseParams({ id: 'h2', mode: 'free', prompt: 'x', presetId: 'preset-gone' }), false)
+  assert.ok(calls.some(function (c) { return c[0] === 'toast' && /原模型预设已不存在/.test(c[1]) }))
+  calls.length = 0
+  assert.equal(actions.reuseParams({ id: 'h3', mode: 'free', prompt: 'x', presetId: 'preset-gone' }, { presetId: 'preset-b' }), true)
+  assert.deepEqual(calls.find(function (c) { return c[0] === 'preset' }), ['preset', 'preset-b'])
+
+  const roleForGrid = { id: 'role-1', name: '角色甲', refs: [{ id: 'r1', label: '头像', refRole: '头像' }, { id: 'r2', label: '全身', refRole: '全身' }] }
+  const gridTree = ui.SlotGrid({
+    modeDef: { slots: ['character'], required: ['character'] },
+    slots: {
+      character: [
+        { uid: 'u1', type: 'role', roleId: 'role-1', roleName: '角色甲', refId: 'r1', label: '头像' },
+        { uid: 'u2', type: 'role', roleId: 'role-1', roleName: '角色甲', refId: 'r2', label: '全身' },
+      ],
+    },
+    roles: [roleForGrid],
+    roleOverrides: { 'role-1': { mode: 'replace', hair: '黑色短发', outfit: '白色衬衫', accessory: '无配饰', refIds: ['r1'] } },
+    onRoleOverridesChange: function () {},
+    maxRefs: 10,
+    refCount: 2,
+  })
+  const gridText = JSON.stringify(gridTree)
+  assert.match(gridText, /角色本次设置/)
+  assert.match(gridText, /本次替换/)
+  assert.match(gridText, /黑色短发/)
+  assert.match(gridText, /实际发送 1 张：头像/)
+  assert.match(gridText, /不发送旧服装配饰设定/)
+
+  let exportDownloaded = 0
+  const exportTree = ui.ProjectExportModal({
+    selected: { id: 'p1', name: '导出项目' },
+    options: { includeAssets: true, includeRoles: true, includeFinals: false },
+    preview: {
+      counts: { shots: 2, fixedRefs: 1, libraryAssets: 1, libraryFiles: 2, uploads: 1, roles: 1, finals: 0, outputFiles: 1, totalBytes: 4096 },
+      missing: ['缺少一张参考图', '缺少一个上传文件'],
+    },
+    onDownload: function () { exportDownloaded++ },
+  })
+  const exportText = JSON.stringify(exportTree)
+  assert.match(exportText, /导出项目 · 导出项目/)
+  assert.match(exportText, /镜头 2/)
+  assert.match(exportText, /导出提示（2）/)
+  assert.match(exportText, /预计体积 4\.0 KB/)
+  const exportButtons = []
+  function collectExport(node) {
+    if (Array.isArray(node)) return node.forEach(collectExport)
+    if (node?.type === 'button') exportButtons.push(node.props)
+    if (node?.props) collectExport(node.props.children)
+  }
+  collectExport(exportTree)
+  exportButtons.at(-1).onClick()
+  assert.equal(exportDownloaded, 1)
+
+  const reviewTree = ui.ProjectReviewView({
+    open: true,
+    projectId: 'p1',
+    projectName: '审片项目',
+    shots: [
+      { id: 's1', title: '镜头一', status: 'done', finalHistoryId: 'h1', historyId: 'h1' },
+      { id: 's2', title: '镜头二', status: 'done', historyId: 'h2' },
+    ],
+    records: { h1: { id: 'h1', review: { overall: 90 } }, h2: { id: 'h2', review: { overall: 50 } } },
+    onClose: function () {},
+    onSetFinal: function () { return true },
+  })
+  const reviewText = JSON.stringify(reviewTree)
+  assert.match(reviewText, /连续审片 · 审片项目/)
+  assert.match(reviewText, /仅未定稿/)
+  assert.match(reviewText, /仅异常/)
+  assert.match(reviewText, /镜头二/)
+  assert.match(reviewText, /异常：评图 50 分/)
+  assert.match(reviewText, /定稿并下一镜/)
+  assert.match(reviewText, /上一已定稿/)
+
+  const workspaceTree = ui.ProjectWorkspace({
+    projects: [{
+      id: 'p1', name: '渲染测试项目', type: 'film', brief: '测试', characterIds: [], styleKeywords: '', refs: [],
+      shots: [{ id: 's1', title: '镜头一', status: 'done', historyId: 'h1', candidateHistoryIds: ['h1'], prompt: '雨夜', mode: 'free' }],
+    }],
+    activeId: 'p1', roles: [], presets: [], aspects: ['16:9'], resolutions: ['1K'],
+  })
+  assert.match(JSON.stringify(workspaceTree), /渲染测试项目/)
+
+  let finalExportCount = 0
+  const finalTree = ui.ProjectFinalGallery({
+    finalizedShots: [{ id: 's1', title: '定稿镜头', finalHistoryId: 'h1', updatedAt: '2026-12-23T10:00:00Z' }],
+    shots: [{ id: 's1', title: '定稿镜头' }],
+    records: { h1: { id: 'h1', prompt: '最终画面', review: { overall: 92 } } },
+    finalGalleryItems: [{ path: 'h1.png' }],
+    stageCounts: { review: 1 },
+    onExport: function () { finalExportCount++ },
+  })
+  const finalText = JSON.stringify(finalTree)
+  assert.match(finalText, /定稿管理/)
+  assert.match(finalText, /定稿镜头/)
+  assert.match(finalText, /评图 92 分/)
+  assert.match(finalText, /取消定稿/)
+  const finalButtons = []
+  function collectFinal(node) {
+    if (Array.isArray(node)) return node.forEach(collectFinal)
+    if (node?.type === 'button') finalButtons.push(node.props)
+    if (node?.props) collectFinal(node.props.children)
+  }
+  collectFinal(finalTree)
+  finalButtons[0].onClick()
+  assert.equal(finalExportCount, 1)
+
+  let finalToggled = ''
+  const compareCalls = []
+  const candidateTree = ui.ProjectShotCandidates({
+    shot: { id: 's1', title: '候选镜头', finalHistoryId: 'h1', prompt: '雨夜' },
+    candidates: ['h1', 'h2'],
+    records: { h1: { id: 'h1', review: { overall: 90 } } },
+    candidateGallery: [{ path: 'h1.png' }, { path: 'h2.png' }],
+    compareA: null,
+    compareB: null,
+    onToggleFinal: function (shot, hid) { finalToggled = hid },
+    onSetCompareA: function (rec) { compareCalls.push('A:' + (rec ? rec.id : 'null')) },
+    onSetCompareB: function (rec) { compareCalls.push('B:' + (rec ? rec.id : 'null')) },
+  })
+  const candidateText = JSON.stringify(candidateTree)
+  assert.match(candidateText, /AI 评图 90 分/)
+  assert.match(candidateText, /已定稿/)
+  assert.match(candidateText, /候选结果 · 点图预览大图/)
+  const candidateButtons = []
+  function collectCandidate(node) {
+    if (Array.isArray(node)) return node.forEach(collectCandidate)
+    if (node?.type === 'button') candidateButtons.push(node.props)
+    if (node?.props) collectCandidate(node.props.children)
+  }
+  collectCandidate(candidateTree)
+  const finalBtn = candidateButtons.find((p) => /iwb-shot-final-btn/.test(p.className || ''))
+  finalBtn.onClick({ stopPropagation: function () {} })
+  assert.equal(finalToggled, 'h1')
+  const compareBtn = candidateButtons.find((p) => /iwb-shot-compare-btn/.test(p.className || ''))
+  compareBtn.onClick({ stopPropagation: function () {} })
+  assert.deepEqual(compareCalls, ['A:h1'])
+
+  const boardCalls = []
+  const renderedShots = []
+  const boardTree = ui.ProjectShotBoard({
+    activeShots: [{ id: 's1' }, { id: 's2' }],
+    filteredShots: [{ id: 's2' }],
+    shots: [{ id: 's1' }, { id: 's2' }],
+    filterDefs: [['all', '全部未定稿', 2], ['review', '待审片', 1]],
+    shotFilter: 'all',
+    onSetShotFilter: function (value) { boardCalls.push('filter:' + value) },
+    activeDiffHints: [{ shotId: 'abcdefgh1234', key: 'outfit', label: '服装', detail: '红外套' }],
+    onMarkIntent: function (hint) { boardCalls.push('mark:' + hint.key) },
+    batchTargetsCount: 1,
+    batchPreviewing: false,
+    batchBusy: '',
+    reviewBusy: false,
+    candidateIdsCount: 1,
+    onReviewCandidates: function () { boardCalls.push('review') },
+    onReviewView: function () { boardCalls.push('review-view') },
+    renderShot: function (shot, index) { renderedShots.push(shot.id + ':' + index); return shot.id },
+  })
+  const boardText = JSON.stringify(boardTree)
+  assert.match(boardText, /分镜镜头（2）/)
+  assert.match(boardText, /标记为有意变化/)
+  assert.deepEqual(renderedShots, ['s2:1'])
+  const boardButtons = []
+  function collectBoard(node) {
+    if (Array.isArray(node)) return node.forEach(collectBoard)
+    if (node?.type === 'button') boardButtons.push(node.props)
+    if (node?.props) collectBoard(node.props.children)
+  }
+  collectBoard(boardTree)
+  boardButtons.find((p) => p.children && JSON.stringify(p.children).includes('待审片')).onClick()
+  boardButtons.find((p) => /iwb-shot-diff-intent/.test(p.className || '') || JSON.stringify(p.children).includes('标记为有意变化')).onClick()
+  boardButtons.find((p) => JSON.stringify(p.children).includes('连续审片')).onClick()
+  boardButtons.find((p) => JSON.stringify(p.children).includes('批量评图')).onClick()
+  assert.deepEqual(boardCalls, ['filter:review', 'mark:outfit', 'review-view', 'review'])
+  for (const budget of [{ blocked: true }, { requiresConfirmation: true }, { known: false }]) {
+    const tree = ui.GenerateConfirmModal({ request: {
+      budget, preview: { refs: [{ label: '窗户' }], apiPrompt: '清晨' }, referencePaths: ['/local-image'],
+    } })
+    const buttons = []
+    function visit(node) {
+      if (Array.isArray(node)) return node.forEach(visit)
+      if (node?.type === 'button') buttons.push(node.props)
+      if (node?.props) visit(node.props.children)
+    }
+    visit(tree)
+    assert.match(JSON.stringify(tree), /iwb-confirm-images/)
+    assert.equal(buttons.at(-1).disabled, !!(budget.blocked || budget.requiresConfirmation))
+  }
+
+  const unknown = ui.GenerateConfirmModal({
+    request: { preview: { apiPrompt: '未定价', model: 'm', aspect: '1:1', resolution: '1K', count: 1 }, budget: { known: false, status: 'unknown' } },
+  })
+  assert.match(JSON.stringify(unknown), /费用未知/)
+  assert.match(JSON.stringify(unknown), /估算 费用未知/)
+  assert.doesNotMatch(JSON.stringify(unknown), /0\.00/)
+  assert.match(JSON.stringify(unknown), /未启用费用保护/)
+
+  const blocked = ui.GenerateConfirmModal({
+    request: {
+      preview: { apiPrompt: '超预算', model: 'm', aspect: '1:1', resolution: '1K', count: 2 },
+      budget: { blocked: true, known: true, amount: 4, currency: 'CNY', status: 'blocked', message: '已超过预算上限：本次预计 4.00 CNY，超过单次上限 3.00' },
+    },
+  })
+  assert.match(JSON.stringify(blocked), /超过单次上限/)
+
+  let confirmed = 0
+  const interactive = ui.GenerateConfirmModal({
+    request: {
+      preview: { apiPrompt: '双击', model: 'm', aspect: '1:1', resolution: '1K', count: 1 },
+      budget: { known: true, amount: 2, currency: 'CNY', status: 'ok' },
+      onConfirm: function () { confirmed++ },
+    },
+    onConfirm: function () { confirmed++ },
+  })
+  const clickButtons = []
+  function collect(node) {
+    if (Array.isArray(node)) return node.forEach(collect)
+    if (node?.type === 'button') clickButtons.push(node.props)
+    if (node?.props) collect(node.props.children)
+  }
+  collect(interactive)
+  const okButton = clickButtons.at(-1)
+  okButton.onClick()
+  okButton.onClick()
+  assert.equal(confirmed, 1)
+  let prevented = false
+  okButton.onKeyDown({ key: 'Enter', isComposing: true, preventDefault: function () { prevented = true } })
+  assert.equal(prevented, true)
+  prevented = false
+  okButton.onKeyDown({ key: 'Enter', isComposing: false, preventDefault: function () { prevented = true } })
+  assert.equal(prevented, false)
+})
 
 test('已构建 bundle 的入口组件在渲染期不抛错', () => {
   const { test: components, settingsComponent } = loadBundle()

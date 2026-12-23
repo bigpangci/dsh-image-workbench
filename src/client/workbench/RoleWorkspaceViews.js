@@ -1,5 +1,5 @@
 // 角色库内的节点渲染片段：一致性测试、版本记录与删除。主视图在 RoleWorkspaceMainView.js。
-import { CONSISTENCY_PROBLEM_TAGS, normalizeLocksClient, roleConsistencyStateOf, roleRefUseContainClient, roleRefsByOrigin, roleVersionDiffRows } from '../roles/role-model.js'
+import { CONSISTENCY_PROBLEM_TAGS, normalizeLocksClient, roleConsistencyScoreInfo, roleConsistencyStateOf, roleRefUseContainClient, roleRefsByOrigin, roleVersionCompare } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
 import { formatTime } from '../shared/format.js'
 import { historyImagePath, roleRefPath } from '../shared/paths.js'
@@ -206,7 +206,9 @@ function renderVersionsNode(v) {
   const meta = versions.find(function (x) { return x.version === activeVersion }) || {}
   const groups = snapshot ? roleRefsByOrigin(snapshot) : { uploads: [], assets: [] }
   const fixedCount = snapshot ? normalizeLocksClient(snapshot.locks).length : 0
-  const diffRows = snapshot && !isCurrent ? roleVersionDiffRows(snapshot, selectedRole) : []
+  const compareSummary = snapshot && !isCurrent ? roleVersionCompare(snapshot, selectedRole) : null
+  const diffRows = compareSummary ? compareSummary.rows : []
+  const scoreInfo = snapshot ? roleConsistencyScoreInfo(snapshot) : null
   const images = snapshot && Array.isArray(snapshot.refs) ? snapshot.refs : []
   return h('div', { key: 'versions', className: 'iwb-role-section iwb-role-versions' }, [
     h('div', { key: 'h', className: 'iwb-section-head' }, [
@@ -245,7 +247,7 @@ function renderVersionsNode(v) {
             ? h('div', { key: 'err', className: 'iwb-live-err' }, versionDetailError)
             : snapshot
               ? [
-                h('div', { key: 'summary', className: 'iwb-version-summary' }, '原始参考图 ' + groups.uploads.length + ' · 角色资产 ' + groups.assets.length + ' · 固定字段 ' + fixedCount + ' 个'),
+                h('div', { key: 'summary', className: 'iwb-version-summary' }, '原始参考图 ' + groups.uploads.length + ' · 角色资产 ' + groups.assets.length + ' · 固定字段 ' + fixedCount + ' 个 · 一致性评分 ' + (scoreInfo ? scoreInfo.text : '无评分')),
                 images.length
                   ? h('div', { key: 'imgs', className: 'iwb-version-thumbs' }, images.slice(0, 8).map(function (ref) {
                     const path = roleRefPath(selectedRole.id, ref.id)
@@ -273,10 +275,11 @@ function renderVersionsNode(v) {
                   }, '对比当前') : null,
                   !isCurrent ? h('button', {
                     key: 'rollback', type: 'button', className: 'iwb-btn small primary',
-                    disabled: locked, title: locked ? '角色已锁定，解锁后才能回滚' : '',
-                    onClick: function () { rollback(activeVersion) },
+                    disabled: locked, title: locked ? '角色已锁定，解锁后才能回滚' : '回滚前会显示将恢复的字段与引用影响，并生成新版本快照',
+                    onClick: function () { rollback(activeVersion, { impact: diffRows.map(function (r) { return r.label }), added: compareSummary ? compareSummary.added : [], removed: compareSummary ? compareSummary.removed : [] }) },
                   }, '回滚到此版本') : null,
                   isCurrent ? h('span', { key: 'cur', className: 'iwb-foot-hint' }, '当前正在使用这个版本') : null,
+                  locked ? h('span', { key: 'locked-hint', className: 'iwb-foot-hint iwb-version-locked-hint' }, '角色已锁定：解锁后才能回滚；旧版本仍可查看与对比。') : null,
                 ]),
               ]
               : h('div', { key: 'idle', className: 'iwb-foot-hint' }, '选择左侧版本查看快照'),

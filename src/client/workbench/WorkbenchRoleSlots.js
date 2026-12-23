@@ -5,7 +5,7 @@ import { activeRefsOf } from '../shared/slots.js'
 import { draftChangeTouchesRefs, draftChangeTouchesRoles, slotsFromContextRefs } from './AgentDraftRefs.js'
 
 export function createWorkbenchRoleSlots(ctx) {
-  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, requestSpecialRefConfirm, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setModelPresetId, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setStyle, setStyleDrafts, setTargetSlot, setTransparent, showToast, slots, slotsRef, style, styleDrafts, targetSlot } = ctx
+  const { activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, maxRefs, mode, modeDef, modes, prompt, requestSpecialRefConfirm, resolutions, rolePlansRef, roles, setAspect, setCount, setDraftChange, setDrafts, setEditKind, setMode, setModelPresetId, setProjectId, setPrompt, setRequirementEdits, setResolution, setSlots, setSlotUndo, setStyle, setStyleDrafts, setTargetSlot, setTransparent, showToast, slots, slotsRef, style, styleDrafts, targetSlot } = ctx
 
   function saveStyleForMode(modeId, value) {
     if (typeof setStyleDrafts !== 'function') return
@@ -298,6 +298,11 @@ export function createWorkbenchRoleSlots(ctx) {
           next.character = [Object.assign({}, old, { role: 'character' })]
         }
         next.base = [Object.assign({}, ref, { role: 'base' })]
+        if (typeof setSlotUndo === 'function') {
+          setSlotUndo(old && old.uid !== ref.uid
+            ? { label: '已替换原图', slot: 'base', before: [old], afterUid: ref.uid }
+            : null)
+        }
         return advanceToMissingRequired(next)
       }
       const current = prev[safeSlot] || []

@@ -9,7 +9,7 @@ import { getJob, planGeneration, startJob, runToolGeneration, cancelJob, abortAl
 import { readHistory } from '../lib/history.js'
 import { outputAbs } from '../lib/history.js'
 import { saveTempRef } from '../lib/refs.js'
-import { addRoleRef, createRole } from '../lib/roles.js'
+import { addRoleRef, createRole, getRole } from '../lib/roles.js'
 import { getConfig, updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
 import { addShots, createProject, getProject } from '../lib/projects.js'
@@ -27,6 +27,88 @@ async function withMock(fn) {
     cleanupRoot(dir)
   }
 }
+
+test('provider failures keep a history id for single-image preview retries', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ status: 400, body: { error: { message: '图片参数错误' } } }))
+  try {
+    configureMockProvider(mock.baseUrl)
+    const id = startJob({ mode: 'free', prompt: '测试失败记录', aspect: '1:1', resolution: '1K', count: 1 })
+    const job = await waitForJob(getJob, id)
+    assert.equal(job.failed, 1)
+    assert.ok(job.items[0].historyId)
+    assert.equal(readHistory(10).find(r => r.id === job.items[0].historyId)?.status, 'failed')
+  } finally {
+    abortAllJobs()
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
+test('role overrides replace hair/outfit/accessory per creation without changing role profile', async () => {
+  await withMock(async () => {
+    const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
+    const role = createRole({ name: '替换测试', appearance: '旧外观描述', face: '鹅蛋脸', hair: '银白长发', defaultOutfit: '黑色长外套', signature: '银色耳环' })
+    let updated = addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    updated = addRoleRef(role.id, { label: '全身', refRole: '全身', dataUrl })
+    const [refA, refB] = updated.refs
+    const refs = [
+      { type: 'role', roleId: role.id, refId: refA.id, role: 'character', label: refA.label, name: role.name },
+      { type: 'role', roleId: role.id, refId: refB.id, role: 'character', label: refB.label, name: role.name },
+    ]
+    const planA = planGeneration({
+      mode: 'character', prompt: '在雨中街道行走', refs,
+      roleOverrides: [{ roleId: role.id, mode: 'replace', hair: '黑色短发', outfit: '白色连衣裙', accessory: '无配饰', refIds: [refA.id] }],
+    })
+    assert.equal(planA.refs.length, 1)
+    assert.equal(planA.refs[0].refId, refA.id)
+    assert.equal(planA.roleOverrides[0].roleName, '替换测试')
+    assert.ok(planA.fullPrompt.includes('发型/发色改为：黑色短发'))
+    assert.ok(planA.fullPrompt.includes('服装改为：白色连衣裙'))
+    assert.ok(planA.fullPrompt.includes('配饰改为：无配饰'))
+    assert.equal(planA.fullPrompt.includes('银白长发'), false)
+    assert.equal(planA.fullPrompt.includes('黑色长外套'), false)
+    assert.ok(planA.refs[0].description.includes('本次生成角色替换'))
+    assert.ok(planA.requirement.includes('仅本次生效，不改角色档案'))
+
+    const planB = planGeneration({
+      mode: 'character', prompt: '在咖啡店', refs,
+      roleOverrides: { [role.id]: { mode: 'replace', outfit: '蓝色牛仔外套', refIds: [refB.id] } },
+    })
+    assert.equal(planB.refs.length, 1)
+    assert.equal(planB.refs[0].refId, refB.id)
+    assert.ok(planB.fullPrompt.includes('服装改为：蓝色牛仔外套'))
+    assert.notEqual(planA.fullPrompt, planB.fullPrompt)
+
+    const current = getRole(role.id)
+    assert.equal(current.hair, '银白长发')
+    assert.equal(current.defaultOutfit, '黑色长外套')
+    assert.equal(current.signature, '银色耳环')
+
+    const outfitTmp = saveTempRef({ name: '新服装.png', dataUrl })
+    const conflict = planGeneration({
+      mode: 'wardrobe', prompt: '换上参考图里的服装',
+      refs: [
+        { type: 'role', roleId: role.id, refId: refA.id, role: 'character', label: refA.label, name: role.name },
+        { type: 'upload', tmpId: outfitTmp.id, role: 'outfit', label: '新服装' },
+      ],
+      roleOverrides: [{ roleId: role.id, mode: 'replace', outfit: '白色连衣裙' }],
+    })
+    const conflictWarning = conflict.warnings.find((w) => w.code === 'role_outfit_override_conflict')
+    assert.ok(conflictWarning)
+    assert.match(conflictWarning.message, /两者可能冲突/)
+    assert.match(conflictWarning.message, /二选一/)
+    const noConflict = planGeneration({
+      mode: 'wardrobe', prompt: '换上参考图里的服装',
+      refs: [
+        { type: 'role', roleId: role.id, refId: refA.id, role: 'character', label: refA.label, name: role.name },
+        { type: 'upload', tmpId: outfitTmp.id, role: 'outfit', label: '新服装' },
+      ],
+      roleOverrides: [{ roleId: role.id, mode: 'replace', hair: '黑色短发' }],
+    })
+    assert.equal(noConflict.warnings.some((w) => w.code === 'role_outfit_override_conflict'), false)
+  })
+})
 
 test('startJob carries project and shot ids into job and history records', async () => {
   await withMock(async () => {

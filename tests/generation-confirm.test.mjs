@@ -1,16 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
+import { getConfig, updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
 import { __peekConfirmation } from '../lib/confirmations.js'
 import { getJob } from '../lib/engine.js'
 import { readHistory } from '../lib/history.js'
 import { addRoleRef, createRole, getRole, updateRole } from '../lib/roles.js'
-import { saveTempRef } from '../lib/refs.js'
+import { saveTempRef, tempRefFile } from '../lib/refs.js'
 
 const dataUrl = `data:image/png;base64,${PNG_1X1.toString('base64')}`
 
@@ -195,6 +197,73 @@ test('confirmation carries one-off element changes through preview and confirm',
     assert.equal(job.status, 'done')
     assert.ok(mock.requests[0].body.prompt.includes('发型/发色：黑色短发'))
     assert.equal(getRole(role.id).hair, '银白长发')
+  })
+})
+
+test('confirmation freezes resolved defaults and rejects pricing or model drift', async () => {
+  await withMock(async ({ mock, base }) => {
+    configureMockProvider(mock.baseUrl, { pricePerImage: 2, priceCurrency: 'CNY' })
+    const body = { mode: 'free', prompt: '冻结快照', aspect: '1:1' }
+    const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, body).then((r) => r.json())
+    assert.equal(preview.ok, true)
+    assert.equal(preview.preview.resolution, '1K')
+    const cfg = getConfig()
+    updateConfig({ defaults: { ...cfg.defaults, resolution: '2K', watermark: true } })
+    const started = await postJson(`${base}/api/image-workbench/workbench/generate`, { confirmToken: preview.confirmToken }).then((r) => r.json())
+    assert.equal(started.ok, true)
+    const job = await waitForJob(getJob, started.jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(job.resolution, '1K')
+    assert.equal(mock.requests[0].body.size, '1K')
+    assert.equal(mock.requests[0].body.watermark, false)
+    assert.equal(readHistory(10).find((r) => r.id === job.items[0].historyId)?.watermark, false)
+  })
+
+  await withMock(async ({ mock, base }) => {
+    configureMockProvider(mock.baseUrl, { pricePerImage: 2, priceCurrency: 'CNY' })
+    const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, {
+      mode: 'free', prompt: '单价变化', aspect: '1:1', resolution: '1K',
+    }).then((r) => r.json())
+    const cfg = getConfig()
+    updateConfig({ presets: cfg.presets.map((p) => ({ ...p, pricePerImage: 3 })) })
+    const stale = await postJson(`${base}/api/image-workbench/workbench/generate`, { confirmToken: preview.confirmToken })
+    assert.equal(stale.status, 409)
+    assert.match((await stale.json()).error, /单价|已变化/)
+    assert.equal(mock.requests.length, 0)
+  })
+
+  await withMock(async ({ mock, base }) => {
+    configureMockProvider(mock.baseUrl)
+    const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, {
+      mode: 'free', prompt: '模型变化', aspect: '1:1', resolution: '1K',
+    }).then((r) => r.json())
+    const cfg = getConfig()
+    updateConfig({ presets: cfg.presets.map((p) => ({ ...p, model: 'other-model' })) })
+    const stale = await postJson(`${base}/api/image-workbench/workbench/generate`, { confirmToken: preview.confirmToken })
+    assert.equal(stale.status, 409)
+    assert.match((await stale.json()).error, /模型已变化/)
+    assert.equal(mock.requests.length, 0)
+  })
+})
+
+test('confirmation rejects reference content changed after preview', async () => {
+  await withMock(async ({ mock, base }) => {
+    const tmp = saveTempRef({ name: 'ref.png', dataUrl })
+    const preview = await postJson(`${base}/api/image-workbench/workbench/generate/preview`, {
+      mode: 'edit',
+      prompt: '改写背景',
+      refs: [{ type: 'upload', tmpId: tmp.id, role: 'base', label: '原图' }],
+      aspect: '1:1',
+      resolution: '1K',
+    }).then((r) => r.json())
+    assert.equal(preview.ok, true)
+    const file = tempRefFile(tmp.id)
+    assert.ok(file)
+    writeFileSync(file, Buffer.concat([PNG_1X1, Buffer.from([7])]))
+    const stale = await postJson(`${base}/api/image-workbench/workbench/generate`, { confirmToken: preview.confirmToken })
+    assert.equal(stale.status, 409)
+    assert.match((await stale.json()).error, /参考图内容或顺序已变化/)
+    assert.equal(mock.requests.length, 0)
   })
 })
 

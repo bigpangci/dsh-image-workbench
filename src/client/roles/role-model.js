@@ -645,6 +645,51 @@ function roleVersionRefSummary(refs) {
   return parts.join('；') || '无图片'
 }
 
+function roleConsistencyScoreInfo(role) {
+  const c = role && role.consistency && typeof role.consistency === 'object' ? role.consistency : {}
+  const raw = c.score
+  const hasScore = raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw))
+  const score = hasScore ? Number(raw) : null
+  const status = c.status === 'passed' ? '通过' : c.status === 'failed' ? '未通过' : '待评分'
+  return {
+    hasScore,
+    score,
+    status: c.status || '',
+    label: hasScore ? score + ' 分' : '无评分',
+    text: hasScore ? score + ' 分 · ' + status : '无评分',
+  }
+}
+
+function roleVersionRefKey(ref) {
+  const r = ref && typeof ref === 'object' ? ref : {}
+  return r.id ? 'id:' + r.id : 'label:' + String(r.label || r.refRole || '') + '|' + String(r.refRole || '')
+}
+
+function roleVersionRefChanges(snapshot, current) {
+  const before = Array.isArray(snapshot && snapshot.refs) ? snapshot.refs : []
+  const after = Array.isArray(current && current.refs) ? current.refs : []
+  const beforeKeys = new Set(before.map(roleVersionRefKey))
+  const afterKeys = new Set(after.map(roleVersionRefKey))
+  const labelOf = function (ref) { return (ref && (ref.label || ref.refRole)) || '未命名图片' }
+  return {
+    added: after.filter(function (ref) { return !beforeKeys.has(roleVersionRefKey(ref)) }).map(labelOf),
+    removed: before.filter(function (ref) { return !afterKeys.has(roleVersionRefKey(ref)) }).map(labelOf),
+  }
+}
+
+function roleVersionCompare(snapshot, current) {
+  const refs = roleVersionRefChanges(snapshot, current)
+  return {
+    rows: roleVersionDiffRows(snapshot, current),
+    added: refs.added,
+    removed: refs.removed,
+    beforePrimary: rolePrimaryRefOf(snapshot),
+    afterPrimary: rolePrimaryRefOf(current),
+    beforeScore: roleConsistencyScoreInfo(snapshot),
+    afterScore: roleConsistencyScoreInfo(current),
+  }
+}
+
 /** 计算版本快照与当前版本的字段 / 图片差异，供版本详情和对比弹窗共用。 */
 function roleVersionDiffRows(snapshot, current) {
   const oldRole = snapshot && typeof snapshot === 'object' ? snapshot : {}
@@ -701,5 +746,7 @@ function roleSummaryOf(role) {
     description: role.description || [role.name, role.appearance, role.face].filter(Boolean).join('；').slice(0, 600),
   }
 }
+
+export { roleConsistencyScoreInfo, roleVersionRefChanges, roleVersionCompare }
 
 export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, mergeConsistencyDraftAfterSave, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleConsistencyStateOf, roleLifecycleOf, roleVersionDiffRows, shouldConfirmRoleLeave, roleSummaryOf }
