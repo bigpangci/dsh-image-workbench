@@ -946,7 +946,7 @@ function WorkbenchPanel(props) {
   }, [job && job.id, job && job.status, refreshHistory, refreshRecentHistory, showToast, activeSessionId, activeShotId, projectId])
 
   const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset: setRetryPresetRequest, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setActiveShotId, setSlots, setStyle, setStyleDrafts: updateStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts })
-  const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord, retryDownloadRecord } = historyActions
+  const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord, regenerateHistoryRecord, retryDownloadRecord } = historyActions
   const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setActiveShotId, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
 
@@ -1042,6 +1042,7 @@ function WorkbenchPanel(props) {
   const stableDeleteHistory = useStableCallback(deleteHistoryRecord)
   const stableReuseParams = useStableCallback(reuseParams)
   const stableRetryHistory = useStableCallback(retryHistoryRecord)
+  const stableRegenerateHistory = useStableCallback(regenerateHistoryRecord)
   const stableRetryDownload = useStableCallback(retryDownloadRecord)
   const stableRetrySuggestion = useStableCallback(function (record, prompt) { return retryHistoryRecord(record, prompt) })
   const stableUndoAgentDraft = useStableCallback(undoAgentDraft)
@@ -1297,6 +1298,7 @@ function WorkbenchPanel(props) {
     onDelete: stableDeleteHistory,
     onReuseParams: stableReuseParams,
     onRetry: stableRetryHistory,
+    onRegenerate: stableRegenerateHistory,
     onRetrySuggestion: stableRetryHistory,
     onRetryDownload: stableRetryDownload,
     autoThumb: !(config && config.defaults && config.defaults.autoOrganizeThumbnail === false),
@@ -1504,7 +1506,10 @@ function WorkbenchPanel(props) {
       onConfirm: function (presetId) {
         const req = retryPresetRequest
         setRetryPresetRequest(null)
-        if (req) retryHistoryRecord(req.record, req.overridePrompt, { presetId: presetId })
+        if (req) {
+          if (req.mode === 'regenerate') regenerateHistoryRecord(req.record, { presetId: presetId })
+          else retryHistoryRecord(req.record, req.overridePrompt, { presetId: presetId })
+        }
       },
     }) : null,
     h(GlobalSearchModal, {
