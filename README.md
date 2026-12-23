@@ -140,13 +140,13 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 261 项）
-npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动烟测（无浏览器时 SKIP）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 275 项）
+npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
 npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
+`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约，并在真实 DOM 中挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格，模拟点击、勾选、展开版本链、Escape 与移除槽位；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
 测试覆盖范围、各批次回归点与验证说明见 [开发与测试](./docs/testing.md)；历史里程碑见 [阶段记录](./docs/changelog.md)。
 

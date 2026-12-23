@@ -6,12 +6,12 @@
 ```powershell
 cd E:/github/dsh-image-workbench
 npm test                  # node:test，含 mock Ark HTTP 服务
-npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动烟测（无浏览器时 SKIP）
+npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
 npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
+`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；另含交互级 DOM 冒烟：内置零依赖最小 React 运行时挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格，模拟点击预算确认、展开/收起版本链、重新生成与重试下载回调、Escape 关闭和槽位切换；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
 单元/集成测试覆盖（共 275 项）：
 
