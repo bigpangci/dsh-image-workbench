@@ -87,8 +87,7 @@ async function detectSubjectBox(sourceDataUrl, tolerance) {
   return { x: x, y: y, w: ww, h: hh }
 }
 
-async function ensurePngDataUrl(sourceDataUrl) {
-  if (/^data:image\/png(?:[;,]|$)/i.test(String(sourceDataUrl || ''))) return sourceDataUrl
+async function ensureTransparentPngDataUrl(sourceDataUrl) {
   const img = await loadImageDataUrl(sourceDataUrl)
   const w = img.naturalWidth || img.width
   const h = img.naturalHeight || img.height
@@ -99,6 +98,8 @@ async function ensurePngDataUrl(sourceDataUrl) {
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('浏览器不支持 Canvas，无法转换为 PNG')
   ctx.drawImage(img, 0, 0)
+  // Seedream 5.0 透明背景要求输入 PNG 至少有一个透明像素；清掉左上角 1px，避免整图不透明被拒绝。
+  ctx.clearRect(0, 0, 1, 1)
   return canvas.toDataURL('image/png')
 }
 
@@ -406,9 +407,9 @@ function AssetWorkspace(props) {
         const maxY = Math.max.apply(null, boxes.map(function (b) { return b.y + b.h }))
         dataUrl = await cropBoxDataUrl(source.dataUrl, { x: minX, y: minY, w: maxX - minX, h: maxY - minY })
       }
-      if ((transparentBg || effectiveMethod === 'layer') && !/^data:image\/png(?:[;,]|$)/i.test(String(dataUrl || ''))) {
+      if (transparentBg || effectiveMethod === 'layer') {
         setSavingStage('转换透明背景源图…')
-        dataUrl = await ensurePngDataUrl(dataUrl)
+        dataUrl = await ensureTransparentPngDataUrl(dataUrl)
       }
       const previewRes = await apiPost('/library/extract/preview', {
         dataUrl: dataUrl,
