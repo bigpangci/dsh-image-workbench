@@ -19,7 +19,7 @@ import { ProjectFinalGallery } from './ProjectFinalGallery.js'
 import { ProjectReviewView } from './ProjectReviewView.js'
 import { ProjectShotBoard } from './ProjectShotBoard.js'
 import { ProjectShotCandidates } from './ProjectShotCandidates.js'
-import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, nextSelectedProjectId, projectShotSelection, projectSwitchState } from './project-workspace-model.js'
+import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, initialProjectWorkspaceState, nextSelectedProjectId, projectShotSelection, projectSwitchState } from './project-workspace-model.js'
 
 const SHOT_ACTION_PRESETS = ['对峙', '回头', '奔跑', '坐姿', '站立', '行走', '低头', '交谈', '战斗', '拥抱']
 const SHOT_SCENE_PRESETS = ['雨夜街道', '天台', '地铁', '咖啡馆', '室内', '森林', '废墟', '海边']
@@ -49,9 +49,12 @@ function ProjectWorkspace(props) {
   const aspectChoices = Array.isArray(props.aspects) && props.aspects.length ? props.aspects : ASPECTS
   const resolutionChoices = Array.isArray(props.resolutions) && props.resolutions.length ? props.resolutions : RESOLUTIONS
   const presetChoices = Array.isArray(props.presets) ? props.presets : []
-  const [selectedId, setSelectedId] = useState(activeId || '')
-  const [draft, setDraft] = useState(emptyProjectDraft)
-  const [draftProjectId, setDraftProjectId] = useState('')
+  const [initialWorkspace] = useState(function () {
+    return initialProjectWorkspaceState({ projects: projects, activeId: activeId })
+  })
+  const [selectedId, setSelectedId] = useState(initialWorkspace.selectedId || activeId || '')
+  const [draft, setDraft] = useState(function () { return initialWorkspace.draft || emptyProjectDraft() })
+  const [draftProjectId, setDraftProjectId] = useState(initialWorkspace.draftProjectId || '')
   const [newMode, setNewMode] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -85,14 +88,14 @@ function ProjectWorkspace(props) {
   const [addShotOpen, setAddShotOpen] = useState(false)
   const [shotAddError, setShotAddError] = useState('')
   const [castBusy, setCastBusy] = useState(false)
-  const [castIds, setCastIds] = useState([])
+  const [castIds, setCastIds] = useState(function () { return Array.isArray(initialWorkspace.castIds) ? initialWorkspace.castIds : [] })
   const [roleToAdd, setRoleToAdd] = useState('')
   const [editingShotId, setEditingShotId] = useState('')
   const [shotEditDraft, setShotEditDraft] = useState(emptyShotDraft)
   const [shotFilter, setShotFilter] = useState('all')
   const [reviewOpen, setReviewOpen] = useState(false)
   const [intendedShotDiffs, setIntendedShotDiffs] = useState({})
-  const [activeTab, setActiveTab] = useState('settings')
+  const [activeTab, setActiveTab] = useState(initialWorkspace.activeTab || 'settings')
   const [outfitItems, setOutfitItems] = useState([])
   const [styleInput, setStyleInput] = useState('')
   const [stylePresetsOpen, setStylePresetsOpen] = useState(true)

@@ -19,7 +19,7 @@ import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, group
 import { classifyWorkbenchIssue, redactTechnicalDetail } from '../src/client/shared/issue.js'
 import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey } from '../src/client/shared/style-drafts.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
-import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, filterReviewSequence, nextReviewItem, nextSelectedProjectId, projectShotSelection, projectSwitchState, shotAdjacentDiffHints } from '../src/client/workbench/project-workspace-model.js'
+import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, filterReviewSequence, initialProjectWorkspaceState, nextReviewItem, nextSelectedProjectId, projectShotSelection, projectSwitchState, shotAdjacentDiffHints } from '../src/client/workbench/project-workspace-model.js'
 import {
   automationPatch, automationSettingsSnapshot, effectiveCapabilities, formatBytes, generationDefaultsPatch,
   modelSettingsSnapshot, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
@@ -303,6 +303,25 @@ test('slot drop intent distinguishes append, replace and reject before drop', ()
   assert.equal(nextTargetSlot(['character', 'outfit', 'pose'], 'outfit', 1), 'pose')
   assert.equal(nextTargetSlot(['character', 'outfit', 'pose'], 'pose', 1), 'character')
   assert.equal(nextTargetSlot(['character', 'outfit', 'pose'], 'character', -1), 'pose')
+})
+
+test('initial project workspace opens directly on the shots tab without a settings flash', () => {
+  const projects = [
+    { id: 'p1', name: '设定项目', shots: [] },
+    { id: 'p2', name: '分镜项目', shots: [{ id: 's1', title: '镜头一', status: 'planned' }], characterIds: ['r1'] },
+  ]
+  const state = initialProjectWorkspaceState({ projects, activeId: 'p2' })
+  assert.equal(state.selectedId, 'p2')
+  assert.equal(state.draftProjectId, 'p2')
+  assert.equal(state.activeTab, 'shots')
+  assert.deepEqual(state.castIds, ['r1'])
+  assert.equal(state.draft.name, '分镜项目')
+  const fallback = initialProjectWorkspaceState({ projects, activeId: '' })
+  assert.equal(fallback.selectedId, 'p1')
+  assert.equal(fallback.activeTab, 'settings')
+  const empty = initialProjectWorkspaceState({ projects: [], activeId: '' })
+  assert.equal(empty.selectedId, '')
+  assert.equal(empty.activeTab, 'settings')
 })
 
 test('role draft dirty detection covers fields, locks and version note', () => {

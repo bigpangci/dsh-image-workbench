@@ -33,6 +33,14 @@ export function projectSwitchState(project) {
   }
 }
 
+/** 首次进入项目工作区时的状态：直接落到当前项目与首个标签，避免先渲染「项目设定」再跳到分镜。 */
+export function initialProjectWorkspaceState({ projects = [], activeId = '' } = {}) {
+  const list = Array.isArray(projects) ? projects.filter((p) => p && p.id) : []
+  const selectedId = nextSelectedProjectId({ projects: list, selectedId: '', activeId })
+  const project = list.find((p) => p.id === selectedId) || null
+  return projectSwitchState(project)
+}
+
 /** 仅汇总当前项目镜头里的候选结果 id，切项目不会混入旧项目候选。 */
 export function candidateIdsOfProject(shots = []) {
   const out = []
