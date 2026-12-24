@@ -1023,8 +1023,13 @@ function pageHtml() {
         var setText = h6.text()
         expect('模型设置显示供应商账号与共享 Key', setText.indexOf('供应商账号') >= 0 && setText.indexOf('火山方舟主账号') >= 0 && setText.indexOf('2 个模型') >= 0 && setText.indexOf('Key ••••1234') >= 0, setText.slice(0, 220))
         expect('模型设置列出同账号下的两个模型', setText.indexOf('5.5 主力') >= 0 && setText.indexOf('flash 草稿') >= 0 && setText.indexOf('doubao-seedream-5-0-flash-260915') >= 0)
+        expect('供应商账号默认展示连接摘要并折叠连接配置',
+          setText.indexOf('ark.example/api/v3') >= 0 && setText.indexOf('编辑连接配置') >= 0 && !h6.query('input[type=password]'))
+        var editConnBtn = findButton(h6.container, '编辑连接配置')
+        if (editConnBtn) h6.click(editConnBtn)
+        await new Promise(function (resolve) { setTimeout(resolve, 30) })
         var keyInput = h6.query('input[type=password]')
-        expect('供应商账号编辑器显示共享 Key 输入框', !!keyInput)
+        expect('点击编辑连接配置后显示共享 Key 输入框', !!keyInput)
         if (keyInput) {
           keyInput.value = 'new-shared-key'
           h6.change(keyInput)
