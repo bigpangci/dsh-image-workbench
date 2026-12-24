@@ -46,7 +46,7 @@ test('model profiles flow into preset capabilities, pricing and planning', () =>
     const fourPub = pub.presets.find((p) => p.id === fourId)
     assert.equal(fourPub.capabilitiesResolved.maxRefs, 14)
     assert.deepEqual(fourPub.capabilitiesResolved.resolutions, ['1K', '2K', '4K'])
-    assert.deepEqual(fourPub.capabilitiesResolved.outputFormats, ['png'])
+    assert.deepEqual(fourPub.capabilitiesResolved.outputFormats, ['jpeg'])
     assert.deepEqual(fourPub.capabilitiesResolved.backgrounds, ['opaque'])
     assert.equal(fourPub.pricingResolved.perImage, 0.20)
 
@@ -98,13 +98,13 @@ test('model profiles flow into preset capabilities, pricing and planning', () =>
       prompt: '4.0 草稿',
       aspect: '1:1',
       resolution: '4K',
-      outputFormat: 'png',
+      outputFormat: 'jpeg',
       background: 'opaque',
       refs: [],
     })
     assert.equal(fourPlan.providerCfg.model, 'doubao-seedream-4-0-260415')
     assert.equal(fourPlan.resolution, '4K')
-    assert.equal(fourPlan.outputFormat, 'png')
+    assert.equal(fourPlan.outputFormat, 'jpeg')
     const fourCost = estimatePlanCost(fourPlan)
     assert.equal(fourCost.known, true)
     assert.equal(fourCost.amount, 0.20)
@@ -115,7 +115,7 @@ test('model profiles flow into preset capabilities, pricing and planning', () =>
     updateConfig({ activePresetId: fourId })
     const fourCfg = getConfig()
     assert.ok(['1K', '2K', '4K'].includes(fourCfg.defaults.resolution))
-    assert.equal(fourCfg.defaults.outputFormat, 'png')
+    assert.equal(fourCfg.defaults.outputFormat, 'jpeg')
     assert.equal(fourCfg.defaults.background, 'opaque')
   } finally {
     cleanupRoot(dir)

@@ -234,7 +234,7 @@ test('model profiles: 5.0-pro and 4.0 capabilities, pricing and request fields',
   const fourCaps = capabilitiesFor(four.model)
   assert.equal(fourCaps.maxRefs, 14)
   assert.deepEqual(fourCaps.resolutions, ['1K', '2K', '4K'])
-  assert.deepEqual(fourCaps.outputFormats, ['png'])
+  assert.deepEqual(fourCaps.outputFormats, ['jpeg'])
   assert.deepEqual(fourCaps.backgrounds, ['opaque'])
   assert.equal(fourCaps.supportsTransparent, false)
   assert.equal(fourCaps.supportsInteractiveEdit, false)
@@ -243,7 +243,7 @@ test('model profiles: 5.0-pro and 4.0 capabilities, pricing and request fields',
   const refs14 = Array.from({ length: 14 }, () => 'data:image/png;base64,a')
   const fourBody = buildRequestBody({
     providerCfg: four,
-    defaults: { ...defaults, resolution: '4K', outputFormat: 'png', background: 'opaque' },
+    defaults: { ...defaults, resolution: '4K', outputFormat: 'jpeg', background: 'opaque' },
     prompt: '4.0',
     refs: refs14,
     options: {},
@@ -257,8 +257,8 @@ test('model profiles: 5.0-pro and 4.0 capabilities, pricing and request fields',
     /最多支持 14 张/,
   )
   assert.throws(
-    () => buildRequestBody({ providerCfg: four, defaults, prompt: 'p', refs: [], options: { outputFormat: 'jpeg' } }),
-    /输出格式必须是 png/,
+    () => buildRequestBody({ providerCfg: four, defaults, prompt: 'p', refs: [], options: { outputFormat: 'png' } }),
+    /输出格式必须是 jpeg/,
   )
 })
 

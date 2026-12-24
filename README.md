@@ -58,7 +58,7 @@ dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 | 并发 | 2 | 多张生成时同时请求数 |
 | 默认分辨率 | 1.5K | 1K / 1.5K / 2K（4.0 为 1K / 2K / 4K）；5.5 下 1K / 1.5K 同为 ¥0.13 档，2K 为 ¥0.23 档 |
 | 默认画幅 | 3:4 | 1:1 / 3:4 / 4:3 / 2:3 / 3:2 / 9:16 / 16:9 |
-| 输出格式 | png | png / jpeg（4.0 固定 PNG） |
+| 输出格式 | png | png / jpeg（4.0 固定 JPEG） |
 | 背景类型 | opaque | opaque / transparent / auto；透明必须 PNG（4.0 仅 opaque） |
 | 返回方式 | url | url（生成后立即下载，推荐）/ b64_json（兼容无法访问结果 URL 的代理环境） |
 | 提示词上限 | 600 字 | 完整提示词超出时自动压缩；官方建议中文描述 ≤300 字（超出仅提示，不阻断） |
