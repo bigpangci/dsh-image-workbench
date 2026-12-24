@@ -371,13 +371,13 @@ function pageHtml() {
     return null
   }
 
-  function mountTest(key, props) {
+  function mountTest(key, props, parent) {
     var test = window.__mod__ && window.__mod__.__test
     var component = test && test[key]
     if (typeof component !== 'function') throw new Error('未知测试组件：' + key)
     var container = document.createElement('div')
     container.className = 'iwb-test-mount'
-    document.body.appendChild(container)
+    ;(parent || document.body).appendChild(container)
     var runner = {
       slots: [],
       props: props || {},
@@ -821,6 +821,70 @@ function pageHtml() {
           removed.length === 1 && removed[0] === 'base:u1' && selected.length === 1,
           JSON.stringify({ removed: removed, selected: selected }))
         h4.unmount(); handles.pop()
+
+        // 4.1) 多图槽位：工作室紧凑卡只显示主图，参考顺序面板按需展开
+        var multiSelected = []
+        var multiReordered = []
+        var studioHost = document.createElement('div')
+        studioHost.className = 'iwb-root iwb-main-root'
+        studioHost.style.cssText = 'width:420px;height:560px;'
+        studioHost.innerHTML = '<div class="iwb-workspace" style="height:100%"><main class="iwb-canvas iwb-studio" style="height:100%"><div class="iwb-canvas-inner"><div class="iwb-studio-slot-host"></div></div></main></div>'
+        document.body.appendChild(studioHost)
+        var hMulti = mountTest('SlotGrid', {
+          modeDef: { slots: ['character', 'outfit'], required: ['character'], requiredAny: [] },
+          slots: {
+            character: [
+              { uid: 'r1', type: 'role', roleId: 'role-1', roleName: '角色甲', refId: 'r-1', label: '头像' },
+              { uid: 'r2', type: 'role', roleId: 'role-1', roleName: '角色甲', refId: 'r-2', label: '全身' },
+            ],
+            outfit: [],
+          },
+          roles: [{ id: 'role-1', name: '角色甲', refs: [{ id: 'r-1', label: '头像', primary: true }, { id: 'r-2', label: '全身' }] }],
+          targetSlot: 'character',
+          setTargetSlot: function (slot) { multiSelected.push(slot) },
+          onRemove: function () {},
+          onReorderSlot: function (slot, uid, direction) { multiReordered.push([slot, uid, direction]) },
+          refCount: 2,
+          maxRefs: 10,
+          simple: false,
+        }, studioHost.querySelector('.iwb-studio-slot-host'))
+        handles.push(hMulti)
+        var multiSlot = hMulti.query('.iwb-slot')
+        var multiPick = hMulti.query('.iwb-slot-pick')
+        var multiRefs = hMulti.query('.iwb-slot-refs')
+        var slotHeight = multiSlot ? multiSlot.offsetHeight : 0
+        var pickHeight = multiPick ? multiPick.offsetHeight : 0
+        expect('工作室多图槽位主图铺满槽位且参考面板默认收起',
+          slotHeight >= 58 && pickHeight >= slotHeight - 4 && (!multiRefs || multiRefs.offsetHeight === 0),
+          JSON.stringify({ slotHeight: slotHeight, pickHeight: pickHeight, refsHeight: multiRefs ? multiRefs.offsetHeight : -1 }))
+        var multiBadge = hMulti.query('.iwb-slot-multi')
+        expect('多图槽位用按钮角标显示张数',
+          !!multiBadge && multiBadge.tagName === 'BUTTON' && String(multiBadge.textContent).trim() === '2' &&
+            multiBadge.getAttribute('aria-expanded') === 'false',
+          multiBadge ? multiBadge.outerHTML.slice(0, 120) : 'missing')
+        if (multiBadge) hMulti.click(multiBadge)
+        await new Promise(function (resolve) { setTimeout(resolve, 30) })
+        var openedSlot = hMulti.query('.iwb-slot')
+        var openedRefs = hMulti.query('.iwb-slot-refs')
+        expect('点击角标展开参考顺序面板并设为当前目标',
+          !!openedSlot && openedSlot.classList.contains('refs-open') && openedRefs && openedRefs.offsetHeight > 0 &&
+            multiSelected.indexOf('character') >= 0,
+          JSON.stringify({ open: !!(openedSlot && openedSlot.classList.contains('refs-open')), refsHeight: openedRefs ? openedRefs.offsetHeight : -1, selected: multiSelected }))
+        var moveButtons = hMulti.queryAll('.iwb-slot-strip-move')
+        if (moveButtons.length >= 2) hMulti.click(moveButtons[1])
+        expect('展开面板可调整槽位内参考顺序',
+          multiReordered.length === 1 && multiReordered[0][0] === 'character' && multiReordered[0][1] === 'r1' && multiReordered[0][2] === 1,
+          JSON.stringify(multiReordered))
+        var closeBadge = hMulti.query('.iwb-slot-multi')
+        if (closeBadge) hMulti.click(closeBadge)
+        await new Promise(function (resolve) { setTimeout(resolve, 30) })
+        var closedSlot = hMulti.query('.iwb-slot')
+        var closedRefs = hMulti.query('.iwb-slot-refs')
+        expect('再次点击角标收起参考顺序面板',
+          !!closedSlot && !closedSlot.classList.contains('refs-open') && closedRefs && closedRefs.offsetHeight === 0,
+          JSON.stringify({ open: !!(closedSlot && closedSlot.classList.contains('refs-open')), refsHeight: closedRefs ? closedRefs.offsetHeight : -1 }))
+        hMulti.unmount(); handles.pop()
+        studioHost.remove()
 
         // 4.5) 返回原结果：结果列表重新聚焦来源卡片并滚回原位
         var focusedScroll = []

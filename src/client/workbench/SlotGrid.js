@@ -20,6 +20,7 @@ function SlotGrid(props) {
   const onRemove = props.onRemove
   const onUploadFiles = props.onUploadFiles
   const [dragInfo, setDragInfo] = useState(null)
+  const [refsOpenSlot, setRefsOpenSlot] = useState('')
   const refCount = Number(props.refCount) || 0
   const maxRefs = props.maxRefs || MAX_REFS
   const required = modeDef.required || []
@@ -97,6 +98,7 @@ function SlotGrid(props) {
     const visual = previewOf(first)
     const isTarget = targetSlot === slot
     const requiredUnmet = isRequired && !list.length
+    const refsOpen = refsOpenSlot === slot && list.length > 1
     const slotLimit = Math.max(1, Number(props.slotLimit) || maxRefs)
     const strip = list.length > 1 ? h('div', { key: 'strip', className: 'iwb-slot-strip', role: 'list', 'aria-label': def.label + '槽位参考顺序' }, list.map(function (item, idx) {
       const pv = previewOf(item)
@@ -134,7 +136,7 @@ function SlotGrid(props) {
       role: 'group',
       'aria-label': def.label + '参考槽位' + (isRequired ? '（必填）' : '') + (list.length ? '，已放 ' + list.length + ' 张' : ''),
       'aria-current': isTarget ? 'true' : undefined,
-      className: cx('iwb-slot', isTarget && 'active', isRequired && 'required', requiredUnmet && 'required-unmet', dragInfo && dragInfo.slot === slot && (dragInfo.action === 'reject' ? 'drop-reject' : 'drop-target'), list.length > 0 && 'is-filled'),
+      className: cx('iwb-slot', isTarget && 'active', isRequired && 'required', requiredUnmet && 'required-unmet', dragInfo && dragInfo.slot === slot && (dragInfo.action === 'reject' ? 'drop-reject' : 'drop-target'), list.length > 0 && 'is-filled', refsOpen && 'refs-open'),
       title: '装填到「' + def.label + '」槽位',
       onClick: function () { if (setTargetSlot) setTargetSlot(slot) },
       onDragEnter: function (ev) {
@@ -203,6 +205,7 @@ function SlotGrid(props) {
             'aria-label': '移除' + def.label,
             onClick: function (ev) {
               ev.stopPropagation()
+              setRefsOpenSlot(function (cur) { return cur === slot ? '' : cur })
               list.slice().forEach(function (r) { if (r && r.uid && onRemove) onRemove(slot, r.uid) })
             },
           }, h(Icon, { key: 'i', name: 'x', size: 12 }))
@@ -233,15 +236,25 @@ function SlotGrid(props) {
           visual && visual.path
             ? h(Img, { key: 'im', path: visual.path, alt: visual.name })
             : h(Icon, { key: 'i', name: 'plus', size: 17 }),
-          list.length > 1
-            ? h('span', { key: 'multi', className: 'iwb-slot-multi', title: '该槽位共 ' + list.length + ' 张参考图' }, String(list.length))
-            : null,
         ]),
         h('span', { key: 'name', className: cx('iwb-slot-asset', list.length && 'is-filled'), title: visual ? (visual.name + (list.length > 1 ? '（共 ' + list.length + ' 张）' : '')) : '' },
           list.length ? visual.name : (isTarget ? '当前目标' : '点击选择')),
       ]),
-      strip,
-      list.length > 1 ? h('span', { key: 'limit', className: 'iwb-slot-limit' }, '共 ' + list.length + ' 张 · 上限 ' + slotLimit + ' 张') : null,
+      list.length > 1 ? h('button', {
+        key: 'multi', type: 'button', className: 'iwb-slot-multi',
+        title: (refsOpen ? '收起参考顺序' : '查看 / 调整参考顺序') + '（共 ' + list.length + ' 张，上限 ' + slotLimit + ' 张）',
+        'aria-label': '管理' + def.label + '槽位参考顺序，共 ' + list.length + ' 张',
+        'aria-expanded': refsOpen ? 'true' : 'false',
+        onClick: function (ev) {
+          ev.stopPropagation()
+          if (setTargetSlot) setTargetSlot(slot)
+          setRefsOpenSlot(function (cur) { return cur === slot ? '' : slot })
+        },
+      }, String(list.length)) : null,
+      list.length > 1 ? h('div', { key: 'refs', className: 'iwb-slot-refs' }, [
+        strip,
+        h('span', { key: 'limit', className: 'iwb-slot-limit' }, '共 ' + list.length + ' 张 · 上限 ' + slotLimit + ' 张'),
+      ]) : null,
       uploadInput,
     ])
   }

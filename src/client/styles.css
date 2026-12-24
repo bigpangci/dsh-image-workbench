@@ -4355,6 +4355,7 @@ body:not([data-ds-dark-theme]) .iwb-root .iwb-lb-strip-item.active { border-colo
 .iwb-slot-drop-overlay.is-reject { border-color: var(--iwb-bad); background: var(--iwb-bad-soft); color: var(--iwb-bad); }
 .iwb-slot-drop-overlay small { max-width: 92%; font-size: var(--iwb-text-2xs); font-weight: 500; line-height: 1.4; text-align: center; opacity: .9; }
 .iwb-slot-undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 5px 8px; border: 1px solid var(--iwb-line); border-radius: 8px; background: var(--iwb-surface-2); color: var(--iwb-muted); font-size: var(--iwb-text-xs); }
+.iwb-slot-refs { display: flex; flex-direction: column; gap: 4px; }
 .iwb-slot-strip { display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 2px 0; }
 .iwb-slot-strip-item { position: relative; flex: 0 0 auto; width: 34px; height: 34px; border: 1px solid var(--iwb-line); border-radius: 6px; background: var(--iwb-surface-2); overflow: hidden; }
 .iwb-slot-strip-item .iwb-img { width: 100%; height: 100%; object-fit: cover; display: block; }

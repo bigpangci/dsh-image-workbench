@@ -42,7 +42,16 @@
   position: absolute; right: 4px; bottom: calc(var(--studio-ref) - 28px); pointer-events: auto;
   width: 22px; height: 22px; background: #0b111acc; color: white;
 }
-.iwb-studio .iwb-slot .iwb-slot-multi { left: 5px; right: auto; top: 4px; bottom: auto; }
+.iwb-studio .iwb-slot .iwb-slot-multi { left: 5px; right: auto; top: 4px; bottom: auto; z-index: 4; }
+.iwb-studio .iwb-slot .iwb-slot-refs { display: none; }
+.iwb-studio .iwb-slot.refs-open .iwb-slot-refs {
+  display: flex; position: absolute; inset: 3px; z-index: 3; justify-content: center; gap: 2px;
+  padding: 4px; border-radius: 6px; border: 1px solid var(--iwb-line-2);
+  background: rgba(7,11,15,.94); box-shadow: 0 6px 18px rgba(0,0,0,.35);
+}
+.iwb-studio .iwb-slot.refs-open .iwb-slot-strip { gap: 3px; overflow-x: auto; padding: 0; }
+.iwb-studio .iwb-slot.refs-open .iwb-slot-strip-item { width: 28px; height: 28px; }
+.iwb-studio .iwb-slot.refs-open .iwb-slot-limit { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; line-height: 1.2; }
 .iwb-studio .iwb-slot-asset { display: none; }
 .iwb-studio .iwb-slot-drop-overlay { z-index: 3; }
 
