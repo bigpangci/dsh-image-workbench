@@ -3507,8 +3507,8 @@ function ProjectWorkspace(props) {
   const presetLabel = (function () {
     const wanted = String(draft.defaultPresetId || (selected && selected.defaultPresetId) || '')
     if (!wanted) return '跟随全局'
-    const found = (presets || []).find(function (p) { return p && p.id === wanted })
-    return (found && (found.name || found.label)) || wanted
+    const found = presetChoices.find(function (p) { return p && p.id === wanted })
+    return (found && (presetDisplayName(found) || found.label)) || wanted
   })()
   const nextStep = (function () {
     if (!totalShots) return { title: '添加第一个镜头', copy: '可以手动添加，或用 AI 起草分镜；项目风格会自动加入镜头提示词。', act: 'add', btn: '添加镜头' }

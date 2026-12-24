@@ -389,6 +389,20 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   })
   assert.match(JSON.stringify(workspaceTree), /渲染测试项目/)
 
+  const presetWorkspaceTree = ui.ProjectWorkspace({
+    projects: [{
+      id: 'p1', name: '模型渲染项目', type: 'film', brief: '测试', characterIds: [], styleKeywords: '', refs: [],
+      defaultPresetId: 'preset-50', shots: [{ id: 's1', title: '镜头一', status: 'todo' }],
+    }],
+    activeId: 'p1', roles: [],
+    presets: [{ id: 'preset-50', name: 'Seedream 5.0-flash', model: 'doubao-seedream-5-0-flash-260915' }],
+    aspects: ['16:9'], resolutions: ['1K'],
+  })
+  const presetWorkspaceText = JSON.stringify(presetWorkspaceTree)
+  assert.match(presetWorkspaceText, /模型渲染项目/)
+  assert.match(presetWorkspaceText, /Seedream 5\.0-flash/)
+  assert.doesNotMatch(presetWorkspaceText, /doubao-seedream-5-0-flash-260915/)
+
   let finalExportCount = 0
   const finalTree = ui.ProjectFinalGallery({
     finalizedShots: [{ id: 's1', title: '定稿镜头', finalHistoryId: 'h1', updatedAt: '2026-12-23T10:00:00Z' }],
