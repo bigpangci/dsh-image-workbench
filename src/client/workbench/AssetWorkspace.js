@@ -3,6 +3,7 @@ import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { resolveActiveSessionId, sleepMs } from '../session.js'
 import { apiGet, apiPost, cx, fileToDataUrl } from '../shared/api.js'
 import { ASSET_TYPES, CAT_LABELS } from '../shared/constants.js'
+import { presetDisplayName } from '../shared/config-model.js'
 import { formatTime } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
@@ -568,7 +569,7 @@ function AssetWorkspace(props) {
             className: 'iwb-input', value: assetPresetId,
             onChange: function (e) { setModelPresetId(e.target.value) },
           }, assetPresets.map(function (p) {
-            return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+            return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
           }))) : null,
         canLayer ? h(Field, { key: 'extract-method', label: '提取方式', hint: typeDef.layerSupported === false ? '当前素材类型仅支持重绘生成' : '重绘生成按提示词重画一张；图层拆分调用 Seedream 5.5 原生图层拆分，返回原图元素图层并保存为多图素材' },
           h('select', {

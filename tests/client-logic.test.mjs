@@ -23,7 +23,7 @@ import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReview
 import {
   accountConfigPatch, accountDraftConfig, automationPatch, automationSettingsSnapshot, effectiveCapabilities,
   formatBytes, generationDefaultsPatch, modelConfigPatch, modelDraftConfig, modelSettingsSnapshot, newAccountDraft,
-  newModelDraft, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
+  newModelDraft, presetConfigPatch, presetDisplayName, presetDraftConfig, stableStringify, storageSettingsSnapshot,
 } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath, styleSamplePath } from '../src/client/shared/paths.js'
 import {
@@ -734,6 +734,10 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(freshAccount.providerId, 'ark-seedream')
   const freshModel = newModelDraft('model-2', freshAccount, { id: 'ark-seedream', defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', modelProfile: '', timeoutSec: 30, retry: 1, concurrency: 2 } }, { defaults: {} })
   assert.equal(freshModel.accountId, 'acct-2')
+  assert.equal(presetDisplayName({ id: 'p1', name: 'Seedream 5.5 主力', model: 'doubao-seedream-5-5-261028' }), 'Seedream 5.5 主力')
+  assert.equal(presetDisplayName({ id: 'p2', name: '', model: 'doubao-seedream-4-0-260415' }), 'doubao-seedream-4-0-260415')
+  assert.equal(presetDisplayName({ id: 'p3', name: '   ', model: '' }), 'p3')
+  assert.equal(presetDisplayName(null), '')
 
   const storageBase = storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: false })
   assert.equal(storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: true }), storageBase)

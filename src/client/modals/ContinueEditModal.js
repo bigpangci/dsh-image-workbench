@@ -1,5 +1,6 @@
 // 续改前确认：展示带入的原图、参数、项目与将被覆盖的当前草稿；原预设缺失时必须明确选择替代预设。
 import { historyImagePath } from '../shared/paths.js'
+import { presetDisplayName } from '../shared/config-model.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, Img, useDialogA11y } from '../shared/ui.js'
 
@@ -74,7 +75,7 @@ function ContinueEditModal(props) {
           }, [
             h('option', { key: '', value: '' }, '请选择替代预设'),
             ...presets.map(function (p) {
-              return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+              return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
             }),
           ]),
         ]),

@@ -5,6 +5,7 @@ import { DirectorModal } from '../modals/DirectorModal.js'
 import { apiDelete, apiGet, apiPost, apiPut, cx, prepareReferenceDataUrl } from '../shared/api.js'
 import { aiThreadStorageKey, dropAiThread, readAiThread, readCompareContext, reviewContextText, writeAiThread } from '../shared/ai-assist.js'
 import { API, ASPECT_LABELS, ASPECTS, CATS, CAT_LABELS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PACKAGES, STYLE_PRESETS } from '../shared/constants.js'
+import { presetDisplayName } from '../shared/config-model.js'
 import { formatTime, outfitSummaryOf } from '../shared/format.js'
 import { OutfitControl } from '../shared/outfit-controls.js'
 import { historyImagePath, libraryFilePath, libraryPath, roleRefPath } from '../shared/paths.js'
@@ -2738,7 +2739,7 @@ function ProjectWorkspace(props) {
               key: 's', className: 'iwb-input', value: draft.defaultPresetId || '',
               onChange: function (e) { updateField('defaultPresetId', e.target.value) },
             }, [h('option', { key: '', value: '' }, '跟随全局默认模型')].concat(presetChoices.map(function (p) {
-              return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+              return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
             }))),
             h('span', { key: 'h', className: 'iwb-foot-note' }, '项目批量生成、导演模式与未单独选择模型的镜头会使用该预设'),
           ]),

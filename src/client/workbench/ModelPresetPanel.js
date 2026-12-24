@@ -159,7 +159,7 @@ function ModelPresetPanel(props) {
         }, [
           h('option', { key: 'auto', value: '' }, '自动识别（按 Model ID）'),
         ].concat(profiles.map(function (p) {
-          return h('option', { key: p.id, value: p.id }, p.label + (p.model ? ' · ' + p.model : ''))
+          return h('option', { key: p.id, value: p.id, title: p.model || '' }, p.label || p.id)
         }))))
     }
     if (key === 'model' && profiles.length) {

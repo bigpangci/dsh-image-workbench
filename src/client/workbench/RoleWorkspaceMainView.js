@@ -2,6 +2,7 @@
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { ROLE_ELEMENT_FIELDS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, normalizeLocksClient, roleConsistencyStateOf, roleKindLabel, roleLifecycleOf, rolePrimaryRefOf, roleRefTypeOfClient, roleRefUseContainClient, roleRefsByOrigin, roleVersionCompare } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
+import { presetDisplayName } from '../shared/config-model.js'
 import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
 import { roleRefPath } from '../shared/paths.js'
@@ -402,7 +403,7 @@ function renderNextStepBanner(v) {
         key: 's', className: 'iwb-input small', value: v.modelPresetId || '',
         onChange: function (e) { if (typeof v.setModelPresetId === 'function') v.setModelPresetId(e.target.value) },
       }, rolePresets.map(function (p) {
-        return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+        return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
       })),
     ]) : null,
     actions ? h('div', { key: 'a', className: 'iwb-role-next-actions' }, actions) : null,

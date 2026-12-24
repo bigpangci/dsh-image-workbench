@@ -1,5 +1,6 @@
 // 历史重试时原模型预设已被删除：让用户选择替代预设。
 import { h, useEffect, useRef, useState } from '../shared/react.js'
+import { presetDisplayName } from '../shared/config-model.js'
 import { Icon, useDialogA11y } from '../shared/ui.js'
 
 function RetryPresetModal(props) {
@@ -40,7 +41,7 @@ function RetryPresetModal(props) {
           key: 's', className: 'iwb-input', value: presetId,
           onChange: function (e) { setPresetId(e.target.value) },
         }, presets.length ? presets.map(function (p) {
-          return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+          return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
         }) : [h('option', { key: '', value: '' }, '没有可用预设')]),
       ]),
     ]),

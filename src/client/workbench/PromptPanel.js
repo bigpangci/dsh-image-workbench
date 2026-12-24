@@ -1,6 +1,7 @@
 // 提示词、画风与生成参数面板。
 import { cx } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
+import { presetDisplayName } from '../shared/config-model.js'
 import { aspectBox } from '../shared/format.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { IssueNotice } from '../shared/IssueNotice.js'
@@ -251,7 +252,7 @@ function PromptPanel(props) {
       title: '本次生成使用的模型预设；不会修改全局默认',
       onChange: function (e) { if (props.onSelectPreset) props.onSelectPreset(e.target.value) },
     }, presets.map(function (p) {
-      return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
+      return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
     })),
   ]) : null
   const projectRow = project && shot ? h('div', { key: 'project-context', className: 'iwb-project-context-row' }, [

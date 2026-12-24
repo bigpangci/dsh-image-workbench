@@ -1,6 +1,15 @@
 // Provider 预设 / 存储配置草稿转换（纯函数）。
 import { ASPECTS, RESOLUTIONS } from './constants.js'
 
+/** 面向界面的模型预设名称：优先用户填写的名称，其次模型名，最后才退回预设 ID。 */
+function presetDisplayName(p) {
+  if (!p) return ''
+  const name = typeof p.name === 'string' ? p.name.trim() : ''
+  if (name) return name
+  const model = typeof p.model === 'string' ? p.model.trim() : ''
+  return model || (p.id ? String(p.id) : '')
+}
+
 const PROVIDER_FIELD_LABELS = {
   baseUrl: 'Base URL',
   model: 'Model ID',
@@ -491,6 +500,7 @@ function storageSourceLabel(info) {
 }
 
 export {
+  presetDisplayName,
   PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, presetDraftConfig, newPresetDraft, providerConfigPatch,
   presetConfigPatch, defaultsPatch, generationDefaultsPatch, automationPatch, presetTestPayload, presetEnvName,
   accountDraftConfig, newAccountDraft, accountConfigPatch, modelDraftConfig, newModelDraft, modelConfigPatch, modelTestPayload,
