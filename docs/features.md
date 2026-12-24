@@ -8,7 +8,7 @@
 - 素材卡的加号用于跨分类选材，复选框用于管理当前列表。选材托盘支持按分类分配或指定统一槽位，带入时保留已有参考。重复、超限或封面失效时整组不提交。托盘为当前素材库页面的临时状态。
 - 任务中心按成功、失败、取消分别统计。仅在成功项的价格和币种齐全且一致时汇总估算。可按有历史记录的失败生图项预览重试。
 
-> 本文档完整列出插件能力；快速概览与安装见 [README](../README.md)。内容同步自 0.32.0 README。
+> 本文档完整列出插件能力；快速概览与安装见 [README](../README.md)。内容同步自 0.40.0 README。
 
 
 - **血缘与单张重新生成（借鉴批次 2）**：历史记录新增 `parentHistoryId` / `parentImageIndex` / `threadId`（首次生成 `threadId` 为自身 id，`/history/:id/retry` 与「用于修改」/Agent `sourceHistoryId` 生成的新记录继承同一线程）；历史弹窗按 `threadId` 折叠版本链，默认显示最新一版并可展开查看同链其它版本，卡片显示 `vN/M` /「续改」，紧凑结果卡也标记「续改」。已完成结果的卡片与右侧栏新增「重新生成」：先走 `/history/:id/regenerate/preview` 展示提示词/费用/预算，确认使用独立 `job-item-retry` 确认令牌调用 `/history/:id/regenerate`，确认时重新校验提示词/provider/model/来源记录（变化返回 409）；只重跑这一张，旧记录保留并通过 `parentHistoryId` 关联，不绕过付费确认。

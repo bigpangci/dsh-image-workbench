@@ -2,13 +2,13 @@
 
 DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、独立素材库与 AI 提取、独立角色库、历史记录，以及可扩展的生图 Provider（首发火山引擎方舟 Seedream 5.5）。
 
-> 当前版本 `0.32.0`（发布里程碑 M0–M60）。M61 与 UX 核心流程改造为后续未发版改动，详见 [阶段记录](./docs/changelog.md)。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
+> 当前版本 `0.40.0`（发布里程碑 M0–M63）。详见 [阶段记录](./docs/changelog.md)。真实付费冒烟脚本已提供；当前环境没有 ARK Key 时会自动跳过。
 
 ## 文档
 
 - [开发交接与迭代看板（0.33–0.38）](./docs/iteration-plan-0.33.md) · 接手开发先看这里，按任务 ID 查进度、代码入口和验收条件。
 - [功能一览](./docs/features.md)
-- [阶段记录（M2–M61 / UX 核心流程改造）](./docs/changelog.md)
+- [阶段记录（M2–M63 / 0.40.0 质量专项）](./docs/changelog.md)
 - [开发与测试](./docs/testing.md)
 - [设计预览（交互式 HTML 原型）](./docs/image-workbench-preview.html)
 - [图片工作台 UI 与动效设计预览](./docs/ui-redesign-preview.html)（[截图](./docs/ui-redesign-preview.png)）
