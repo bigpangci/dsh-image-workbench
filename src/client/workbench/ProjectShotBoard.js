@@ -49,9 +49,11 @@ function ProjectShotBoard(props) {
         h('button', {
           key: 'review', type: 'button', className: 'iwb-btn small',
           disabled: reviewBusy || batchBusy || !props.candidateIdsCount,
-          title: '批量评审当前项目的所有候选结果；已有评图的记录会跳过',
+          title: '只评审未评分的可用候选图，每次最多 30 张',
           onClick: function () { call('onReviewCandidates') },
-        }, reviewBusy ? '评图中…' : '批量评图'),
+        }, reviewBusy ? '评图中…' : (props.pendingReviewCount
+          ? '批量评图（' + props.candidateIdsCount + ' / ' + props.pendingReviewCount + '）'
+          : '批量评图')),
         batchBusy === 'running' && props.batchProgress ? h('span', { key: 'bp', className: 'iwb-foot-hint' }, props.batchProgress) : null,
         reviewBusy || props.reviewSummary ? h('span', { key: 'state', className: 'iwb-foot-hint' }, reviewBusy ? (props.reviewStage || '批量评图中…') : props.reviewSummary) : null,
       ]),

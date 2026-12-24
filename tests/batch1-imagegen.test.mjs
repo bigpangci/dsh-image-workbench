@@ -13,6 +13,7 @@ import { __resetConfigCacheForTest, getConfig, loadConfig, normalizeConfig, upda
 import { configPath } from '../lib/paths.js'
 import { abortAllJobs, getJob, startJob } from '../lib/engine.js'
 import { readHistory } from '../lib/history.js'
+import { summarizeSpend } from '../lib/budget.js'
 import { createHandler } from '../lib/http.js'
 import { effectiveDownloadTimeoutMs } from '../lib/providers/ark-seedream.js'
 import { imageSizeText } from '../src/client/shared/format.js'
@@ -194,7 +195,7 @@ test('result URL download failure keeps the upstream URL and can be retried with
     }
     return { status: 404, body: {} }
   })
-  configureMockProvider(mock.baseUrl, { downloadTimeoutSec: 10, retry: 0 })
+  configureMockProvider(mock.baseUrl, { downloadTimeoutSec: 10, retry: 0, pricePerImage: 2 })
   try {
     const jobId = startJob({ mode: 'free', prompt: '一只猫', aspect: '1:1', resolution: '1K', count: 1 })
     const job = await waitForJob(getJob, jobId, 8000)
@@ -207,13 +208,25 @@ test('result URL download failure keeps the upstream URL and can be retried with
     assert.equal(mock.requests.filter((r) => r.url === '/api/v3/images/generations').length, 1)
 
     allowDownload = true
+    const initialDownloads = mock.requests.filter((r) => r.url === '/result.png').length
+    assert.equal(summarizeSpend().pendingReview.count, 1)
     const handler = createHandler({})
-    const res = fakeRes()
-    await handler(fakeReq({
-      method: 'POST',
-      url: `/api/image-workbench/history/${encodeURIComponent(failed.id)}/download-retry`,
-    }), res)
+    const retry = async () => {
+      const response = fakeRes()
+      await handler(fakeReq({
+        method: 'POST',
+        url: `/api/image-workbench/history/${encodeURIComponent(failed.id)}/download-retry`,
+      }), response)
+      return response
+    }
+    const [res, duplicate] = await Promise.all([retry(), retry()])
+    assert.equal(duplicate.status, 409)
     assert.equal(res.status, 200)
+    assert.equal((await retry()).status, 200)
+    assert.equal(summarizeSpend().pendingReview.count, 0)
+    assert.equal(summarizeSpend().total, 2)
+    assert.equal(summarizeSpend().count, 1)
+    assert.equal(mock.requests.filter((r) => r.url === '/result.png').length, initialDownloads + 1)
     const payload = JSON.parse(res.body)
     assert.equal(payload.ok, true)
     assert.equal(payload.record.status, 'done')

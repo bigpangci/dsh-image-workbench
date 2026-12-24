@@ -16,7 +16,7 @@ import { ACTIVE_CREATE_JOB_KEY, ACTIVE_ROLE_JOB_KEY, apiGet, apiPost, apiPut, is
 import { readCompareContext, readRefAnalysisCache, refAnalysisContextText, reviewContextText } from '../shared/ai-assist.js'
 import { ASPECTS, ASPECT_LABELS, FALLBACK_MODES, JOB_KIND_LABELS, MAX_REFS, MODE_ORDER, RESOLUTIONS, SLOT_ORDER, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../shared/constants.js'
 import { effectiveCapabilities } from '../shared/config-model.js'
-import { groupLibraryItems, slotLabel } from '../shared/format.js'
+import { slotLabel } from '../shared/format.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { activeRefsOf, emptySlots, refPayload } from '../shared/slots.js'
@@ -157,6 +157,7 @@ function WorkbenchPanel(props) {
   const [showBudget, setShowBudget] = useState(false)
   const [showUsage, setShowUsage] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [historyReturn, setHistoryReturn] = useState(null)
   const [showChatDrawer, setShowChatDrawer] = useState(false)
   const [createPane, setCreatePane] = useState('')
   const [budgetInfo, setBudgetInfo] = useState(null)
@@ -177,7 +178,6 @@ function WorkbenchPanel(props) {
   const [roleRefTarget, setRoleRefTarget] = useState(null)
   const [roleOverrides, setRoleOverrides] = useState({})
   const [specialRefPending, setSpecialRefPending] = useState(null)
-  useEffect(function () { setRoleOverrides({}) }, [activeSessionId])
   const stableSetRoleOverrides = useStableCallback(function (next) { setRoleOverrides(next && typeof next === 'object' ? next : {}) })
   const baselineBusyRef = useRef(false)
   const [compareA, setCompareA] = useState(null)
@@ -230,16 +230,16 @@ function WorkbenchPanel(props) {
   }, [])
 
   const {
-    history, setHistory, historyView, setHistoryView, historyTotal, setHistoryTotal, historyMore, setHistoryMore,
+    history, setHistory, historyView, setHistoryView, historyTotal, historyMore,
     historyQuery, setHistoryQuery, historyFavOnly, setHistoryFavOnly, historyLoading, historyLoadingMore,
-    historyFilterRef, historySeqRef, historyAbortRef,
-    historyRequestUrl, refreshHistory, refreshRecentHistory, loadMoreHistory,
+    historyFilterRef,
+    refreshHistory, refreshRecentHistory, loadMoreHistory,
   } = useWorkbenchHistory(showToast, workspace)
   useEffect(function () {
-    if (showHistory) refreshHistory()
-  }, [showHistory, refreshHistory])
+    if (showHistory && !historyReturn) refreshHistory()
+  }, [showHistory, historyReturn, refreshHistory])
   const {
-    library, setLibrary, libLoading, libLoadingMore, shelfCat, setShelfCat, shelfSearch, setShelfSearch,
+    library, libLoading, libLoadingMore, shelfCat, setShelfCat, shelfSearch, setShelfSearch,
     refreshLibrary, loadMoreLibrary,
   } = useWorkbenchLibrary(showToast)
 
@@ -424,51 +424,30 @@ function WorkbenchPanel(props) {
     refreshRecentHistory()
   }, [refreshRecentHistory])
 
+  const startupRequest = useRef(null)
   const loadAll = useCallback(function () {
+    startupRequest.current?.abort()
+    const controller = new AbortController()
+    startupRequest.current = controller
+    const { signal } = controller
     setLoading(true)
     setError('')
-    const f = historyFilterRef.current || {}
-    const needView = !!(f.query || f.favorite)
-    const seq = ++historySeqRef.current
-    if (historyAbortRef.current) {
-      try { historyAbortRef.current.abort() } catch (e) { /* ignore */ }
-    }
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-    historyAbortRef.current = ctrl
-    const histOpts = ctrl ? { signal: ctrl.signal } : undefined
+    const filter = historyFilterRef.current
     return Promise.all([
       apiGet('/state'),
-      apiGet('/library?summary=1&limit=200&offset=0'),
-      apiGet('/history?limit=30&offset=0', histOpts),
-      apiGet('/roles?summary=1&limit=200'),
-      needView ? apiGet(historyRequestUrl(0, 30), histOpts) : Promise.resolve(null),
-      apiGet('/templates'),
-      apiGet('/projects'),
+      apiGet('/roles?summary=1&limit=200', { signal }),
+      apiGet('/templates', { signal }),
+      apiGet('/projects', { signal }),
+      refreshLibrary(),
+      refreshHistory(),
+      filter.query || filter.favorite ? refreshRecentHistory() : null,
     ])
-      .then(function (arr) {
-        const st = arr[0]
+      .then(function ([st, rolePage, templatesPage, projectsPage]) {
+        if (signal.aborted) return
         setState(st)
         setDataWarnings(dataWarningsOf(st))
-        setTemplates((arr[5] && Array.isArray(arr[5].items)) ? arr[5].items : [])
-        setProjects((arr[6] && Array.isArray(arr[6].items)) ? arr[6].items : [])
-        const libPage = arr[1] || {}
-        const libItems = libPage.items || []
-        setLibrary({
-          categories: libPage.categories || [],
-          labels: libPage.labels || {},
-          entries: groupLibraryItems(libItems),
-          total: Number(libPage.total) || libItems.length,
-          loaded: libItems.length,
-        })
-        const base = arr[2] || { items: [], total: 0 }
-        if (seq === historySeqRef.current) {
-          setHistory(base.items || [])
-          const view = arr[4] || base
-          setHistoryView(view.items || [])
-          setHistoryTotal(view.total || 0)
-          setHistoryMore(!!(view.items && view.items.length === 30 && (view.total || 0) > view.items.length))
-        }
-        const rolePage = arr[3] || {}
+        setTemplates(templatesPage?.items || [])
+        setProjects(projectsPage?.items || [])
         const roleItems = rolePage.roles || []
         setRoles(roleItems)
         setRolesTotal(Number(rolePage.total) || roleItems.length)
@@ -480,12 +459,33 @@ function WorkbenchPanel(props) {
         }
       })
       .catch(function (e) {
-        if (!isAbortError(e)) setError(String(e.message || e))
+        if (!signal.aborted && !isAbortError(e)) setError(String(e.message || e))
       })
-      .finally(function () { setLoading(false) })
-  }, [historyRequestUrl])
+      .finally(function () {
+        if (!signal.aborted) setLoading(false)
+      })
+  }, [refreshHistory, refreshRecentHistory, refreshLibrary])
 
-  useEffect(function () { loadAll() }, [loadAll])
+  useEffect(function () {
+    loadAll()
+    return () => startupRequest.current?.abort()
+  }, [loadAll])
+
+  // 仅切换会话时清理待确认操作，刷新模型配置时保留当前选择。
+  useEffect(function () {
+    setRoleOverrides({})
+    setContinueEditRequest(null)
+    setReturnContext(null)
+    setHistoryReturn(null)
+    setShowHistory(false)
+    setResultFocus({ id: '', nonce: 0 })
+    setSlotUndo(null)
+    setSpecialRefPending(null)
+    setRetryPresetRequest(null)
+    setCompareA(null)
+    setCompareB(null)
+    genConfirm.cancel()
+  }, [activeSessionId])
 
   // 恢复当前会话的工作台上下文；切会话时先完整重置草稿，避免旧会话的槽位 / 提示词串到新会话。
   // 在恢复完成前不把默认空表单写回 Host，避免覆盖。
@@ -655,9 +655,10 @@ function WorkbenchPanel(props) {
       shotId: activeShotId,
       aspect: aspect,
       presetId: effectivePresetId,
+      roleOverrides,
       refs: activeRefs.map(refPayload),
     })
-  }, [effectiveMode, prompt, requirement, style, projectId, activeShotId, aspect, effectivePresetId, activeRefs])
+  }, [effectiveMode, prompt, requirement, style, projectId, activeShotId, aspect, effectivePresetId, activeRefs, roleOverrides])
 
   useEffect(function () {
     let alive = true
@@ -756,6 +757,9 @@ function WorkbenchPanel(props) {
           refRole: r.refRole || '', roleName: r.roleName || '', primary: r.primary === true,
           roleMain: typeof r.roleMain === 'boolean' ? r.roleMain : undefined,
           annotation: r.annotation === true,
+          annotationSource: r.annotationSource?.type === 'history' ? {
+            type: 'history', historyId: r.annotationSource.historyId, index: r.annotationSource.index || 0,
+          } : undefined,
         }
       }),
       recentResult: latest ? { id: latest.id, prompt: latest.prompt || '', model: latest.model || '', files: latest.files || [] } : null,
@@ -1114,6 +1118,9 @@ function WorkbenchPanel(props) {
       kind,
       record,
       origin: typeof ex.origin === 'string' && ex.origin ? ex.origin : 'results',
+      expandedThreads: ex.expandedThreads,
+      filter: historyFilter,
+      sessionId: activeSessionId,
       promptOverride: typeof ex.promptOverride === 'string' ? ex.promptOverride : '',
       projectName: project ? (project.name || project.id) : '',
       draft: {
@@ -1130,13 +1137,18 @@ function WorkbenchPanel(props) {
   }
   function confirmContinueEdit(presetId) {
     const req = continueEditRequest
-    if (!req) return
+    if (!req || req.sessionId !== activeSessionId) return
     setContinueEditRequest(null)
     const applied = req.kind === 'params'
       ? reuseParams(req.record, { presetId })
       : reuseRecord(req.record, { presetId, promptOverride: req.promptOverride })
     if (!applied) return
-    setReturnContext({ recordId: req.record.id || '', origin: req.origin || 'results', label: req.record.prompt || req.record.id || '' })
+    setShowHistory(false)
+    setHistoryReturn(null)
+    setReturnContext({
+      recordId: req.record.id, origin: req.origin, kind: req.kind,
+      expandedThreads: req.expandedThreads, filter: req.filter,
+    })
     setResultFocus({ id: req.record.id || '', nonce: Date.now() })
   }
   function returnToSource() {
@@ -1144,8 +1156,13 @@ function WorkbenchPanel(props) {
     if (!ctx) return
     setReturnContext(null)
     setWorkspace('create')
-    setResultFocus({ id: ctx.recordId, nonce: Date.now() })
-    if (ctx.origin === 'history') setShowHistory(true)
+    if (ctx.origin === 'history') {
+      setHistoryFilter(ctx.filter)
+      setHistoryReturn(ctx)
+      setShowHistory(true)
+    } else {
+      setResultFocus({ id: ctx.recordId, nonce: Date.now() })
+    }
   }
   const stableReuseRecord = useStableCallback(function (record, opts) { openContinueEdit('edit', record, opts) })
   const stableApplyReviewSuggestionEdit = useStableCallback(function (record, prompt) {
@@ -1459,7 +1476,7 @@ function WorkbenchPanel(props) {
     ]) : null,
     returnContext ? h('div', { key: 'return-context-banner', className: 'iwb-return-banner' }, [
       h(Icon, { key: 'i', name: 'history', size: 14 }),
-      h('span', { key: 't', className: 'iwb-return-banner-text' }, '已从历史结果继续修改；原筛选与位置已保留'),
+      h('span', { key: 't', className: 'iwb-return-banner-text' }, returnContext.kind === 'params' ? '已复用生成参数' : '已带入原图，可继续修改'),
       h('button', { key: 'v', type: 'button', className: 'iwb-btn tiny', onClick: returnToSource }, '返回原结果'),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭续改来源提示', onClick: function () { setReturnContext(null) } }, h(Icon, { name: 'x', size: 12 })),
     ]) : null,
@@ -1626,13 +1643,16 @@ function WorkbenchPanel(props) {
       onClose: function () { setSpecialRefPending(null) },
       onConfirm: confirmSpecialRef,
     }) : null,
-    showHistory ? h(HistoryModal, Object.assign({
+    showHistory ? h(HistoryModal, Object.assign({}, historyPanelProps, {
       key: 'history',
       open: true,
+      suspended: !!continueEditRequest,
+      initialThreads: historyReturn?.expandedThreads,
+      focusRecordId: historyReturn?.recordId || '',
       initialFilter: historyFilter,
       onFilterChange: setHistoryFilter,
-      onClose: function () { setShowHistory(false) },
-    }, historyPanelProps)) : null,
+      onClose: function () { setShowHistory(false); setHistoryReturn(null) },
+    })) : null,
     continueEditRequest ? h(ContinueEditModal, {
       key: 'continue-edit',
       request: continueEditRequest,

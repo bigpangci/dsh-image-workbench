@@ -15,6 +15,8 @@ export function useWorkbenchHistory(showToast, workspace) {
   const historyFilterReady = useRef(false)
   const historySeqRef = useRef(0)
   const historyAbortRef = useRef(null)
+  const recentAbortRef = useRef(null)
+  const pageBusy = useRef(false)
   const prevWorkspaceRef = useRef('create')
 
   const historyRequestUrl = useCallback(function (offset, limit) {
@@ -32,9 +34,12 @@ export function useWorkbenchHistory(showToast, workspace) {
     }
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     historyAbortRef.current = ctrl
+    pageBusy.current = true
+    setHistoryLoadingMore(false)
     setHistoryLoading(true)
     const f = historyFilterRef.current || {}
     const unfiltered = !f.query && !f.favorite
+    if (unfiltered) recentAbortRef.current?.abort()
     return apiGet(historyRequestUrl(0, 30), ctrl ? { signal: ctrl.signal } : undefined).then(function (r) {
       if (seq !== historySeqRef.current) return
       const items = (r && r.items) || []
@@ -46,18 +51,24 @@ export function useWorkbenchHistory(showToast, workspace) {
       if (seq !== historySeqRef.current || isAbortError(e)) return
       showToast('读取历史失败：' + String(e.message || e), 'error')
     }).finally(function () {
-      if (seq === historySeqRef.current) setHistoryLoading(false)
+      if (seq !== historySeqRef.current) return
+      pageBusy.current = false
+      setHistoryLoading(false)
     })
   }, [historyRequestUrl, showToast])
 
   const refreshRecentHistory = useCallback(function () {
-    return apiGet('/history?limit=30&offset=0').then(function (r) {
-      setHistory((r && r.items) || [])
+    recentAbortRef.current?.abort()
+    const ctrl = new AbortController()
+    recentAbortRef.current = ctrl
+    return apiGet('/history?limit=30&offset=0', { signal: ctrl.signal }).then(function (r) {
+      if (!ctrl.signal.aborted) setHistory((r && r.items) || [])
     }).catch(function () { /* 角色库/历史筛选不应阻塞最近生成列表 */ })
   }, [])
 
   const loadMoreHistory = useCallback(function () {
-    if (historyLoadingMore) return Promise.resolve()
+    if (pageBusy.current || !historyMore) return Promise.resolve()
+    pageBusy.current = true
     const seq = historySeqRef.current
     const ctrl = historyAbortRef.current
     const offset = historyView.length
@@ -79,12 +90,16 @@ export function useWorkbenchHistory(showToast, workspace) {
       if (seq !== historySeqRef.current || isAbortError(e)) return
       showToast('加载更多历史失败：' + String(e.message || e), 'error')
     }).finally(function () {
+      if (seq !== historySeqRef.current) return
+      pageBusy.current = false
       setHistoryLoadingMore(false)
     })
-  }, [historyRequestUrl, historyView.length, historyLoadingMore, showToast])
+  }, [historyRequestUrl, historyView.length, historyMore, showToast])
 
   useEffect(function () {
     return function () {
+      historySeqRef.current++
+      recentAbortRef.current?.abort()
       if (historyAbortRef.current) {
         try { historyAbortRef.current.abort() } catch (e) { /* ignore */ }
       }
@@ -105,6 +120,10 @@ export function useWorkbenchHistory(showToast, workspace) {
   useEffect(function () {
     historyFilterRef.current = { query: String(historyQuery || '').trim(), favorite: !!historyFavOnly }
     if (!historyFilterReady.current) { historyFilterReady.current = true; return }
+    historySeqRef.current++
+    historyAbortRef.current?.abort()
+    pageBusy.current = true
+    setHistoryLoadingMore(false)
     const timer = setTimeout(function () { refreshHistory() }, 250)
     return function () { clearTimeout(timer) }
   }, [historyQuery, historyFavOnly, refreshHistory])
@@ -112,12 +131,10 @@ export function useWorkbenchHistory(showToast, workspace) {
   return {
     history, setHistory,
     historyView, setHistoryView,
-    historyTotal, setHistoryTotal,
-    historyMore, setHistoryMore,
+    historyTotal, historyMore,
     historyQuery, setHistoryQuery,
     historyFavOnly, setHistoryFavOnly,
     historyLoading, historyLoadingMore,
-    historyFilterRef, historySeqRef, historyAbortRef,
-    historyRequestUrl, refreshHistory, refreshRecentHistory, loadMoreHistory,
+    historyFilterRef, refreshHistory, refreshRecentHistory, loadMoreHistory,
   }
 }

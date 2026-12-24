@@ -3,6 +3,7 @@ import { apiDelete, apiGet, apiPost, apiPut, cx, hasFileDrop, isImageFile, readD
 import { CATS, CAT_LABELS, LIB_ASSET_TYPES, LIB_PAGE_SIZE, LIB_SORT_OPTIONS } from '../shared/constants.js'
 import { formatTime, slotLabel } from '../shared/format.js'
 import { planLibrarySelection } from '../shared/studio-model.js'
+import { loadHistoryRecords } from '../shared/history-thread.js'
 import { historyImagePath, libraryFilePath, libraryKey, libraryPath } from '../shared/paths.js'
 import { shotReviewScore, shotStageOf } from '../shared/project-model.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
@@ -70,6 +71,9 @@ function AssetLibraryWorkspace(props) {
   const context = props.selectionContext
   const plan = context && planLibrarySelection(tray, context.slots, context.modeDef, context.maxRefs, target)
   const selectionVersion = useRef(0)
+  useEffect(() => {
+    if (!tray.length) setTarget('')
+  }, [tray.length])
   useEffect(() => {
     setTray([])
     setTarget('')
@@ -580,24 +584,23 @@ function AssetLibraryWorkspace(props) {
   }, [projects])
 
   const workIdsKey = useMemo(function () {
-    const ids = []
+    const ids = new Set()
     seriesList.forEach(function (series) {
-      series.works.forEach(function (entry) { if (ids.indexOf(entry.historyId) < 0) ids.push(entry.historyId) })
+      series.works.forEach((entry) => ids.add(entry.historyId))
     })
-    return ids.sort().join(',')
+    return [...ids].sort().join(',')
   }, [seriesList])
 
   useEffect(function () {
-    let alive = true
-    if (!workIdsKey) { setWorkRecords({}); return function () { alive = false } }
-    if (activeTab !== 'works') return function () { alive = false }
-    apiGet('/history?ids=' + encodeURIComponent(workIdsKey)).then(function (r) {
-      if (!alive) return
-      const map = {}
-      ;(r && Array.isArray(r.items) ? r.items : []).forEach(function (rec) { if (rec && rec.id) map[rec.id] = rec })
-      setWorkRecords(map)
-    }).catch(function () { /* 作品历史读取失败不阻塞素材库 */ })
-    return function () { alive = false }
+    if (!workIdsKey) { setWorkRecords({}); return }
+    if (activeTab !== 'works') return
+    const controller = new AbortController()
+    loadHistoryRecords(workIdsKey.split(','), apiGet, controller.signal).then(function (records) {
+      if (!controller.signal.aborted) setWorkRecords(records)
+    }).catch(function (error) {
+      if (!controller.signal.aborted) toast('读取作品历史失败：' + error.message, 'error')
+    })
+    return () => controller.abort()
   }, [workIdsKey, activeTab])
 
   function projectRoleNames(project) {
@@ -1294,7 +1297,9 @@ function AssetLibraryWorkspace(props) {
             h(Icon, { key: 'remove', name: 'x', size: 13 }),
           ]))),
         h('div', { key: 'bar', className: 'iwb-row' }, [
-          h('strong', { key: 'count' }, '选材 ' + tray.length + ' · 可加入 ' + plan.available + ' 张'),
+          h('strong', { key: 'count', 'aria-live': 'polite' }, plan.valid
+            ? '待加入 ' + tray.length + ' 张 · 加入后还可选 ' + (plan.available - tray.length) + ' 张'
+            : '已选 ' + tray.length + ' 张 · 请检查 ' + plan.rows.filter(row => row.error).length + ' 项'),
           h('select', { key: 'target', className: 'iwb-input small', value: target, 'aria-label': '选材目标槽位', onChange: e => setTarget(e.target.value) },
             ['', ...context.modeDef.slots.filter(slot => slot !== 'base')].map(slot => h('option', { key: slot, value: slot }, slot ? slotLabel(slot) : '按类别分配'))),
           h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: () => setTray([]) }, '清空选材'),

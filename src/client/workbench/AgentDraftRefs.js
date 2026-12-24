@@ -82,6 +82,8 @@ function buildSlotItem(c, slot, existingByUid, roles) {
     item = Object.assign({}, existing || {}, {
       uid: uid, type: 'upload', role: slot,
       tmpId: src.tmpId || '',
+      annotation: src.annotation === true,
+      annotationSource: src.annotationSource,
       name: src.name || src.label || (existing && existing.name) || '上传图片',
       label: src.label || src.name || (existing && existing.label) || '上传图片',
       description: desc,

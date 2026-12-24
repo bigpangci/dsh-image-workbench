@@ -61,6 +61,7 @@
     "build:client": "node scripts/build-client.mjs",
     "check": "node --check lib/client.js && node scripts/build-client.mjs --check",
     "bench:local": "node scripts/bench-local.mjs",
+    "bench:browser": "node scripts/bench-browser.mjs",
     "smoke": "node scripts/smoke-seedream.mjs"
   },
   "devDependencies": {

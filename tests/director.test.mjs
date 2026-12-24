@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 
-import { configureDirector, createDirectorRun, directorManageTool, resetDirectorForTest, retryDirectorReview } from '../lib/director.js'
+import { configureDirector, createDirectorRun, directorManageTool, getDirectorRun, resetDirectorForTest, retryDirectorReview } from '../lib/director.js'
 import { createHandler } from '../lib/http.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { addShots, createProject, getProject, importProjects, updateShot } from '../lib/projects.js'
-import { outputsRoot } from '../lib/paths.js'
+import { outputsRoot, workbenchRoot } from '../lib/paths.js'
+import { recoverInterruptedTasks, saveTask } from '../lib/tasks.js'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk } from './helpers.mjs'
@@ -64,6 +65,7 @@ test('director run persists todos, requires confirm token, backfills shots, and 
       })
       assert.equal(noToken.status, 409)
 
+      const second = await directorManageTool({ action: 'preview', runId: run.id })
       const started = await fetch(`${base}/api/image-workbench/director/runs/${encodeURIComponent(run.id)}/generate`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ confirmToken: preview.preview.confirmToken, sessionId: 'director-sess' }),
@@ -71,6 +73,10 @@ test('director run persists todos, requires confirm token, backfills shots, and 
       assert.equal(started.ok, true)
       assert.ok(started.jobId)
       assert.equal(started.run.status, 'generating')
+      assert.throws(
+        () => directorManageTool({ action: 'confirm', runId: run.id, confirmToken: second.confirmToken }),
+        (error) => error.status === 409 && /已变化/.test(error.message),
+      )
 
       const jobsDuring = await fetch(`${base}/api/image-workbench/jobs?limit=20`).then((r) => r.json())
       const directorJob = jobsDuring.jobs.find((j) => j.id === started.jobId)
@@ -110,7 +116,7 @@ test('director run persists todos, requires confirm token, backfills shots, and 
   }
 })
 
-test('director preview narrows to selected shotIds for retry subset', async () => {
+test('director preview respects explicit shotIds and rejects invalid selections', async () => {
   await withServer(async ({ base }) => {
     configureMockProvider('http://127.0.0.1:1/api/v3')
     const project = createProject({ name: '导演子集项目', brief: '子集预览' })
@@ -129,7 +135,169 @@ test('director preview narrows to selected shotIds for retry subset', async () =
     assert.equal(res.preview.total, 1)
     assert.equal(Array.isArray(res.preview.items) && res.preview.items.length, 1)
     assert.equal(res.preview.items[0].shotId, shots[1].id)
+    const pending = await directorManageTool({ action: 'generate', runId: run.id, shotIds: [shots[0].id] })
+    assert.deepEqual(pending.preview.shotIds, [shots[0].id])
+    for (const shotIds of [[], ['missing'], [shots[0].id, 'missing'], 'invalid']) {
+      assert.throws(
+        () => directorManageTool({ action: 'preview', runId: run.id, shotIds }),
+        (error) => error.status === 400,
+      )
+    }
   })
+})
+
+test('director submits and backfills only the selected shot in a six-shot project', async () => {
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  try {
+    await withServer(async ({ base }) => {
+      configureMockProvider(mock.baseUrl)
+      const project = createProject({ name: '六镜选拍' })
+      const shots = addShots(project.id, Array.from({ length: 6 }, (_, i) => ({
+        title: '镜头' + i, prompt: '街景' + i, mode: 'free',
+      }))).shots
+      const run = createDirectorRun({ projectId: project.id, goal: '仅拍第五镜' })
+      const pending = directorManageTool({ action: 'preview', runId: run.id, shotIds: [shots[4].id] })
+      assert.equal(pending.preview.count, 1)
+      assert.equal(mock.requests.length, 0)
+      const started = directorManageTool({ action: 'confirm', runId: run.id, confirmToken: pending.confirmToken })
+      assert.deepEqual(started.run.activeShotIds, [shots[4].id])
+      for (let i = 0; i < 120; i++) {
+        const { run: latest } = await fetch(base + '/api/image-workbench/director/runs/' + run.id).then((r) => r.json())
+        if (!['generating', 'reviewing'].includes(latest.status)) break
+        await new Promise((resolve) => setTimeout(resolve, 30))
+      }
+      assert.equal(mock.requests.length, 1)
+      assert.deepEqual(getProject(project.id).shots.filter((s) => s.historyId).map((s) => s.id), [shots[4].id])
+    })
+  } finally {
+    await mock.close()
+  }
+})
+
+test('director preview uses updated shot prompt after per-shot rewrite', async () => {
+  await withServer(async () => {
+    configureMockProvider('http://127.0.0.1:1/api/v3')
+    const project = createProject({ name: '逐镜改词项目' })
+    const shots = addShots(project.id, [
+      { title: '镜头一', prompt: '原始雨夜街角', mode: 'free' },
+      { title: '镜头二', prompt: '原始天台对峙', mode: 'free' },
+    ]).shots
+    const run = createDirectorRun({ projectId: project.id, goal: '逐镜改词', shotIds: shots.map((s) => s.id) })
+    updateShot(project.id, shots[1].id, { prompt: '改词后的晨光天台，薄雾' })
+    const preview = directorManageTool({ action: 'preview', runId: run.id })
+    const item = preview.preview.items.find((row) => row.shotId === shots[1].id)
+    assert.ok(item && item.ok)
+    assert.match(item.prompt, /改词后的晨光天台/)
+    assert.match(item.apiPrompt, /改词后的晨光天台/)
+    assert.equal(getProject(project.id).shots[1].prompt, '改词后的晨光天台，薄雾')
+  })
+})
+
+test('director startup recovery reconciles interrupted generation and review runs', async () => {
+  await withServer(async () => {
+    configureMockProvider('http://127.0.0.1:1/api/v3')
+    const project = createProject({ name: '导演恢复项目' })
+    const shots = addShots(project.id, [{ title: '镜头一', prompt: '雨夜', mode: 'free' }]).shots
+    const gen = createDirectorRun({ projectId: project.id, goal: '中断生成', shotIds: [shots[0].id] })
+    const review = createDirectorRun({ projectId: project.id, goal: '中断评图', shotIds: [shots[0].id] })
+    const file = path.join(workbenchRoot(), 'director-runs.json')
+    writeFileSync(file, JSON.stringify([
+      { ...gen, status: 'generating', jobId: 'job-interrupted-gen', activeShotIds: [shots[0].id] },
+      { ...review, status: 'reviewing', reviewJobId: 'job-interrupted-review', historyIds: [] },
+    ], null, 2), 'utf8')
+    saveTask({ id: 'job-interrupted-gen', kind: 'batch-generate', status: 'running', createdAt: Date.now(), items: [{ status: 'running' }] })
+    recoverInterruptedTasks()
+    configureDirector({})
+    const recoveredGen = getDirectorRun(gen.id)
+    assert.equal(recoveredGen.status, 'failed')
+    assert.match(recoveredGen.error, /中断/)
+    assert.equal(recoveredGen.todos.find((t) => t.id === 'generate').status, 'failed')
+    const recoveredReview = getDirectorRun(review.id)
+    assert.equal(recoveredReview.status, 'review_failed')
+    assert.match(recoveredReview.error, /评图/)
+    assert.equal(recoveredReview.todos.find((t) => t.id === 'review').status, 'failed')
+    const preview = directorManageTool({ action: 'preview', runId: gen.id })
+    assert.equal(preview.pending, true)
+    assert.equal(preview.preview.shotIds.length, 1)
+  })
+})
+
+test('director mixed failed and low-score retry selects only retry shots and flags missing shots', async () => {
+  let failB = true
+  const mock = await startMockArk((record) => {
+    const prompt = String(record && record.body && record.body.prompt || '')
+    if (failB && (prompt.includes('失败镜头') || prompt.includes('重写后的镜头'))) {
+      return { status: 400, body: { error: { message: '模拟生成失败' } } }
+    }
+    return { data: [{ b64_json: PNG_1X1.toString('base64') }] }
+  })
+  try {
+    await withServer(async ({ base }) => {
+      configureMockProvider(mock.baseUrl)
+      const llm = {
+        async resolveModelInfo() { return { inputModalities: ['text', 'image'] } },
+        stream(options) {
+          const text = JSON.stringify(options.messages || '')
+          const overall = text.includes('低分镜头') ? 50 : 90
+          return (async function* () {
+            yield { type: 'text-delta', index: 0, text: JSON.stringify({ overall, scores: {}, issues: [], suggestions: [], suggestedPrompt: '', notes: '' }) }
+            yield { type: 'finish', reason: { kind: 'stop' } }
+          })()
+        },
+      }
+      const attachments = {
+        async saveImage(input) { return { attachmentId: 'att-' + input.name, mediaType: input.mediaType, bytes: input.data.byteLength, width: 1, height: 1, name: input.name } },
+      }
+      configureDirector({
+        get(name) {
+          if (name === 'llm') return llm
+          if (name === 'agentDefaultModel') return { currentSelection() { return { provider: 'deepseek-account', model: 'deepseek-flash' } } }
+          if (name === 'attachments') return attachments
+          return null
+        },
+      })
+      const project = createProject({ name: '混合重跑项目' })
+      const shots = addShots(project.id, [
+        { title: '正常镜头', prompt: '正常镜头，清晨街角', mode: 'free' },
+        { title: '失败镜头', prompt: '失败镜头，雨夜', mode: 'free' },
+        { title: '低分镜头', prompt: '低分镜头，天台', mode: 'free' },
+      ]).shots
+      const run = createDirectorRun({ projectId: project.id, goal: '混合重跑', shotIds: shots.map((s) => s.id), maxRetries: 1 })
+      const waitDone = async () => {
+        for (let i = 0; i < 200; i++) {
+          const latest = await fetch(`${base}/api/image-workbench/director/runs/${encodeURIComponent(run.id)}`).then((r) => r.json())
+          if (latest.run && !['generating', 'reviewing'].includes(latest.run.status)) return latest.run
+          await new Promise((resolve) => setTimeout(resolve, 30))
+        }
+        throw new Error('director run did not settle')
+      }
+      const first = directorManageTool({ action: 'preview', runId: run.id })
+      directorManageTool({ action: 'confirm', runId: run.id, confirmToken: first.confirmToken })
+      const afterFirst = await waitDone()
+      assert.equal(afterFirst.status, 'retry_ready')
+      assert.deepEqual(afterFirst.retryShotIds, [shots[1].id, shots[2].id])
+      assert.equal(afterFirst.progress.find((p) => p.shotId === shots[1].id).status, 'missing')
+      assert.equal(afterFirst.progress.find((p) => p.shotId === shots[2].id).score, 50)
+      const normalHistory = getProject(project.id).shots[0].historyId
+      assert.ok(normalHistory)
+      assert.equal(mock.requests.length, 3)
+
+      updateShot(project.id, shots[1].id, { prompt: '重写后的镜头，晨光' })
+      const retry = directorManageTool({ action: 'preview', runId: run.id })
+      assert.deepEqual(retry.preview.shotIds, [shots[1].id, shots[2].id])
+      assert.match(retry.preview.items[0].prompt, /重写后的镜头/)
+      directorManageTool({ action: 'confirm', runId: run.id, confirmToken: retry.confirmToken })
+      const afterRetry = await waitDone()
+      assert.equal(afterRetry.status, 'needs_attention')
+      assert.equal(afterRetry.retryCount, 1)
+      assert.equal(afterRetry.todos.find((t) => t.id === 'finalize').status, 'failed')
+      assert.equal(mock.requests.length, 5)
+      assert.equal(getProject(project.id).shots[0].historyId, normalHistory)
+      assert.deepEqual(getProject(project.id).shots.filter((s) => s.historyId).map((s) => s.id).includes(shots[0].id), true)
+    })
+  } finally {
+    await mock.close()
+  }
 })
 
 test('director manage syncs native goal, plan mode, native todos, briefs, and rejects subagent mutations', async () => {

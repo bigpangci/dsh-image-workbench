@@ -30,6 +30,7 @@ const EXPECTED_STYLE_ID = 'dsh-image-workbench-styles'
 const EXPECTED_TEST_KEYS = [
   'AssistantDock',
   'ConfigModal',
+  'DirectorModal',
   'GenerateConfirmModal',
   'HistoryModal',
   'ImageGenRow',
@@ -638,7 +639,7 @@ function pageHtml() {
       }
     },
 
-    interactions: function () {
+    interactions: async function () {
       var results = []
       function expect(name, ok, detail) {
         results.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : String(detail) })
@@ -703,6 +704,7 @@ function pageHtml() {
         var oldRec = { id: 'h-old', status: 'done', prompt: '旧版提示词', threadId: 't-root', resolution: '1K', aspect: '1:1', createdAt: '2026-01-01T00:00:00Z' }
         var newRec = { id: 'h-new', status: 'done', prompt: '新版提示词', threadId: 't-root', parentHistoryId: 'h-old', resolution: '1K', aspect: '1:1', createdAt: '2026-01-02T00:00:00Z' }
         var failRec = { id: 'h-fail', status: 'failed', prompt: '失败提示词', error: '下载结果失败', downloadFailed: true, remoteUrl: 'http://127.0.0.1/result.png', createdAt: '2026-01-03T00:00:00Z' }
+        var editSource = null
         var historyProps = {
           open: true,
           onClose: function () { calls.push('close') },
@@ -715,7 +717,8 @@ function pageHtml() {
           onRegenerate: function (r) { calls.push('regen:' + r.id) },
           onRetry: function (r) { calls.push('retry:' + r.id) },
           onRetryDownload: function (r) { calls.push('dl:' + r.id) },
-          onReuse: function () {}, onReuseParams: function () {}, onFavorite: function () {}, onDelete: function () {},
+          onReuse: function (record, opts) { editSource = { id: record.id, opts: opts } },
+          onReuseParams: function () {}, onFavorite: function () {}, onDelete: function () {},
           onCompare: function () {}, onViewPrompt: function () {}, onReview: function () {},
         }
         var h2 = mountTest('HistoryModal', historyProps)
@@ -727,6 +730,17 @@ function pageHtml() {
         if (chainBtn) h2.click(chainBtn)
         t2 = h2.text()
         expect('点击版本链展开旧版本', t2.indexOf('新版提示词') >= 0 && t2.indexOf('旧版提示词') >= 0, t2.slice(0, 180))
+        var oldCard = h2.query('[data-result-id="h-old"]')
+        var editBtn = oldCard && findButton(oldCard, '继续修改')
+        var beforeEdit = calls.length
+        if (editBtn) h2.click(editBtn)
+        expect('续改旧版本保留来源和已展开的版本链', editSource && editSource.id === 'h-old' &&
+          editSource.opts.origin === 'history' && editSource.opts.expandedThreads['t-root'] && calls.length === beforeEdit)
+        h2.rerender(Object.assign({}, historyProps, { suspended: true }))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        expect('续改确认期间历史弹窗不响应 Escape', calls.length === beforeEdit)
+        h2.rerender(historyProps)
+        expect('取消续改后旧版本仍然可见', !!h2.query('[data-result-id="h-old"]'))
         var collapseBtn = findButton(h2.container, '收起版本链')
         expect('展开后按钮切换为收起', !!collapseBtn)
         if (collapseBtn) h2.click(collapseBtn)
@@ -757,6 +771,13 @@ function pageHtml() {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         expect('Escape 关闭历史弹窗', calls.indexOf('close') >= 0, JSON.stringify(calls))
         h2.unmount(); handles.pop()
+        var restored = mountTest('HistoryModal', Object.assign({}, historyProps, {
+          initialThreads: editSource && editSource.opts.expandedThreads,
+          focusRecordId: 'h-old',
+        }))
+        handles.push(restored)
+        expect('返回原结果时重新展开来源版本链', !!restored.query('[data-result-id="h-old"]'))
+        restored.unmount(); handles.pop()
 
         // 3) 紧凑结果卡：重新生成入口
         var compactCalls = []
@@ -800,6 +821,93 @@ function pageHtml() {
           removed.length === 1 && removed[0] === 'base:u1' && selected.length === 1,
           JSON.stringify({ removed: removed, selected: selected }))
         h4.unmount(); handles.pop()
+
+        // 4.5) 返回原结果：结果列表重新聚焦来源卡片并滚回原位
+        var focusedScroll = []
+        var nativeScrollIntoView = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = function () { focusedScroll.push(this.getAttribute('data-result-id')) }
+        try {
+          var focusHistory = []
+          for (var fi = 0; fi < 40; fi++) {
+            focusHistory.push({ id: 'focus-' + fi, status: 'done', prompt: '聚焦提示词 ' + fi, files: ['p' + fi + '.png'], aspect: '1:1', resolution: '1K' })
+          }
+          var hFocus = mountTest('ResultsPanel', {
+            history: focusHistory,
+            job: null,
+            autoThumb: false,
+            focusRecordId: 'focus-33',
+            focusNonce: 1,
+            onRegenerate: function () {}, onReuse: function () {}, onFavorite: function () {},
+            onCompare: function () {}, onViewPrompt: function () {},
+          })
+          handles.push(hFocus)
+          expect('返回原结果时聚焦并滚到来源卡片', focusedScroll.indexOf('focus-33') >= 0,
+            JSON.stringify(focusedScroll.slice(0, 4)))
+          hFocus.unmount(); handles.pop()
+        } finally {
+          Element.prototype.scrollIntoView = nativeScrollIntoView
+        }
+
+        // 5) 导演弹窗：逐镜勾选、改词并保存到当前项目
+        var dirRun = {
+          id: 'dir-test', projectId: 'p-dir', projectName: '导演项目', goal: '六镜选拍', status: 'retry_ready',
+          shotIds: ['s1', 's2'], activeShotIds: [], retryShotIds: ['s1', 's2'], retryCount: 0, maxRetries: 1,
+          historyIds: [], todos: [], progress: [
+            { shotId: 's1', title: '镜头一', status: 'missing', score: null, retry: true },
+            { shotId: 's2', title: '镜头二', status: 'low', score: 50, retry: true },
+          ], reviewSummary: null, warnings: [],
+        }
+        var dirPromptSave = null
+        var dirRefreshed = 0
+        var originalFetch = window.fetch
+        window.fetch = function (url, init) {
+          var target = String(url)
+          var method = init && init.method ? String(init.method) : 'GET'
+          if (target.indexOf('/director/runs?projectId=') >= 0) {
+            return Promise.resolve({ ok: true, text: function () { return Promise.resolve(JSON.stringify({ items: [dirRun] })) } })
+          }
+          if (target.indexOf('/projects/p-dir/shots/') >= 0 && method === 'PUT') {
+            dirPromptSave = JSON.parse(String(init && init.body || '{}'))
+            return Promise.resolve({ ok: true, text: function () { return Promise.resolve(JSON.stringify({ ok: true })) } })
+          }
+          return originalFetch(url, init)
+        }
+        try {
+          var h5 = mountTest('DirectorModal', {
+            open: true,
+            project: {
+              id: 'p-dir', name: '导演项目',
+              shots: [
+                { id: 's1', title: '镜头一', prompt: '原始雨夜街角', status: 'failed' },
+                { id: 's2', title: '镜头二', prompt: '原始天台对峙', status: 'done' },
+              ],
+            },
+            onRefreshProjects: function () { dirRefreshed++ },
+            toast: function () {},
+            onClose: function () {},
+          })
+          handles.push(h5)
+          await new Promise(function (resolve) { setTimeout(resolve, 40) })
+          var dirText = h5.text()
+          expect('导演弹窗显示逐镜选择和改词入口', dirText.indexOf('本轮镜头') >= 0 && dirText.indexOf('原始雨夜街角') >= 0 && !!findButton(h5.container, '改词'))
+          var editBtn = findButton(h5.container, '改词')
+          if (editBtn) h5.click(editBtn)
+          var promptInput = h5.query('textarea[aria-label="编辑「镜头一」提示词"]')
+          expect('点击改词展开提示词编辑框', !!promptInput)
+          if (promptInput) {
+            promptInput.value = '改后的雨夜街角，霓虹倒影'
+            h5.change(promptInput)
+            var saveBtn = findButton(h5.container, '保存改词')
+            expect('改词未保存时禁用预览按钮', !!findButton(h5.container, '请先保存或取消改词'))
+            if (saveBtn) h5.click(saveBtn)
+          }
+          await new Promise(function (resolve) { setTimeout(resolve, 40) })
+          expect('保存改词写入当前镜头并刷新项目', !!dirPromptSave && dirPromptSave.prompt === '改后的雨夜街角，霓虹倒影' && dirRefreshed === 1,
+            JSON.stringify({ save: dirPromptSave, refreshed: dirRefreshed }))
+          h5.unmount(); handles.pop()
+        } finally {
+          window.fetch = originalFetch
+        }
 
         return { checks: results, errors: window.__testErrors__ || [] }
       } catch (e) {

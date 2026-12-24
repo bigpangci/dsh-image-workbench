@@ -16,6 +16,8 @@ import { createRole, getRole, roleLibraryText } from '../lib/roles.js'
 import { addRoleRef } from '../lib/roles.js'
 import { addShots, createProject, getProject, updateProject, updateShot } from '../lib/projects.js'
 import { saveEntry } from '../lib/library.js'
+import { loadHistoryRecords } from '../src/client/shared/history-thread.js'
+import { projectReviewBatch } from '../src/client/workbench/project-workspace-model.js'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk,
 } from './helpers.mjs'
@@ -36,6 +38,38 @@ async function withServer(fn, ctx = {}) {
     cleanupRoot(dir)
   }
 }
+
+test('候选历史跨百条分批读取、跳过已评图片，切换项目后停止后续请求', async () => {
+  await withServer(async ({ base }) => {
+    const ids = Array.from({ length: 205 }, (_, index) => 'candidate-' + index)
+    ids.forEach((id, index) => appendHistory({
+      id, status: 'done', files: [id + '.png'], review: index < 170 ? { overall: 90 } : null,
+    }))
+    const calls = []
+    const read = async (path, options) => {
+      calls.push(path)
+      const res = await fetch(base + '/api/image-workbench' + path, options)
+      assert.equal(res.status, 200)
+      return res.json()
+    }
+    const controller = new AbortController()
+    const records = await loadHistoryRecords([...ids, ...ids, 'deleted'], read, controller.signal)
+    assert.equal(calls.length, 3)
+    assert.equal(Object.keys(records).length, 205)
+    assert.equal(records[ids[204]].id, ids[204])
+    const batch = projectReviewBatch([...ids, 'deleted'], records)
+    assert.equal(batch.total, 35)
+    assert.deepEqual(batch.ids, ids.slice(170, 200))
+    for (const id of batch.ids) records[id].review = { overall: 85 }
+    assert.deepEqual(projectReviewBatch(ids, records).ids, ids.slice(200))
+    await assert.rejects(loadHistoryRecords(ids, async (path, options) => {
+      const page = await read(path, options)
+      controller.abort()
+      return page
+    }, controller.signal), { name: 'AbortError' })
+    assert.equal(calls.length, 4)
+  })
+})
 
 function parseStoredZip(buf) {
   const files = new Map()

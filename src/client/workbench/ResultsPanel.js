@@ -337,17 +337,6 @@ function ResultsPanel(props) {
   const list = useMemo(function () {
     return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
   }, [history])
-  useEffect(function () {
-    const id = props.focusRecordId
-    if (!id || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return
-    const nodes = document.querySelectorAll('[data-result-id]')
-    let hit = null
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]
-      if (node && typeof node.getAttribute === 'function' && node.getAttribute('data-result-id') === id) { hit = node; break }
-    }
-    if (hit && typeof hit.scrollIntoView === 'function') hit.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [props.focusRecordId, props.focusNonce, list.length])
   const [undoingId, setUndoingId] = useState('')
   const [traceState, setTraceState] = useState(null)
   const openSessionTrace = useCallback(function (record) {
@@ -448,6 +437,13 @@ function ResultsPanel(props) {
   const [pendingNew, setPendingNew] = useState(false)
   const traceDialogRef = useRef(null)
   const rowRef = useRef(null)
+  const focusAvailable = !!props.focusRecordId && list.some((record) => record.id === props.focusRecordId)
+  useEffect(function () {
+    if (!focusAvailable || collapsed || !rowRef.current) return
+    const cards = rowRef.current.querySelectorAll('[data-result-id]')
+    const card = Array.from(cards).find((node) => node.getAttribute('data-result-id') === props.focusRecordId)
+    if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [props.focusRecordId, props.focusNonce, focusAvailable, collapsed])
   const topId = list[0] && list[0].id ? list[0].id : ''
   const topIdRef = useRef(topId)
   const topIdReadyRef = useRef(false)
@@ -679,14 +675,14 @@ function HistoryModal(props) {
   const dialogRef = useRef(null)
   const [histFilter, setHistFilter] = useState(props.initialFilter || 'all')
   const [statusRows, setStatusRows] = useState(null)
-  const [expandedThreads, setExpandedThreads] = useState({})
+  const [expandedThreads, setExpandedThreads] = useState(props.initialThreads || {})
   const [counts, setCounts] = useState({ all: Number(props.total) || 0, fav: 0, done: 0, failed: 0, cancelled: 0 })
-  useDialogA11y(open, function () { if (props.onClose) props.onClose() }, dialogRef)
+  useDialogA11y(open && !props.suspended, function () { if (props.onClose) props.onClose() }, dialogRef)
   function changeFilter(next) {
     setHistFilter(next)
     if (typeof props.onFilterChange === 'function') props.onFilterChange(next)
   }
-  useEffect(function () { if (open) { setHistFilter(props.initialFilter || 'all'); setStatusRows(null); setExpandedThreads({}) } }, [open, props.initialFilter])
+  useEffect(function () { if (open) { setHistFilter(props.initialFilter || 'all'); setStatusRows(null) } }, [open, props.initialFilter])
 
   useEffect(function () {
     if (!open) return undefined
@@ -750,6 +746,7 @@ function HistoryModal(props) {
   }
   return h('div', {
     className: 'iwb-modal-overlay iwb-history-modal-overlay',
+    style: props.suspended ? { display: 'none' } : undefined,
     onMouseDown: function (e) { if (e.target === e.currentTarget && props.onClose) props.onClose() },
   }, h('div', {
     className: 'iwb-modal iwb-history-modal', ref: dialogRef, tabIndex: -1,
@@ -798,8 +795,8 @@ function HistoryModal(props) {
             minimalTools: true,
             favoriteOnly: false,
             onFavoriteOnlyChange: function () {},
-            onReuse: closeThen(function (record) { return props.onReuse ? props.onReuse(record, { origin: 'history' }) : undefined }),
-            onReuseParams: closeThen(function (record) { return props.onReuseParams ? props.onReuseParams(record, { origin: 'history' }) : undefined }),
+            onReuse: (record) => props.onReuse?.(record, { origin: 'history', expandedThreads }),
+            onReuseParams: (record) => props.onReuseParams?.(record, { origin: 'history', expandedThreads }),
             onFillChat: closeThen(props.onFillChat),
           }))),
       ])),

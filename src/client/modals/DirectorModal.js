@@ -1,5 +1,5 @@
 // 导演模式弹窗：创建持久化目标 / 待办计划，预览后确认批量生成，自动评图并给出重跑建议。
-import { apiGet, apiPost, cx } from '../shared/api.js'
+import { apiGet, apiPost, apiPut, cx } from '../shared/api.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, useDialogA11y } from '../shared/ui.js'
 
@@ -27,17 +27,30 @@ function DirectorModal(props) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
+  const [excluded, setExcluded] = useState([])
   const [budgetAccepted, setBudgetAccepted] = useState(false)
+  const [editingShotId, setEditingShotId] = useState('')
+  const [promptDraft, setPromptDraft] = useState('')
+  const [savingShot, setSavingShot] = useState('')
+  useEffect(function () {
+    setExcluded([])
+    setPreview(null)
+    setBudgetAccepted(false)
+    setEditingShotId('')
+    setPromptDraft('')
+    setSavingShot('')
+  }, [open, run?.id, run?.status, run?.jobId])
   useDialogA11y(open, function () { if (!busy) props.onClose && props.onClose() }, dialogRef)
 
   function toast(message, kind) {
     if (typeof props.toast === 'function') props.toast(message, kind)
   }
 
-  async function loadRuns(selectId) {
+  async function loadRuns(selectId, signal) {
     if (!project || !project.id) return
     try {
       const r = await apiGet('/director/runs?projectId=' + encodeURIComponent(project.id))
+      if (signal.aborted) return
       const items = r && Array.isArray(r.items) ? r.items : []
       setRuns(items)
       if (selectId) {
@@ -46,15 +59,15 @@ function DirectorModal(props) {
         else {
           try {
             const one = await apiGet('/director/runs/' + encodeURIComponent(selectId))
-            if (one && one.run) setRun(one.run)
+            if (!signal.aborted && one?.run?.projectId === project.id) setRun(one.run)
           } catch (e) { /* 计划刚创建但尚未出现在列表时忽略 */ }
         }
-      } else if (!run && items.length) {
+      } else if (items.length) {
         const active = items.find((x) => !['completed', 'cancelled'].includes(x.status))
         setRun(active || items[0])
       }
     } catch (e) {
-      setError('读取导演计划失败：' + String((e && e.message) || e))
+      if (!signal.aborted) setError('读取导演计划失败：' + String((e && e.message) || e))
     }
   }
 
@@ -68,7 +81,9 @@ function DirectorModal(props) {
     setBudgetAccepted(false)
     setGoal(project.brief || project.name || '')
     setMaxRetries(1)
-    loadRuns(props.selectRunId || '')
+    const controller = new AbortController()
+    loadRuns(props.selectRunId || '', controller.signal)
+    return () => controller.abort()
   }, [open, project && project.id, props.selectRunId])
 
   useEffect(function () {
@@ -121,7 +136,10 @@ function DirectorModal(props) {
     setPreview(null)
     setBudgetAccepted(false)
     try {
-      const r = await apiPost('/director/runs/' + encodeURIComponent(run.id) + '/preview', { sessionId: props.sessionId || '' })
+      const r = await apiPost('/director/runs/' + encodeURIComponent(run.id) + '/preview', {
+        sessionId: props.sessionId || '',
+        shotIds: selectedIds,
+      })
       setPreview(r.preview || null)
       if (r.run) setRun(r.run)
       if (r.preview && r.preview.budget && r.preview.budget.blocked) {
@@ -170,6 +188,39 @@ function DirectorModal(props) {
     } finally { setBusy('') }
   }
 
+  function startEditShot(shot) {
+    if (!shot || busy || savingShot) return
+    setEditingShotId(shot.id)
+    setPromptDraft(String(shot.prompt || shot.description || shot.title || ''))
+    setError('')
+  }
+
+  function cancelEditShot() {
+    if (savingShot) return
+    setEditingShotId('')
+    setPromptDraft('')
+  }
+
+  async function saveShotPrompt() {
+    if (!project || !editingShotId || busy || savingShot) return
+    const text = String(promptDraft || '').trim()
+    if (!text) {
+      setError('镜头提示词不能为空')
+      return
+    }
+    setSavingShot(editingShotId)
+    setError('')
+    try {
+      await apiPut('/projects/' + encodeURIComponent(project.id) + '/shots/' + encodeURIComponent(editingShotId), { prompt: text })
+      if (typeof props.onRefreshProjects === 'function') await props.onRefreshProjects()
+      setEditingShotId('')
+      setPromptDraft('')
+      toast('已更新镜头提示词', 'success')
+    } catch (e) {
+      setError('更新镜头提示词失败：' + String((e && e.message) || e))
+    } finally { setSavingShot('') }
+  }
+
   async function cancelRun() {
     if (!run || busy) return
     setBusy('cancel')
@@ -186,6 +237,10 @@ function DirectorModal(props) {
   const previewBudget = preview && preview.budget ? preview.budget : null
   const statusLabel = run ? (STATUS_LABELS[run.status] || run.status) : ''
   const canGenerate = run && ['ready', 'retry_ready', 'failed', 'needs_attention'].includes(run.status)
+  const targets = canGenerate ? (run.status === 'retry_ready' ? run.retryShotIds : run.shotIds) : []
+  const selectedIds = targets.filter((id) => !excluded.includes(id))
+  const shots = new Map((project?.shots || []).map((shot) => [shot.id, shot]))
+  const progress = new Map((run?.progress || []).map((item) => [item.shotId, item]))
   const active = run && (run.status === 'generating' || run.status === 'reviewing')
   const canRetryReview = run && !active && run.status !== 'cancelled'
     && (run.status === 'review_failed' || (run.reviewSummary && run.reviewSummary.reviewed === 0))
@@ -258,6 +313,55 @@ function DirectorModal(props) {
           run.retryCount ? h('span', { key: 's5' }, '已重跑 ' + run.retryCount + '/' + run.maxRetries) : null,
         ]) : null,
         run.warnings && run.warnings.length ? h('div', { key: 'warnings', className: 'iwb-director-warnings' }, run.warnings.slice(-4).map(function (w, i) { return h('div', { key: i }, w) })) : null,
+        canGenerate && !preview ? h('fieldset', { key: 'selection', className: 'iwb-director-preview', disabled: !!busy || !!savingShot }, [
+          h('legend', { key: 'count' }, '本轮镜头 · 已选 ' + selectedIds.length + ' / ' + targets.length + '（勾选=本轮处理，取消=保留现状）'),
+          ...targets.map(function (id) {
+            const shot = shots.get(id) || null
+            const item = progress.get(id)
+            const title = shot?.title || item?.title || id
+            const detail = item?.status === 'missing' ? ' · 缺图' : Number.isFinite(item?.score) ? ' · ' + item.score + ' 分' : ''
+            const editing = editingShotId === id
+            const originalPrompt = String(shot?.prompt || shot?.description || '')
+            return h('div', { key: id, className: cx('iwb-director-shot-row', editing && 'is-editing') }, [
+              h('div', { key: 'main', className: 'iwb-director-shot-main' }, [
+                h('label', { key: 'label', className: 'iwb-director-shot-label' }, [
+                  h('input', {
+                    key: 'check', type: 'checkbox', checked: !excluded.includes(id),
+                    onChange: function (event) {
+                      const checked = event.target.checked
+                      setExcluded((ids) => checked ? ids.filter((x) => x !== id) : [...ids, id])
+                    },
+                  }),
+                  title + detail,
+                ]),
+                shot ? h('button', {
+                  key: 'edit', type: 'button', className: 'iwb-btn tiny',
+                  disabled: !!busy || !!savingShot,
+                  onClick: function () { if (editing) cancelEditShot(); else startEditShot(shot) },
+                }, editing ? '取消改词' : '改词') : null,
+              ]),
+              originalPrompt ? h('div', { key: 'prompt', className: 'iwb-director-shot-prompt' }, originalPrompt) : null,
+              editing ? h('div', { key: 'editor', className: 'iwb-director-shot-edit' }, [
+                h('textarea', {
+                  key: 'in', className: 'iwb-textarea', rows: 3, value: promptDraft, maxLength: 2000,
+                  'aria-label': '编辑「' + title + '」提示词',
+                  onChange: function (event) { setPromptDraft(event.target.value) },
+                }),
+                h('div', { key: 'acts', className: 'iwb-row' }, [
+                  h('button', {
+                    key: 'save', type: 'button', className: 'iwb-btn tiny primary',
+                    disabled: !!busy || !!savingShot || !String(promptDraft || '').trim(),
+                    onClick: saveShotPrompt,
+                  }, savingShot === id ? '保存中…' : '保存改词'),
+                  h('button', {
+                    key: 'cancel', type: 'button', className: 'iwb-btn tiny',
+                    disabled: !!busy || !!savingShot, onClick: cancelEditShot,
+                  }, '取消'),
+                ]),
+              ]) : null,
+            ])
+          }),
+        ]) : null,
         preview ? h('div', { key: 'preview', className: 'iwb-director-preview' }, [
           h('div', { key: 'head', className: 'iwb-director-preview-head' }, [
             h('strong', { key: 't' }, (preview.target === 'retry' ? '确认重跑 ' : '确认批量生成 ') + preview.count + ' / ' + preview.total + ' 个镜头'),
@@ -290,9 +394,9 @@ function DirectorModal(props) {
           ]),
         ]) : h('div', { key: 'actions', className: 'iwb-director-actions' }, [
           canGenerate ? h('button', {
-            key: 'gen', type: 'button', className: 'iwb-btn primary', disabled: !!busy,
+            key: 'gen', type: 'button', className: 'iwb-btn primary', disabled: !!busy || !!savingShot || !selectedIds.length || !!editingShotId,
             onClick: loadPreview,
-          }, busy === 'preview' ? '正在生成预览…' : (run.status === 'retry_ready' ? '预览并重跑 ' + (run.retryShotIds || []).length + ' 个镜头' : '预览并生成')) : null,
+          }, busy === 'preview' ? '正在生成预览…' : ('预览所选 ' + selectedIds.length + ' 个镜头' + (editingShotId ? '（请先保存或取消改词）' : ''))) : null,
           canRetryReview ? h('button', {
             key: 'review', type: 'button', className: cx('iwb-btn', run.status === 'review_failed' && 'primary'), disabled: !!busy,
             onClick: retryReview,

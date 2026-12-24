@@ -8,20 +8,18 @@
  *
  * 如果没有任何 Key，会打印 SKIP 并以 0 退出；加 --require-key 可以强制失败。
  */
-import { loadConfig, resolveProviderConfig, resolveProviderKey, validateConfig } from '../lib/config.js'
-import { getProvider } from '../lib/providers/registry.js'
+import { loadConfig, resolvePreset, resolveProviderKey, validateConfig } from '../lib/config.js'
 
 async function main() {
   const args = new Set(process.argv.slice(2))
   const probe = args.has('--probe')
   const requireKey = args.has('--require-key')
   const cfg = loadConfig()
-  const providerId = cfg.activeProvider || 'ark-seedream'
-  const raw = cfg.providers[providerId]
-  const resolved = resolveProviderKey(raw)
+  const { preset, providerId, provider, providerCfg } = resolvePreset(cfg)
+  const resolved = resolveProviderKey(preset)
 
   if (!resolved.key) {
-    const message = `SKIP: 未配置 API Key（config.json 与 ${raw.apiKeyEnv || 'ARK_API_KEY'} 都为空）`
+    const message = `SKIP: 未配置 API Key（config.json 与 ${preset.apiKeyEnv || 'ARK_API_KEY'} 都为空）`
     if (requireKey) {
       console.error(message)
       process.exit(2)
@@ -31,20 +29,12 @@ async function main() {
     return
   }
 
-  const providerCfg = resolveProviderConfig(raw)
   const errors = validateConfig(cfg, process.env)
   if (errors.length) {
     console.error('配置校验失败：' + errors.join('；'))
     process.exit(1)
   }
-  const provider = getProvider(providerId)
-  if (!provider) {
-    console.error('未知 Provider：' + providerId)
-    process.exit(1)
-  }
-  const keySource = resolved.source === 'config' ? 'config.json' : (resolved.source === 'dsh-credentials' ? 'dsh-credentials' : 'environment')
-  console.log(`Provider=${providerId} model=${providerCfg.model} baseUrl=${providerCfg.baseUrl} keySource=${keySource} key=${resolved.key.slice(0, 3)}…${resolved.key.slice(-4)}`)
-  console.log('注意：只打印 Key 前后少量字符，不输出完整值。')
+  console.log(`Provider=${providerId} model=${providerCfg.model} keySource=${resolved.source}`)
   if (!probe) {
     console.log('本地校验通过（未调用付费接口）。加 --probe 才会真实生成一张 1K 测试图。')
     return
@@ -57,7 +47,7 @@ async function main() {
     probe: true,
   })
   console.log(result.message || (result.ok ? '成功' : '失败'))
-  console.log(`耗时 ${Date.now() - started} ms；meta=${JSON.stringify(result.meta || {})}`)
+  console.log(`耗时 ${Date.now() - started} ms`)
   if (!result.ok) process.exit(1)
 }
 

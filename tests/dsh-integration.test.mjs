@@ -55,6 +55,8 @@ test('stale frontend context sync cannot overwrite Agent draft', () => {
     assert.deepEqual(stale.selectedRoleIds, ['role-x'])
     assert.equal(stale.aspect, '3:4')
     assert.equal(stale.refs[0].label, 'Agent 参考图')
+    const invalid = setWorkbenchContext({ prompt: '无效版本', baseDraftRevision: 'bad' }, 'session-race')
+    assert.equal(invalid.prompt, 'Agent 新提示词')
 
     const fresh = setWorkbenchContext({
       workspace: 'create', mode: 'wardrobe', prompt: '用户确认后的编辑', aspect: '3:4',
@@ -70,13 +72,30 @@ test('stale frontend context sync cannot overwrite Agent draft', () => {
 test('workbench context persists per session across memory reset', () => {
   const dir = makeTempRoot()
   try {
-    setWorkbenchContext({ workspace: 'create', mode: 'edit', prompt: '落盘后的会话提示词', aspect: '16:9', count: 2 }, 'session-persist')
+    const source = { type: 'history', historyId: 'img-source', index: 2 }
+    setWorkbenchContext({
+      workspace: 'create', mode: 'edit', prompt: '落盘后的会话提示词', aspect: '16:9', count: 2,
+      refs: [
+        { type: 'upload', tmpId: 'tmp-test', annotation: true, annotationSource: source },
+        { type: 'history', historyId: 'img-other', index: 0 },
+        source,
+      ],
+    }, 'session-persist')
+    setWorkbenchContext({ workspace: 'assets' }, 'session-persist')
     __resetContextForTest()
     const restored = getWorkbenchContext('session-persist')
     assert.equal(restored.prompt, '落盘后的会话提示词')
     assert.equal(restored.aspect, '16:9')
     assert.equal(restored.count, 2)
+    assert.equal(restored.refs[0].annotation, true)
+    assert.deepEqual(restored.refs[0].annotationSource, source)
+    assert.equal(restored.refs[1].index, 0)
+    assert.equal(restored.refs[2].index, 2)
+    assert.deepEqual(setWorkbenchContext({ refs: [] }, 'session-persist').refs, [])
+    setWorkbenchContext({ prompt: '未关联会话的草稿' })
+    assert.equal(getWorkbenchContext().prompt, '未关联会话的草稿')
     assert.equal(getWorkbenchContext('session-other').updatedAt, null)
+    assert.equal(getWorkbenchContext('session-other').prompt, '')
   } finally {
     __resetContextForTest()
     cleanupRoot(dir)

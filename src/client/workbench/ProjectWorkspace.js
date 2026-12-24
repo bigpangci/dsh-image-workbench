@@ -11,7 +11,8 @@ import { historyImagePath, libraryFilePath, libraryPath, roleRefPath } from '../
 import { styleSamplePathOf } from '../shared/style-samples.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotReviewScore, splitStyleKeywords } from '../shared/project-model.js'
-import { React, h, useEffect, useRef, useState } from '../shared/react.js'
+import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
+import { loadHistoryRecords } from '../shared/history-thread.js'
 import { Icon, Img, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
 import { CompareModal } from './HistoryModals.js'
 import { ProjectExportModal } from './ProjectExportModal.js'
@@ -19,7 +20,7 @@ import { ProjectFinalGallery } from './ProjectFinalGallery.js'
 import { ProjectReviewView } from './ProjectReviewView.js'
 import { ProjectShotBoard } from './ProjectShotBoard.js'
 import { ProjectShotCandidates } from './ProjectShotCandidates.js'
-import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, initialProjectWorkspaceState, nextSelectedProjectId, projectShotSelection, projectSwitchState } from './project-workspace-model.js'
+import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, initialProjectWorkspaceState, nextSelectedProjectId, projectReviewBatch, projectShotSelection, projectSwitchState } from './project-workspace-model.js'
 
 const SHOT_ACTION_PRESETS = ['对峙', '回头', '奔跑', '坐姿', '站立', '行走', '低头', '交谈', '战斗', '拥抱']
 const SHOT_SCENE_PRESETS = ['雨夜街道', '天台', '地铁', '咖啡馆', '室内', '森林', '废墟', '海边']
@@ -68,6 +69,8 @@ function ProjectWorkspace(props) {
   const [shotAddAiHistory, setShotAddAiHistory] = useState([])
   const [shotAddAiFeedback, setShotAddAiFeedback] = useState('')
   const [records, setRecords] = useState({})
+  const [recordsRevision, setRecordsRevision] = useState(0)
+  const reviewPoll = useRef(null)
   const [reviewBusy, setReviewBusy] = useState(false)
   const [reviewStage, setReviewStage] = useState('')
   const [reviewSummary, setReviewSummary] = useState('')
@@ -164,6 +167,8 @@ function ProjectWorkspace(props) {
   const templateImportInputRef = useRef(null)
   const exportPreviewSeq = useRef(0)
   const editorRef = useRef(null)
+  const repairShotRef = useRef(null)
+  const [repairShotId, setRepairShotId] = useState('')
   useDialogA11y(!!batchPreview, closeBatchPreview, batchDialogRef)
   useDialogA11y(!!addShotOpen, closeAddShot, addDialogRef)
   useDialogA11y(!!stylePresetPending, function () { setStylePresetPending(null) }, stylePresetDialogRef)
@@ -177,11 +182,18 @@ function ProjectWorkspace(props) {
 
   const selected = projects.find(function (p) { return p.id === selectedId }) || null
   const shots = selected && Array.isArray(selected.shots) ? selected.shots : []
-  const candidateIds = candidateIdsOfProject(shots)
+  const candidateIds = useMemo(() => candidateIdsOfProject(shots), [shots])
   const candidateKey = candidateIds.join(',')
+  const reviewBatch = useMemo(() => projectReviewBatch(candidateIds, records), [candidateIds, records])
   const batchTargets = shots.filter(function (shot) { return shot.status === 'planned' || shot.status === 'failed' })
-  const { stageOfShot, activeShots, finalizedShots, stageCounts, filteredShots } = projectShotSelection(shots, { shotFilter, batchRunningIds })
-  const activeDiffHints = selected ? activeShotDiffHints(selected, activeShots, intendedShotDiffs) : []
+  const { stageOfShot, activeShots, finalizedShots, stageCounts, filteredShots } = useMemo(
+    () => projectShotSelection(shots, { shotFilter, batchRunningIds }),
+    [shots, shotFilter, batchRunningIds],
+  )
+  const activeDiffHints = useMemo(
+    () => selected ? activeShotDiffHints(selected, activeShots, intendedShotDiffs) : [],
+    [selected, activeShots, intendedShotDiffs],
+  )
   const finalGalleryItems = finalizedShots.map(function (item) {
     const hid = item.finalHistoryId
     const rec = hid ? records[hid] || null : null
@@ -275,11 +287,29 @@ function ProjectWorkspace(props) {
     setCompareB(null)
     setReviewOpen(false)
     setIntendedShotDiffs({})
+    setReviewBusy(false)
+    setReviewSummary('')
+    setReviewStage('')
+    setRecords({})
+    return () => {
+      reviewPoll.current?.abort()
+      reviewPoll.current = null
+    }
   }, [selectedId])
 
   useEffect(function () {
     if (editorRef.current) editorRef.current.scrollTop = 0
   }, [selectedId, activeTab, newMode])
+
+  useEffect(function () {
+    if (!repairShotId) return
+    const card = repairShotRef.current
+    if (card) {
+      card.focus({ preventScroll: true })
+      card.scrollIntoView({ block: 'center' })
+    }
+    setRepairShotId('')
+  }, [repairShotId])
 
   useEffect(function () {
     function onDocDown(ev) {
@@ -327,19 +357,15 @@ function ProjectWorkspace(props) {
   }, [projectDirty])
 
   useEffect(function () {
-    let alive = true
-    if (!candidateKey) {
-      setRecords({})
-      return function () { alive = false }
-    }
-    apiGet('/history?ids=' + encodeURIComponent(candidateKey)).then(function (r) {
-      if (!alive) return
-      const map = {}
-      ;(r && Array.isArray(r.items) ? r.items : []).forEach(function (rec) { if (rec && rec.id) map[rec.id] = rec })
-      setRecords(map)
-    }).catch(function () { /* 候选结果读取失败不阻塞项目编辑 */ })
-    return function () { alive = false }
-  }, [candidateKey, selectedId])
+    if (!candidateKey) { setRecords({}); return }
+    const controller = new AbortController()
+    loadHistoryRecords(candidateKey.split(','), apiGet, controller.signal).then((map) => {
+      if (!controller.signal.aborted) setRecords(map)
+    }).catch((error) => {
+      if (!controller.signal.aborted) toast('读取候选图片失败：' + error.message, 'error')
+    })
+    return () => controller.abort()
+  }, [candidateKey, selectedId, recordsRevision])
 
   function resetAssistState() {
     setStyleInput('')
@@ -1792,39 +1818,37 @@ function ProjectWorkspace(props) {
     }
   }
 
-  async function reloadRecords(ids) {
-    const list = Array.isArray(ids) ? ids : candidateIds
-    if (!list.length) { setRecords({}); return }
-    try {
-      const r = await apiGet('/history?ids=' + encodeURIComponent(list.join(',')))
-      const map = {}
-      ;(r && Array.isArray(r.items) ? r.items : []).forEach(function (rec) { if (rec && rec.id) map[rec.id] = rec })
-      setRecords(map)
-    } catch (e) { /* ignore */ }
-  }
-
   async function reviewProjectCandidates() {
-    if (reviewBusy) return
-    const ids = candidateIds.slice()
-    if (!ids.length) { toast('当前项目还没有候选结果', 'info'); return }
+    if (reviewBusy || reviewPoll.current || !reviewBatch.ids.length) return
+    const controller = new AbortController()
+    reviewPoll.current = controller
+    const { signal } = controller
     setReviewBusy(true)
     setReviewStage('提交批量评图…')
     setReviewSummary('')
     try {
       const started = await apiPost('/history/review/batch', {
-        historyIds: ids,
+        historyIds: reviewBatch.ids,
         projectId: selected ? selected.id : '',
       })
+      if (signal.aborted) return
       const jobId = started && started.jobId
       if (!jobId) throw new Error('批量评图没有返回任务 id')
       let job = null
       for (let i = 0; i < 600; i++) {
         await new Promise(function (resolve) { setTimeout(resolve, 700) })
-        job = await apiGet('/job?id=' + encodeURIComponent(jobId))
+        if (signal.aborted) return
+        job = await apiGet('/job?id=' + encodeURIComponent(jobId), { signal })
+        if (signal.aborted) return
         if (!job || job.status !== 'running') break
         setReviewStage(job.stage || '批量评图中…')
       }
       if (!job || job.status === 'running') throw new Error('批量评图超时，可在任务中心查看')
+      setRecordsRevision((value) => value + 1)
+      if (job.status === 'cancelled') {
+        setReviewSummary('批量评图已取消')
+        return
+      }
       if (job.status === 'failed') throw new Error(job.error || '批量评图失败')
       const result = job.result || null
       const summary = result
@@ -1832,13 +1856,16 @@ function ProjectWorkspace(props) {
         : '批量评图完成'
       setReviewSummary(summary)
       toast('批量评图完成：' + summary, result && result.failed ? 'info' : 'success')
-      await reloadRecords(ids)
     } catch (e) {
+      if (signal.aborted) return
       setReviewSummary('')
       toast('批量评图失败：' + String((e && e.message) || e), 'error')
     } finally {
-      setReviewBusy(false)
-      setReviewStage('')
+      if (reviewPoll.current === controller) {
+        reviewPoll.current = null
+        setReviewBusy(false)
+        setReviewStage('')
+      }
     }
   }
 
@@ -2180,7 +2207,10 @@ function ProjectWorkspace(props) {
       ]),
     ]) : null
     const candidateGallery = buildShotCandidateGallery(shot, records)
-    return h('article', { key: shot.id, className: cx('iwb-project-shot-card', editing && 'is-editing') }, [
+    return h('article', {
+      key: shot.id, className: cx('iwb-project-shot-card', editing && 'is-editing'),
+      ref: shot.id === repairShotId ? repairShotRef : null, tabIndex: -1,
+    }, [
       h('div', { key: 'head', className: 'iwb-project-shot-card-head' }, [
         h('div', { key: 'l', className: 'iwb-project-shot-card-title-wrap' }, [
           h('span', { key: 'i', className: 'iwb-project-shot-index' }, String(index + 1).padStart(2, '0')),
@@ -2812,7 +2842,8 @@ function ProjectWorkspace(props) {
         batchBusy: batchBusy,
         batchPreviewing: !!batchPreview,
         batchTargetsCount: batchTargets.length,
-        candidateIdsCount: candidateIds.length,
+        candidateIdsCount: reviewBatch.ids.length,
+        pendingReviewCount: reviewBatch.total,
         batchProgress: batchProgress,
         reviewStage: reviewStage,
         reviewSummary: reviewSummary,
@@ -3556,6 +3587,12 @@ function ProjectWorkspace(props) {
       records: records,
       hints: activeDiffHints,
       onSetFinal: setShotFinal,
+      onRepair: function (shotId) {
+        setReviewOpen(false)
+        setActiveTab('shots')
+        setShotFilter('all')
+        setRepairShotId(shotId)
+      },
       onMarkIntent: markShotDiffIntent,
       onOpenImage: props.onOpenImage,
       onClose: function () { setReviewOpen(false) },

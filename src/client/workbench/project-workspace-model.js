@@ -43,13 +43,22 @@ export function initialProjectWorkspaceState({ projects = [], activeId = '' } = 
 
 /** 仅汇总当前项目镜头里的候选结果 id，切项目不会混入旧项目候选。 */
 export function candidateIdsOfProject(shots = []) {
-  const out = []
+  const out = new Set()
   for (const shot of Array.isArray(shots) ? shots : []) {
     for (const id of shotCandidateIdsOf(shot)) {
-      if (id && out.indexOf(id) < 0) out.push(id)
+      if (id) out.add(id)
     }
   }
-  return out
+  return [...out]
+}
+
+/** 先排除已评和缺图记录，再按评图队列的单批上限取图。 */
+export function projectReviewBatch(candidateIds, records) {
+  const pending = candidateIds.filter((id) => {
+    const record = records[id]
+    return record?.status === 'done' && !record.review && record.files?.[0]
+  })
+  return { ids: pending.slice(0, 30), total: pending.length }
 }
 
 /** 根据运行中镜头与筛选条件派生镜头舞台、计数和筛选列表。 */
@@ -109,7 +118,8 @@ export function buildReviewSequence(shots = [], records = {}) {
     const primaryId = shot.finalHistoryId || shot.historyId || ''
     const record = primaryId ? map[primaryId] || null : null
     const score = shotReviewScore(record)
-    const missing = !primaryId || !record
+    const missing = !primaryId || !record || (record.status && record.status !== 'done') ||
+      (Array.isArray(record.files) && !record.files[0])
     const low = score !== null && score < 70
     const failed = stage.key === 'failed' || stage.key === 'skipped'
     const issue = missing || low || failed
@@ -124,7 +134,7 @@ export function buildReviewSequence(shots = [], records = {}) {
       record,
     }
   })
-  const finalIndexes = items.filter(function (item) { return item.stage.finalized && item.primaryHistoryId }).map(function (item) { return item.index })
+  const finalIndexes = items.filter(function (item) { return item.stage.finalized && !item.missing }).map(function (item) { return item.index })
   const finalizedContext = function (item, direction) {
     if (direction < 0) {
       for (let i = finalIndexes.length - 1; i >= 0; i--) if (finalIndexes[i] < item.index) return items[finalIndexes[i]]

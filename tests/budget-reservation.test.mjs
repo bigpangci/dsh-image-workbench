@@ -14,6 +14,26 @@ function planOf(prompt, count = 1) {
   return planGeneration({ mode: 'free', prompt, aspect: '1:1', resolution: '1K', count })
 }
 
+test('按返回尺寸和输入图数量结算，替换提交时的预估金额', async () => {
+  const dir = makeTempRoot()
+  __resetBudgetForTest()
+  const mock = await startMockArk(() => ({ ...success(), usage: { input_images: 1 } }))
+  try {
+    configureMockProvider(mock.baseUrl, { pricePerImage: 0 })
+    const plan = planGeneration({ mode: 'free', prompt: '费用核对', aspect: '3:4', resolution: '2K' })
+    const id = startPlannedJob(plan, { sessionId: 'actual-cost' })
+    const job = await waitForJob(getJob, id)
+    assert.equal(job.status, 'done')
+    const summary = summarizeSpend({ sessionId: 'actual-cost' })
+    assert.equal(summary.sessionSpent, 0.18)
+    assert.equal(summary.reserved.session, 0)
+  } finally {
+    abortAllJobs()
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
+
 test('并发提交按共享预占原子校验，block 模式只允许一笔', async () => {
   const dir = makeTempRoot()
   __resetBudgetForTest()

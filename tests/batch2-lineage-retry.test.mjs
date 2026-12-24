@@ -167,7 +167,7 @@ test('failed history retry creates a child record in the source thread', async (
     configureMockProvider(mock.baseUrl, { retry: 0 })
     try {
       const handler = createHandler({})
-      const jobId = startJob(baseBody())
+      const jobId = startJob({ ...baseBody(), prompt: '海边日落'.repeat(100), promptMaxChars: 137, compact: false })
       const job = await waitForJob(getJob, jobId)
       assert.equal(job.status, 'failed')
       const failed = findHistory(job.items[0].historyId)
@@ -176,6 +176,9 @@ test('failed history retry creates a child record in the source thread', async (
       const preview = await postJson(handler, `/api/image-workbench/history/${encodeURIComponent(failed.id)}/retry/preview`, { sessionId: 's-retry' })
       assert.equal(preview.status, 200, preview.raw)
       assert.equal(preview.body.preview.parentHistoryId, failed.id)
+      assert.equal(preview.body.preview.maxChars, 137)
+      assert.equal(preview.body.preview.apiPrompt, failed.apiPrompt)
+      assert.equal(failed.compact, false)
       assert.equal(preview.body.preview.threadId, failed.threadId || failed.id)
 
       const confirmed = await postJson(handler, `/api/image-workbench/history/${encodeURIComponent(failed.id)}/retry`, {

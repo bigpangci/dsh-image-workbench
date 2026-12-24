@@ -105,6 +105,61 @@ function loadBundle(code = readFileSync(BUNDLE, 'utf8')) {
   return { test: mod.__test || {}, settingsComponent }
 }
 
+test('素材及历史刷新取消旧请求，迟到响应和卸载后的请求不能写回', async () => {
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: path.join(ROOT, 'src/client/workbench'),
+      contents: "export { useWorkbenchHistory } from './useWorkbenchHistory.js'\nexport { useWorkbenchLibrary } from './useWorkbenchLibrary.js'",
+    },
+    write: false, bundle: true, format: 'cjs', external: ['react'],
+  })
+  const react = makeFakeReact()
+  const cleanups = []
+  const writes = []
+  react.useEffect = (effect) => {
+    const cleanup = effect()
+    if (cleanup) cleanups.push(cleanup)
+  }
+  react.useState = (value) => [value, (next) => writes.push(next)]
+  const requests = []
+  const sandbox = {
+    module: { exports: {} }, require: () => react, AbortController,
+    fetch: (url, options) => new Promise((resolve) => {
+      requests.push({
+        signal: options.signal,
+        finish: (id) => resolve({ ok: true, text: async () => JSON.stringify({ items: [{ id, category: 'scenes' }] }) }),
+      })
+    }),
+  }
+  vm.runInNewContext(outputFiles[0].text, sandbox)
+  const { useWorkbenchHistory, useWorkbenchLibrary } = sandbox.module.exports
+  const history = useWorkbenchHistory(assert.fail, 'create')
+  const library = useWorkbenchLibrary(assert.fail)
+  for (const refresh of [history.refreshHistory, history.refreshRecentHistory, library.refreshLibrary]) {
+    requests.length = 0
+    const old = refresh()
+    const fresh = refresh()
+    assert.equal(requests[0].signal.aborted, true)
+    requests[1].finish('fresh')
+    await fresh
+    assert.match(JSON.stringify(writes), /fresh/)
+    writes.length = 0
+    requests[0].finish('old')
+    await old
+    assert.equal(writes.length, 0)
+  }
+  requests.length = 0
+  const loading = [history.refreshHistory(), library.refreshLibrary()]
+  cleanups.forEach((cleanup) => cleanup())
+  writes.length = 0
+  for (const request of requests) {
+    assert.equal(request.signal.aborted, true)
+    request.finish('late')
+  }
+  await Promise.all(loading)
+  assert.equal(writes.length, 0)
+})
+
 test('素材库、对比、评图、任务和生成确认可渲染，超限未授权时禁止提交', async () => {
   // 单独打包二级界面，不增加正式插件的导出。
   const { outputFiles } = await build({
@@ -231,7 +286,7 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   assert.deepEqual(calls.find(function (c) { return c[0] === 'preset' }), ['preset', 'preset-b'])
 
   const roleForGrid = { id: 'role-1', name: '角色甲', refs: [{ id: 'r1', label: '头像', refRole: '头像' }, { id: 'r2', label: '全身', refRole: '全身' }] }
-  const gridTree = ui.SlotGrid({
+  const gridProps = {
     modeDef: { slots: ['character'], required: ['character'] },
     slots: {
       character: [
@@ -244,13 +299,19 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     onRoleOverridesChange: function () {},
     maxRefs: 10,
     refCount: 2,
-  })
+  }
+  const gridTree = ui.SlotGrid(gridProps)
   const gridText = JSON.stringify(gridTree)
   assert.match(gridText, /角色本次设置/)
   assert.match(gridText, /本次替换/)
   assert.match(gridText, /黑色短发/)
   assert.match(gridText, /实际发送 1 张：头像/)
   assert.match(gridText, /不发送旧服装配饰设定/)
+  const staleGrid = ui.SlotGrid({
+    ...gridProps, roleOverrides: { 'role-1': { mode: 'replace', refIds: ['removed'] } },
+  })
+  assert.match(JSON.stringify(staleGrid), /请重新勾选至少一张/)
+  assert.doesNotMatch(JSON.stringify(staleGrid), /实际发送/)
 
   let exportDownloaded = 0
   const exportTree = ui.ProjectExportModal({
@@ -277,6 +338,7 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   exportButtons.at(-1).onClick()
   assert.equal(exportDownloaded, 1)
 
+  let openedFinal = ''
   const reviewTree = ui.ProjectReviewView({
     open: true,
     projectId: 'p1',
@@ -288,6 +350,7 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     records: { h1: { id: 'h1', review: { overall: 90 } }, h2: { id: 'h2', review: { overall: 50 } } },
     onClose: function () {},
     onSetFinal: function () { return true },
+    onOpenImage: function (path) { openedFinal = path },
   })
   const reviewText = JSON.stringify(reviewTree)
   assert.match(reviewText, /连续审片 · 审片项目/)
@@ -297,6 +360,25 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   assert.match(reviewText, /异常：评图 50 分/)
   assert.match(reviewText, /定稿并下一镜/)
   assert.match(reviewText, /上一已定稿/)
+  const reviewButtons = []
+  function collectReview(node) {
+    if (Array.isArray(node)) return node.forEach(collectReview)
+    if (node?.type === 'button') reviewButtons.push(node.props)
+    if (node?.props) collectReview(node.props.children)
+  }
+  collectReview(reviewTree)
+  reviewButtons.find((button) => button.title === '查看定稿大图').onClick()
+  assert.match(openedFinal, /h=h1&i=0/)
+  let repairId = ''
+  const missingReview = ui.ProjectReviewView({
+    open: true, projectId: 'p1',
+    shots: [{ id: 'lost', title: '缺图镜头', status: 'done', historyId: 'deleted' }],
+    records: {}, onRepair: (id) => { repairId = id },
+  })
+  assert.doesNotMatch(JSON.stringify(missingReview), /定稿并下一镜/)
+  collectReview(missingReview)
+  reviewButtons.find((button) => button.children.includes('去分镜修复')).onClick()
+  assert.equal(repairId, 'lost')
 
   const workspaceTree = ui.ProjectWorkspace({
     projects: [{

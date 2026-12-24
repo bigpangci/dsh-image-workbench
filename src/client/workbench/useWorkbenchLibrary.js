@@ -1,8 +1,7 @@
 // 工作台侧栏本地素材库状态与分页：从 WorkbenchPanel 拆出的自定义 hook。
 import { apiGet } from '../shared/api.js'
-import { CATS } from '../shared/constants.js'
 import { groupLibraryItems } from '../shared/format.js'
-import { useCallback, useState } from '../shared/react.js'
+import { useCallback, useEffect, useRef, useState } from '../shared/react.js'
 
 export function useWorkbenchLibrary(showToast) {
   const [library, setLibrary] = useState(null)
@@ -10,10 +9,18 @@ export function useWorkbenchLibrary(showToast) {
   const [libLoadingMore, setLibLoadingMore] = useState(false)
   const [shelfCat, setShelfCat] = useState('all')
   const [shelfSearch, setShelfSearch] = useState('')
+  const request = useRef(null)
+  useEffect(() => () => request.current?.abort(), [])
 
   const refreshLibrary = useCallback(function () {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    const { signal } = controller
     setLibLoading(true)
-    return apiGet('/library?summary=1&limit=200&offset=0').then(function (r) {
+    setLibLoadingMore(false)
+    return apiGet('/library?summary=1&limit=200&offset=0', { signal }).then(function (r) {
+      if (signal.aborted) return
       const items = (r && r.items) || []
       setLibrary({
         categories: (r && r.categories) || [],
@@ -22,38 +29,56 @@ export function useWorkbenchLibrary(showToast) {
         total: Number(r && r.total) || items.length,
         loaded: items.length,
       })
-    }).catch(function (e) { showToast('读取素材库失败：' + String(e.message || e), 'error') })
-      .finally(function () { setLibLoading(false) })
+    }).catch(function (e) {
+      if (!signal.aborted) showToast('读取素材库失败：' + String(e.message || e), 'error')
+    }).finally(function () {
+      if (signal.aborted) return
+      request.current = null
+      setLibLoading(false)
+    })
   }, [showToast])
 
   const loadMoreLibrary = useCallback(function () {
-    if (libLoadingMore || !library) return Promise.resolve()
+    if (request.current || !library || library.loaded >= library.total) return Promise.resolve()
+    const controller = new AbortController()
+    request.current = controller
+    const { signal } = controller
     const offset = Number(library.loaded) || 0
     setLibLoadingMore(true)
-    return apiGet('/library?summary=1&limit=200&offset=' + offset).then(function (r) {
+    return apiGet('/library?summary=1&limit=200&offset=' + offset, { signal }).then(function (r) {
+      if (signal.aborted) return
       const items = (r && r.items) || []
       setLibrary(function (prev) {
-        if (!prev) return prev
-        const existing = prev.entries || {}
-        const merged = {}
-        CATS.forEach(function (c) { merged[c] = (existing[c] || []).slice() })
-        items.forEach(function (item) {
-          if (!item || !item.category) return
-          if (!merged[item.category]) merged[item.category] = []
-          if (!merged[item.category].some(function (x) { return x.id === item.id })) merged[item.category].push(item)
-        })
+        if (!prev || prev.loaded !== offset) return prev
+        const merged = { ...prev.entries }
+        for (const [category, page] of Object.entries(groupLibraryItems(items))) {
+          if (!page.length) continue
+          const prior = merged[category] || []
+          const seen = new Set(prior.map((item) => item.id))
+          merged[category] = prior.slice()
+          for (const item of page) {
+            if (seen.has(item.id)) continue
+            seen.add(item.id)
+            merged[category].push(item)
+          }
+        }
         return Object.assign({}, prev, {
           entries: merged,
-          total: Number(r && r.total) || prev.total,
-          loaded: (Number(prev.loaded) || 0) + items.length,
+          total: items.length ? Number(r.total ?? prev.total) : offset,
+          loaded: offset + items.length,
         })
       })
-    }).catch(function (e) { showToast('加载更多素材失败：' + String(e.message || e), 'error') })
-      .finally(function () { setLibLoadingMore(false) })
-  }, [library, libLoadingMore, showToast])
+    }).catch(function (e) {
+      if (!signal.aborted) showToast('加载更多素材失败：' + String(e.message || e), 'error')
+    }).finally(function () {
+      if (signal.aborted) return
+      request.current = null
+      setLibLoadingMore(false)
+    })
+  }, [library, showToast])
 
   return {
-    library, setLibrary,
+    library,
     libLoading, libLoadingMore,
     shelfCat, setShelfCat,
     shelfSearch, setShelfSearch,

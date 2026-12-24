@@ -228,7 +228,8 @@ test('context refs rebuild client slots with existing paths and role-main state'
     { uid: `role:role-a:ref-a`, type: 'role', role: 'character', roleId: 'role-a', refId: 'ref-a', roleMain: true, label: '正面' },
     { uid: 'library:outfits:o1', type: 'library', role: 'outfit', category: 'outfits', id: 'o1', file: '01.png', name: '红裙' },
     { uid: 'history:h1:0', type: 'history', role: 'pose', historyId: 'h1', index: 0, name: '姿势图' },
-    { uid: 'upload:t1', type: 'upload', role: 'scene', tmpId: 't1', name: '场景' },
+    { uid: 'upload:t1', type: 'upload', role: 'scene', tmpId: 't1', name: '场景',
+      annotation: true, annotationSource: { type: 'history', historyId: 'h2', index: 1 } },
   ]
   const currentSlots = {
     character: [{ uid: `role:role-a:ref-a`, type: 'role', roleId: 'role-a', refId: 'ref-a', path: '/custom/existing-role.png', roleMain: true }],
@@ -240,6 +241,8 @@ test('context refs rebuild client slots with existing paths and role-main state'
   assert.equal(slots.outfit[0].path, '/api/image-workbench/file?lib=outfits&id=o1&f=01.png')
   assert.match(slots.pose[0].path, /h=h1&i=0/)
   assert.match(slots.scene[0].path, /tmp=t1/)
+  assert.equal(slots.scene[0].annotation, true)
+  assert.deepEqual(slots.scene[0].annotationSource, refs[3].annotationSource)
   const change = { kind: 'agent', refs: { added: [], removed: [{}], moved: [] }, fields: [{ field: 'selectedRoleIds' }] }
   assert.equal(draftChangeTouchesRefs(change), true)
   assert.equal(draftChangeTouchesRoles(change), true)

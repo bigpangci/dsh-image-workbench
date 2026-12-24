@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
 
 import { cleanupRoot, makeTempRoot, PNG_1X1, startMockArk, waitForJob } from './helpers.mjs'
 import { getConfig, updateConfig } from '../lib/config.js'
@@ -22,6 +25,34 @@ function bodyOf(preview) {
     presetId: preview,
   }
 }
+
+test('冒烟命令使用活动预设，缺密钥可跳过，只有显式 probe 发请求', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  const script = fileURLToPath(new URL('../scripts/smoke-seedream.mjs', import.meta.url))
+  const env = { ...process.env, DSH_IMAGE_WORKBENCH_DATA_DIR: dir, ARK_API_KEY: '' }
+  const run = (...args) => promisify(execFile)(process.execPath, [script, ...args], { env })
+  try {
+    assert.match((await run()).stdout, /SKIP/)
+    await assert.rejects(run('--require-key'), (error) => error.code === 2)
+    updateConfig({
+      activePresetId: 'smoke-b',
+      presets: ['smoke-a', 'smoke-b'].map((id) => ({
+        id, name: id, model: id, providerId: 'ark-seedream', baseUrl: mock.baseUrl, apiKey: 'test-secret-smoke',
+      })),
+    })
+    const local = await run('--require-key')
+    assert.match(local.stdout, /model=smoke-b/)
+    assert.doesNotMatch(local.stdout, /test-secret|key=/)
+    assert.equal(mock.requests.length, 0)
+    await run('--probe')
+    assert.equal(mock.requests.length, 1)
+    assert.equal(mock.requests[0].body.model, 'smoke-b')
+  } finally {
+    await mock.close()
+    cleanupRoot(dir)
+  }
+})
 
 test('model presets: per-generation override, confirm binding, history and project default', async () => {
   const dir = makeTempRoot()

@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
-import { getJob, planGeneration, startJob, runToolGeneration, cancelJob, abortAllJobs } from '../lib/engine.js'
+import { composePreview, generationSnapshot, getJob, planGeneration, startJob, runToolGeneration, cancelJob, abortAllJobs } from '../lib/engine.js'
 import { appendHistory, readHistory } from '../lib/history.js'
 import { outputAbs } from '../lib/history.js'
 import { saveTempRef } from '../lib/refs.js'
@@ -77,6 +77,13 @@ test('role overrides replace hair/outfit/accessory per creation without changing
     })
     assert.equal(planB.refs.length, 1)
     assert.equal(planB.refs[0].refId, refB.id)
+    const implicit = { type: 'role', role: 'character', roleId: role.id }
+    const selected = { mode: 'edit', prompt: '调整背景', refs: [implicit], roleOverrides: { [role.id]: { refIds: [refB.id] } } }
+    assert.equal(composePreview(selected).refs[0].refId, refB.id)
+    for (const build of [composePreview, planGeneration]) {
+      assert.throws(() => build({ ...selected, refs: [refs[0]] }), /参考图已失效/)
+      assert.throws(() => build({ ...selected, refs: [{ ...implicit, refIds: ['missing'] }] }), /参考图已失效/)
+    }
     assert.ok(planB.fullPrompt.includes('服装改为：蓝色牛仔外套'))
     assert.notEqual(planA.fullPrompt, planB.fullPrompt)
 
@@ -107,6 +114,47 @@ test('role overrides replace hair/outfit/accessory per creation without changing
       roleOverrides: [{ roleId: role.id, mode: 'replace', hair: '黑色短发' }],
     })
     assert.equal(noConflict.warnings.some((w) => w.code === 'role_outfit_override_conflict'), false)
+  })
+})
+
+test('双角色替换在实时预览、确认、实际请求与历史重试中按所选图片编号保持一致', async () => {
+  await withMock(async ({ mock }) => {
+    const dataUrl = 'data:image/png;base64,' + PNG_1X1.toString('base64')
+    const first = createRole({ name: '雨辰', hair: '长发' })
+    const second = createRole({ name: '小雪', defaultOutfit: '灰外套' })
+    addRoleRef(first.id, { label: '正面', dataUrl, primary: true })
+    const updated = addRoleRef(first.id, { label: '侧面', dataUrl })
+    const other = addRoleRef(second.id, { label: '正面', dataUrl })
+    const body = {
+      mode: 'character', prompt: '两人并肩走在湖边，' + '晚霞映在湖面。'.repeat(50),
+      requirement: '保留人物姿势', promptMaxChars: 150,
+      refs: [updated, other].flatMap((role) => role.refs.map((ref) => ({
+        type: 'role', role: 'character', roleId: role.id, refId: ref.id, roleMain: role.id === first.id,
+      }))),
+      roleOverrides: {
+        [first.id]: { hair: '黑色短发', refIds: [updated.refs[1].id] },
+        [second.id]: { outfit: '红色风衣' },
+      },
+    }
+    const live = composePreview(body)
+    const plan = planGeneration(body)
+    assert.equal(live.refCount, 2)
+    assert.equal(live.refs[0].refId, updated.refs[1].id)
+    assert.equal(live.fullPrompt, plan.fullPrompt)
+    assert.equal(live.apiPrompt, plan.apiPrompt)
+    assert.ok(live.apiPrompt.length <= 150)
+    assert.match(live.apiPrompt, /图1主角「雨辰」：发型\/发色改为：黑色短发/)
+    assert.match(live.apiPrompt, /图2配角「小雪」：服装改为：红色风衣/)
+    const snapshot = generationSnapshot(plan, body)
+    assert.equal(planGeneration(snapshot).apiPrompt, live.apiPrompt)
+    assert.equal(mock.requests.length, 0)
+    const job = await waitForJob(getJob, startJob(snapshot))
+    assert.equal(job.status, 'done')
+    assert.equal(mock.requests[0].body.prompt, live.apiPrompt)
+    const record = readHistory(1)[0]
+    const retry = planGeneration({ ...snapshot, refs: record.requestRefs, requirement: record.requirement, roleOverrides: record.roleOverrides })
+    assert.equal(retry.fullPrompt, plan.fullPrompt)
+    assert.equal(retry.apiPrompt, live.apiPrompt)
   })
 })
 

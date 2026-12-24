@@ -1,5 +1,6 @@
 // 客户端入口：注册 slots、侧边栏、设置页与工具卡片，并导出 __test。
 import { ConfigModal } from './modals/ConfigModal.js'
+import { DirectorModal } from './modals/DirectorModal.js'
 import { GenerateConfirmModal } from './modals/GenerateConfirmModal.js'
 import { MaintenanceModal } from './modals/MaintenanceModal.js'
 import { SessionWorkbenchBridge, composerState, globalToast, performPendingFill, registerWorkbenchResource } from './session.js'
@@ -199,6 +200,7 @@ const client = {
     HistoryModal: HistoryModal,
     SessionWorkbenchBridge: SessionWorkbenchBridge,
     ConfigModal: ConfigModal,
+    DirectorModal: DirectorModal,
     GenerateConfirmModal: GenerateConfirmModal,
     MaintenanceModal: MaintenanceModal,
     SlotGrid: SlotGrid,

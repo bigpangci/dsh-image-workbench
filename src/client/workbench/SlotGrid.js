@@ -277,8 +277,9 @@ function SlotGrid(props) {
         }
         const ov = roleOverrides[group.roleId] && typeof roleOverrides[group.roleId] === 'object' ? roleOverrides[group.roleId] : {}
         const mode = ov.mode === 'replace' ? 'replace' : 'inherit'
-        const selectedIds = Array.isArray(ov.refIds) ? ov.refIds.filter(function (id) { return group.refIds.indexOf(id) >= 0 }) : group.refIds.slice()
-        const chosen = selectedIds.length ? selectedIds : group.refIds
+        const chosen = Array.isArray(ov.refIds) && ov.refIds.length
+          ? ov.refIds.filter((id) => group.refIds.includes(id))
+          : group.refIds
         const replaced = mode === 'replace'
         const textFields = [
           ['hair', '发型 / 发色', '例如：黑色短直发，齐刘海'],
@@ -336,7 +337,9 @@ function SlotGrid(props) {
             }),
           ]) : null,
           replaced && ov.outfit && hasOutfitRef ? h('div', { key: 'conflict', className: 'iwb-validation iwb-role-override-conflict' }, '已放入服饰参考图，同时填写了服装替换文字，两者可能冲突：请清空服装文字以参考图为准，或移除服饰参考图以文字为准。') : null,
-          replaced ? h('div', { key: 'reason', className: 'iwb-foot-hint iwb-role-override-reason' }, [
+          replaced && !chosen.length ? h('div', { key: 'missing', className: 'iwb-validation', role: 'alert' },
+            '之前勾选的参考图已移除，请重新勾选至少一张。') : null,
+          replaced && chosen.length > 0 ? h('div', { key: 'reason', className: 'iwb-foot-hint iwb-role-override-reason' }, [
             '实际发送 ' + chosen.length + ' 张：' + chosen.map(labelOf).join('、') + '。',
             (ov.outfit || ov.accessory) ? '已替换服装/配饰：仅保留角色脸型/五官/体型与未替换特征，不发送旧服装配饰设定。' : '仅替换所选特征，其余角色特征保持参考图与档案一致。',
           ]) : null,

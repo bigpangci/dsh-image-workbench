@@ -13,28 +13,15 @@ function ProjectReviewView(props) {
   const shots = Array.isArray(props.shots) ? props.shots : []
   const sequence = buildReviewSequence(shots, props.records || {})
   const visible = filterReviewSequence(sequence, filter)
-  const current = visible.find(function (item) { return item.shot.id === currentId })
-    || visible[0]
-    || sequence.find(function (item) { return item.shot.id === currentId })
-    || sequence[0]
-    || null
+  const current = visible.find((item) => item.shot.id === currentId) || visible[0] || null
   useEffect(function () {
     if (!open) return
     setFilter(props.initialFilter === 'issues' ? 'issues' : 'unfinalized')
     setBusyId('')
   }, [open, props.initialFilter, props.projectId])
-  useEffect(function () {
-    if (!open || current) return
-    const first = visible[0] || sequence[0] || null
-    if (first) setCurrentId(first.shot.id)
-  }, [open, visible.length, sequence.length])
   useDialogA11y(open, function () { if (!busyId && props.onClose) props.onClose() }, dialogRef)
   if (!open) return null
   const hints = (Array.isArray(props.hints) ? props.hints : []).filter(function (hint) { return current && hint.shotId === current.shot.id })
-  function selectItem(item) {
-    if (!item) return
-    setCurrentId(item.shot.id)
-  }
   function move(delta) {
     if (!visible.length) return
     const index = visible.findIndex(function (item) { return current && item.shot.id === current.shot.id })
@@ -42,7 +29,7 @@ function ProjectReviewView(props) {
     if (next) setCurrentId(next.shot.id)
   }
   async function finalizeAndNext() {
-    if (!current || busyId) return
+    if (!current || current.missing || busyId) return
     const hid = current.primaryHistoryId
     if (!hid || typeof props.onSetFinal !== 'function') return
     setBusyId(current.shot.id)
@@ -53,7 +40,7 @@ function ProjectReviewView(props) {
       if (next) setCurrentId(next.shot.id)
     } finally { setBusyId('') }
   }
-  const pathOf = function (item) { return item && item.primaryHistoryId ? historyImagePath(item.primaryHistoryId, 0) : '' }
+  const pathOf = function (item) { return item && !item.missing ? historyImagePath(item.primaryHistoryId, 0) : '' }
   const contextCard = function (key, item, label) {
     if (!item) {
       return h('div', { key: key, className: 'iwb-review-ctx is-empty' }, [
@@ -63,8 +50,9 @@ function ProjectReviewView(props) {
     }
     const path = pathOf(item)
     return h('button', {
-      key: key, type: 'button', className: 'iwb-review-ctx', title: '点击切换到该上下文镜头',
-      onClick: function () { selectItem(item) },
+      key: key, type: 'button', className: 'iwb-review-ctx', title: '查看定稿大图',
+      disabled: !path || !props.onOpenImage,
+      onClick: function () { props.onOpenImage(path, item.shot.title || '') },
     }, [
       h('span', { key: 'l', className: 'iwb-review-ctx-label', title: label + ' · ' + (item.shot.title || '未命名镜头') }, label),
       path ? h('div', { key: 'im', className: 'iwb-review-ctx-img' }, h(Img, { path: path, alt: item.shot.title || '' })) : h('div', { key: 'ph', className: 'iwb-review-ctx-placeholder' }, [h(Icon, { key: 'i', name: 'photo', size: 16 }), h('span', { key: 't' }, '无图片')]),
@@ -92,7 +80,7 @@ function ProjectReviewView(props) {
           ...REVIEW_FILTERS.map(function (row) {
             return h('button', {
               key: row[0], type: 'button', className: 'iwb-chip' + (filter === row[0] ? ' active' : ''),
-              'aria-pressed': filter === row[0], onClick: function () { setFilter(row[0]) },
+              'aria-pressed': filter === row[0], disabled: !!busyId, onClick: function () { setFilter(row[0]) },
             }, row[1] + '（' + filterReviewSequence(sequence, row[0]).length + '）')
           }),
           h('span', { key: 'pos', className: 'iwb-foot-hint' }, visible.length ? ((index >= 0 ? index + 1 : '—') + ' / ' + visible.length) : '当前筛选下没有镜头'),
@@ -124,7 +112,10 @@ function ProjectReviewView(props) {
                     h(Icon, { key: 'i', name: 'photo', size: 26 }),
                     h('div', { key: 'a' }, '这个镜头缺少可用图片'),
                     h('div', { key: 'b', className: 'iwb-empty-sub' }, current.reason || '尚未生成或结果已缺失，请回到分镜制作补生成；不会用候选图静默替换定稿。'),
-                    h('button', { key: 'fix', type: 'button', className: 'iwb-btn small', onClick: function () { if (props.onClose) props.onClose() } }, '去分镜修复'),
+                    h('button', {
+                      key: 'fix', type: 'button', className: 'iwb-btn small', disabled: !!busyId,
+                      onClick: function () { props.onRepair(current.shot.id) },
+                    }, '去分镜修复'),
                   ]),
               ]),
               contextCard('next', current.nextFinalized, '下一已定稿'),
@@ -139,9 +130,9 @@ function ProjectReviewView(props) {
                 ])
               }) : [h('span', { key: 'hint', className: 'iwb-foot-hint' }, '点击图片查看大图；只在有记录依据时提示相邻镜头差异')]),
               h('div', { key: 'acts', className: 'iwb-row iwb-review-continuous-actions' }, [
-                h('button', { key: 'prev', type: 'button', className: 'iwb-btn small', disabled: index <= 0, onClick: function () { move(-1) } }, '上一镜'),
-                h('button', { key: 'next', type: 'button', className: 'iwb-btn small', disabled: index >= visible.length - 1, onClick: function () { move(1) } }, '下一镜'),
-                !current.stage.finalized && current.primaryHistoryId ? h('button', {
+                h('button', { key: 'prev', type: 'button', className: 'iwb-btn small', disabled: !!busyId || index <= 0, onClick: function () { move(-1) } }, '上一镜'),
+                h('button', { key: 'next', type: 'button', className: 'iwb-btn small', disabled: !!busyId || index >= visible.length - 1, onClick: function () { move(1) } }, '下一镜'),
+                !current.stage.finalized && !current.missing ? h('button', {
                   key: 'final', type: 'button', className: 'iwb-btn small primary', disabled: !!busyId,
                   onClick: finalizeAndNext,
                 }, busyId === current.shot.id ? '定稿中…' : '定稿并下一镜') : null,

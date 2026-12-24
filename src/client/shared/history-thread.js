@@ -63,3 +63,19 @@ export function threadView(records, expandedThreads) {
 }
 
 export { threadIdOf }
+
+/** /history?ids 单次只返回前 100 项。顺序分批，切换工作区后停止后续读取。 */
+export async function loadHistoryRecords(ids, read, signal) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  const records = Object.create(null)
+  for (let offset = 0; offset < unique.length; offset += 100) {
+    signal.throwIfAborted()
+    const batch = unique.slice(offset, offset + 100)
+    const page = await read('/history?ids=' + encodeURIComponent(batch.join(',')), { signal })
+    signal.throwIfAborted()
+    for (const record of page.items) {
+      if (record?.id) records[record.id] = record
+    }
+  }
+  return records
+}
