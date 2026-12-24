@@ -87,6 +87,21 @@ async function detectSubjectBox(sourceDataUrl, tolerance) {
   return { x: x, y: y, w: ww, h: hh }
 }
 
+async function ensurePngDataUrl(sourceDataUrl) {
+  if (/^data:image\/png(?:[;,]|$)/i.test(String(sourceDataUrl || ''))) return sourceDataUrl
+  const img = await loadImageDataUrl(sourceDataUrl)
+  const w = img.naturalWidth || img.width
+  const h = img.naturalHeight || img.height
+  if (!w || !h) throw new Error('图片尺寸无效，无法转换为 PNG')
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('浏览器不支持 Canvas，无法转换为 PNG')
+  ctx.drawImage(img, 0, 0)
+  return canvas.toDataURL('image/png')
+}
+
 async function cropBoxDataUrl(sourceDataUrl, box) {
   const img = await loadImageDataUrl(sourceDataUrl)
   const sx = Math.max(0, Math.round(box.x * img.naturalWidth))
@@ -390,6 +405,10 @@ function AssetWorkspace(props) {
         const maxX = Math.max.apply(null, boxes.map(function (b) { return b.x + b.w }))
         const maxY = Math.max.apply(null, boxes.map(function (b) { return b.y + b.h }))
         dataUrl = await cropBoxDataUrl(source.dataUrl, { x: minX, y: minY, w: maxX - minX, h: maxY - minY })
+      }
+      if ((transparentBg || effectiveMethod === 'layer') && !/^data:image\/png(?:[;,]|$)/i.test(String(dataUrl || ''))) {
+        setSavingStage('转换透明背景源图…')
+        dataUrl = await ensurePngDataUrl(dataUrl)
       }
       const previewRes = await apiPost('/library/extract/preview', {
         dataUrl: dataUrl,
