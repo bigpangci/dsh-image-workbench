@@ -993,7 +993,7 @@ function pageHtml() {
         }
         var mockModel = {
           id: 'm-55', name: '5.5 主力', accountId: 'acct-1', providerId: 'ark-seedream',
-          configValues: { model: 'doubao-seedream-5-5-261028', modelProfile: '5.5', pricePerImage: 0, priceCurrency: 'CNY' },
+          configValues: { model: 'doubao-seedream-5-5-261028', modelProfile: '', pricePerImage: 0, priceCurrency: 'CNY' },
           capabilityOverrides: {}, capabilitiesResolved: modelProviderDesc.capabilities, pricingResolved: { currency: 'CNY', inputPerImage: 0.05, perImage: null, outputByPixels: [{ maxPixels: 1, price: 0.13 }] },
           hasKey: true, keyHint: '••••1234', keySource: 'config',
         }
@@ -1023,6 +1023,12 @@ function pageHtml() {
         var setText = h6.text()
         expect('模型设置显示供应商账号与共享 Key', setText.indexOf('供应商账号') >= 0 && setText.indexOf('火山方舟主账号') >= 0 && setText.indexOf('2 个模型') >= 0 && setText.indexOf('Key ••••1234') >= 0, setText.slice(0, 220))
         expect('模型设置列出同账号下的两个模型', setText.indexOf('5.5 主力') >= 0 && setText.indexOf('flash 草稿') >= 0 && setText.indexOf('doubao-seedream-5-0-flash-260915') >= 0)
+        var modelIdSelect = h6.query('select[aria-label="Model ID"]')
+        expect('Model ID 使用下拉选择', !!modelIdSelect && modelIdSelect.value === 'doubao-seedream-5-5-261028', modelIdSelect ? modelIdSelect.value : 'missing')
+        var profileSelect = h6.query('select[aria-label="模型档案"]')
+        expect('模型档案默认自动识别', !!profileSelect && profileSelect.value === '', profileSelect ? profileSelect.value : 'missing')
+        var advancedDetails = h6.query('details.iwb-config-section')
+        expect('模型档案收进高级设置', !!advancedDetails && advancedDetails.contains(profileSelect))
         expect('供应商账号默认展示连接摘要并折叠连接配置',
           setText.indexOf('ark.example/api/v3') >= 0 && setText.indexOf('编辑连接配置') >= 0 && !h6.query('input[type=password]'))
         var editConnBtn = findButton(h6.container, '编辑连接配置')

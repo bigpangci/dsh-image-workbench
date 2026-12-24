@@ -31,7 +31,6 @@ function ModelPresetPanel(props) {
   const modelDefaults = (modelProvider && modelProvider.defaults) || {}
   const modelKeys = Object.keys(modelDefaults).filter(function (k) { return MODEL_KEYS.indexOf(k) >= 0 })
   const orderedModelKeys = MODEL_ORDER.filter(function (k) { return modelKeys.indexOf(k) >= 0 })
-  const primaryModelKeys = orderedModelKeys.filter(function (k) { return k !== 'pricePerImage' && k !== 'priceCurrency' })
   const priceModelKeys = orderedModelKeys.filter(function (k) { return k === 'pricePerImage' || k === 'priceCurrency' })
   const providerLabelOf = function (id) {
     const p = providers.find(function (x) { return x && x.id === id })
@@ -155,7 +154,7 @@ function ModelPresetPanel(props) {
     if (key === 'modelProfile' && profiles.length) {
       return h(Field, { key: key, label: label, hint: hint },
         h('select', {
-          className: 'iwb-input', value: value === undefined || value === null ? '' : String(value),
+          className: 'iwb-input', 'aria-label': '模型档案', value: value === undefined || value === null ? '' : String(value),
           onChange: function (e) { ws.updateConfigValue(key, e.target.value) },
         }, [
           h('option', { key: 'auto', value: '' }, '自动识别（按 Model ID）'),
@@ -164,17 +163,31 @@ function ModelPresetPanel(props) {
         }))))
     }
     if (key === 'model' && profiles.length) {
-      const modelIds = profiles.map(function (p) { return p.model }).filter(Boolean)
-      const modelHint = '可从列表选择，也支持 ep-... 接入点' + (modelIds.length ? '；常用：' + modelIds.join(' / ') : '')
-      return h(Field, { key: key, label: label, hint: modelHint }, [
-        h('input', {
-          key: 'in', type: 'text', className: 'iwb-input', list: 'iwb-model-id-list',
-          value: value === undefined || value === null ? '' : String(value),
-          onChange: function (e) { ws.updateConfigValue(key, e.target.value) },
-        }),
-        h('datalist', { key: 'dl', id: 'iwb-model-id-list' }, profiles.filter(function (p) { return p.model }).map(function (p) {
-          return h('option', { key: p.id, value: p.model }, p.label)
-        })),
+      const known = profiles.filter(function (p) { return p.model })
+      const current = value === undefined || value === null ? '' : String(value)
+      const isKnown = known.some(function (p) { return p.model === current })
+      return h(Field, { key: key, label: label, hint: '从当前 Provider 的模型列表选择；`ep-...` 接入点选「自定义」' }, [
+        h('select', {
+          key: 'select', type: 'text', className: 'iwb-input', 'aria-label': 'Model ID', value: isKnown ? current : '__custom__',
+          onChange: function (e) {
+            const next = e.target.value
+            const nextModel = next === '__custom__' ? '' : next
+            ws.updateDraft({
+              configValues: Object.assign({}, draft && draft.configValues || {}, {
+                model: nextModel,
+                modelProfile: '',
+              }),
+            })
+          },
+        }, known.map(function (p) {
+          return h('option', { key: p.id, value: p.model }, p.label + ' · ' + p.model)
+        }).concat([h('option', { key: 'custom', value: '__custom__' }, '自定义 / ep-... 接入点')])),
+        !isKnown ? h('input', {
+          key: 'custom-in', type: 'text', className: 'iwb-input',
+          placeholder: '输入 Model ID 或 ep-... 接入点',
+          value: current,
+          onChange: function (e) { ws.updateConfigValue('model', e.target.value) },
+        }) : null,
       ])
     }
     if (typeof defVal === 'number') {
@@ -301,20 +314,18 @@ function ModelPresetPanel(props) {
       h('div', { key: 'head', className: 'iwb-preset-editor-head' }, [
         h('div', { key: 'title', className: 'iwb-preset-head-title' }, '编辑当前模型'),
       ]),
-      h('div', { key: 'name-row', className: 'iwb-config-grid' }, [
-        h(Field, { key: 'name', label: '模型名称', hint: '显示在设置与生成确认中，例如「Seedream 5.5 主力」' },
-          h('input', {
-            type: 'text', className: 'iwb-input', value: d.name || '', placeholder: '例如 Seedream 5.5 主力',
-            onChange: function (e) { ws.update('name', e.target.value) },
-          })),
-        primaryModelKeys.filter(function (k) { return k === 'modelProfile' }).map(renderModelField),
-      ]),
-      primaryModelKeys.filter(function (k) { return k === 'model' }).map(function (k) {
-        return h('div', { key: 'model-id', className: 'iwb-preset-field-wide' }, [renderModelField(k)])
-      }),
+      h(Field, { key: 'name', label: '模型名称', hint: '显示在设置与生成确认中，例如「Seedream 5.5 主力」' },
+        h('input', {
+          type: 'text', className: 'iwb-input', value: d.name || '', placeholder: '例如 Seedream 5.5 主力',
+          onChange: function (e) { ws.update('name', e.target.value) },
+        })),
+      h('div', { key: 'model-id', className: 'iwb-preset-field-wide' }, [renderModelField('model')]),
       h('details', { key: 'cap-expert', className: 'iwb-config-section' }, [
-        h('summary', { key: 's' }, '高级设置（价格覆盖 / 能力覆盖）'),
-        priceModelKeys.length ? h('div', { key: 'priceg', className: 'iwb-config-grid iwb-config-grid-inner', style: { marginTop: 10 } }, priceModelKeys.map(renderModelField)) : null,
+        h('summary', { key: 's' }, '高级设置（模型档案 / 价格覆盖 / 能力覆盖）'),
+        h('div', { key: 'profileg', className: 'iwb-config-grid iwb-config-grid-inner', style: { marginTop: 10 } }, [
+          ...(profiles.length ? [renderModelField('modelProfile')] : []),
+          ...(priceModelKeys.length ? priceModelKeys.map(renderModelField) : []),
+        ]),
         h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner', style: { marginTop: 10 } }, [
           renderCapabilityField('resolutions', '分辨率', '逗号分隔，例如 1K, 2K；只能缩小模型支持范围'),
           renderCapabilityField('aspects', '画幅', '逗号分隔，例如 1:1, 3:4, 16:9；只能缩小模型支持范围'),
