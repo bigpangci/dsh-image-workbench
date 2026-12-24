@@ -2841,7 +2841,8 @@
     .iwb-preset-panel > .iwb-preset-section { min-width: 0; }
     .iwb-preset-accounts-list { grid-column: 1; grid-row: 1; }
     .iwb-preset-account-workspace { grid-column: 2; grid-row: 1; border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-lg); background: var(--iwb-surface); padding: 14px; gap: 12px; }
-    .iwb-preset-list-scroll { max-height: 540px; overflow-y: auto; padding-right: 4px; }
+    .iwb-preset-list-scroll { max-height: 420px; overflow-y: auto; padding-right: 4px; }
+    .iwb-preset-list-scroll > .iwb-preset-item { flex: 0 0 auto; }
     .iwb-preset-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 99px; background: var(--iwb-surface-2); color: var(--iwb-muted); font-size: var(--iwb-text-2xs); font-weight: 500; }
     .iwb-preset-workspace-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--iwb-line); }
     .iwb-preset-workspace-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -2854,8 +2855,8 @@
     .iwb-preset-key-field { display: flex; flex-direction: column; gap: 5px; }
     .iwb-preset-field-wide { grid-column: 1 / -1; }
     .iwb-preset-models-section { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--iwb-line); }
-    .iwb-preset-model-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; padding-right: 4px; }
-    .iwb-preset-model-card { border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-md); background: var(--iwb-surface-2); overflow: hidden; }
+    .iwb-preset-model-list { display: flex; flex-direction: column; gap: 8px; }
+    .iwb-preset-model-card { flex: 0 0 auto; border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-md); background: var(--iwb-surface-2); }
     .iwb-preset-model-card.active { border-color: var(--iwb-accent); }
     .iwb-preset-model-row { border: 0; border-radius: 0; background: transparent; }
     .iwb-preset-model-row.active { background: var(--iwb-accent-soft); }
@@ -2863,7 +2864,6 @@
     @media (max-width: 860px) {
       .iwb-preset-panel { display: flex; flex-direction: column; align-items: stretch; }
       .iwb-preset-list-scroll { max-height: 320px; }
-      .iwb-preset-model-list { max-height: 560px; }
     }
     .iwb-preset-section { display: flex; flex-direction: column; gap: 8px; }
     .iwb-preset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }

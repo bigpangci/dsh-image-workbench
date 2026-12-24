@@ -1023,12 +1023,29 @@ function pageHtml() {
         var setText = h6.text()
         expect('模型设置显示供应商账号与共享 Key', setText.indexOf('供应商账号') >= 0 && setText.indexOf('火山方舟主账号') >= 0 && setText.indexOf('2 个模型') >= 0 && setText.indexOf('Key ••••1234') >= 0, setText.slice(0, 220))
         expect('模型设置列出同账号下的两个模型', setText.indexOf('5.5 主力') >= 0 && setText.indexOf('flash 草稿') >= 0 && setText.indexOf('doubao-seedream-5-0-flash-260915') >= 0)
+        var cardNodes = h6.queryAll('.iwb-preset-model-card')
+        var cardRects = cardNodes.map(function (n) { return n.getBoundingClientRect() })
+        var cardsOverlap = cardRects.length > 1 && cardRects[0].bottom > cardRects[1].top + 0.5
+        var modelList = h6.query('.iwb-preset-model-list')
+        expect('模型卡片不重叠且不被压缩',
+          cardRects.length === 2 && !cardsOverlap && cardRects[0].height >= 50,
+          JSON.stringify(cardRects.map(function (r) { return { top: r.top, bottom: r.bottom, height: r.height } })))
+        expect('模型列表不设内部滚动容器',
+          !!modelList && getComputedStyle(modelList).overflowY === 'visible')
         var modelIdSelect = h6.query('select[aria-label="Model ID"]')
         expect('Model ID 使用下拉选择', !!modelIdSelect && modelIdSelect.value === 'doubao-seedream-5-5-261028', modelIdSelect ? modelIdSelect.value : 'missing')
         var profileSelect = h6.query('select[aria-label="模型档案"]')
         expect('模型档案默认自动识别', !!profileSelect && profileSelect.value === '', profileSelect ? profileSelect.value : 'missing')
         var advancedDetails = h6.query('details.iwb-config-section')
         expect('模型档案收进高级设置', !!advancedDetails && advancedDetails.contains(profileSelect))
+        if (advancedDetails) advancedDetails.open = true
+        var advancedLabels = Array.prototype.slice.call(advancedDetails ? advancedDetails.querySelectorAll('.iwb-field-label') : []).map(function (n) { return String(n.textContent || '').trim() })
+        var requiredLabels = ['模型档案（可选）', '单张价格（用于预算估算）', '价格币种', '分辨率', '画幅', '输出格式', '背景类型', '最大参考图数', '单次请求张数', '透明背景支持']
+        expect('高级设置字段完整',
+          requiredLabels.every(function (label) { return advancedLabels.indexOf(label) >= 0 }),
+          JSON.stringify(advancedLabels))
+        expect('模型卡片不裁剪展开后的高级设置',
+          !!advancedDetails && getComputedStyle(advancedDetails.closest('.iwb-preset-model-card')).overflow !== 'hidden')
         expect('供应商账号默认展示连接摘要并折叠连接配置',
           setText.indexOf('ark.example/api/v3') >= 0 && setText.indexOf('编辑连接配置') >= 0 && !h6.query('input[type=password]'))
         var editConnBtn = findButton(h6.container, '编辑连接配置')
