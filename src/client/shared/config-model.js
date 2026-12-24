@@ -17,13 +17,13 @@ const PROVIDER_FIELD_LABELS = {
 const PROVIDER_FIELD_HINTS = {
   baseUrl: '接口基础地址；可填官方端点或自定义 / 代理网关地址',
   model: '填写服务商模型 ID，或服务商要求的接入点 / 模型标识',
-  modelProfile: '可选：5.5 / 5.0-flash；留空按 Model ID 自动识别（ep- 接入点可显式填写）',
+  modelProfile: '可选模型档案；留空按 Model ID 自动识别，ep- 接入点建议显式选择',
   apiKeyEnv: 'DSH 凭据存储中的引用名或本地环境变量名',
   timeoutSec: '单次请求超时时间',
   downloadTimeoutSec: '生成完成后下载结果图的预算（10–600 秒）；超时不会退费，但可在历史里重试下载',
   retry: '仅对 429 / 5xx 等可重试错误生效；网络超时可能已扣费',
   concurrency: '多张生成时同时请求的数量',
-  pricePerImage: '填 0 使用 Provider 官方静态价格（如 Seedream 5.5 含参考图计费）；填 >0 使用人工单张总价覆盖（按张数估算，不叠加参考图费用）',
+  pricePerImage: '填 0 使用 Provider 官方静态价格（含参考图 / 像素档位计费）；填 >0 使用人工单张总价覆盖（按张数估算，不叠加参考图费用）',
   priceCurrency: '预算与消费统计使用的币种，默认 CNY；与单价币种一致时才会按金额拦截',
 }
 

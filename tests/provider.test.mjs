@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { PNG_1X1, startMockArk } from './helpers.mjs'
 import {
-  ApiError, buildRequestBody, capabilitiesFor, generate, pricingFor, priceForOutput, profileFor, testConnection, validateConfig,
+  ApiError, buildRequestBody, capabilitiesFor, generate, modelProfiles, pricingFor, priceForOutput, profileFor, testConnection, validateConfig,
 } from '../lib/providers/ark-seedream.js'
 
 const providerCfg = {
@@ -196,6 +196,70 @@ test('model profiles: 5.0-flash capabilities and pricing differ from 5.5', () =>
   assert.equal(withRef.background, 'transparent')
   assert.equal(withRef.output_format, 'png')
   assert.equal(withRef.model, 'doubao-seedream-5-0-flash-260915')
+})
+
+test('model profiles: 5.0-pro and 4.0 capabilities, pricing and request fields', () => {
+  const profiles = Object.fromEntries(modelProfiles.map((p) => [p.id, p]))
+  assert.equal(profiles['5.0-pro'].model, 'doubao-seedream-5-0-pro-260628')
+  assert.equal(profiles['4.0'].model, 'doubao-seedream-4-0-260415')
+  assert.equal(profileFor('doubao-seedream-5-0-pro-260628').id, '5.0-pro')
+  assert.equal(profileFor('doubao-seedream-4-0-260415').id, '4.0')
+  assert.equal(profileFor('doubao-seedream-4-0-20260415').id, '4.0')
+
+  const pro = { ...providerCfg, model: 'doubao-seedream-5-0-pro-260628' }
+  const proCaps = capabilitiesFor(pro.model)
+  assert.deepEqual(proCaps.resolutions, ['1K', '1.5K', '2K'])
+  assert.deepEqual(proCaps.backgrounds, ['opaque', 'transparent'])
+  assert.equal(proCaps.supportsTransparentTextToImage, false)
+  assert.equal(proCaps.supportsInteractiveEdit, true)
+  assert.equal(pricingFor(pro.model).inputPerImage, 0.02)
+  assert.equal(pricingFor(pro.model).inputFreePerRequest, 1)
+  assert.equal(priceForOutput({ model: pro.model, resolution: '1.5K', aspect: '3:4' }), 0.30)
+  assert.equal(priceForOutput({ model: pro.model, resolution: '2K', aspect: '3:4' }), 0.60)
+  const proBody = buildRequestBody({
+    providerCfg: pro, defaults: { ...defaults, resolution: '2K' }, prompt: 'pro', refs: [], options: {},
+  })
+  assert.equal(proBody.output_format, 'png')
+  assert.equal(proBody.background, 'opaque')
+  assert.throws(
+    () => buildRequestBody({ providerCfg: pro, defaults, prompt: 'p', refs: [], options: { background: 'auto' } }),
+    /支持背景类型/,
+  )
+  assert.throws(
+    () => buildRequestBody({ providerCfg: pro, defaults, prompt: 'p', refs: [], options: { background: 'transparent' } }),
+    /文生图透明背景/,
+  )
+
+  const four = { ...providerCfg, model: 'doubao-seedream-4-0-260415' }
+  const fourCaps = capabilitiesFor(four.model)
+  assert.equal(fourCaps.maxRefs, 14)
+  assert.deepEqual(fourCaps.resolutions, ['1K', '2K', '4K'])
+  assert.deepEqual(fourCaps.outputFormats, ['png'])
+  assert.deepEqual(fourCaps.backgrounds, ['opaque'])
+  assert.equal(fourCaps.supportsTransparent, false)
+  assert.equal(fourCaps.supportsInteractiveEdit, false)
+  assert.equal(priceForOutput({ model: four.model, resolution: '4K', aspect: '1:1' }), 0.20)
+  assert.equal(priceForOutput({ model: four.model, width: 4096, height: 4096 }), 0.20)
+  const refs14 = Array.from({ length: 14 }, () => 'data:image/png;base64,a')
+  const fourBody = buildRequestBody({
+    providerCfg: four,
+    defaults: { ...defaults, resolution: '4K', outputFormat: 'png', background: 'opaque' },
+    prompt: '4.0',
+    refs: refs14,
+    options: {},
+  })
+  assert.equal(fourBody.size, '4K')
+  assert.equal(fourBody.image.length, 14)
+  assert.equal(fourBody.output_format, undefined)
+  assert.equal(fourBody.background, undefined)
+  assert.throws(
+    () => buildRequestBody({ providerCfg: four, defaults, prompt: 'p', refs: refs14.concat('data:image/png;base64,b'), options: {} }),
+    /最多支持 14 张/,
+  )
+  assert.throws(
+    () => buildRequestBody({ providerCfg: four, defaults, prompt: 'p', refs: [], options: { outputFormat: 'jpeg' } }),
+    /输出格式必须是 png/,
+  )
 })
 
 test('layerDecompose: posts layer_decomposition without background and parses layers', async () => {

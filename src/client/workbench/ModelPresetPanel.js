@@ -18,6 +18,7 @@ function ModelPresetPanel(props) {
   const providerDefaults = ws.providerDefaults || {}
   const providerId = (draft && draft.providerId) || ''
   const providerList = providers.length ? providers : [{ id: providerId || 'ark-seedream', label: providerId || 'Provider', defaults: providerDefaults }]
+  const profiles = Array.isArray(currentProvider.profiles) ? currentProvider.profiles : []
   const newProvider = newProviderId || (providerList[0] && providerList[0].id) || ''
   const configKeys = Object.keys(providerDefaults).filter(function (k) { return k !== 'apiKey' })
   const basicKeys = configKeys.filter(function (k) { return ADVANCED_KEYS.indexOf(k) < 0 })
@@ -102,6 +103,32 @@ function ModelPresetPanel(props) {
     const lim = (currentProvider.limits && currentProvider.limits[key]) || {}
     const label = PROVIDER_FIELD_LABELS[key] || key
     const hint = PROVIDER_FIELD_HINTS[key] || ''
+    if (key === 'modelProfile' && profiles.length) {
+      return h(Field, { key: key, label: label, hint: hint },
+        h('select', {
+          className: 'iwb-input', value: value === undefined || value === null ? '' : String(value),
+          onChange: function (e) { ws.updateConfigValue(key, e.target.value) },
+        }, [
+          h('option', { key: 'auto', value: '' }, '自动识别（按 Model ID）'),
+          ...profiles.map(function (p) {
+            return h('option', { key: p.id, value: p.id }, p.label + (p.model ? ' · ' + p.model : ''))
+          }),
+        ]))
+    }
+    if (key === 'model' && profiles.length) {
+      const modelIds = profiles.map(function (p) { return p.model }).filter(Boolean)
+      const modelHint = '可从列表选择，也支持 ep-... 接入点' + (modelIds.length ? '；推荐：' + modelIds.join(' / ') : '')
+      return h(Field, { key: key, label: label, hint: modelHint }, [
+        h('input', {
+          key: 'in', type: 'text', className: 'iwb-input', list: 'iwb-model-id-list',
+          value: value === undefined || value === null ? '' : String(value),
+          onChange: function (e) { ws.updateConfigValue(key, e.target.value) },
+        }),
+        h('datalist', { key: 'dl', id: 'iwb-model-id-list' }, profiles.filter(function (p) { return p.model }).map(function (p) {
+          return h('option', { key: p.id, value: p.model }, p.label)
+        })),
+      ])
+    }
     if (typeof defVal === 'number') {
       return h(Field, { key: key, label: label, hint: hint },
         h('input', {
@@ -153,10 +180,20 @@ function ModelPresetPanel(props) {
       const providerDesc = (ws.providers || []).find(function (p) { return p && p.id === d.providerId }) || null
       const resolvedPricing = (d.pricingResolved && typeof d.pricingResolved === 'object') ? d.pricingResolved : null
       const officialPricing = resolvedPricing || (providerDesc && providerDesc.pricing && Number(providerDesc.pricing.inputPerImage) >= 0 ? providerDesc.pricing : null)
+      const officialInputText = !officialPricing
+        ? ''
+        : (Number(officialPricing.inputFreePerRequest) > 0
+          ? '参考图首张免费，之后 ' + officialPricing.inputPerImage + ' / 张'
+          : '参考图 ' + officialPricing.inputPerImage + ' / 张')
+      const officialOutputText = !officialPricing
+        ? ''
+        : (Number(officialPricing.perImage) > 0
+          ? '输出 ' + officialPricing.perImage + ' / 张'
+          : (Array.isArray(officialPricing.outputByPixels) && officialPricing.outputByPixels.length ? '输出按像素档位' : ''))
       const price = priceValue > 0
         ? (((d.configValues && d.configValues.priceCurrency) || 'CNY') + ' ' + priceValue + ' / 张（人工覆盖）')
         : officialPricing
-          ? ((officialPricing.currency || 'CNY') + ' 官方静态价（参考图 ' + officialPricing.inputPerImage + ' / 张' + (Number(officialPricing.perImage) > 0 ? '，输出 ' + officialPricing.perImage + ' / 张' : '') + '）')
+          ? ((officialPricing.currency || 'CNY') + ' 官方静态价（' + [officialInputText, officialOutputText].filter(Boolean).join('，') + '）')
           : '未配置单价'
       const envName = String((d.configValues && d.configValues.apiKeyEnv) || '').trim()
       const envShared = envName && envCounts[envName] > 1

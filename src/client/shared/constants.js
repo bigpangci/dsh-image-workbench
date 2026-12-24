@@ -52,7 +52,7 @@ const ASPECTS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9']
 
 const ASPECT_LABELS = { '1:1': '方形', '3:4': '竖幅', '4:3': '横幅', '2:3': '长竖幅', '3:2': '长横幅', '9:16': '手机竖屏', '16:9': '宽屏' }
 
-const RESOLUTIONS = ['1K', '1.5K', '2K']
+const RESOLUTIONS = ['1K', '1.5K', '2K', '4K']
 
 const STYLE_GROUP_LABELS = { photo: '摄影', illustration: '插画', threeD: '3D / 手办', stylized: '风格化', utility: '功能' }
 
