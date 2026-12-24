@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**332 项**（47 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**335 项**（47 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -53,7 +53,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 角色生成 / 一致性测试后台 job、进度与结果落盘；HTTP 角色生成 job 路由
 - 存储占用统计、过期临时文件与回收站清理、ZIP 备份导出（含 CRC 校验与脱敏配置验证）
 - 聊天工具分类（hairs/poses）与角色引用参数、role_library 角色目录
-- 多 Provider 配置归一化、activeProvider 切换、持久化与 HTTP 配置描述符
+- 多 Provider 配置归一化、activeProvider 切换、持久化与 HTTP 配置描述符；供应商账号与模型选项拆分、旧预设同 Key 迁移合并、账号 Key 一次修改同步全部模型、删除仍被模型引用的账号被拒绝、HTTP 账号保存/清除共享 Key
 - 角色摘要分页 / 查询 / 收藏过滤与缓存失效
 - 备份 ZIP 导入冲突合并与脱敏配置恢复、历史失败重试与旧记录保护
 - 参考图字节估算与历史请求参考图捕获

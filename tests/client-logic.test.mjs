@@ -21,8 +21,9 @@ import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
 import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, filterReviewSequence, initialProjectWorkspaceState, nextReviewItem, nextSelectedProjectId, projectShotSelection, projectSwitchState, shotAdjacentDiffHints } from '../src/client/workbench/project-workspace-model.js'
 import {
-  automationPatch, automationSettingsSnapshot, effectiveCapabilities, formatBytes, generationDefaultsPatch,
-  modelSettingsSnapshot, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
+  accountConfigPatch, accountDraftConfig, automationPatch, automationSettingsSnapshot, effectiveCapabilities,
+  formatBytes, generationDefaultsPatch, modelConfigPatch, modelDraftConfig, modelSettingsSnapshot, newAccountDraft,
+  newModelDraft, presetConfigPatch, presetDraftConfig, stableStringify, storageSettingsSnapshot,
 } from '../src/client/shared/config-model.js'
 import { historyImagePath, libraryPath, roleRefPath, styleSamplePath } from '../src/client/shared/paths.js'
 import {
@@ -687,6 +688,52 @@ test('config helpers normalize provider defaults and coerce editable numeric fie
   assert.equal(automationSettingsSnapshot({ ...settingsDraft, resolution: '2K' }), automationBase)
   assert.notEqual(automationSettingsSnapshot({ ...settingsDraft, autoOrganizeAfterGenerate: true }), automationBase)
   assert.notEqual(automationSettingsSnapshot({ ...settingsDraft, agentConfirmBeforeGenerate: true }), automationBase)
+
+  const account = accountDraftConfig({
+    defaults: { resolution: '1K', aspect: '3:4', outputFormat: 'png', background: 'opaque' },
+  }, {
+    id: 'acct-1', name: '方舟', providerId: 'ark-seedream', baseUrl: 'https://ark.example/api/v3',
+    apiKeyEnv: 'ARK_API_KEY', timeoutSec: 45, retry: 2, concurrency: 3, hasKey: true, keyHint: '••••1234',
+  }, {
+    defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', modelProfile: '', timeoutSec: 30, retry: 1, concurrency: 2, pricePerImage: 0, priceCurrency: 'CNY' },
+  })
+  assert.equal(account.id, 'acct-1')
+  assert.equal(account.hasKey, true)
+  assert.equal(Object.hasOwn(account.configValues, 'model'), false)
+  assert.equal(account.configValues.baseUrl, 'https://ark.example/api/v3')
+  assert.equal(account.configValues.timeoutSec, 45)
+  const accountPatch = accountConfigPatch({ ...account, apiKey: 'secret-new' }, {
+    defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', timeoutSec: 30, retry: 1, concurrency: 2, pricePerImage: 0, priceCurrency: 'CNY' },
+  })
+  assert.equal(accountPatch.id, 'acct-1')
+  assert.equal(accountPatch.providerId, 'ark-seedream')
+  assert.equal(accountPatch.apiKey, 'secret-new')
+  assert.equal(Object.hasOwn(accountPatch, 'model'), false)
+
+  const model = modelDraftConfig({
+    defaults: { resolution: '1K', aspect: '3:4', outputFormat: 'png', background: 'opaque' },
+  }, {
+    id: 'model-1', name: '5.5 主力', accountId: 'acct-1', providerId: 'ark-seedream', model: 'doubao-seedream-5-5-261028', modelProfile: '5.5', pricePerImage: 0, priceCurrency: 'CNY', hasKey: true,
+  }, {
+    defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', modelProfile: '', timeoutSec: 30, retry: 1, concurrency: 2, pricePerImage: 0, priceCurrency: 'CNY' },
+  }, account)
+  assert.equal(model.accountId, 'acct-1')
+  assert.equal(model.accountName, '方舟')
+  assert.equal(model.configValues.model, 'doubao-seedream-5-5-261028')
+  assert.equal(Object.hasOwn(model.configValues, 'baseUrl'), false)
+  assert.equal(model.apiKey, '')
+  const modelPatch = modelConfigPatch(model, {
+    defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', modelProfile: '', timeoutSec: 30, retry: 1, concurrency: 2, pricePerImage: 0, priceCurrency: 'CNY' },
+  })
+  assert.equal(modelPatch.accountId, 'acct-1')
+  assert.equal(modelPatch.model, 'doubao-seedream-5-5-261028')
+  assert.equal(Object.hasOwn(modelPatch, 'apiKey'), false)
+  assert.equal(Object.hasOwn(modelPatch, 'baseUrl'), false)
+
+  const freshAccount = newAccountDraft('acct-2', 'ark-seedream', { defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', timeoutSec: 30, retry: 1, concurrency: 2 } })
+  assert.equal(freshAccount.providerId, 'ark-seedream')
+  const freshModel = newModelDraft('model-2', freshAccount, { id: 'ark-seedream', defaults: { baseUrl: '', apiKey: '', apiKeyEnv: 'ARK_API_KEY', model: 'seedream', modelProfile: '', timeoutSec: 30, retry: 1, concurrency: 2 } }, { defaults: {} })
+  assert.equal(freshModel.accountId, 'acct-2')
 
   const storageBase = storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: false })
   assert.equal(storageSettingsSnapshot({ root: 'D:/data', libraryDir: '', outputsDir: '', migrate: true }), storageBase)

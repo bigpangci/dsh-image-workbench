@@ -20,7 +20,7 @@ test('normalizeConfig: defaults, bounds, transparent -> png', () => {
     providers: { 'ark-seedream': { timeoutSec: 5, retry: 99, concurrency: 0, apiKey: '  key-1234  ' } },
     defaults: { resolution: '8K', aspect: '5:4', outputFormat: 'jpeg', background: 'transparent', promptMaxChars: 10, watermark: 'yes' },
   })
-  assert.equal(c.version, 2)
+  assert.equal(c.version, 3)
   const ark = presetOf(c)
   assert.ok(ark)
   assert.equal(c.activePresetId, ark.id)
@@ -56,7 +56,7 @@ test('loadConfig migrates v1 provider config into presets without losing key or 
       defaults: { promptMaxChars: 500 },
     }), 'utf8')
     const cfg = loadConfig()
-    assert.equal(cfg.version, 2)
+    assert.equal(cfg.version, 3)
     assert.equal(cfg.presets.length, 1)
     const preset = cfg.presets[0]
     assert.equal(cfg.activePresetId, preset.id)
@@ -295,4 +295,79 @@ test('preset capability overrides only shrink provider capabilities', () => {
   assert.equal(resolved.caps.backgrounds.includes('transparent'), false)
   assert.equal(resolved.caps.maxRefs, 2)
   assert.equal(validateConfig(cfg, { ARK_API_KEY: 'k' }, 'cap-preset').length, 0)
+})
+
+test('legacy presets with the same provider/key migrate into one shared account', () => {
+  const cfg = normalizeConfig({
+    activePresetId: 'legacy-5-5',
+    presets: [
+      { id: 'legacy-5-5', name: '5.5', providerId: 'ark-seedream', baseUrl: 'https://ark.example/api/v3', apiKey: 'shared-key', apiKeyEnv: 'ARK_API_KEY', model: 'doubao-seedream-5-5-261028' },
+      { id: 'legacy-flash', name: 'flash', providerId: 'ark-seedream', baseUrl: 'https://ark.example/api/v3', apiKey: 'shared-key', apiKeyEnv: 'ARK_API_KEY', model: 'doubao-seedream-5-0-flash-260915' },
+      { id: 'legacy-other', name: 'other', providerId: 'ark-seedream', baseUrl: 'https://other.example/api/v3', apiKey: 'other-key', apiKeyEnv: 'ARK_API_KEY', model: 'doubao-seedream-5-5-261028' },
+    ],
+  })
+  assert.equal(cfg.accounts.length, 2)
+  const sharedId = cfg.presets.find((p) => p.id === 'legacy-5-5').accountId
+  assert.equal(cfg.presets.find((p) => p.id === 'legacy-flash').accountId, sharedId)
+  assert.notEqual(cfg.presets.find((p) => p.id === 'legacy-other').accountId, sharedId)
+  assert.equal(cfg.accounts.find((a) => a.id === sharedId).apiKey, 'shared-key')
+  assert.equal(cfg.presets.find((p) => p.id === 'legacy-flash').model, 'doubao-seedream-5-0-flash-260915')
+  assert.equal(cfg.presets.find((p) => p.id === 'legacy-flash').baseUrl, 'https://ark.example/api/v3')
+})
+
+test('v3 accounts share key across models and update once for all models', () => {
+  const dir = makeTempRoot()
+  try {
+    const initial = getConfig()
+    updateConfig({
+      removeAccountIds: initial.accounts.map((a) => a.id),
+      removePresetIds: initial.presets.map((p) => p.id),
+      accounts: [{
+        id: 'account-ark',
+        name: '火山方舟',
+        providerId: 'ark-seedream',
+        baseUrl: 'https://ark.example/api/v3',
+        apiKey: 'shared-key-1234',
+        apiKeyEnv: 'ARK_API_KEY',
+        timeoutSec: 45,
+        retry: 2,
+        concurrency: 3,
+      }],
+      presets: [
+        { id: 'model-5-5', name: '5.5 主力', accountId: 'account-ark', providerId: 'ark-seedream', model: 'doubao-seedream-5-5-261028' },
+        { id: 'model-flash', name: 'flash 草稿', accountId: 'account-ark', providerId: 'ark-seedream', model: 'doubao-seedream-5-0-flash-260915' },
+      ],
+      activePresetId: 'model-flash',
+    })
+    const cfg = getConfig()
+    assert.equal(cfg.accounts.length, 1)
+    assert.equal(cfg.presets.find((p) => p.id === 'model-5-5').accountId, 'account-ark')
+    assert.equal(cfg.presets.find((p) => p.id === 'model-flash').apiKey, 'shared-key-1234')
+    assert.equal(cfg.presets.find((p) => p.id === 'model-flash').timeoutSec, 45)
+    assert.equal(cfg.presets.find((p) => p.id === 'model-flash').concurrency, 3)
+    assert.equal(cfg.activePresetId, 'model-flash')
+
+    const pub = publicConfig(cfg, {})
+    assert.equal(pub.accounts[0].apiKey, '')
+    assert.equal(pub.accounts[0].hasKey, true)
+    assert.equal(pub.accounts[0].keyHint, '••••1234')
+    assert.equal(pub.accounts[0].modelCount, 2)
+    assert.equal(pub.presets.find((p) => p.id === 'model-flash').accountName, '火山方舟')
+
+    updateConfig({ accounts: [{ id: 'account-ark', apiKey: 'new-shared-5678' }] })
+    assert.equal(getConfig().presets.every((p) => p.apiKey === 'new-shared-5678'), true)
+    updateConfig({ presets: [{ id: 'model-5-5', model: 'doubao-seedream-5-0-pro-260628' }] })
+    assert.equal(getConfig().presets.find((p) => p.id === 'model-5-5').apiKey, 'new-shared-5678')
+
+    assert.throws(
+      () => updateConfig({ removeAccountIds: ['account-ark'] }),
+      (e) => e.status === 400 && /被删除的供应商账号/.test(e.message),
+    )
+    updateConfig({
+      accounts: [{ id: 'account-backup', name: '备用账号', providerId: 'ark-seedream', apiKey: 'backup-key' }],
+      presets: [{ id: 'model-4-0', name: '4.0', accountId: 'account-backup', providerId: 'ark-seedream', model: 'doubao-seedream-4-0-260415' }],
+    })
+    assert.equal(getConfig().presets.find((p) => p.id === 'model-4-0').accountId, 'account-backup')
+    assert.equal(getConfig().accounts.length, 2)
+  } finally { cleanupRoot(dir) }
 })

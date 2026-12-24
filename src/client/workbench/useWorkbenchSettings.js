@@ -5,8 +5,9 @@
 import { apiGet, apiPost } from '../shared/api.js'
 import { API } from '../shared/constants.js'
 import {
-  automationPatch, automationSettingsSnapshot, formatBytes, generationDefaultsPatch, modelSettingsSnapshot,
-  newPresetDraft, presetConfigPatch, presetDraftConfig, presetTestPayload, storageSettingsSnapshot, storageToDraft,
+  accountConfigPatch, accountDraftConfig, automationPatch, automationSettingsSnapshot, formatBytes,
+  generationDefaultsPatch, modelConfigPatch, modelDraftConfig, modelSettingsSnapshot, modelTestPayload,
+  newAccountDraft, newModelDraft, storageSettingsSnapshot, storageToDraft,
 } from '../shared/config-model.js'
 import { useCallback, useEffect, useRef, useState } from '../shared/react.js'
 
@@ -27,6 +28,9 @@ export function useWorkbenchSettings(options = {}) {
   const [config, setConfig] = useState(null)
   const [providers, setProviders] = useState([])
   const providersRef = useRef([])
+  const [accountDrafts, setAccountDrafts] = useState([])
+  const accountDraftsRef = useRef([])
+  const [selectedAccountId, setSelectedAccountId] = useState('')
   const [presetDrafts, setPresetDrafts] = useState([])
   const presetDraftsRef = useRef([])
   const [selectedPresetId, setSelectedPresetId] = useState('')
@@ -61,28 +65,41 @@ export function useWorkbenchSettings(options = {}) {
     presetDraftsRef.current = presetDrafts
   }, [presetDrafts])
 
+  useEffect(function () {
+    accountDraftsRef.current = accountDrafts
+  }, [accountDrafts])
+
   const applyConfigResponse = useCallback(function (r, keepId) {
     const list = Array.isArray(r && r.providers) && r.providers.length ? r.providers : providersRef.current
+    providersRef.current = list
     const cfg = (r && r.config) || {}
     setConfigWarning(r && typeof r.configWarning === 'string' ? r.configWarning : '')
     const descOf = function (providerId) { return list.find(function (p) { return p && p.id === providerId }) || null }
+    const accounts = (Array.isArray(cfg.accounts) ? cfg.accounts : []).map(function (a) {
+      return accountDraftConfig(cfg, a, descOf(a.providerId))
+    })
+    const accountById = new Map(accounts.map(function (a) { return [a.id, a] }))
     const drafts = (Array.isArray(cfg.presets) ? cfg.presets : []).map(function (p) {
-      return presetDraftConfig(cfg, p, descOf(p.providerId))
+      const account = accountById.get(p.accountId) || accounts[0] || null
+      return modelDraftConfig(cfg, p, descOf(p.providerId), account)
     })
     const fallbackId = drafts[0] ? drafts[0].id : ''
     const activeId = cfg.activePresetId && drafts.some(function (d) { return d.id === cfg.activePresetId }) ? cfg.activePresetId : fallbackId
     const nextSelected = keepId && drafts.some(function (d) { return d.id === keepId }) ? keepId : activeId
     const baseDraft = drafts.find(function (d) { return d.id === nextSelected }) || drafts[0] || null
-    providersRef.current = list
+    const baseAccount = accounts.find(function (a) { return baseDraft && a.id === baseDraft.accountId }) || accounts[0] || null
     presetDraftsRef.current = drafts
+    accountDraftsRef.current = accounts
     setConfig(cfg)
     setProviders(list)
     setPresetDrafts(drafts)
+    setAccountDrafts(accounts)
     setActivePresetId(activeId)
     setSelectedPresetId(nextSelected)
+    setSelectedAccountId(baseAccount ? baseAccount.id : '')
     setBaseline(function (prev) {
       return Object.assign({}, prev, {
-        model: modelSettingsSnapshot(drafts, activeId, baseDraft),
+        model: modelSettingsSnapshot(drafts, activeId, baseDraft, accounts),
         automation: automationSettingsSnapshot(baseDraft),
       })
     })
@@ -123,6 +140,9 @@ export function useWorkbenchSettings(options = {}) {
   }, [active, load, setRetentionArmed])
 
   const draft = presetDrafts.find(function (d) { return d.id === selectedPresetId }) || presetDrafts[0] || null
+  const accountDraft = accountDrafts.find(function (a) { return a.id === selectedAccountId })
+    || accountDrafts.find(function (a) { return draft && a.id === draft.accountId })
+    || accountDrafts[0] || null
   const currentProvider = (providers || []).find(function (p) { return p && p.id === (draft && draft.providerId) }) || {
     id: draft && draft.providerId ? draft.providerId : '',
     label: draft && draft.providerId ? draft.providerId : 'Provider',
@@ -143,8 +163,8 @@ export function useWorkbenchSettings(options = {}) {
   ]
 
   // 读取失败 / 读取中禁止保存：避免用旧草稿或空草稿覆盖本机现有配置。
-  const ready = !loading && !error && !!draft
-  const modelDirty = !!draft && modelSettingsSnapshot(presetDrafts, activePresetId, draft) !== baseline.model
+  const ready = !loading && !error && !!draft && !!accountDraft
+  const modelDirty = !!draft && modelSettingsSnapshot(presetDrafts, activePresetId, draft, accountDrafts) !== baseline.model
   const automationDirty = !!draft && automationSettingsSnapshot(draft) !== baseline.automation
   const storageDirty = !!storageDraft && storageSettingsSnapshot(storageDraft) !== baseline.storage
   const dirty = modelDirty || automationDirty || storageDirty
@@ -201,34 +221,88 @@ export function useWorkbenchSettings(options = {}) {
     updateDraft({ configValues: values })
   }
 
+  function updateAccount(key, value) {
+    if (!accountDraft) return
+    setAccountDrafts(function (prev) {
+      return prev.map(function (a) { return a.id === accountDraft.id ? Object.assign({}, a, { [key]: value }) : a })
+    })
+  }
+
+  function updateAccountDraft(patch) {
+    if (!accountDraft) return
+    setAccountDrafts(function (prev) {
+      return prev.map(function (a) { return a.id === accountDraft.id ? Object.assign({}, a, patch) : a })
+    })
+  }
+
+  function updateAccountConfigValue(key, value) {
+    if (!accountDraft) return
+    const values = Object.assign({}, accountDraft.configValues || {}, { [key]: value })
+    updateAccountDraft({ configValues: values })
+  }
+
   function selectPreset(id) {
+    const model = presetDrafts.find(function (d) { return d.id === id })
+    if (model && model.accountId) setSelectedAccountId(model.accountId)
     if (!id) return
     setSelectedPresetId(id)
     setModelResult(null)
   }
 
+  function selectAccount(id) {
+    if (!id) return
+    setSelectedAccountId(id)
+    const models = presetDrafts.filter(function (d) { return d.accountId === id })
+    if (models.length && !models.some(function (d) { return d.id === selectedPresetId })) {
+      setSelectedPresetId(models[0].id)
+    }
+    setModelResult(null)
+  }
+
+  function splitProviderDefaults(descCurrent, includeModel) {
+    const defs = (descCurrent && descCurrent.defaults) || {}
+    const modelKeys = ['model', 'modelProfile', 'pricePerImage', 'priceCurrency']
+    const out = {}
+    Object.keys(defs).forEach(function (key) {
+      if (key === 'apiKey') return
+      if (modelKeys.indexOf(key) >= 0 === includeModel) out[key] = defs[key]
+    })
+    return out
+  }
+
   function switchProvider(providerId) {
-    if (!draft || !providerId || draft.providerId === providerId) return
+    if (!accountDraft || !providerId || accountDraft.providerId === providerId) return
     const nextDesc = descOf(providerId)
     if (!nextDesc) return
-    const defsNext = nextDesc.defaults || {}
-    const values = {}
-    Object.keys(defsNext).forEach(function (key) {
-      if (key === 'apiKey') return
-      values[key] = defsNext[key]
-    })
-    if (Object.hasOwn(defsNext, 'apiKeyEnv')) values.apiKeyEnv = values.apiKeyEnv || ''
-    setPresetDrafts(function (prev) {
-      return prev.map(function (d) {
-        if (d.id !== draft.id) return d
-        return Object.assign({}, d, {
+    const accountValues = splitProviderDefaults(nextDesc, false)
+    if (Object.hasOwn(nextDesc.defaults || {}, 'apiKeyEnv')) accountValues.apiKeyEnv = accountValues.apiKeyEnv || ''
+    const modelValues = splitProviderDefaults(nextDesc, true)
+    const accountId = accountDraft.id
+    setAccountDrafts(function (prev) {
+      return prev.map(function (a) {
+        if (a.id !== accountId) return a
+        return Object.assign({}, a, {
           providerId: providerId,
+          configValues: accountValues,
           apiKey: '',
           hasKey: false,
           keySource: 'none',
           keyHint: '',
           clearKey: false,
-          configValues: values,
+        })
+      })
+    })
+    setPresetDrafts(function (prev) {
+      return prev.map(function (d) {
+        if (d.accountId !== accountId) return d
+        return Object.assign({}, d, {
+          providerId: providerId,
+          configValues: Object.assign({}, modelValues),
+          hasKey: false,
+          keySource: 'none',
+          keyHint: '',
+          capabilitiesResolved: nextDesc.capabilities || {},
+          pricingResolved: null,
           capabilityOverrides: {
             resolutions: '', aspects: '', outputFormats: '', backgrounds: '',
             supportsTransparent: '', maxRefs: '', maxImagesPerRequest: '',
@@ -239,13 +313,52 @@ export function useWorkbenchSettings(options = {}) {
     setModelResult(null)
   }
 
-  function addPreset(providerId) {
+  function addAccount(providerId) {
     const pid = providerId || (providersRef.current[0] && providersRef.current[0].id) || 'ark-seedream'
     const descNew = descOf(pid)
+    const id = 'account-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+    const next = newAccountDraft(id, pid, descNew)
+    setAccountDrafts(function (prev) { return prev.concat([next]) })
+    setSelectedAccountId(id)
+    setModelResult(null)
+  }
+
+  function removeAccount(id) {
+    if (!id) return
+    const target = accountDrafts.find(function (a) { return a.id === id })
+    if (!target) return
+    const remainingModels = presetDrafts.filter(function (d) { return d.accountId !== id })
+    if (!remainingModels.length) {
+      setModelResult({ ok: false, message: '至少保留一个模型，不能删除该账号下的全部模型' })
+      return
+    }
+    const nextAccounts = accountDrafts.filter(function (a) { return a.id !== id })
+    setAccountDrafts(nextAccounts)
+    setPresetDrafts(remainingModels)
+    if (selectedAccountId === id) setSelectedAccountId(nextAccounts[0] ? nextAccounts[0].id : '')
+    if (selectedPresetId && !remainingModels.some(function (d) { return d.id === selectedPresetId })) {
+      setSelectedPresetId(remainingModels[0].id)
+    }
+    if (activePresetId && !remainingModels.some(function (d) { return d.id === activePresetId })) {
+      setActivePresetId(remainingModels[0].id)
+    }
+    setModelResult(null)
+  }
+
+  function addModel(accountId) {
+    const account = accountDrafts.find(function (a) { return a.id === accountId })
+      || accountDrafts.find(function (a) { return a.id === selectedAccountId })
+      || accountDrafts[0]
+    if (!account) {
+      setModelResult({ ok: false, message: '请先添加供应商账号' })
+      return
+    }
+    const descNew = descOf(account.providerId)
     const id = 'preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
-    const next = newPresetDraft(id, pid, descNew, config)
+    const next = newModelDraft(id, account, descNew, config)
     setPresetDrafts(function (prev) { return prev.concat([next]) })
     setSelectedPresetId(id)
+    setSelectedAccountId(account.id)
     setModelResult(null)
   }
 
@@ -255,20 +368,21 @@ export function useWorkbenchSettings(options = {}) {
     const newId = 'preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
     const copy = Object.assign({}, src, {
       id: newId,
-      name: (src.name || '模型预设') + ' 副本',
+      name: (src.name || '模型') + ' 副本',
       apiKey: '',
       clearKey: false,
       probe: false,
     })
     setPresetDrafts(function (prev) { return prev.concat([copy]) })
     setSelectedPresetId(newId)
+    if (src.accountId) setSelectedAccountId(src.accountId)
     setModelResult(null)
   }
 
   function removePreset(id) {
     if (!id) return
     if (presetDrafts.length <= 1) {
-      setModelResult({ ok: false, message: '至少保留一个模型预设' })
+      setModelResult({ ok: false, message: '至少保留一个模型' })
       return
     }
     const next = presetDrafts.filter(function (d) { return d.id !== id })
@@ -278,10 +392,17 @@ export function useWorkbenchSettings(options = {}) {
     setModelResult(null)
   }
 
+  function addPreset(providerId) {
+    const account = accountDrafts.find(function (a) { return a.providerId === providerId })
+      || accountDrafts.find(function (a) { return a.id === selectedAccountId })
+      || accountDrafts[0]
+    addModel(account ? account.id : '')
+  }
+
   function setDefaultPreset(id) {
     if (!id) return
     setActivePresetId(id)
-    setModelResult({ ok: true, message: '已设为默认模型，点击「保存模型配置」后生效' })
+    setModelResult({ ok: true, message: '已设为默认模型，点击「保存修改」后生效' })
   }
 
   function importPresets(rawPresets) {
@@ -290,21 +411,29 @@ export function useWorkbenchSettings(options = {}) {
       setModelResult({ ok: false, message: '导入文件中没有模型预设' })
       return 0
     }
-    const current = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
-    const usedIds = new Set(current.map(function (d) { return d.id }))
-    const usedNames = new Set(current.map(function (d) { return d.name }))
+    const currentModels = (presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts).slice()
+    const currentAccounts = (accountDraftsRef.current && accountDraftsRef.current.length ? accountDraftsRef.current : accountDrafts).slice()
+    const usedIds = new Set(currentModels.map(function (d) { return d.id }))
+    const usedNames = new Set(currentModels.map(function (d) { return d.name }))
     const added = []
     list.forEach(function (raw) {
       if (!raw || typeof raw !== 'object') return
       const pid = typeof raw.providerId === 'string' ? raw.providerId : ''
       const pdesc = descOf(pid)
       if (!pdesc) return
+      let account = raw.accountId ? currentAccounts.find(function (a) { return a.id === raw.accountId }) : null
+      if (!account) account = currentAccounts.find(function (a) { return a.providerId === pid }) || null
+      if (!account) {
+        const accountId = 'account-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+        account = accountDraftConfig(config, Object.assign({}, raw, { id: accountId, name: (pdesc.label || pid) + ' 账号', providerId: pid, hasKey: false }), pdesc)
+        currentAccounts.push(account)
+      }
       let id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) && !usedIds.has(raw.id)
         ? raw.id
         : ('preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7))
       while (usedIds.has(id)) id = 'preset-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
       usedIds.add(id)
-      const baseName = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : ((pdesc.label || pid) + ' 预设')
+      const baseName = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : ((pdesc.label || pid) + ' 模型')
       let name = baseName
       let suffix = 1
       while (usedNames.has(name)) {
@@ -312,20 +441,23 @@ export function useWorkbenchSettings(options = {}) {
         name = suffix === 2 ? baseName + '（导入）' : baseName + '（导入 ' + suffix + '）'
       }
       usedNames.add(name)
-      const draft = presetDraftConfig(config, Object.assign({}, raw, { id: id, name: name, hasKey: false, keySource: 'none', keyHint: '' }), pdesc)
+      const draft = modelDraftConfig(config, Object.assign({}, raw, { id: id, name: name, accountId: account.id, providerId: pid, hasKey: !!account.hasKey, keySource: account.keySource, keyHint: account.keyHint }), pdesc, account)
       draft.apiKey = ''
       draft.clearKey = false
       added.push(draft)
     })
     if (!added.length) {
-      setModelResult({ ok: false, message: '没有可导入的预设（Provider 不存在或文件格式无效）' })
+      setModelResult({ ok: false, message: '没有可导入的模型（Provider 不存在或文件格式无效）' })
       return 0
     }
-    const next = current.concat(added)
-    presetDraftsRef.current = next
-    setPresetDrafts(next)
+    const nextModels = currentModels.concat(added)
+    presetDraftsRef.current = nextModels
+    accountDraftsRef.current = currentAccounts
+    setPresetDrafts(nextModels)
+    setAccountDrafts(currentAccounts)
     setSelectedPresetId(added[0].id)
-    setModelResult({ ok: true, message: '已导入 ' + added.length + ' 个预设，请检查后保存模型配置' })
+    setSelectedAccountId(added[0].accountId || '')
+    setModelResult({ ok: true, message: '已导入 ' + added.length + ' 个模型，请检查后保存模型配置' })
     return added.length
   }
 
@@ -342,20 +474,25 @@ export function useWorkbenchSettings(options = {}) {
     const localAutomation = automationPatch(draft)
     try {
       const list = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+      const accounts = accountDraftsRef.current && accountDraftsRef.current.length ? accountDraftsRef.current : accountDrafts
       const ids = new Set(list.map(function (d) { return d.id }))
+      const accountIds = new Set(accounts.map(function (a) { return a.id }))
       const removePresetIds = ((config && config.presets) || []).map(function (p) { return p.id }).filter(function (id) { return !ids.has(id) })
+      const removeAccountIds = ((config && config.accounts) || []).map(function (a) { return a.id }).filter(function (id) { return !accountIds.has(id) })
       const payload = {
         activePresetId: activePresetId && ids.has(activePresetId) ? activePresetId : (list[0] ? list[0].id : ''),
-        presets: list.map(function (d) { return presetConfigPatch(d, descOf(d.providerId)) }),
+        accounts: accounts.map(function (a) { return accountConfigPatch(a, descOf(a.providerId)) }),
+        removeAccountIds: removeAccountIds,
+        presets: list.map(function (d) { return modelConfigPatch(d, descOf(d.providerId)) }),
         removePresetIds: removePresetIds,
         defaults: generationDefaultsPatch(draft),
       }
       const r = await apiPost('/config', payload)
       applyConfigResponse(r, selectedPresetId || activePresetId)
       if (keepAutomation) applySharedDefaults(localAutomation)
-      setModelResult({ ok: true, message: '模型预设与默认生成参数已保存' })
+      setModelResult({ ok: true, message: '供应商账号、模型与默认生成参数已保存' })
       if (onSaved && r && r.config) onSaved(r.config)
-      if (toast) toast('模型预设与默认生成参数已保存', 'success')
+      if (toast) toast('供应商账号、模型与默认生成参数已保存', 'success')
       return true
     } catch (e) {
       setModelResult({ ok: false, message: String((e && e.message) || e) })
@@ -374,14 +511,21 @@ export function useWorkbenchSettings(options = {}) {
     // 只保存自动整理字段；模型 / 默认生成参数的未保存修改保持原样，不被这次保存冲掉。
     const keepModel = modelDirty
     const localDrafts = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+    const localAccounts = accountDraftsRef.current && accountDraftsRef.current.length ? accountDraftsRef.current : accountDrafts
     const localActiveId = activePresetId
+    const localSelectedPreset = selectedPresetId
+    const localSelectedAccount = selectedAccountId
     try {
       const r = await apiPost('/config', { defaults: automationPatch(draft) })
       applyConfigResponse(r, selectedPresetId || activePresetId)
       if (keepModel) {
         presetDraftsRef.current = localDrafts
         setPresetDrafts(localDrafts)
+        accountDraftsRef.current = localAccounts
+        setAccountDrafts(localAccounts)
         setActivePresetId(localActiveId)
+        setSelectedPresetId(localSelectedPreset)
+        setSelectedAccountId(localSelectedAccount)
       }
       setAutomationResult({ ok: true, message: '自动整理设置已保存' })
       if (onSaved && r && r.config) onSaved(r.config)
@@ -417,7 +561,7 @@ export function useWorkbenchSettings(options = {}) {
     setBusy('test')
     setModelResult(null)
     try {
-      const r = await apiPost('/config/test', presetTestPayload(Object.assign({}, draft, { probe: !!probe }), desc))
+      const r = await apiPost('/config/test', modelTestPayload(accountDraft, Object.assign({}, draft, { probe: !!probe }), desc))
       setModelResult(r)
     } catch (e) {
       setModelResult({ ok: false, message: String((e && e.message) || e) })
@@ -466,13 +610,20 @@ export function useWorkbenchSettings(options = {}) {
           const keepModelEdits = modelDirty
           const keepAutomationEdits = automationDirty
           const localDrafts = presetDraftsRef.current && presetDraftsRef.current.length ? presetDraftsRef.current : presetDrafts
+          const localAccounts = accountDraftsRef.current && accountDraftsRef.current.length ? accountDraftsRef.current : accountDrafts
           const localActiveId = activePresetId
+          const localSelectedPreset = selectedPresetId
+          const localSelectedAccount = selectedAccountId
           const localAutomation = automationPatch(draft)
           applyConfigResponse(fresh, selectedPresetId || null)
           if (keepModelEdits) {
             presetDraftsRef.current = localDrafts
             setPresetDrafts(localDrafts)
+            accountDraftsRef.current = localAccounts
+            setAccountDrafts(localAccounts)
             setActivePresetId(localActiveId)
+            setSelectedPresetId(localSelectedPreset)
+            setSelectedAccountId(localSelectedAccount)
           } else if (keepAutomationEdits) {
             applySharedDefaults(localAutomation)
           }
@@ -605,7 +756,7 @@ export function useWorkbenchSettings(options = {}) {
   }
 
   return {
-    config, providers, presetDrafts, selectedPresetId, activePresetId, draft, storageDraft, stats, stateData,
+    config, providers, accountDrafts, selectedAccountId, accountDraft, presetDrafts, selectedPresetId, activePresetId, draft, storageDraft, stats, stateData,
     loading, error, configWarning, dataWarnings: dataWarningsOf(stateData),
     ready, dirty, modelDirty, automationDirty, storageDirty,
     modelResult, automationResult, storageResult, setModelResult, setAutomationResult, setStorageResult,
@@ -621,7 +772,8 @@ export function useWorkbenchSettings(options = {}) {
     retentionArmed, setRetentionArmed,
     providerId: (draft && draft.providerId) || '',
     desc, defs, configKeys, currentProvider, providerDefaults,
-    update, updateDraft, updateConfigValue, selectPreset, switchProvider,
+    update, updateDraft, updateConfigValue, selectPreset, selectAccount, switchProvider,
+    updateAccount, updateAccountDraft, updateAccountConfigValue, addAccount, removeAccount, addModel,
     addPreset, duplicatePreset, removePreset, setDefaultPreset, importPresets,
     saveModel, saveAutomation, saveAll, testModel,
     updateStorage, resetStorageDefaults, saveStorage,

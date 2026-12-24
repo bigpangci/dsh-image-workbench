@@ -90,6 +90,132 @@ function capabilityPatchOfDraft(d) {
   return out
 }
 
+const MODEL_ONLY_KEYS = ['model', 'modelProfile', 'pricePerImage', 'priceCurrency']
+
+function accountConfigKeys(desc) {
+  const defs = (desc && desc.defaults) || {}
+  return Object.keys(defs).filter(function (key) { return MODEL_ONLY_KEYS.indexOf(key) < 0 && key !== 'apiKey' })
+}
+
+function modelConfigKeys(desc) {
+  const defs = (desc && desc.defaults) || {}
+  return Object.keys(defs).filter(function (key) { return MODEL_ONLY_KEYS.indexOf(key) >= 0 })
+}
+
+function accountDraftConfig(cfg, account, desc) {
+  const a = account || {}
+  const providerDefaults = (desc && desc.defaults) || {}
+  const configValues = {}
+  accountConfigKeys(desc).forEach(function (key) {
+    let value = a[key]
+    if (value === undefined || value === null) value = providerDefaults[key]
+    configValues[key] = value
+  })
+  return {
+    id: a.id || '',
+    name: a.name || (desc && desc.label) || '新供应商账号',
+    providerId: a.providerId || (desc && desc.id) || 'ark-seedream',
+    configValues: configValues,
+    apiKey: '',
+    hasKey: !!a.hasKey,
+    keySource: a.keySource || 'none',
+    keyHint: a.keyHint || '',
+    clearKey: false,
+    modelCount: Number(a.modelCount) || 0,
+  }
+}
+
+function accountConfigPatch(d, desc) {
+  const out = providerConfigPatch(d, desc)
+  return Object.assign({}, out, {
+    id: d && d.id ? d.id : '',
+    name: d && typeof d.name === 'string' ? d.name.trim() : '',
+    providerId: d && d.providerId ? d.providerId : 'ark-seedream',
+  })
+}
+
+function newAccountDraft(id, providerId, desc) {
+  return accountDraftConfig({}, { id: id, name: '新供应商账号', providerId: providerId || 'ark-seedream', hasKey: false, keySource: 'none', keyHint: '' }, desc)
+}
+
+function modelDraftConfig(cfg, preset, desc, account) {
+  const draft = presetDraftConfig(cfg, preset, desc)
+  const providerDefaults = (desc && desc.defaults) || {}
+  const modelValues = {}
+  modelConfigKeys(desc).forEach(function (key) {
+    let value = preset && preset[key]
+    if (value === undefined || value === null) value = providerDefaults[key]
+    modelValues[key] = value
+  })
+  draft.accountId = (preset && preset.accountId) || (account && account.id) || ''
+  draft.accountName = (account && account.name) || (preset && preset.accountName) || ''
+  draft.configValues = modelValues
+  draft.apiKey = ''
+  draft.clearKey = false
+  draft.hasKey = account ? !!account.hasKey : !!draft.hasKey
+  draft.keySource = account ? (account.keySource || 'none') : (draft.keySource || 'none')
+  draft.keyHint = account ? (account.keyHint || '') : (draft.keyHint || '')
+  return draft
+}
+
+function newModelDraft(id, account, desc, cfg) {
+  const providerId = (account && account.providerId) || (desc && desc.id) || 'ark-seedream'
+  const modelDefault = ((desc && desc.defaults) || {}).model || ''
+  const draft = modelDraftConfig(cfg, {
+    id: id,
+    name: '新模型',
+    accountId: account && account.id ? account.id : '',
+    providerId: providerId,
+    model: modelDefault,
+    hasKey: false,
+    keySource: 'none',
+    keyHint: '',
+  }, desc, account)
+  draft.hasKey = account ? !!account.hasKey : false
+  draft.keySource = account ? (account.keySource || 'none') : 'none'
+  draft.keyHint = account ? (account.keyHint || '') : ''
+  return draft
+}
+
+function modelConfigPatch(d, desc) {
+  const out = {
+    id: d && d.id ? d.id : '',
+    name: d && typeof d.name === 'string' ? d.name.trim() : '',
+    accountId: d && d.accountId ? d.accountId : '',
+    providerId: d && d.providerId ? d.providerId : 'ark-seedream',
+    capabilities: capabilityPatchOfDraft(d),
+  }
+  const defs = (desc && desc.defaults) || {}
+  const values = (d && d.configValues) || {}
+  modelConfigKeys(desc).forEach(function (key) {
+    const defVal = defs[key]
+    const value = Object.hasOwn(values, key) ? values[key] : defVal
+    if (key === 'pricePerImage') {
+      const n = Number(value)
+      out[key] = Number.isFinite(n) && n >= 0 ? n : (Number(defVal) || 0)
+    } else if (key === 'priceCurrency') {
+      out[key] = String(value || defVal || 'CNY')
+    } else {
+      out[key] = String(value === undefined || value === null ? (defVal || '') : value).trim()
+    }
+  })
+  return out
+}
+
+function modelTestPayload(accountDraft, modelDraft, desc) {
+  const a = accountDraft || {}
+  const m = modelDraft || {}
+  const merged = Object.assign({}, m, {
+    configValues: Object.assign({}, a.configValues || {}, m.configValues || {}),
+    apiKey: a.apiKey || '',
+    clearKey: !!a.clearKey,
+    hasKey: !!a.hasKey,
+    keySource: a.keySource || 'none',
+    keyHint: a.keyHint || '',
+  })
+  return presetTestPayload(merged, desc)
+}
+
 function presetEnvName(id) {
   const safe = String(id || '').replace(/[^A-Za-z0-9]/g, '_').toUpperCase()
   return ('IWB_PRESET_' + (safe || 'MODEL')).slice(0, 80)
@@ -278,6 +404,7 @@ function presetDraftSnapshot(list) {
     return {
       id: d && d.id ? d.id : '',
       name: d && typeof d.name === 'string' ? d.name : '',
+      accountId: d && d.accountId ? d.accountId : '',
       providerId: d && d.providerId ? d.providerId : '',
       apiKey: d && d.apiKey ? d.apiKey : '',
       clearKey: !!(d && d.clearKey),
@@ -287,10 +414,24 @@ function presetDraftSnapshot(list) {
   })
 }
 
-/** 模型作用域快照：预设列表 + 默认预设 + 默认生成参数；用于判断是否有未保存修改。 */
-function modelSettingsSnapshot(list, activePresetId, draft) {
+function accountDraftSnapshot(list) {
+  return (Array.isArray(list) ? list : []).map(function (d) {
+    return {
+      id: d && d.id ? d.id : '',
+      name: d && typeof d.name === 'string' ? d.name : '',
+      providerId: d && d.providerId ? d.providerId : '',
+      apiKey: d && d.apiKey ? d.apiKey : '',
+      clearKey: !!(d && d.clearKey),
+      configValues: (d && d.configValues) || {},
+    }
+  })
+}
+
+/** 模型作用域快照：账号列表 + 模型列表 + 默认模型 + 默认生成参数；用于判断是否有未保存修改。 */
+function modelSettingsSnapshot(list, activePresetId, draft, accounts) {
   return stableStringify({
     activePresetId: activePresetId || '',
+    accounts: accountDraftSnapshot(accounts || []),
     presets: presetDraftSnapshot(list),
     defaults: generationDefaultsPatch(draft || {}),
   })
@@ -352,6 +493,7 @@ function storageSourceLabel(info) {
 export {
   PROVIDER_FIELD_LABELS, PROVIDER_FIELD_HINTS, presetDraftConfig, newPresetDraft, providerConfigPatch,
   presetConfigPatch, defaultsPatch, generationDefaultsPatch, automationPatch, presetTestPayload, presetEnvName,
+  accountDraftConfig, newAccountDraft, accountConfigPatch, modelDraftConfig, newModelDraft, modelConfigPatch, modelTestPayload,
   effectiveCapabilities, capabilityOverridesOf, capabilityPatchOfDraft, storageToDraft, formatBytes, storageSourceLabel,
   modelSettingsSnapshot, automationSettingsSnapshot, storageSettingsSnapshot, stableStringify,
 }

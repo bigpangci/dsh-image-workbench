@@ -10,6 +10,7 @@ import { SidebarIcon } from './shared/SidebarIcon.js'
 import { injectStyles } from './shared/styles.js'
 import { AssistantDock } from './workbench/AssistantDock.js'
 import { ImageWorkbenchSettings } from './workbench/ImageWorkbenchSettings.js'
+import { ModelPresetPanel } from './workbench/ModelPresetPanel.js'
 import { RightbarWorkbench } from './workbench/RightbarWorkbench.js'
 import { HistoryModal, ResultsPanel } from './workbench/ResultsPanel.js'
 import { SlotGrid } from './workbench/SlotGrid.js'
@@ -207,6 +208,7 @@ const client = {
     ImageGenRow: ImageGenRow,
     WorkbenchToolRow: WorkbenchToolRow,
     ImageWorkbenchSettings: ImageWorkbenchSettings,
+    ModelPresetPanel: ModelPresetPanel,
     SidebarIcon: SidebarIcon,
   },
 }

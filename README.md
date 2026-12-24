@@ -22,7 +22,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 ## 功能概要
 
 - 多模式图片创作（自由创作 / 局部修改 / 换装 / 角色出演 / 姿势复刻 / 设定图 / 风格重绘）与参考槽位。
-- 多套生图模型预设、统一生成队列、历史与任务持久化、生成前二次确认、预算保护与模型用量统计。
+- 供应商账号（共享 Key / Base URL / 连接参数）与模型选项（Model ID / 模型档案 / 能力与价格），统一生成队列、历史与任务持久化、生成前二次确认、预算保护与模型用量统计。
 - 独立素材库（AI 提取 / 分类管理 / 批量操作）、独立角色库（参考图 + 一致性测试 + 版本快照）与项目 / 分镜 / 导演模式。
 - 深度接入 DSH：聊天工具、命令、Skills、侧边栏 / 右侧栏 / 设置页、原生审批与 Goal / Plan / Todo、会话搜索与草稿同步。
 - AI 辅助：提示词优化与问答、AI 评图 / A/B 对比、参考图理解、项目 AI 策划与分镜体检。
@@ -45,7 +45,7 @@ dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 
 ## 配置模型
 
-点击工作台右上角「模型设置」，填写基础连接信息；高级连接参数、默认生成参数和存储位置在可折叠区域中：
+点击工作台右上角「模型设置」，先创建「供应商账号」（API Key、Base URL、超时、重试、并发只保存一次，同账号下所有模型共用），再在该账号下添加「模型」（Model ID、模型档案、能力与价格覆盖）。旧版把 Provider 配置和 Key 内嵌在每个预设里的 `config.json` 会在读取时自动迁移，同 Key 的旧预设合并为一个账号并保留原 `presetId`。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -149,7 +149,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 332 项）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 335 项）
 
 npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
 npm run bench:browser     # Edge/Chrome headless 浏览器渲染基线（无浏览器时 SKIP）

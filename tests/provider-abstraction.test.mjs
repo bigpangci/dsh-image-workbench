@@ -88,3 +88,50 @@ test('HTTP config exposes provider descriptors and switches activeProvider gener
     cleanupRoot(dir)
   }
 })
+
+test('HTTP config saves a shared provider account key once for multiple models', async () => {
+  const dir = makeTempRoot()
+  const handler = createHandler()
+  const server = createServer((req, res) => { handler(req, res) })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    const initial = await fetch(`${base}/api/image-workbench/config`).then((r) => r.json())
+    const saved = await fetch(`${base}/api/image-workbench/config`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        removeAccountIds: (initial.config.accounts || []).map((a) => a.id),
+        removePresetIds: (initial.config.presets || []).map((p) => p.id),
+        accounts: [{
+          id: 'account-main', name: '火山方舟', providerId: 'ark-seedream',
+          baseUrl: 'https://ark.example/api/v3', apiKey: 'shared-secret-1234', apiKeyEnv: 'ARK_API_KEY',
+          timeoutSec: 45, retry: 2, concurrency: 3,
+        }],
+        presets: [
+          { id: 'model-55', name: '5.5', accountId: 'account-main', providerId: 'ark-seedream', model: 'doubao-seedream-5-5-261028' },
+          { id: 'model-flash', name: 'flash', accountId: 'account-main', providerId: 'ark-seedream', model: 'doubao-seedream-5-0-flash-260915' },
+        ],
+        activePresetId: 'model-flash',
+      }),
+    }).then((r) => r.json())
+    assert.equal(saved.ok, true)
+    assert.equal(saved.config.accounts.length, 1)
+    assert.equal(saved.config.accounts[0].apiKey, '')
+    assert.equal(saved.config.accounts[0].hasKey, true)
+    assert.equal(saved.config.accounts[0].modelCount, 2)
+    assert.equal(saved.config.presets.every((p) => p.accountId === 'account-main' && p.hasKey === true), true)
+    assert.equal(saved.config.activePresetId, 'model-flash')
+
+    const cleared = await fetch(`${base}/api/image-workbench/config`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accounts: [{ id: 'account-main', clearKey: true }] }),
+    }).then((r) => r.json())
+    assert.equal(cleared.ok, true)
+    assert.equal(cleared.config.accounts[0].hasKey, false)
+    assert.equal(cleared.config.presets.every((p) => p.hasKey === false), true)
+  } finally {
+    server.closeAllConnections?.()
+    await new Promise((resolve) => server.close(resolve))
+    cleanupRoot(dir)
+  }
+})

@@ -36,6 +36,7 @@ const EXPECTED_TEST_KEYS = [
   'ImageGenRow',
   'ImageWorkbenchSettings',
   'MaintenanceModal',
+  'ModelPresetPanel',
   'ResultsPanel',
   'RightbarWorkbench',
   'SessionWorkbenchBridge',
@@ -973,6 +974,71 @@ function pageHtml() {
           window.fetch = originalFetch
         }
 
+        // 6) 模型设置：供应商账号共享 Key，模型只描述 Model ID / 档案
+        var settingsCalls = []
+        var modelProviderDesc = {
+          id: 'ark-seedream', label: '火山方舟', description: '测试 Provider',
+          defaults: {
+            baseUrl: 'https://ark.example/api/v3', apiKey: '', apiKeyEnv: 'ARK_API_KEY',
+            model: 'doubao-seedream-5-5-261028', modelProfile: '', timeoutSec: 180, downloadTimeoutSec: 60,
+            retry: 1, concurrency: 2, pricePerImage: 0, priceCurrency: 'CNY',
+          },
+          capabilities: { resolutions: ['1K'], aspects: ['3:4'], outputFormats: ['png'], backgrounds: ['opaque'], supportsTransparent: false, maxRefs: 10 },
+          profiles: [{ id: '5.5', label: 'Seedream 5.5', model: 'doubao-seedream-5-5-261028' }, { id: '5.0-flash', label: 'Seedream 5.0-flash', model: 'doubao-seedream-5-0-flash-260915' }],
+        }
+        var mockAccount = {
+          id: 'acct-1', name: '火山方舟主账号', providerId: 'ark-seedream',
+          configValues: { baseUrl: 'https://ark.example/api/v3', apiKeyEnv: 'ARK_API_KEY', timeoutSec: 180, downloadTimeoutSec: 60, retry: 1, concurrency: 2 },
+          apiKey: '', hasKey: true, keySource: 'config', keyHint: '••••1234', clearKey: false, modelCount: 2,
+        }
+        var mockModel = {
+          id: 'm-55', name: '5.5 主力', accountId: 'acct-1', providerId: 'ark-seedream',
+          configValues: { model: 'doubao-seedream-5-5-261028', modelProfile: '5.5', pricePerImage: 0, priceCurrency: 'CNY' },
+          capabilityOverrides: {}, capabilitiesResolved: modelProviderDesc.capabilities, pricingResolved: { currency: 'CNY', inputPerImage: 0.05, perImage: null, outputByPixels: [{ maxPixels: 1, price: 0.13 }] },
+          hasKey: true, keyHint: '••••1234', keySource: 'config',
+        }
+        var mockModel2 = Object.assign({}, mockModel, { id: 'm-flash', name: 'flash 草稿', configValues: { model: 'doubao-seedream-5-0-flash-260915', modelProfile: '5.0-flash', pricePerImage: 0, priceCurrency: 'CNY' } })
+        var mockWs = {
+          providers: [modelProviderDesc], accountDrafts: [mockAccount], accountDraft: mockAccount,
+          presetDrafts: [mockModel, mockModel2], draft: mockModel, activePresetId: 'm-55',
+          modelDirty: false, busy: '', ready: true, modelResult: null,
+          selectAccount: function (id) { settingsCalls.push('account:' + id) },
+          selectPreset: function (id) { settingsCalls.push('model:' + id) },
+          updateAccount: function (k, v) { settingsCalls.push('account-field:' + k + '=' + v) },
+          updateAccountConfigValue: function (k, v) { settingsCalls.push('account-config:' + k + '=' + v) },
+          update: function (k, v) { settingsCalls.push('model-field:' + k + '=' + v) },
+          updateConfigValue: function (k, v) { settingsCalls.push('model-config:' + k + '=' + v) },
+          updateDraft: function (patch) { settingsCalls.push('draft:' + JSON.stringify(patch)) },
+          addAccount: function (pid) { settingsCalls.push('add-account:' + pid) },
+          removeAccount: function (id) { settingsCalls.push('remove-account:' + id) },
+          addModel: function (aid) { settingsCalls.push('add-model:' + aid) },
+          duplicatePreset: function (id) { settingsCalls.push('dup:' + id) },
+          removePreset: function (id) { settingsCalls.push('del:' + id) },
+          setDefaultPreset: function (id) { settingsCalls.push('default:' + id) },
+          importPresets: function () {}, switchProvider: function (pid) { settingsCalls.push('switch:' + pid) },
+          testModel: function () {}, setModelResult: function () {},
+        }
+        var h6 = mountTest('ModelPresetPanel', { ws: mockWs })
+        handles.push(h6)
+        var setText = h6.text()
+        expect('模型设置显示供应商账号与共享 Key', setText.indexOf('供应商账号') >= 0 && setText.indexOf('火山方舟主账号') >= 0 && setText.indexOf('2 个模型') >= 0 && setText.indexOf('Key ••••1234') >= 0, setText.slice(0, 220))
+        expect('模型设置列出同账号下的两个模型', setText.indexOf('5.5 主力') >= 0 && setText.indexOf('flash 草稿') >= 0 && setText.indexOf('doubao-seedream-5-0-flash-260915') >= 0)
+        var keyInput = h6.query('input[type=password]')
+        expect('供应商账号编辑器显示共享 Key 输入框', !!keyInput)
+        if (keyInput) {
+          keyInput.value = 'new-shared-key'
+          h6.change(keyInput)
+        }
+        expect('输入新 Key 调用账号级更新', settingsCalls.indexOf('account-field:apiKey=new-shared-key') >= 0, JSON.stringify(settingsCalls))
+        var addModelBtn = findButton(h6.container, '新建模型')
+        expect('模型区显示新建模型按钮', !!addModelBtn && addModelBtn.disabled === false)
+        if (addModelBtn) h6.click(addModelBtn)
+        expect('新建模型归属当前供应商账号', settingsCalls.indexOf('add-model:acct-1') >= 0, JSON.stringify(settingsCalls))
+        var accountItem = h6.query('.iwb-preset-item')
+        if (accountItem) h6.click(accountItem)
+        expect('点击账号列表选中该供应商账号', settingsCalls.indexOf('account:acct-1') >= 0, JSON.stringify(settingsCalls))
+        h6.unmount(); handles.pop()
+
         return { checks: results, errors: window.__testErrors__ || [] }
       } catch (e) {
         return { error: String((e && e.stack) || e), checks: results, errors: window.__testErrors__ || [] }
@@ -1392,7 +1458,7 @@ async function main() {
     check('导出 name 为 ' + EXPECTED_NAME, boot.name === EXPECTED_NAME, String(boot.name))
     check('导出 inject 为 ' + EXPECTED_INJECT.join('/'), sameList(boot.inject, EXPECTED_INJECT), JSON.stringify(boot.inject))
     check('导出 apply 是函数', boot.applyType === 'function', boot.applyType)
-    check('__test 导出 14 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
+    check('__test 导出 16 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
     check('__test 全部是函数组件', boot.testValueTypes.every((t) => t === 'function'), JSON.stringify(boot.testValueTypes))
 
     // ---- 2. apply(ctx)：可选服务缺失 ----
