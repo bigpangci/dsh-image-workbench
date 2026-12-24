@@ -30,15 +30,15 @@ function ModelPresetPanel(props) {
   const modelDefaults = (modelProvider && modelProvider.defaults) || {}
   const modelKeys = Object.keys(modelDefaults).filter(function (k) { return MODEL_KEYS.indexOf(k) >= 0 })
   const orderedModelKeys = MODEL_ORDER.filter(function (k) { return modelKeys.indexOf(k) >= 0 })
+  const primaryModelKeys = orderedModelKeys.filter(function (k) { return k !== 'pricePerImage' && k !== 'priceCurrency' })
+  const priceModelKeys = orderedModelKeys.filter(function (k) { return k === 'pricePerImage' || k === 'priceCurrency' })
   const providerLabelOf = function (id) {
     const p = providers.find(function (x) { return x && x.id === id })
     return (p && p.label) || id || 'Provider'
   }
   const accountById = new Map(accounts.map(function (a) { return [a.id, a] }))
-  const accountLabelOf = function (id) {
-    const a = accountById.get(id)
-    return (a && a.name) || ''
-  }
+  const accountModels = accountDraft ? models.filter(function (d) { return d.accountId === accountDraft.id }) : models
+  const draftMatchesAccount = !accountDraft || !draft || draft.accountId === accountDraft.id
   const modelCountOf = function (accountId) {
     return models.filter(function (d) { return d.accountId === accountId }).length
   }
@@ -188,35 +188,35 @@ function ModelPresetPanel(props) {
       }))
   }
 
-  function priceSummaryOf(d) {
-    const priceValue = Number(d.configValues && d.configValues.pricePerImage) > 0 ? Number(d.configValues.pricePerImage) : 0
-    const resolvedPricing = (d.pricingResolved && typeof d.pricingResolved === 'object') ? d.pricingResolved : null
-    if (priceValue > 0) return ((d.configValues && d.configValues.priceCurrency) || 'CNY') + ' ' + priceValue + ' / 张（人工覆盖）'
-    if (!resolvedPricing) return '未配置单价'
-    const inputText = Number(resolvedPricing.inputFreePerRequest) > 0
-      ? '参考图首张免费，之后 ' + resolvedPricing.inputPerImage + ' / 张'
-      : '参考图 ' + resolvedPricing.inputPerImage + ' / 张'
-    const outputText = Number(resolvedPricing.perImage) > 0
-      ? '输出 ' + resolvedPricing.perImage + ' / 张'
-      : (Array.isArray(resolvedPricing.outputByPixels) && resolvedPricing.outputByPixels.length ? '输出按像素档位' : '')
-    return (resolvedPricing.currency || 'CNY') + ' 官方静态价（' + [inputText, outputText].filter(Boolean).join('，') + '）'
-  }
+ function priceSummaryOf(d) {
+   const priceValue = Number(d.configValues && d.configValues.pricePerImage) > 0 ? Number(d.configValues.pricePerImage) : 0
+   const resolvedPricing = (d.pricingResolved && typeof d.pricingResolved === 'object') ? d.pricingResolved : null
+   if (priceValue > 0) return ((d.configValues && d.configValues.priceCurrency) || 'CNY') + ' ' + priceValue + ' / 张'
+   if (!resolvedPricing) return '未配置单价'
+   if (Number(resolvedPricing.perImage) > 0) return (resolvedPricing.currency || 'CNY') + ' ' + resolvedPricing.perImage + ' / 张'
+   if (Array.isArray(resolvedPricing.outputByPixels) && resolvedPricing.outputByPixels.length) {
+     const first = Number(resolvedPricing.outputByPixels[0].price) || 0
+     return (resolvedPricing.currency || 'CNY') + ' ' + first + ' 起 / 张' + (Number(resolvedPricing.inputPerImage) > 0 ? ' + 参考图' : '')
+   }
+   return '未配置单价'
+ }
 
-  const accountsNode = h('section', { key: 'account-list', className: 'iwb-preset-section' }, [
+  const accountsNode = h('section', { key: 'account-list', className: 'iwb-preset-section iwb-preset-accounts-list' }, [
     h('div', { key: 'head', className: 'iwb-preset-head' }, [
       h('div', { key: 't', className: 'iwb-preset-head-title' }, [h(Icon, { key: 'i', name: 'gear', size: 14 }), '供应商账号']),
       h('div', { key: 'new', className: 'iwb-preset-new' }, [
         providerList.length > 1 ? h('select', {
-          key: 'p', className: 'iwb-input small', value: newProvider, 'aria-label': '新账号供应商',
+          key: 'p', className: 'iwb-input small iwb-preset-provider-select', value: newProvider, 'aria-label': '新账号供应商',
+          title: '新建供应商账号时使用的 Provider',
           onChange: function (e) { setNewProviderId(e.target.value) },
         }, providerList.map(function (p) { return h('option', { key: p.id, value: p.id }, p.label || p.id) })) : null,
         h('button', {
           key: 'add', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy,
           onClick: function () { ws.addAccount(newProvider) },
-        }, '新建供应商账号'),
+        }, '新建账号'),
       ]),
     ]),
-    h('div', { key: 'list', className: 'iwb-preset-list' }, accounts.length ? accounts.map(function (a) {
+    h('div', { key: 'list', className: 'iwb-preset-list iwb-preset-list-scroll' }, accounts.length ? accounts.map(function (a) {
       const selected = accountDraft && a.id === accountDraft.id
       return h('div', {
         key: a.id,
@@ -230,8 +230,8 @@ function ModelPresetPanel(props) {
             h('span', { key: 't' }, a.name || '未命名账号'),
           ]),
           h('div', { key: 'meta', className: 'iwb-preset-item-meta' }, [
-            providerLabelOf(a.providerId),
-            ' · ' + modelCountOf(a.id) + ' 个模型',
+            (String(a.name || '').indexOf(providerLabelOf(a.providerId)) >= 0 ? '' : providerLabelOf(a.providerId) + ' · '),
+            modelCountOf(a.id) + ' 个模型',
             ' · ' + (hasKeyOf(a) ? 'Key ' + (a.apiKey && a.apiKey.trim() ? '待保存' : (a.keyHint || '已保存')) : '未配置 Key'),
           ]),
         ]),
@@ -247,7 +247,7 @@ function ModelPresetPanel(props) {
     }) : [h('div', { key: 'empty', className: 'iwb-foot-note' }, '还没有供应商账号')]),
   ])
 
-  const accountEditor = !accountDraft ? null : h('section', { key: 'account-editor', className: 'iwb-preset-section' }, [
+  const accountEditor = !accountDraft ? null : h('section', { key: 'account-editor', className: 'iwb-preset-section iwb-preset-account-editor' }, [
     h('div', { key: 'head', className: 'iwb-preset-editor-head' }, [
       h('div', { key: 'title', className: 'iwb-preset-head-title' }, '编辑供应商账号'),
       h('span', { key: 'key', className: cx('iwb-preset-key-pill', !hasKeyOf(accountDraft) && 'warn') }, accountKeyText),
@@ -297,9 +297,13 @@ function ModelPresetPanel(props) {
     ]) : null,
   ])
 
-  const modelList = h('section', { key: 'model-list', className: 'iwb-preset-section' }, [
+  const modelList = h('section', { key: 'model-list', className: 'iwb-preset-section iwb-preset-models-list' }, [
     h('div', { key: 'head', className: 'iwb-preset-head' }, [
-      h('div', { key: 't', className: 'iwb-preset-head-title' }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), '模型']),
+      h('div', { key: 't', className: 'iwb-preset-head-title' }, [
+        h(Icon, { key: 'i', name: 'sparkles', size: 14 }),
+        '模型',
+        accountDraft ? h('span', { key: 'c', className: 'iwb-preset-count' }, accountModels.length + '') : null,
+      ]),
       h('div', { key: 'new', className: 'iwb-preset-new' }, [
         h('button', {
           key: 'add', type: 'button', className: 'iwb-btn small', disabled: !!ws.busy || !accountDraft,
@@ -314,7 +318,7 @@ function ModelPresetPanel(props) {
         }),
       ]),
     ]),
-    h('div', { key: 'list', className: 'iwb-preset-list' }, models.length ? models.map(function (d) {
+    h('div', { key: 'list', className: 'iwb-preset-list iwb-preset-list-scroll' }, accountModels.length ? accountModels.map(function (d) {
       const selected = draft && d.id === draft.id
       const isDefault = ws.activePresetId === d.id
       const modelAccount = accountById.get(d.accountId)
@@ -331,11 +335,9 @@ function ModelPresetPanel(props) {
             isDefault ? h('span', { key: 'd', className: 'iwb-pill ok' }, '默认') : null,
           ]),
           h('div', { key: 'meta', className: 'iwb-preset-item-meta' }, [
-            providerLabelOf(d.providerId),
-            accountLabelOf(d.accountId) ? (' · ' + accountLabelOf(d.accountId)) : '',
-            d.configValues && d.configValues.model ? (' · ' + d.configValues.model) : '',
+            d.configValues && d.configValues.model ? d.configValues.model : '未填 Model ID',
             ' · ' + priceSummaryOf(d),
-            ' · ' + keyTextOf(modelAccount),
+            !hasKeyOf(modelAccount) ? ' · 未配置 Key' : '',
           ]),
         ]),
         h('div', { key: 'acts', className: 'iwb-preset-item-actions' }, [
@@ -355,10 +357,17 @@ function ModelPresetPanel(props) {
           }, '删除'),
         ]),
       ])
-    }) : [h('div', { key: 'empty', className: 'iwb-foot-note' }, '还没有模型')]),
+    }) : [h('div', { key: 'empty', className: 'iwb-foot-note' }, accountDraft ? '该账号下还没有模型，点击「新建模型」开始' : '还没有模型')]),
   ])
 
-  const modelEditor = !draft ? null : h('section', { key: 'model-editor', className: 'iwb-preset-section' }, [
+  const modelEditor = !draft || !draftMatchesAccount
+    ? h('section', { key: 'model-editor', className: 'iwb-preset-section iwb-preset-model-editor' }, [
+      h('div', { key: 'head', className: 'iwb-preset-editor-head' }, [
+        h('div', { key: 'title', className: 'iwb-preset-head-title' }, '编辑模型'),
+      ]),
+      h('div', { key: 'empty', className: 'iwb-foot-note' }, accountDraft ? '请先选择或新建一个模型' : '请先选择供应商账号'),
+    ])
+    : h('section', { key: 'model-editor', className: 'iwb-preset-section iwb-preset-model-editor' }, [
     h('div', { key: 'head', className: 'iwb-preset-editor-head' }, [
       h('div', { key: 'title', className: 'iwb-preset-head-title' }, '编辑模型'),
       h('span', { key: 'key', className: cx('iwb-preset-key-pill', !hasKeyOf(modelAccount) && 'warn') }, modelKeyText),
@@ -376,12 +385,17 @@ function ModelPresetPanel(props) {
             const next = accounts.find(function (a) { return a.id === e.target.value })
             if (next) ws.updateDraft({ accountId: next.id, providerId: next.providerId })
           },
-        }, accounts.map(function (a) { return h('option', { key: a.id, value: a.id }, (a.name || a.providerId) + ' · ' + providerLabelOf(a.providerId)) }))),
+        }, accounts.map(function (a) {
+          const providerLabel = providerLabelOf(a.providerId)
+          const label = String(a.name || a.providerId)
+          return h('option', { key: a.id, value: a.id }, label + (label.indexOf(providerLabel) >= 0 ? '' : ' · ' + providerLabel))
+        }))),
     ]),
-    h('div', { key: 'grid', className: 'iwb-config-grid iwb-config-grid-basic' }, orderedModelKeys.map(renderModelField)),
+    h('div', { key: 'grid', className: 'iwb-config-grid iwb-config-grid-basic' }, primaryModelKeys.map(renderModelField)),
     draft ? h('details', { key: 'cap-expert', className: 'iwb-config-section' }, [
-      h('summary', { key: 's' }, '能力覆盖（可选 · 留空继承 Provider / 模型档案）'),
-      h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner' }, [
+      h('summary', { key: 's' }, '高级设置（价格覆盖 / 能力覆盖）'),
+      priceModelKeys.length ? h('div', { key: 'priceg', className: 'iwb-config-grid iwb-config-grid-inner', style: { marginTop: 10 } }, priceModelKeys.map(renderModelField)) : null,
+      h('div', { key: 'g', className: 'iwb-config-grid iwb-config-grid-inner', style: { marginTop: 10 } }, [
         renderCapabilityField('resolutions', '分辨率', '逗号分隔，例如 1K, 2K；只能缩小模型支持范围'),
         renderCapabilityField('aspects', '画幅', '逗号分隔，例如 1:1, 3:4, 16:9；只能缩小模型支持范围'),
         renderCapabilityField('outputFormats', '输出格式', '逗号分隔，例如 png, jpeg'),
