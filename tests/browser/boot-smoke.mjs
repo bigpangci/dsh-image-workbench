@@ -30,12 +30,16 @@ const EXPECTED_STYLE_ID = 'dsh-image-workbench-styles'
 const EXPECTED_TEST_KEYS = [
   'AssistantDock',
   'ConfigModal',
+  'GenerateConfirmModal',
+  'HistoryModal',
   'ImageGenRow',
   'ImageWorkbenchSettings',
   'MaintenanceModal',
+  'ResultsPanel',
   'RightbarWorkbench',
   'SessionWorkbenchBridge',
   'SidebarIcon',
+  'SlotGrid',
   'WorkbenchPanel',
   'WorkbenchToolRow',
 ]
@@ -167,13 +171,35 @@ function pageHtml() {
     return out
   }
 
-  // 最小 fake React：bundle 只在模块求值期用到 createElement / Fragment / memo，
-  // hooks 仅作为导出占位（烟测不渲染任何真实组件）。
+  // 最小交互 React 运行时（测试专用）：支持 hooks、事件与重渲染，不引入第三方依赖。
+  var activeRunner = null
+  var hookCursor = 0
+  var pendingEffects = []
+
+  function depsChanged(prev, next) {
+    if (!prev || !next) return true
+    if (prev.length !== next.length) return true
+    for (var i = 0; i < next.length; i++) {
+      if (!Object.is(prev[i], next[i])) return true
+    }
+    return false
+  }
+
+  function nextHook(kind) {
+    if (!activeRunner) throw new Error('hook 只能在组件渲染期间调用')
+    var index = hookCursor++
+    var slots = activeRunner.slots
+    if (!slots[index] || slots[index].kind !== kind) slots[index] = { kind: kind }
+    return slots[index]
+  }
+
   var fakeReact = {
     version: '0.0.0-boot-smoke',
     createElement: function (type, props) {
       var children = Array.prototype.slice.call(arguments, 2)
-      return { type: type, props: props || null, children: children }
+      var p = Object.assign({}, props || {})
+      if (children.length) p.children = children.length === 1 ? children[0] : children
+      return { __vnode: true, type: type, props: p }
     },
     Fragment: function Fragment() {},
     memo: function (component) {
@@ -182,25 +208,246 @@ function pageHtml() {
       return wrapped
     },
     forwardRef: function (render) { return render },
-    createContext: function (value) { return { Provider: function () {}, Consumer: function () {}, _value: value } },
+    createContext: function (value) {
+      function Provider(props) { return props && props.children }
+      function Consumer(props) { return props && typeof props.children === 'function' ? props.children(value) : null }
+      return { Provider: Provider, Consumer: Consumer, _value: value }
+    },
     createPortal: function (children) { return children },
     cloneElement: function (element) { return element },
-    isValidElement: function (value) { return !!(value && typeof value === 'object' && 'type' in value) },
+    isValidElement: function (value) { return !!(value && typeof value === 'object' && '__vnode' in value) },
     Children: { map: function (list) { return list }, forEach: function () {}, count: function () { return 0 }, toArray: function (list) { return list || [] }, only: function (child) { return child } },
     useState: function (initial) {
-      var value = typeof initial === 'function' ? initial() : initial
-      return [value, function () {}]
+      var owner = activeRunner
+      var slot = nextHook('state')
+      if (!('value' in slot)) slot.value = typeof initial === 'function' ? initial() : initial
+      function setState(next) {
+        var value = typeof next === 'function' ? next(slot.value) : next
+        if (Object.is(value, slot.value)) return
+        slot.value = value
+        if (owner && owner.schedule) owner.schedule()
+      }
+      return [slot.value, setState]
     },
-    useReducer: function (reducer, initial) { return [initial, function () {}] },
-    useRef: function (initial) { return { current: initial } },
-    useMemo: function (factory) { return factory() },
-    useCallback: function (fn) { return fn },
-    useEffect: function () {},
-    useLayoutEffect: function () {},
-    useContext: function () { return null },
-    useId: function () { return 'fake-id' },
+    useReducer: function (reducer, initial, init) {
+      var owner = activeRunner
+      var slot = nextHook('state')
+      if (!('value' in slot)) slot.value = typeof init === 'function' ? init(initial) : initial
+      function dispatch(action) {
+        var value = reducer(slot.value, action)
+        if (Object.is(value, slot.value)) return
+        slot.value = value
+        if (owner && owner.schedule) owner.schedule()
+      }
+      return [slot.value, dispatch]
+    },
+    useRef: function (initial) {
+      var slot = nextHook('ref')
+      if (!('current' in slot)) slot.current = initial
+      return slot
+    },
+    useMemo: function (factory, deps) {
+      var slot = nextHook('memo')
+      if (!('inited' in slot) || depsChanged(slot.deps, deps)) {
+        slot.value = factory()
+        slot.deps = deps
+        slot.inited = true
+      }
+      return slot.value
+    },
+    useCallback: function (fn, deps) {
+      var slot = nextHook('callback')
+      if (!('inited' in slot) || depsChanged(slot.deps, deps)) {
+        slot.value = fn
+        slot.deps = deps
+        slot.inited = true
+      }
+      return slot.value
+    },
+    useEffect: function (fn, deps) {
+      var slot = nextHook('effect')
+      var changed = !slot.inited || depsChanged(slot.deps, deps)
+      slot.inited = true
+      slot.deps = deps
+      if (changed) pendingEffects.push({ slot: slot, fn: fn })
+    },
+    useLayoutEffect: function (fn, deps) {
+      fakeReact.useEffect(fn, deps)
+    },
+    useContext: function (context) { return context ? context._value : undefined },
+    useId: function () {
+      var slot = nextHook('id')
+      if (!slot.id) slot.id = 'iwb-test-id-' + hookCursor
+      return slot.id
+    },
     useSyncExternalStore: function (subscribe, getSnapshot) { return getSnapshot ? getSnapshot() : undefined },
     startTransition: function (fn) { fn() },
+    useTransition: function () { return [false, function (fn) { if (typeof fn === 'function') fn() }] },
+    useDeferredValue: function (value) { return value },
+  }
+
+  function appendVNode(parent, vnode) {
+    if (vnode === null || vnode === undefined || typeof vnode === 'boolean') return
+    if (typeof vnode === 'string' || typeof vnode === 'number') {
+      parent.appendChild(document.createTextNode(String(vnode)))
+      return
+    }
+    if (Array.isArray(vnode)) {
+      for (var i = 0; i < vnode.length; i++) appendVNode(parent, vnode[i])
+      return
+    }
+    if (!vnode || !vnode.__vnode) {
+      parent.appendChild(document.createTextNode(String(vnode)))
+      return
+    }
+    var type = vnode.type
+    var props = vnode.props || {}
+    if (type === fakeReact.Fragment) {
+      appendVNode(parent, props.children)
+      return
+    }
+    if (typeof type === 'function') {
+      if (type.__iwbMemoOf) type = type.__iwbMemoOf
+      appendVNode(parent, type(props))
+      return
+    }
+    if (typeof type !== 'string') return
+    var svgTag = type === 'svg' || type === 'path' || type === 'g' || type === 'circle' || type === 'rect'
+    var el = svgTag ? document.createElementNS('http://www.w3.org/2000/svg', type) : document.createElement(type)
+    function bindEvent(name, fn) {
+      el.addEventListener(name, function (ev) { fn(ev) })
+    }
+    for (var key in props) {
+      if (!Object.prototype.hasOwnProperty.call(props, key)) continue
+      var val = props[key]
+      if (key === 'children' || key === 'key') continue
+      if (key === 'ref') {
+        if (val) {
+          if (typeof val === 'function') val(el)
+          else val.current = el
+        }
+        continue
+      }
+      if (key === 'dangerouslySetInnerHTML') {
+        if (val && typeof val.__html === 'string') el.innerHTML = val.__html
+        continue
+      }
+      if (key === 'style' && val && typeof val === 'object') {
+        for (var sk in val) {
+          if (Object.prototype.hasOwnProperty.call(val, sk)) {
+            try { el.style[sk] = val[sk] } catch (e) { /* ignore */ }
+          }
+        }
+        continue
+      }
+      if (key === 'className') { el.setAttribute('class', val === null || val === undefined ? '' : String(val)); continue }
+      if (key === 'htmlFor') { el.setAttribute('for', String(val)); continue }
+      if (key === 'value') { el.value = val === null || val === undefined ? '' : String(val); continue }
+      if (key === 'checked') { el.checked = !!val; continue }
+      if (key === 'disabled') { el.disabled = !!val; continue }
+      if (key.indexOf('on') === 0 && typeof val === 'function') {
+        bindEvent(key.slice(2).toLowerCase(), val)
+        continue
+      }
+      if (val === false || val === null || val === undefined) continue
+      if (val === true) { el.setAttribute(key, ''); continue }
+      el.setAttribute(key, String(val))
+    }
+    if (!props.dangerouslySetInnerHTML) appendVNode(el, props.children)
+    if (type === 'select' && props.value !== undefined && props.value !== null) el.value = String(props.value)
+    parent.appendChild(el)
+  }
+
+  function findButton(container, label) {
+    var buttons = Array.prototype.slice.call(container.querySelectorAll('button'))
+    var i
+    for (i = 0; i < buttons.length; i++) {
+      if (String(buttons[i].textContent || '').trim() === label) return buttons[i]
+    }
+    for (i = 0; i < buttons.length; i++) {
+      if (String(buttons[i].textContent || '').trim().indexOf(label) >= 0) return buttons[i]
+    }
+    return null
+  }
+
+  function mountTest(key, props) {
+    var test = window.__mod__ && window.__mod__.__test
+    var component = test && test[key]
+    if (typeof component !== 'function') throw new Error('未知测试组件：' + key)
+    var container = document.createElement('div')
+    container.className = 'iwb-test-mount'
+    document.body.appendChild(container)
+    var runner = {
+      slots: [],
+      props: props || {},
+      mounted: true,
+      rendering: false,
+      dirty: false,
+      schedule: function () {
+        if (!runner.mounted) return
+        if (runner.rendering) { runner.dirty = true; return }
+        runner.render()
+      },
+      render: function () {
+        if (runner.rendering) { runner.dirty = true; return }
+        var guard = 0
+        do {
+          runner.dirty = false
+          runner.rendering = true
+          activeRunner = runner
+          hookCursor = 0
+          pendingEffects = []
+          var frag = document.createDocumentFragment()
+          appendVNode(frag, fakeReact.createElement(component, runner.props))
+          while (container.firstChild) container.removeChild(container.firstChild)
+          container.appendChild(frag)
+          var effects = pendingEffects.slice()
+          pendingEffects = []
+          for (var i = 0; i < effects.length; i++) {
+            var ef = effects[i]
+            try {
+              if (typeof ef.slot.cleanup === 'function') ef.slot.cleanup()
+              ef.slot.cleanup = ef.fn()
+            } catch (e) {
+              window.__testErrors__ = (window.__testErrors__ || []).concat(String((e && e.stack) || e))
+            }
+          }
+          activeRunner = null
+          runner.rendering = false
+          guard++
+        } while (runner.dirty && guard < 30)
+      },
+      unmount: function () {
+        runner.mounted = false
+        activeRunner = runner
+        for (var i = 0; i < runner.slots.length; i++) {
+          var slot = runner.slots[i]
+          if (slot && slot.kind === 'effect' && typeof slot.cleanup === 'function') {
+            try { slot.cleanup() } catch (e) { /* ignore */ }
+            slot.cleanup = null
+          }
+        }
+        activeRunner = null
+        if (container.parentNode) container.parentNode.removeChild(container)
+      },
+    }
+    runner.render()
+    return {
+      container: container,
+      text: function () { return container.textContent || '' },
+      query: function (selector) { return container.querySelector(selector) },
+      queryAll: function (selector) { return Array.prototype.slice.call(container.querySelectorAll(selector)) },
+      click: function (el) {
+        if (!el) return
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      },
+      change: function (el) {
+        if (!el) return
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      },
+      rerender: function (nextProps) { runner.props = nextProps || {}; runner.render() },
+      unmount: runner.unmount,
+    }
   }
 
   window.__requires__ = []
@@ -388,6 +635,179 @@ function pageHtml() {
         slotCount: state.slotInjections.length,
         liveRegistrations: state.registrations.filter(function (r) { return !r.disposed }).length,
         liveTabs: state.tabs.filter(function (t) { return !t.disposed }).length,
+      }
+    },
+
+    interactions: function () {
+      var results = []
+      function expect(name, ok, detail) {
+        results.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : String(detail) })
+      }
+      var test = window.__mod__ && window.__mod__.__test
+      if (!test) return { error: '尚未执行 factory', checks: [], errors: [] }
+      window.__testErrors__ = []
+      var handles = []
+      try {
+        // 1) 生成确认弹窗：预算勾选、确认参数、错误态
+        var confirmCalls = []
+        var preview = {
+          presetName: '测试预设', provider: 'ark-seedream', model: 'doubao-test', aspect: '1:1', resolution: '2K', count: 1,
+          prompt: '把猫改成橘色', fullPrompt: 'FULL PROMPT', apiPrompt: 'API PROMPT', refs: [], warnings: [],
+        }
+        var confirmRequest = {
+          title: '确认重新生成',
+          preview: preview,
+          budget: { blocked: false, requiresConfirmation: true, status: 'warn', message: '预计超出预算', known: true, amount: 1.25, currency: 'CNY', limits: {}, spent: {} },
+          confirmLabel: '确认重新生成',
+          note: '重新生成会重新调用模型生成 1 张图片，可能产生费用；原结果不会删除。',
+        }
+        var confirmBase = {
+          request: confirmRequest, busy: false, error: '',
+          onCancel: function () { confirmCalls.push('cancel') },
+          onConfirm: function (opts) { confirmCalls.push('confirm:' + JSON.stringify(opts)) },
+        }
+        var h1 = mountTest('GenerateConfirmModal', confirmBase)
+        handles.push(h1)
+        var t1 = h1.text()
+        expect('确认弹窗展示模型与参数',
+          t1.indexOf('测试预设') >= 0 && t1.indexOf('doubao-test') >= 0 && t1.indexOf('2K') >= 0 && t1.indexOf('预计') >= 0,
+          t1.slice(0, 160))
+        var confirmBtn = findButton(h1.container, '确认重新生成')
+        expect('预算超限时确认按钮初始禁用', !!confirmBtn && confirmBtn.disabled === true, confirmBtn ? String(confirmBtn.disabled) : 'missing')
+        var ack = h1.query('input[type=checkbox]')
+        expect('确认弹窗存在预算确认勾选框', !!ack)
+        if (ack) { ack.checked = true; h1.change(ack) }
+        confirmBtn = findButton(h1.container, '确认重新生成')
+        expect('勾选预算确认后按钮启用', !!confirmBtn && confirmBtn.disabled === false, confirmBtn ? String(confirmBtn.disabled) : 'missing')
+        if (confirmBtn) h1.click(confirmBtn)
+        expect('点击确认回调带 budgetOverride=true', confirmCalls.length === 1 && confirmCalls[0] === 'confirm:{"budgetOverride":true}', JSON.stringify(confirmCalls))
+        h1.unmount(); handles.pop()
+
+        var errorCalls = []
+        var errorProps = Object.assign({}, confirmBase, {
+          request: Object.assign({}, confirmRequest, { budget: null }),
+          error: '模型已变化，请重新操作',
+          onCancel: function () { errorCalls.push('cancel') },
+          onConfirm: function () { errorCalls.push('confirm') },
+        })
+        var h1b = mountTest('GenerateConfirmModal', errorProps)
+        handles.push(h1b)
+        expect('确认弹窗展示错误信息', h1b.text().indexOf('模型已变化') >= 0)
+        var closeBtn = findButton(h1b.container, '关闭并重新操作')
+        if (closeBtn) h1b.click(closeBtn)
+        expect('错误态按钮触发取消而非确认', errorCalls.length === 1 && errorCalls[0] === 'cancel', JSON.stringify(errorCalls))
+        h1b.unmount(); handles.pop()
+
+        // 2) 历史弹窗：版本链折叠/展开、重新生成、重试下载、Escape 关闭
+        var calls = []
+        var oldRec = { id: 'h-old', status: 'done', prompt: '旧版提示词', threadId: 't-root', resolution: '1K', aspect: '1:1', createdAt: '2026-01-01T00:00:00Z' }
+        var newRec = { id: 'h-new', status: 'done', prompt: '新版提示词', threadId: 't-root', parentHistoryId: 'h-old', resolution: '1K', aspect: '1:1', createdAt: '2026-01-02T00:00:00Z' }
+        var failRec = { id: 'h-fail', status: 'failed', prompt: '失败提示词', error: '下载结果失败', downloadFailed: true, remoteUrl: 'http://127.0.0.1/result.png', createdAt: '2026-01-03T00:00:00Z' }
+        var historyProps = {
+          open: true,
+          onClose: function () { calls.push('close') },
+          history: [failRec, newRec, oldRec],
+          total: 3,
+          autoThumb: false,
+          query: '',
+          favoriteOnly: false,
+          counts: { all: 3, done: 2, failed: 1, cancelled: 0, fav: 0 },
+          onRegenerate: function (r) { calls.push('regen:' + r.id) },
+          onRetry: function (r) { calls.push('retry:' + r.id) },
+          onRetryDownload: function (r) { calls.push('dl:' + r.id) },
+          onReuse: function () {}, onReuseParams: function () {}, onFavorite: function () {}, onDelete: function () {},
+          onCompare: function () {}, onViewPrompt: function () {}, onReview: function () {},
+        }
+        var h2 = mountTest('HistoryModal', historyProps)
+        handles.push(h2)
+        var t2 = h2.text()
+        expect('历史弹窗折叠旧版本，仅显示最新版', t2.indexOf('新版提示词') >= 0 && t2.indexOf('旧版提示词') < 0, t2.slice(0, 180))
+        var chainBtn = findButton(h2.container, '版本链 2')
+        expect('历史弹窗显示版本链入口', !!chainBtn)
+        if (chainBtn) h2.click(chainBtn)
+        t2 = h2.text()
+        expect('点击版本链展开旧版本', t2.indexOf('新版提示词') >= 0 && t2.indexOf('旧版提示词') >= 0, t2.slice(0, 180))
+        var collapseBtn = findButton(h2.container, '收起版本链')
+        expect('展开后按钮切换为收起', !!collapseBtn)
+        if (collapseBtn) h2.click(collapseBtn)
+        t2 = h2.text()
+        expect('收起版本链后旧版本再次隐藏', t2.indexOf('旧版提示词') < 0)
+
+        function cardByText(root, text) {
+          var cards = root.querySelectorAll('.iwb-result-card')
+          for (var i = 0; i < cards.length; i++) {
+            if (String(cards[i].textContent || '').indexOf(text) >= 0) return cards[i]
+          }
+          return null
+        }
+        var newCard = cardByText(h2.container, '新版提示词')
+        var regenBtn = newCard ? findButton(newCard, '重新生成') : null
+        expect('完成态卡片显示重新生成按钮', !!regenBtn)
+        if (regenBtn) h2.click(regenBtn)
+        expect('完成态重新生成调用 onRegenerate', calls.indexOf('regen:h-new') >= 0 && calls.indexOf('retry:h-new') < 0, JSON.stringify(calls))
+        var failCard = cardByText(h2.container, '失败提示词')
+        var dlBtn = failCard ? findButton(failCard, '重试下载') : null
+        expect('下载失败卡片显示重试下载按钮', !!dlBtn)
+        if (dlBtn) h2.click(dlBtn)
+        var failRegen = failCard ? findButton(failCard, '重新生成') : null
+        if (failRegen) h2.click(failRegen)
+        expect('失败卡片重试下载与重新生成分别回调',
+          calls.indexOf('dl:h-fail') >= 0 && calls.indexOf('retry:h-fail') >= 0 && calls.indexOf('regen:h-fail') < 0,
+          JSON.stringify(calls))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        expect('Escape 关闭历史弹窗', calls.indexOf('close') >= 0, JSON.stringify(calls))
+        h2.unmount(); handles.pop()
+
+        // 3) 紧凑结果卡：重新生成入口
+        var compactCalls = []
+        var h3 = mountTest('ResultsPanel', {
+          compact: true,
+          history: [newRec],
+          job: null,
+          autoThumb: false,
+          onRegenerate: function (r) { compactCalls.push(r.id) },
+          onReuse: function () {}, onFavorite: function () {}, onCompare: function () {}, onViewPrompt: function () {},
+        })
+        handles.push(h3)
+        var compactRegen = h3.query('button[aria-label="重新生成"]')
+        expect('紧凑结果卡显示重新生成入口', !!compactRegen)
+        if (compactRegen) h3.click(compactRegen)
+        expect('点击紧凑卡重新生成调用 onRegenerate', compactCalls.length === 1 && compactCalls[0] === 'h-new', JSON.stringify(compactCalls))
+        h3.unmount(); handles.pop()
+
+        // 4) 参考槽位：点击切换目标、移除不切槽
+        var selected = []
+        var removed = []
+        var h4 = mountTest('SlotGrid', {
+          modeDef: { slots: ['base', 'extra'], required: ['base'], requiredAny: [] },
+          slots: { base: [{ uid: 'u1', type: 'upload', name: '原图素材', label: '原图' }], extra: [] },
+          targetSlot: 'base',
+          setTargetSlot: function (slot) { selected.push(slot) },
+          onRemove: function (slot, uid) { removed.push(slot + ':' + uid) },
+          refCount: 1,
+          maxRefs: 4,
+          simple: false,
+        })
+        handles.push(h4)
+        var groups = h4.queryAll('.iwb-slot')
+        expect('槽位网格渲染两个槽位', groups.length === 2, String(groups.length))
+        if (groups.length >= 2) h4.click(groups[1])
+        expect('点击槽位设置当前目标', selected.length === 1 && selected[0] === 'extra', JSON.stringify(selected))
+        var removeBtn = groups.length ? groups[0].querySelector('.iwb-slot-x') : null
+        expect('已填充槽位显示移除按钮', !!removeBtn)
+        if (removeBtn) h4.click(removeBtn)
+        expect('移除按钮触发 onRemove 且不改变目标槽位',
+          removed.length === 1 && removed[0] === 'base:u1' && selected.length === 1,
+          JSON.stringify({ removed: removed, selected: selected }))
+        h4.unmount(); handles.pop()
+
+        return { checks: results, errors: window.__testErrors__ || [] }
+      } catch (e) {
+        return { error: String((e && e.stack) || e), checks: results, errors: window.__testErrors__ || [] }
+      } finally {
+        for (var i = handles.length - 1; i >= 0; i--) {
+          try { handles[i].unmount() } catch (e) { /* ignore */ }
+        }
       }
     },
 
@@ -800,7 +1220,7 @@ async function main() {
     check('导出 name 为 ' + EXPECTED_NAME, boot.name === EXPECTED_NAME, String(boot.name))
     check('导出 inject 为 ' + EXPECTED_INJECT.join('/'), sameList(boot.inject, EXPECTED_INJECT), JSON.stringify(boot.inject))
     check('导出 apply 是函数', boot.applyType === 'function', boot.applyType)
-    check('__test 导出 10 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
+    check('__test 导出 14 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
     check('__test 全部是函数组件', boot.testValueTypes.every((t) => t === 'function'), JSON.stringify(boot.testValueTypes))
 
     // ---- 2. apply(ctx)：可选服务缺失 ----
@@ -869,6 +1289,15 @@ async function main() {
     check('700px 时 .iwb-workspace-select 可见', narrow.selectEl.display !== 'none' && narrow.selectEl.rendered, JSON.stringify(narrow.selectEl))
 
     await setViewport(1200, 900)
+
+    // ---- 3.5 交互级 DOM 冒烟（独立挂载组件 → 触发真实 DOM 事件 → 断言状态与回调）----
+    const interactions = await evaluate('window.__smoke__.interactions()')
+    check('交互冒烟脚本执行无异常', !interactions.error, interactions.error || undefined)
+    for (const item of interactions.checks || []) check('交互：' + item.name, item.ok, item.detail || undefined)
+    check('交互渲染期间无 effect 异常', (interactions.errors || []).length === 0, (interactions.errors || []).join(' | '))
+    // 交互测试卸载历史弹窗会触发 app 的模态退出 ghost 动画；等待并清理，避免干扰后续 observer 断言。
+    await sleep(120)
+    await evaluate('(function () { var ghosts = document.querySelectorAll(".iwb-modal-ghost"); for (var i = 0; i < ghosts.length; i++) { if (ghosts[i].parentNode) ghosts[i].parentNode.removeChild(ghosts[i]) } return ghosts.length })()')
 
     // ---- 4. disposer 清理 ----
     const disposed = await evaluate('window.__smoke__.dispose()')

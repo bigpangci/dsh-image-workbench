@@ -1,8 +1,9 @@
 // 生成结果与历史列表。
 import { apiGet, apiPost, cx } from '../shared/api.js'
-import { formatDurationMs, formatTime, recordUnitCostText, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { formatDurationMs, formatTime, imageSizeText, recordUnitCostText, resultUsageText, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
+import { threadView } from '../shared/history-thread.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { taskItemStatusLabel, taskStatusInfo } from '../shared/studio-model.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
@@ -60,6 +61,10 @@ function HistoryCard(props) {
   const onDelete = props.onDelete
   const onReuseParams = props.onReuseParams
   const onRetry = props.onRetry
+  const onRegenerate = props.onRegenerate
+  const onRetryDownload = props.onRetryDownload
+  const threadInfo = props.threadInfo || null
+  const onToggleThread = props.onToggleThread
   const onCompare = props.onCompare
   const onViewPrompt = props.onViewPrompt
   const onReview = props.onReview
@@ -92,10 +97,17 @@ function HistoryCard(props) {
   const analyzeRef = { type: 'history', historyId: r.id, index: 0, name: r.prompt || r.id, path: path }
   const usageLine = resultUsageText(r)
   const createdTime = formatTime(r.createdAt || r.updatedAt)
-  const metaSubLine = [r.presetName, r.resolution, r.aspect].filter(Boolean).join(' · ')
+  const metaSubLine = [
+    r.presetName,
+    r.resolution,
+    r.aspect,
+    threadInfo && threadInfo.count > 1 ? 'v' + threadInfo.version + '/' + threadInfo.count : (r.parentHistoryId ? '续改' : ''),
+  ].filter(Boolean).join(' · ')
   const unitCostText = recordUnitCostText(r)
   const durationValue = formatDurationMs(r.ms)
   const durationText = durationValue ? '耗时 ' + durationValue : ''
+  const actualSizeText = imageSizeText(r)
+  const canRetryDownload = !done && r.downloadFailed === true && !!r.remoteUrl && typeof onRetryDownload === 'function'
   const metaLine = [
     createdTime,
     r.presetName ? ' · ' + r.presetName : '',
@@ -103,7 +115,7 @@ function HistoryCard(props) {
     r.resolution ? ' · ' + r.resolution : '',
     r.aspect ? ' · ' + r.aspect : '',
   ].join('')
-  const detailTitle = [metaLine, unitCostText ? '单张费用 ' + unitCostText : '', usageLine].filter(Boolean).join(' · ')
+  const detailTitle = [metaLine, actualSizeText ? '实际像素 ' + actualSizeText : '', unitCostText ? '单张费用 ' + unitCostText : '', usageLine].filter(Boolean).join(' · ')
   const roleUsage = roleUsageText(r)
   const review = r.review && typeof r.review === 'object' ? r.review : null
   const overall = review && Number.isFinite(Number(review.overall)) ? Number(review.overall) : null
@@ -121,7 +133,7 @@ function HistoryCard(props) {
   }
   if (props.compact) {
     const scoreText = overall !== null ? Math.round(overall) + ' 分' : ''
-    const compactMeta = [r.aspect, r.resolution, scoreText].filter(Boolean)
+    const compactMeta = [r.aspect, r.resolution, actualSizeText, r.parentHistoryId ? '续改' : '', scoreText].filter(Boolean)
     const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
     return h('article', {
       className: cx('iwb-result-compact', props.current && 'is-current', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
@@ -162,6 +174,11 @@ function HistoryCard(props) {
           title: r.favorite ? '取消收藏' : '收藏这条记录', 'aria-label': r.favorite ? '取消收藏' : '收藏', 'aria-pressed': !!r.favorite,
           onClick: function () { if (onFavorite) onFavorite(r) },
         }, h(Icon, { name: 'star', size: 14 })),
+        done && typeof onRegenerate === 'function' ? h('button', {
+          key: 'regenerate', type: 'button', className: 'iwb-result-foot-btn',
+          title: '按这条结果的参数重新生成 1 张（会先确认，可能产生费用；原结果保留在版本链中）',
+          'aria-label': '重新生成', onClick: function () { onRegenerate(r) },
+        }, h(Icon, { name: 'refresh', size: 14 })) : null,
         h('button', {
           key: 'compare', type: 'button', className: cx('iwb-result-foot-btn', compareSelected && 'is-on'),
           title: compareLabel ? '当前对比选中 ' + compareLabel + '，点击取消' : '加入 A/B 对比', 'aria-label': compareLabel ? '取消对比选中 ' + compareLabel : '加入 A/B 对比', 'aria-pressed': compareSelected,
@@ -228,23 +245,46 @@ function HistoryCard(props) {
       // 主操作
       h('div', { key: 'actions', className: 'iwb-result-actions' }, done ? [
         h('button', { key: 'reuse', type: 'button', className: 'iwb-btn tiny primary', onClick: function () { onReuse(r) } }, '继续修改'),
+        typeof onRegenerate === 'function' ? h('button', {
+          key: 'regenerate', type: 'button', className: 'iwb-btn tiny', disabled: busy,
+          title: '按这条结果的参数重新生成 1 张（会先确认，可能产生费用；原结果保留在版本链中）',
+          onClick: function () { onRegenerate(r) },
+        }, '重新生成') : null,
         h('button', { key: 'review', type: 'button', className: 'iwb-btn tiny', title: '用 DSH 视觉模型评审这张图', onClick: function () { if (onReview) onReview(r) } }, 'AI 评图'),
         h('button', { key: 'view', type: 'button', className: 'iwb-btn tiny', title: '查看大图', onClick: openPreview }, '大图'),
-      ] : [
+        threadInfo && threadInfo.count > 1 && typeof onToggleThread === 'function' ? h('button', {
+          key: 'thread', type: 'button', className: 'iwb-btn tiny',
+          title: threadInfo.expanded ? '收起同一版本链中的其它结果' : '展开同一版本链中的其它结果',
+          'aria-expanded': threadInfo.expanded,
+          onClick: function () { onToggleThread(threadInfo.threadId) },
+        }, threadInfo.expanded ? '收起版本链' : '版本链 ' + threadInfo.count) : null,
+      ].filter(Boolean) : [
+        canRetryDownload ? h('button', {
+          key: 'retry-download', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
+          title: '图片已生成但下载失败：只重新下载结果，不会重新调用生成模型，也不产生生成费用',
+          onClick: function () { onRetryDownload(r) },
+        }, '重试下载') : null,
         h('button', {
-          key: 'retry', type: 'button', className: 'iwb-btn tiny primary', disabled: busy,
-          title: '使用保存的原始提示词与参考图来源重新提交生成',
+          key: 'retry', type: 'button', className: cx('iwb-btn tiny', !canRetryDownload && 'primary'), disabled: busy,
+          title: '使用保存的原始提示词与参考图来源重新提交生成（会先确认，可能产生费用）',
           onClick: function () { if (onRetry) onRetry(r) },
-        }, '重试'),
+        }, '重新生成'),
         h('button', { key: 'params', type: 'button', className: 'iwb-btn tiny', title: '把提示词、模式、画幅和分辨率带回创作台', onClick: function () { if (onReuseParams) onReuseParams(r) } }, '复用参数'),
+        threadInfo && threadInfo.count > 1 && typeof onToggleThread === 'function' ? h('button', {
+          key: 'thread', type: 'button', className: 'iwb-btn tiny',
+          title: threadInfo.expanded ? '收起同一版本链中的其它结果' : '展开同一版本链中的其它结果',
+          'aria-expanded': threadInfo.expanded,
+          onClick: function () { onToggleThread(threadInfo.threadId) },
+        }, threadInfo.expanded ? '收起版本链' : '版本链 ' + threadInfo.count) : null,
         deleteButton('del'),
-      ]),
+      ].filter(Boolean)),
       // 次级信息：时间 / 模型 / 规格 / 单张费用 / 耗时，完整内容在 title 里
       h('div', { key: 'meta', className: 'iwb-result-meta', title: detailTitle }, [
         createdTime ? h('span', { key: 'time', className: 'iwb-result-meta-time' }, createdTime) : null,
         unitCostText ? h('span', { key: 'cost', className: 'iwb-result-meta-cost' }, unitCostText) : null,
         r.model ? h('span', { key: 'model', className: 'iwb-result-meta-model', title: r.model }, r.model) : null,
         metaSubLine ? h('span', { key: 'sub', className: 'iwb-result-meta-sub' }, metaSubLine) : null,
+        actualSizeText ? h('span', { key: 'size', className: 'iwb-result-meta-sub', title: '实际像素 ' + actualSizeText }, actualSizeText) : null,
         durationText ? h('span', { key: 'dur', className: 'iwb-result-meta-sub' }, durationText) : null,
       ].filter(Boolean)),
       roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
@@ -265,6 +305,8 @@ function ResultsPanel(props) {
   const onDelete = props.onDelete
   const onReuseParams = props.onReuseParams
   const onRetry = props.onRetry
+  const onRegenerate = props.onRegenerate
+  const onRetryDownload = props.onRetryDownload
   const onDownload = props.onDownload
   const onSaveAsset = props.onSaveAsset
   const onUseAsRoleRef = props.onUseAsRoleRef
@@ -289,6 +331,8 @@ function ResultsPanel(props) {
   const total = props.total || 0
   const query = props.query || ''
   const favoriteOnly = !!props.favoriteOnly
+  const threadMeta = props.threadMeta || null
+  const onToggleThread = props.onToggleThread
   const activeItems = (job && job.status === 'running' && job.items) ? job.items : []
   const list = useMemo(function () {
     return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
@@ -567,7 +611,8 @@ function ResultsPanel(props) {
                 key: r.id, record: r, onReuse: onReuse, onOpenImage: onOpenImage,
                 onOpenGallery: onOpenGallery, galleryItems: gallery.items, galleryIndex: gallery.firstIndex.get(r.id),
                 onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,
-                onRetry: onRetry, busy: busy,
+                onRetry: onRetry, onRegenerate: onRegenerate, onRetryDownload: onRetryDownload, busy: busy,
+                threadInfo: threadMeta ? threadMeta[r.id] || null : null, onToggleThread: onToggleThread,
                 onCompare: onCompare, onViewPrompt: onViewPrompt, onReview: onReview,
                 compareSelected: compareAId === r.id || (props.compareBId || '') === r.id,
                 compareLabel: compareAId === r.id ? 'A' : ((props.compareBId || '') === r.id ? 'B' : ''),
@@ -634,13 +679,15 @@ function HistoryModal(props) {
   const dialogRef = useRef(null)
   const [histFilter, setHistFilter] = useState(props.initialFilter || 'all')
   const [statusRows, setStatusRows] = useState(null)
+  const [expandedThreads, setExpandedThreads] = useState({})
   const [counts, setCounts] = useState({ all: Number(props.total) || 0, fav: 0, done: 0, failed: 0, cancelled: 0 })
   useDialogA11y(open, function () { if (props.onClose) props.onClose() }, dialogRef)
   function changeFilter(next) {
     setHistFilter(next)
     if (typeof props.onFilterChange === 'function') props.onFilterChange(next)
   }
-  useEffect(function () { if (open) { setHistFilter(props.initialFilter || 'all'); setStatusRows(null) } }, [open, props.initialFilter])
+  useEffect(function () { if (open) { setHistFilter(props.initialFilter || 'all'); setStatusRows(null); setExpandedThreads({}) } }, [open, props.initialFilter])
+
   useEffect(function () {
     if (!open) return undefined
     let alive = true
@@ -694,6 +741,7 @@ function HistoryModal(props) {
       ? allItems.filter(function (r) { return r.favorite })
       : allItems.filter(function (r) { return r.status === histFilter }))
   const filteredHistory = histFilter === 'all' ? allItems : (statusRows || localFiltered)
+  const threadData = threadView(filteredHistory, expandedThreads)
   function closeThen(fn) {
     return function () {
       if (typeof fn === 'function') fn.apply(null, arguments)
@@ -735,7 +783,16 @@ function HistoryModal(props) {
         ]),
         h('div', { key: 'main', className: 'iwb-history-main' },
           h(ResultsPanel, Object.assign({}, props, {
-            history: filteredHistory,
+            history: threadData.visible,
+            threadMeta: threadData.meta,
+            onToggleThread: function (threadId) {
+              setExpandedThreads(function (prev) {
+                const next = Object.assign({}, prev)
+                if (next[threadId]) delete next[threadId]
+                else next[threadId] = true
+                return next
+              })
+            },
             embedded: true,
             collapsible: false,
             minimalTools: true,

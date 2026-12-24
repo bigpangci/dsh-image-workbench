@@ -45,14 +45,21 @@ function GenerateConfirmModal(props) {
   if (preview.presetName || preview.provider || preview.model) chips.push((preview.presetName ? preview.presetName + ' · ' : '') + (preview.provider || '生图模型') + (preview.model ? ' · ' + preview.model : ''))
   if (preview.aspect) chips.push('画幅 ' + preview.aspect)
   if (preview.resolution) chips.push('分辨率 ' + preview.resolution)
-  if (preview.count) chips.push(String(preview.count) + ' 张')
+  if (preview.layerDecomposition) chips.push('图层拆分 · 最多 ' + (Number(preview.layerDecomposition.maxImages) || 3) + ' 张（含底图）')
+  else if (preview.count) chips.push(String(preview.count) + ' 张')
   if (preview.outputFormat) chips.push(String(preview.outputFormat).toUpperCase())
   if (preview.background === 'transparent') chips.push('透明背景')
   else if (preview.background === 'opaque') chips.push('纯色背景')
   if (preview.watermark === false) chips.push('无水印')
   const cost = preview.cost || (budget && budget.known ? { known: true, amount: budget.amount, currency: budget.currency } : null)
   const estimate = cost?.known && Number.isFinite(cost.amount) ? moneyText(cost.amount) + ' ' + (cost.currency || '') : '费用未知'
-  chips.push('估算 ' + estimate)
+  if (cost && cost.known && Number.isFinite(cost.amount) && Number(cost.inputAmount) > 0) {
+    const refsPart = Number(cost.inputImages) > 0 ? ('参考图 ' + cost.inputImages + ' 张 × ' + (Number(cost.requests) || 1) + ' 次') : '输入图'
+    chips.push('估算 ' + estimate + '（输出 ' + moneyText(cost.outputAmount) + ' + ' + refsPart + ' ' + moneyText(cost.inputAmount) + '）')
+  } else {
+    chips.push('估算 ' + estimate)
+  }
+
   return h('div', {
     className: 'iwb-modal-overlay',
     onMouseDown: function (e) { if (e.target === e.currentTarget && !busy) props.onCancel() },

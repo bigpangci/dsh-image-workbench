@@ -160,12 +160,12 @@ const CATS = ['outfits', 'scenes', 'props', 'hairs', 'poses']
 const CAT_LABELS = { characters: '人物素材', outfits: '服饰', scenes: '场景', props: '道具', hairs: '发型', poses: '姿势' }
 
 const ASSET_TYPES = [
-  { id: 'outfitSet', label: '服饰套装', category: 'outfits', hint: '框选多个部件，合成一套服饰素材' },
-  { id: 'outfit', label: '服饰单品', category: 'outfits', hint: '单件服装或配饰' },
-  { id: 'hair', label: '发型', category: 'hairs', hint: '发型、发色与头饰参考' },
-  { id: 'pose', label: '姿势', category: 'poses', hint: '动作、构图与镜头参考' },
-  { id: 'scene', label: '场景', category: 'scenes', hint: '环境、光线与氛围参考' },
-  { id: 'prop', label: '道具', category: 'props', hint: '道具、静物或配饰' },
+  { id: 'outfitSet', label: '服饰套装', category: 'outfits', hint: '框选多个部件，合成一套服饰素材', layerSupported: true },
+  { id: 'outfit', label: '服饰单品', category: 'outfits', hint: '单件服装或配饰', layerSupported: true },
+  { id: 'hair', label: '发型', category: 'hairs', hint: '发型、发色与头饰参考', layerSupported: true },
+  { id: 'pose', label: '姿势', category: 'poses', hint: '动作、构图与镜头参考', layerSupported: false },
+  { id: 'scene', label: '场景', category: 'scenes', hint: '环境、光线与氛围参考', layerSupported: true },
+  { id: 'prop', label: '道具', category: 'props', hint: '道具、静物或配饰', layerSupported: true },
 ]
 
 const LIB_ASSET_TYPES = { outfitSet: '套装', outfit: '单品', hair: '发型', pose: '姿势', scene: '场景', prop: '道具' }

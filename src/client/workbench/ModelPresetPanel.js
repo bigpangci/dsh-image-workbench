@@ -4,7 +4,7 @@ import { PROVIDER_FIELD_HINTS, PROVIDER_FIELD_LABELS, presetConfigPatch } from '
 import { h, useRef, useState } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
 
-const ADVANCED_KEYS = ['baseUrl', 'apiKeyEnv', 'timeoutSec', 'retry', 'concurrency']
+const ADVANCED_KEYS = ['baseUrl', 'apiKeyEnv', 'timeoutSec', 'downloadTimeoutSec', 'retry', 'concurrency']
 
 function ModelPresetPanel(props) {
   const ws = props.ws
@@ -150,9 +150,14 @@ function ModelPresetPanel(props) {
       const isDefault = ws.activePresetId === d.id
       const model = (d.configValues && d.configValues.model) || ''
       const priceValue = Number(d.configValues && d.configValues.pricePerImage) > 0 ? Number(d.configValues.pricePerImage) : 0
+      const providerDesc = (ws.providers || []).find(function (p) { return p && p.id === d.providerId }) || null
+      const resolvedPricing = (d.pricingResolved && typeof d.pricingResolved === 'object') ? d.pricingResolved : null
+      const officialPricing = resolvedPricing || (providerDesc && providerDesc.pricing && Number(providerDesc.pricing.inputPerImage) >= 0 ? providerDesc.pricing : null)
       const price = priceValue > 0
-        ? (((d.configValues && d.configValues.priceCurrency) || 'CNY') + ' ' + priceValue + ' / 张')
-        : '未配置单价'
+        ? (((d.configValues && d.configValues.priceCurrency) || 'CNY') + ' ' + priceValue + ' / 张（人工覆盖）')
+        : officialPricing
+          ? ((officialPricing.currency || 'CNY') + ' 官方静态价（参考图 ' + officialPricing.inputPerImage + ' / 张' + (Number(officialPricing.perImage) > 0 ? '，输出 ' + officialPricing.perImage + ' / 张' : '') + '）')
+          : '未配置单价'
       const envName = String((d.configValues && d.configValues.apiKeyEnv) || '').trim()
       const envShared = envName && envCounts[envName] > 1
       return h('div', {

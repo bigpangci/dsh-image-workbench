@@ -49,6 +49,20 @@ function slotForShelfAsset(kind, value, targetSlot, modeDef) {
   return current || (allowed[0] || 'extra')
 }
 
+/** 从当前生效参考槽位推导图片血缘：原图槽位是历史结果，或历史结果经标注后上传时建立父子关系。 */
+function lineageOfRefs(refs) {
+  const list = Array.isArray(refs) ? refs : []
+  const baseList = list.filter(function (r) { return r && r.role === 'base' })
+  const annotated = baseList.find(function (r) { return r.annotationSource && r.annotationSource.type === 'history' })
+  const history = baseList.find(function (r) { return r.type === 'history' && r.historyId })
+  const base = annotated ? annotated.annotationSource : history
+  if (!base || !base.historyId) return null
+  return {
+    parentHistoryId: String(base.historyId),
+    parentImageIndex: Math.max(0, Math.min(99, Math.round(Number(base.index) || 0))),
+  }
+}
+
 function refPayload(ref) {
   const out = {
     type: ref.type,
@@ -67,7 +81,8 @@ function refPayload(ref) {
   }
   if (ref.roleName) out.roleName = ref.roleName
   if (typeof ref.roleMain === 'boolean') out.roleMain = ref.roleMain
+  if (ref.annotation === true) out.annotation = true
   return out
 }
 
-export { emptySlots, activeRefsOf, refPayload, slotForShelfAsset }
+export { emptySlots, activeRefsOf, lineageOfRefs, refPayload, slotForShelfAsset }

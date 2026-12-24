@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { PNG_1X1, startMockArk } from './helpers.mjs'
 import {
-  ApiError, buildRequestBody, generate, testConnection, validateConfig,
+  ApiError, buildRequestBody, capabilitiesFor, generate, pricingFor, priceForOutput, profileFor, testConnection, validateConfig,
 } from '../lib/providers/ark-seedream.js'
 
 const providerCfg = {
@@ -28,7 +28,7 @@ test('buildRequestBody: model/prompt/size/format/watermark, single vs multiple i
   assert.equal(text.prompt, '一只猫')
   assert.equal(text.size, '1K')
   assert.equal(text.output_format, 'png')
-  assert.equal(text.response_format, 'b64_json')
+  assert.equal(text.response_format, 'url')
   assert.equal(text.watermark, true)
   assert.equal(text.image, undefined)
 
@@ -45,6 +45,16 @@ test('buildRequestBody: model/prompt/size/format/watermark, single vs multiple i
   assert.equal(many.output_format, 'jpeg')
   assert.equal(many.watermark, false)
   assert.equal(many.background, 'opaque')
+
+  const b64 = buildRequestBody({
+    providerCfg, defaults: { ...defaults, responseFormat: 'b64_json' }, prompt: 'p', refs: [], options: {},
+  })
+  assert.equal(b64.response_format, 'b64_json')
+  const override = buildRequestBody({
+    providerCfg, defaults, prompt: 'p', refs: [], options: { responseFormat: 'b64_json' },
+  })
+  assert.equal(override.response_format, 'b64_json')
+  assert.deepEqual(validateConfig(providerCfg, { ...defaults, responseFormat: 'bad' }), ['返回格式必须是 url / b64_json'])
 })
 
 test('buildRequestBody rejects >10 refs and transparent + jpeg', () => {
@@ -79,6 +89,22 @@ test('generate: posts request with bearer auth and parses b64_json', async () =>
     assert.equal(mock.requests[0].headers['content-type'], 'application/json')
     assert.equal(mock.requests[0].body.model, 'doubao-seedream-5-5-261028')
     assert.equal(mock.requests[0].body.prompt, 'hello')
+    assert.equal(mock.requests[0].body.response_format, 'url')
+  } finally { await mock.close() }
+})
+
+test('generate: parses b64_json when requested', async () => {
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  try {
+    const result = await generate({
+      providerCfg: { ...providerCfg, baseUrl: mock.baseUrl },
+      defaults: { ...defaults, responseFormat: 'b64_json' },
+      prompt: 'hello',
+      refs: [],
+      options: {},
+    })
+    assert.equal(result.images[0].data.equals(PNG_1X1), true)
+    assert.equal(result.meta.responseFormat, 'b64_json')
     assert.equal(mock.requests[0].body.response_format, 'b64_json')
   } finally { await mock.close() }
 })
@@ -111,14 +137,27 @@ test('generate: maps 401 and retries 429', async () => {
   let calls = 0
   const retry = await startMockArk(() => {
     calls += 1
-    if (calls === 1) return { status: 429, body: { error: { message: 'rate limit' } } }
+    if (calls === 1) return { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '1' }, body: { error: { message: 'rate limit' } } }
     return { data: [{ b64_json: PNG_1X1.toString('base64') }] }
   })
   try {
+    const started = Date.now()
     const result = await generate({ providerCfg: { ...providerCfg, baseUrl: retry.baseUrl, retry: 1 }, defaults, prompt: 'p', refs: [], options: {} })
     assert.equal(result.images.length, 1)
     assert.equal(calls, 2)
+    assert.ok(Date.now() - started >= 800)
   } finally { await retry.close() }
+})
+
+test('generate: does not auto-retry a request that was already sent', async () => {
+  const mock = await startMockArk((record, res) => { res.destroy() })
+  try {
+    await assert.rejects(
+      () => generate({ providerCfg: { ...providerCfg, baseUrl: mock.baseUrl, retry: 2 }, defaults, prompt: 'p', refs: [], options: {} }),
+      (err) => err instanceof ApiError && /未自动重试|可能已生成/.test(err.message),
+    )
+    assert.equal(mock.requests.length, 1)
+  } finally { await mock.close() }
 })
 
 test('generate: aborts when signal is cancelled', async () => {
@@ -128,6 +167,67 @@ test('generate: aborts when signal is cancelled', async () => {
     const p = generate({ providerCfg: { ...providerCfg, baseUrl: mock.baseUrl, retry: 0 }, defaults, prompt: 'p', refs: [], options: {}, signal: ctrl.signal })
     setTimeout(() => ctrl.abort(), 50)
     await assert.rejects(() => p, (err) => err instanceof ApiError)
+  } finally { await mock.close() }
+})
+
+test('model profiles: 5.0-flash capabilities and pricing differ from 5.5', () => {
+  const flash = { ...providerCfg, model: 'doubao-seedream-5-0-flash-260915' }
+  const caps = capabilitiesFor(flash.model)
+  assert.deepEqual(caps.backgrounds, ['opaque', 'transparent'])
+  assert.equal(caps.supportsTransparentTextToImage, false)
+  assert.equal(caps.supportsLayerDecomposition, false)
+  assert.equal(pricingFor(flash.model).inputPerImage, 0)
+  assert.equal(priceForOutput({ model: flash.model, resolution: '2K', aspect: '3:4' }), 0.12)
+  assert.equal(priceForOutput({ model: flash.model, width: 1776, height: 2368 }), 0.12)
+  assert.equal(profileFor('ep-custom-endpoint').id, '5.5')
+  assert.equal(profileFor('ep-custom-endpoint', '5.0-flash').id, '5.0-flash')
+
+  assert.throws(
+    () => buildRequestBody({ providerCfg: flash, defaults, prompt: 'p', refs: [], options: { background: 'auto' } }),
+    /支持背景类型/,
+  )
+  assert.throws(
+    () => buildRequestBody({ providerCfg: flash, defaults, prompt: 'p', refs: [], options: { background: 'transparent' } }),
+    /文生图透明背景/,
+  )
+  const withRef = buildRequestBody({
+    providerCfg: flash, defaults, prompt: 'p', refs: ['data:image/png;base64,a'], options: { background: 'transparent' },
+  })
+  assert.equal(withRef.background, 'transparent')
+  assert.equal(withRef.output_format, 'png')
+  assert.equal(withRef.model, 'doubao-seedream-5-0-flash-260915')
+})
+
+test('layerDecompose: posts layer_decomposition without background and parses layers', async () => {
+  const mock = await startMockArk(() => ({
+    data: [
+      { b64_json: PNG_1X1.toString('base64'), z_index: 0, name: '底图', description: '底图', bounding_box: { absolute: [0, 0, 1, 1] } },
+      { b64_json: PNG_1X1.toString('base64'), z_index: 1, name: '外套', description: '蓝色外套' },
+    ],
+    usage: { input_images: 1, generated_images: 2, output_tokens: 16, total_tokens: 16 },
+  }))
+  try {
+    const { layerDecompose } = await import('../lib/providers/ark-seedream.js')
+    const result = await layerDecompose({
+      providerCfg: { ...providerCfg, baseUrl: mock.baseUrl },
+      defaults: { ...defaults, responseFormat: 'url' },
+      image: 'data:image/png;base64,a',
+      prompt: '拆分服装',
+      maxImages: 3,
+      size: '1K',
+    })
+    assert.equal(result.layers.length, 2)
+    assert.equal(result.layers[1].meta.name, '外套')
+    assert.equal(result.layers[0].width, 1)
+    assert.equal(result.meta.layerCount, 2)
+    assert.equal(result.meta.responseFormat, 'url')
+    const body = mock.requests[0].body
+    assert.equal(body.layer_decomposition, true)
+    assert.equal(body.layer_decomposition_options.max_images, 3)
+    assert.equal(body.size, '1K')
+    assert.equal(body.background, undefined)
+    assert.equal(body.image, 'data:image/png;base64,a')
+    assert.equal(body.prompt, '拆分服装')
   } finally { await mock.close() }
 })
 

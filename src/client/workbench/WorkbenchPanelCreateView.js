@@ -148,9 +148,11 @@ function renderCreateWorkspace(v) {
             targetSlot: targetSlot,
             aspect: aspect,
             history: history,
+            interactiveEdit: !!(providerCap && providerCap.supportsInteractiveEdit),
             onOpenImage: stableOnOpenImage,
             onRemove: stableRemoveRef,
             onUploadFiles: stableUploadFiles,
+            onApplyAnnotation: v.onApplyAnnotation,
             onReuseLatest: resultsProps && resultsProps.onReuseParams,
             onCompareLatest: resultsProps && resultsProps.onCompare,
             compareAId: resultsProps && resultsProps.compareAId,
@@ -188,6 +190,7 @@ function renderCreateWorkspace(v) {
             hasShelf: shelfVisible,
           }),
         ),
+
         h(MemoPromptPanel, {
           key: 'prompt',
           simple: simpleMode,

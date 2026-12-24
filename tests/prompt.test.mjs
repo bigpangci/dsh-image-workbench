@@ -269,6 +269,56 @@ test('buildPrompts compacts long English prompts on word boundaries', () => {
   assert.ok(prompt.split(' ').includes(lastToken), `last token "${lastToken}" should be a full word`)
 })
 
+test('prompt quality warns when exceeding official prompt length guidance', () => {
+  const guidance = { recommendedChars: 300, recommendedWords: 600 }
+  const atLimit = analyzePromptQuality({ mode: 'free', prompt: '风'.repeat(300), promptGuidance: guidance })
+  assert.equal(atLimit.some((w) => w.code === 'prompt_long'), false)
+  const over = analyzePromptQuality({ mode: 'free', prompt: '风'.repeat(301), promptGuidance: guidance })
+  const hit = over.find((w) => w.code === 'prompt_long')
+  assert.ok(hit)
+  assert.equal(hit.severity, 'info')
+  assert.match(hit.message, /300/)
+
+  const english = analyzePromptQuality({
+    mode: 'free',
+    prompt: Array.from({ length: 601 }, (_, i) => `word${i}`).join(' '),
+    promptGuidance: guidance,
+  })
+  assert.ok(english.some((w) => w.code === 'prompt_long'))
+})
+
+test('buildPrompts keeps reference descriptions in compact prompts', () => {
+  const refs = [
+    { role: 'character', label: '小鱼', description: '蓝发少女，金色瞳孔，猫尾，穿白色连衣裙' },
+    { role: 'outfit', label: 'JK 短裙', description: '深蓝水手服与格纹百褶裙' },
+  ]
+  const out = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '把服装换成参考图中的服饰，保持人物长相与构图',
+    refs,
+    aspect: '3:4',
+    compact: true,
+    maxChars: 160,
+  })
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 160)
+  assert.ok(out.apiPrompt.includes('图1（角色·小鱼）：'))
+  assert.ok(out.apiPrompt.includes('蓝发少女'))
+  assert.equal(out.truncation.refs, false)
+  assert.equal(out.warnings.some((w) => w.code === 'refs_truncated'), false)
+
+  const tiny = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '把服装换成参考图中的服饰，保持人物长相与构图，注意材质与褶皱自然',
+    refs,
+    aspect: '3:4',
+    compact: true,
+    maxChars: 100,
+  })
+  assert.ok(tiny.apiPrompt.length <= 100)
+  assert.ok(tiny.warnings.some((w) => w.code === 'refs_truncated'))
+})
+
 test('buildPrompts supports custom requirement override and empty requirement', () => {
   const custom = buildPrompts({
     mode: 'free',

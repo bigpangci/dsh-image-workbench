@@ -4,7 +4,7 @@ import { ACTIVE_CREATE_JOB_KEY, apiPost, prepareReferenceDataUrl, taskStore, wri
 import { resultChatIntent, slotLabel } from '../shared/format.js'
 import { galRefDescription } from '../shared/gallery.js'
 import { historyImagePath, libraryPath } from '../shared/paths.js'
-import { activeRefsOf, refPayload, slotForShelfAsset } from '../shared/slots.js'
+import { activeRefsOf, lineageOfRefs, refPayload, slotForShelfAsset } from '../shared/slots.js'
 
 export function createWorkbenchCreateActions(ctx) {
   const { activeRefs, activeSessionId, addRef, aspect, composition, count, defaults, effectiveMode, flushContext, genConfirm, job, maxRefs, modeDef, modeLabel, openConversation, projectId, presetId, roleOverrides, shotId, prompt, requirement, resolution, setJob, setTargetSlot, setUploading, setWorkspace, showToast, slots, style, targetSlot, transparent } = ctx
@@ -224,6 +224,7 @@ export function createWorkbenchCreateActions(ctx) {
       showToast((validation && validation.errors && validation.errors[0]) || '请先补全提示词与必填参考图', 'error')
       return
     }
+    const lineage = lineageOfRefs(activeRefs)
     const payload = {
       sessionId: activeSessionId,
       mode: effectiveMode,
@@ -241,6 +242,7 @@ export function createWorkbenchCreateActions(ctx) {
       refs: activeRefs.map(refPayload),
       ...(roleOverrides && Object.keys(roleOverrides).length ? { roleOverrides } : {}),
     }
+    if (lineage) Object.assign(payload, lineage)
     setJob({ id: '', status: 'submitting', stage: '准备执行提示词…', items: [], count: count })
     try {
       const previewRes = await apiPost('/workbench/generate/preview', payload)

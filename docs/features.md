@@ -11,6 +11,8 @@
 > 本文档完整列出插件能力；快速概览与安装见 [README](../README.md)。内容同步自 0.32.0 README。
 
 
+- **血缘与单张重新生成（借鉴批次 2）**：历史记录新增 `parentHistoryId` / `parentImageIndex` / `threadId`（首次生成 `threadId` 为自身 id，`/history/:id/retry` 与「用于修改」/Agent `sourceHistoryId` 生成的新记录继承同一线程）；历史弹窗按 `threadId` 折叠版本链，默认显示最新一版并可展开查看同链其它版本，卡片显示 `vN/M` /「续改」，紧凑结果卡也标记「续改」。已完成结果的卡片与右侧栏新增「重新生成」：先走 `/history/:id/regenerate/preview` 展示提示词/费用/预算，确认使用独立 `job-item-retry` 确认令牌调用 `/history/:id/regenerate`，确认时重新校验提示词/provider/model/来源记录（变化返回 409）；只重跑这一张，旧记录保留并通过 `parentHistoryId` 关联，不绕过付费确认。
+- **请求准入与生成可靠性（借鉴批次 1）**：HTTP 接口增加来源校验——本机 loopback + 本地 Host + 同源 Origin（桌面壳 `dsh-app://app` 放行）才直接可用，跨站与来源不一致请求返回 403；远程访问需经宿主 `connection.admit()` 且只允许当前浏览器 owner peer，默认只读，写入需手工在 `config.json` 设置 `remoteAccess: "trusted-write"`（HTTP 补丁无法提权）。模型预设新增「结果图下载超时」（默认 60s，10–600s）：生成已成功但结果图下载失败时，历史保留上游临时 URL 与 `downloadFailed` 标记，卡片提供「重试下载」——只重新下载并落盘，不重新调用生图模型、不产生生成费用；失败卡片的重做入口文案改为「重新生成」并仍走确认令牌。生成结果会解析图片文件头记录实际宽高（PNG / GIF / WebP / JPEG），历史卡片与右侧栏详情展示实际像素。
 - **工作台助手底部操作条（M62）**：主工作台「图片创作」底部新增收起态助手操作条（展开后为浮层会话，不挤压画布）：可在「画面描述 / 自动要求」间切换目标，按当前模式、画风、项目、参考图与最近评图 / 对比上下文用规则推荐 2–4 个快捷动作（帮写 / 优化 / 更具体 / 去 AI 味 / 按评图建议优化 / 诊断问题等），不打开时不会自动调用模型；快捷动作走 `/prompt/assist` 返回可编辑建议卡片（支持目标变更检测、重新生成、替换 / 追加、应用后撤销，多轮反馈可在展开的会话中继续），问答走 `/creative/chat` 并支持把回复里的建议提示词填入当前目标
 - **Agent 后台调用可观测性**：`workbench_context` 增加 `generationLimits`、`budget.pricing` 与 `budget.summary.unpricedCount / unpricedImages`，`recentResult` 按当前会话与项目刷新，调用前先刷新 DSH 凭据避免冷启动误报无 API Key；`image_generate` 支持 `dryRun` 只读预演，返回 `compacted / promptChars / maxChars / truncation / warnings / confirmation / costKnown / inheritedFrom`，截断与质量警告会出现在原生审批预览和工具文本中；`sourceHistoryId` 在未显式传参时继承源记录的 `aspect / resolution / style / projectId / presetId`；`role_library` 与 `image_history` 支持 `ids` 批量查询。
 - **多套生图模型预设**：配置升级为 `version: 2` 的 `presets[]` 模型预设列表，旧版单 Provider 配置自动迁移并保留 Key；设置页 / 配置弹窗支持预设新建、复制、删除、设为默认、JSON 导入导出（不含 Key 明文）、独立凭据与共用凭据提示，以及分辨率 / 画幅 / 背景 / 参考图上限等预设级能力覆盖；创作台、项目默认模型、角色生成、素材提取、Agent 工具与导演模式支持 `presetId`；确认令牌绑定预设 / 模型 / Base URL，任务队列按预设隔离并发，历史、任务与消费账本记录预设信息；原预设被删除时历史重试会要求选择替代预设
@@ -62,7 +64,7 @@
 - **AI 评图自动化**：设置中可开启「生成后自动 AI 评图」（默认关闭，使用 DSH 当前视觉模型，不调用生图模型）；历史结果支持「批量评图」并进入统一后台任务队列（任务中心可见、可取消），完成弹窗汇总新评 / 跳过 / 失败数量、平均分与低分项；Agent `image_review` 支持 `historyIds` 批量评审与 `force`
 - **评图与参考图增强（M42）**：A/B 对比弹窗支持「AI 差异分析」（各维度 A/B 评分、推荐保留项、差异与建议提示词，API `POST /history/compare`，Agent `image_compare`）；已评图结果自动标记「最佳 / 问题图」，低分结果与评图弹窗支持「按建议重跑」（仍走确认令牌与费用提示）；右侧栏结果详情支持「AI 评图」并展示评分与建议提示词；多张参考图支持「批量理解」与汇总（`POST /reference/analyze/batch`、`reference_analyze(items)`）；素材库详情「重新提取」可把 AI 提取的名称 / 分类 / 标签 / 描述写回素材
 - **Agent 草稿精细编辑与偏好（M43）**：`workbench_draft_update` 支持 `refOps`（`add` / `remove` / `replace` / `clear` / `set_main_role`）精确增删替换参考图、调整主角，支持 `action: preview` 预览差异与 `action: undo` 撤销；上下文记录变更 diff、冲突提示（缺失必填 / 不支持槽位 / 多原图 / 超限 / 多主角 / 换装默认服饰冲突）与撤销快照；主工作台显示草稿变更 banner、差异弹窗与「撤销 / 继续撤销」；新增全局长期偏好（默认画风 / 避免元素 / 光线 / 色彩 / 负面反馈），`GET/PUT /preferences` 持久化，注入提示词优化、灵感问答与 Agent `workbench_context`，主工作台「记住偏好」与模型设置 / DSH 设置页均可管理
-- **模型用量统计**：每次成功生成写入 `workbench/usage-ledger.jsonl`（不依赖是否配置价格，与历史解耦：删除历史图片不会抹掉用量）；主工作台顶栏「用量」按钮与设置页「模型用量」卡片打开统计面板，支持近 7 / 30 / 90 天、近一年与全部，按模型展示生成张数、占比、首次 / 最近生成时间，以及按天 / 月的生成分布和最近记录；旧历史自动汇总并按 `historyId` 去重
+- **模型用量统计**：每次成功生成写入 `workbench/usage-ledger.jsonl`（不依赖是否配置价格，与历史解耦：删除历史图片不会抹掉用量）；主工作台顶栏「用量」按钮与设置页「模型用量」卡片打开统计面板，支持近 7 / 30 / 90 天、近一年与全部，按模型展示生成张数、占比、首次 / 最近生成时间、输入参考图数、输出 Token 与估算成本，以及按天 / 月的生成分布和最近记录；旧历史自动汇总并按 `historyId` 去重
 - **自然语言检索与预算保护（M44）**：新增 `lib/search.js`、`GET/POST /api/image-workbench/search` 与 Agent `workbench_search`，统一检索历史 / 素材 / 角色 / 角色版本 / 分镜镜头；支持时间范围、画风、模式、收藏、未使用、类别与“这个角色 / 当前项目”上下文；主工作台顶栏「搜索」/ `Ctrl+K` 打开全局搜索弹窗，结果可复用参数、带入槽位、设为角色基准或应用镜头；新增 `lib/budget.js`，按 Provider `pricePerImage` / `priceCurrency` 估算费用并记录消费账本，支持单次 / 会话 / 项目预算与 `confirm / block` 策略；所有付费 HTTP 路由和 Agent 工具统一预算闸门，Agent 超预算时接入 DSH 原生 `ask_user_question`（`ctx.userQuestions`）并保留 pending 令牌 / `budgetOverride` 回退；新增 `BudgetModal`、设置页「预算与消费」卡片与生成确认弹窗预算提示
 - **设置页共享逻辑**：`useWorkbenchSettings` 统一模型配置、存储位置、备份导入导出与保留期清理逻辑，弹窗式「模型设置」和 DSH 设置页不再各自维护一套状态机；项目 / 模板损坏 warning 在主工作台、右侧栏、设置弹窗与设置页显示
 - **存储与性能细节**：旧历史按保留天数清理时直接删除输出文件并立即计入释放空间；素材库散图扫描使用 Set 判断 id 冲突，避免大库 O(n²)
@@ -71,10 +73,16 @@
 - **多 Provider 配置抽象**：Provider 通过 registry 注册并声明 `configDefaults` / `configLimits` / `capabilities` / `description`；配置以 `activeProvider` + 每个 Provider 独立配置保存；`/config` 返回 Provider 列表，设置页按列表动态渲染 Provider 选择器与字段；其他 Provider 可共用统一生成队列、历史、预算与存储体系
 - **Seedream 5.5 Provider**
   - `POST {baseUrl}/images/generations`
-  - `b64_json` 优先；`url` 结果自动下载
+  - 返回方式可配，默认 `url`（生成后立即下载，失败可重试下载不重新生图）；`b64_json` 保留用于兼容代理 / 网络受限环境
   - 401/402/403/404/429/5xx 中文错误映射
-  - 429 / 5xx 可配置重试；并发队列；取消任务
+  - 429 / 5xx 可配置重试并遵循 `Retry-After`；请求超时或已发送后断连不自动重试，避免重复计费；并发队列；取消任务
   - 透明背景必须 PNG 校验
+  - 官方静态计费估算：输入参考图按张、输出按像素档位，预览与确认展示输出 + 参考图 × 请求数明细；实际生成按返回尺寸回写历史成本；手动 `pricePerImage > 0` 仍按人工总价覆盖
+  - 新配置默认 1.5K（与 1K 同价档、约 2.4× 像素）；提示词超过官方建议中文 300 字时给出信息告警；压缩提示词保留参考图角色 / 风格描述摘要；连续编辑默认不透明背景
+  - 图层拆分：素材提取可选 `method: layer`（5.5，`max_images` 2–6 默认 3），请求不传 `background`，一次返回多图层并保存为多图素材条目；计费按最多图层预览、按实际返回图层回写成本
+  - 交互标注：局部修改原图槽位可框选标注区域并生成带标注原图，提示词固定加入“只修改图中标注区域”；保留原历史血缘
+  - 模型档案：按 Model ID / 显式 `modelProfile` 区分 5.5 与 5.0-flash 的能力、背景类型、透明文生图限制与定价；`ep-...` 接入点可显式选择档案
+  - 用量可观测：账本与汇总新增输入图数、输出 Token、实际尺寸、返回方式、请求 ID、耗时与成本
 - **界面与无障碍**：创作台子列表与历史卡片使用 `React.memo`，事件回调使用稳定引用，避免输入提示词时重复渲染素材/历史列表；弹窗支持角色语义、`aria-modal`、标题关联、焦点陷阱、Esc 关闭和关闭后焦点恢复；支持 `:focus-visible` 与 `prefers-reduced-motion`；按 DSH 主题状态自动切换浅色 / 深色配色
 - **历史记录**：结果保存到 `~/.dsh/image-studio/outputs/YYYY-MM/<id>.png`，支持「用于修改」把结果放回原图槽位、复用参数（提示词/模式/画幅/分辨率）、搜索、收藏、删除（图片移入 `.trash/history`）、失败/取消记录一键重试；生成请求会把参考图来源与完整/实际提示词写入历史，重试保留自定义自动要求；历史使用内存索引按文件签名失效，并在追加墓碑/旧 patch 过多时自动压缩 JSONL
 - **角色生成任务**：角色头像 / 全身图 / 表情 / 转面板 / 一致性测试都通过统一后台队列执行，返回 `jobId`，前端轮询显示阶段并支持取消；一致性测试按场景逐张生成，全部完成后写回角色版本并可逐张评分 / 重跑

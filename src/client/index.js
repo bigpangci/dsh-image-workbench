@@ -1,5 +1,6 @@
 // 客户端入口：注册 slots、侧边栏、设置页与工具卡片，并导出 __test。
 import { ConfigModal } from './modals/ConfigModal.js'
+import { GenerateConfirmModal } from './modals/GenerateConfirmModal.js'
 import { MaintenanceModal } from './modals/MaintenanceModal.js'
 import { SessionWorkbenchBridge, composerState, globalToast, performPendingFill, registerWorkbenchResource } from './session.js'
 import { IMAGE_WORKBENCH_TAB_ID, IMAGE_WORKBENCH_TAB_KIND } from './shared/constants.js'
@@ -9,6 +10,8 @@ import { injectStyles } from './shared/styles.js'
 import { AssistantDock } from './workbench/AssistantDock.js'
 import { ImageWorkbenchSettings } from './workbench/ImageWorkbenchSettings.js'
 import { RightbarWorkbench } from './workbench/RightbarWorkbench.js'
+import { HistoryModal, ResultsPanel } from './workbench/ResultsPanel.js'
+import { SlotGrid } from './workbench/SlotGrid.js'
 import { ImageGenRow, WorkbenchToolRow } from './workbench/Tools.js'
 import { WorkbenchPanel } from './workbench/WorkbenchPanel.js'
 
@@ -192,9 +195,13 @@ const client = {
     AssistantDock: AssistantDock,
     WorkbenchPanel: WorkbenchPanel,
     RightbarWorkbench: RightbarWorkbench,
+    ResultsPanel: ResultsPanel,
+    HistoryModal: HistoryModal,
     SessionWorkbenchBridge: SessionWorkbenchBridge,
     ConfigModal: ConfigModal,
+    GenerateConfirmModal: GenerateConfirmModal,
     MaintenanceModal: MaintenanceModal,
+    SlotGrid: SlotGrid,
     ImageGenRow: ImageGenRow,
     WorkbenchToolRow: WorkbenchToolRow,
     ImageWorkbenchSettings: ImageWorkbenchSettings,

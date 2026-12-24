@@ -1379,7 +1379,14 @@
     .iwb-history-row { scrollbar-width: thin; scrollbar-color: var(--iwb-line-2) transparent; }
     .iwb-lib-batchbar { background: var(--iwb-accent-soft); border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-lg); margin-bottom: 12px; padding: 8px 10px; box-shadow: none; }
     .iwb-lib-batch-count { background: transparent; color: var(--iwb-accent); padding: 0; }
-    .iwb-library-content { flex: 1; min-height: 0; overflow-y: auto; padding: 0 2px 2px 0; background: transparent; }
+    .iwb-library-content { flex: 1; min-height: 0; overflow-y: auto; padding: 0 2px 2px 0; background: transparent; display: flex; flex-direction: column; }
+    .iwb-library-content > .iwb-empty { flex: 1; width: 100%; max-width: 560px; margin: auto; padding: 40px 28px; gap: 14px; }
+    .iwb-library-empty { max-width: 560px; }
+    .iwb-library-empty-icon { color: var(--iwb-faint); }
+    .iwb-library-empty-title { color: var(--iwb-text); font-size: 16px; font-weight: 650; line-height: 1.4; }
+    .iwb-library-empty-sub { max-width: 420px; font-size: 13px; }
+    .iwb-library-empty-acts { margin-top: 6px; gap: 10px; }
+    .iwb-library-empty-acts .iwb-btn.small { height: 36px; padding: 0 16px; font-size: 13px; }
     .iwb-library-grid { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
     .iwb-lib-card { position: relative; display: block; aspect-ratio: 4 / 5; border-radius: var(--iwb-radius-lg); background: var(--iwb-surface-2); border: 1px solid var(--iwb-line); box-shadow: none; overflow: hidden; transition: border-color var(--iwb-duration-fast) var(--iwb-ease-standard), background var(--iwb-duration-fast) var(--iwb-ease-standard), box-shadow var(--iwb-duration-fast) var(--iwb-ease-standard); }
     .iwb-lib-card:hover { background: var(--iwb-surface-2); border-color: var(--iwb-line-2); transform: none; box-shadow: var(--iwb-shadow-sm); }

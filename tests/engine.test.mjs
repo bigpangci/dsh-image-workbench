@@ -6,7 +6,7 @@ import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
 import { getJob, planGeneration, startJob, runToolGeneration, cancelJob, abortAllJobs } from '../lib/engine.js'
-import { readHistory } from '../lib/history.js'
+import { appendHistory, readHistory } from '../lib/history.js'
 import { outputAbs } from '../lib/history.js'
 import { saveTempRef } from '../lib/refs.js'
 import { addRoleRef, createRole, getRole } from '../lib/roles.js'
@@ -365,6 +365,86 @@ test('project shot custom outfit survives prompt compaction end to end', async (
     assert.ok(plan.apiPrompt.includes('安静回忆的氛围'))
     assert.ok(plan.apiPrompt.includes('保持角色特征一致'))
     assert.equal(plan.fullPrompt.includes(`服装：${outfit}`), true)
+  })
+})
+
+test('planGeneration uses opaque for multi-round edits unless transparent is explicit', async () => {
+  await withMock(async () => {
+    const current = getConfig().defaults
+    updateConfig({ defaults: { ...current, background: 'auto' } })
+    appendHistory({
+      id: 'multi-parent', status: 'done', files: ['2026-12/parent.png'], prompt: '原图',
+      mode: 'edit', aspect: '3:4', resolution: '1K',
+    })
+    const upload = saveTempRef({ name: 'parent.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })
+    const baseRef = { type: 'upload', tmpId: upload.id, role: 'base' }
+    const plan = planGeneration({
+      mode: 'edit', prompt: '把背景换成海边', refs: [baseRef], parentHistoryId: 'multi-parent',
+    })
+    assert.equal(plan.background, 'opaque')
+
+    const transparent = planGeneration({
+      mode: 'edit', prompt: '把背景换成海边', refs: [baseRef], parentHistoryId: 'multi-parent', background: 'transparent',
+    })
+    assert.equal(transparent.background, 'transparent')
+    assert.ok(transparent.warnings.some((w) => w.code === 'multi_round_transparent'))
+  })
+})
+
+test('planGeneration and startJob carry responseFormat to the provider request', async () => {
+  await withMock(async ({ mock }) => {
+    updateConfig({ defaults: { ...getConfig().defaults, responseFormat: 'b64_json' } })
+    const plan = planGeneration({ mode: 'free', prompt: '返回格式测试' })
+    assert.equal(plan.responseFormat, 'b64_json')
+    const jobId = startJob({ mode: 'free', prompt: '返回格式测试' })
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(mock.requests[0].body.response_format, 'b64_json')
+  })
+})
+
+test('annotated base reference adds region-only rule while keeping parent lineage', async () => {
+  await withMock(async ({ mock }) => {
+    appendHistory({
+      id: 'annot-parent', status: 'done', files: ['2026-12/parent.png'], prompt: '原图',
+      mode: 'edit', aspect: '3:4', resolution: '1K',
+    })
+    const upload = saveTempRef({ name: 'annotated.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })
+    const baseRef = { type: 'upload', tmpId: upload.id, role: 'base', label: '标注区域', annotation: true }
+    const plan = planGeneration({
+      mode: 'edit', prompt: '把背景换成海边', refs: [baseRef], parentHistoryId: 'annot-parent',
+    })
+    assert.match(plan.fullPrompt, /只修改图中标注区域/)
+    assert.match(plan.apiPrompt, /只修改图中标注区域/)
+    assert.equal(plan.parentHistoryId, 'annot-parent')
+    assert.equal(plan.refs[0].annotation, true)
+
+    const jobId = startJob({
+      mode: 'edit', prompt: '把背景换成海边', refs: [baseRef], parentHistoryId: 'annot-parent',
+      aspect: '3:4', resolution: '1K', count: 1,
+    })
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    const body = mock.requests[0].body
+    assert.match(body.prompt, /只修改图中标注区域/)
+    const rec = readHistory(10).find((r) => r.id === job.items[0].historyId)
+    assert.equal(rec.parentHistoryId, 'annot-parent')
+  })
+})
+
+test('successful generation writes actual reference-aware cost to history', async () => {
+  await withMock(async () => {
+    const upload = saveTempRef({ name: 'ref.png', dataUrl: `data:image/png;base64,${PNG_1X1.toString('base64')}` })
+    const jobId = startJob({
+      mode: 'free', prompt: '成本回写测试', aspect: '1:1', resolution: '1K',
+      refs: [{ type: 'upload', tmpId: upload.id, role: 'extra', label: '参考' }],
+    })
+    const job = await waitForJob(getJob, jobId)
+    assert.equal(job.status, 'done')
+    const rec = readHistory(10).find((r) => r.id === job.items[0].historyId)
+    assert.equal(rec.costKnown, true)
+    assert.equal(rec.cost, 0.18)
+    assert.equal(rec.costCurrency, 'CNY')
   })
 })
 

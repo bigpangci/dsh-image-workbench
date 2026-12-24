@@ -123,6 +123,8 @@ function AssetWorkspace(props) {
   const [refreshing, setRefreshing] = useState(false)
   const [dragBox, setDragBox] = useState(null)
   const [transparentBg, setTransparentBg] = useState(true)
+  const [extractMethod, setExtractMethod] = useState('generate')
+  const [layerMaxImages, setLayerMaxImages] = useState(3)
   const [detectBusy, setDetectBusy] = useState(false)
   const stageRef = useRef(null)
   const dragRef = useRef(null)
@@ -133,6 +135,9 @@ function AssetWorkspace(props) {
     return ASSET_TYPES.find(function (t) { return t.id === assetType }) || ASSET_TYPES[0]
   }, [assetType])
   const selectedBox = boxes.find(function (b) { return b.id === selectedId }) || null
+  const selectedPreset = assetPresets.find(function (p) { return p && p.id === assetPresetId }) || null
+  const canLayer = !!(selectedPreset && selectedPreset.capabilitiesResolved && selectedPreset.capabilitiesResolved.supportsLayerDecomposition === true)
+  const effectiveMethod = extractMethod === 'layer' && canLayer && typeDef.layerSupported !== false ? 'layer' : 'generate'
   const historyItems = useMemo(function () {
     return history.filter(function (r) { return r && r.status === 'done' && r.files && r.files[0] }).slice(0, 8)
   }, [history])
@@ -354,8 +359,9 @@ function AssetWorkspace(props) {
         err.cancelled = cancelled
         throw err
       }
-      const result = job.result && typeof job.result === 'object' ? job.result : {}
-      toast('AI 已提取并保存素材「' + (result.name || meta.name) + '」到「' + (CAT_LABELS[meta.category] || meta.category) + '」' + (transparent ? '（透明背景 PNG）' : ''), 'success')
+        const result = job.result && typeof job.result === 'object' ? job.result : {}
+      const layerNote = result.method === 'layer' ? '（图层拆分 · ' + (result.layers || 0) + ' 个图层）' : (transparent ? '（透明背景 PNG）' : '')
+      toast('AI 已提取并保存素材「' + (result.name || meta.name) + '」到「' + (CAT_LABELS[meta.category] || meta.category) + '」' + layerNote, 'success')
       setBoxes([])
       setSelectedId('')
       if (props.onSaved) props.onSaved({ category: result.category || meta.category, id: result.entryId, entryId: result.entryId, name: result.name || meta.name })
@@ -388,6 +394,8 @@ function AssetWorkspace(props) {
         dataUrl: dataUrl,
         assetType: typeDef.id,
         background: transparentBg ? 'transparent' : 'opaque',
+        method: effectiveMethod,
+        maxImages: effectiveMethod === 'layer' ? layerMaxImages : undefined,
         name: meta.name,
         tags: meta.tags,
         description: meta.description,
@@ -399,8 +407,10 @@ function AssetWorkspace(props) {
       setSaving(false)
       setSavingStage('')
       genConfirm.open({
-        title: '确认 AI 提取' + (previewRes.preview && previewRes.preview.label ? ' · ' + previewRes.preview.label : ''),
-        subtitle: '请核对将发送给模型的提示词与输出参数，确认后才会开始提取并保存到素材库',
+        title: '确认 AI 提取' + (previewRes.preview && previewRes.preview.label ? ' · ' + previewRes.preview.label : '') + (previewRes.preview && previewRes.preview.method === 'layer' ? '（图层拆分）' : ''),
+        subtitle: previewRes.preview && previewRes.preview.method === 'layer'
+          ? '请核对将发送给模型的图层拆分提示词与最多图层数；确认后按实际返回图层计费并保存到素材库'
+          : '请核对将发送给模型的提示词与输出参数，确认后才会开始提取并保存到素材库',
         preview: previewRes.preview,
         budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
@@ -560,6 +570,19 @@ function AssetWorkspace(props) {
           }, assetPresets.map(function (p) {
             return h('option', { key: p.id, value: p.id }, (p.name || p.id) + (p.model ? ' · ' + p.model : ''))
           }))) : null,
+        canLayer ? h(Field, { key: 'extract-method', label: '提取方式', hint: typeDef.layerSupported === false ? '当前素材类型仅支持重绘生成' : '重绘生成按提示词重画一张；图层拆分调用 Seedream 5.5 原生图层拆分，返回原图元素图层并保存为多图素材' },
+          h('select', {
+            className: 'iwb-input', value: effectiveMethod,
+            onChange: function (e) { setExtractMethod(e.target.value) },
+          }, [
+            ['generate', '重绘生成（兼容）'],
+            ['layer', '图层拆分（5.5 精确）'],
+          ].map(function (x) { return h('option', { key: x[0], value: x[0], disabled: x[0] === 'layer' && typeDef.layerSupported === false }, x[1]) }))) : null,
+        effectiveMethod === 'layer' ? h(Field, { key: 'layer-max', label: '最多图层数', hint: '包含底图；范围 2–6，默认 3。实际按返回图层数量与像素档位计费' },
+          h('select', {
+            className: 'iwb-input', value: layerMaxImages,
+            onChange: function (e) { setLayerMaxImages(Number(e.target.value)) },
+          }, [2, 3, 4, 5, 6].map(function (n) { return h('option', { key: n, value: n }, String(n) + ' 张（含底图）') }))) : null,
         h(Field, { key: 'name', label: '素材名称', hint: typeDef.hint },
           h('input', { type: 'text', className: 'iwb-input', value: name, placeholder: '例如：学院制服套装', onChange: function (e) { setName(e.target.value) } })),
         source ? h('div', { key: 'role-asset', className: 'iwb-role-asset' }, [
@@ -610,7 +633,9 @@ function AssetWorkspace(props) {
           }, saving ? (savingStage || 'AI 提取中…') : ('AI 提取素材' + (boxes.length ? '（合并 ' + boxes.length + ' 框）' : ''))),
         ]),
         h('div', { key: 'hint', className: 'iwb-foot-hint' }, source && source.dataUrl
-          ? 'AI 提取素材会调用生图模型（消耗额度）并写入 library/' + typeDef.category + '/；「保存原图」不调用模型'
+          ? (effectiveMethod === 'layer'
+            ? '图层拆分最多生成 ' + layerMaxImages + ' 张图层（含底图），按实际返回图层计费并写入 library/' + typeDef.category + '/；「保存原图」不调用模型'
+            : 'AI 提取素材会调用生图模型（消耗额度）并写入 library/' + typeDef.category + '/；「保存原图」不调用模型')
           : '先上传或选择源图，才能「保存原图」或「AI 提取素材」'),
       ]),
     ]),

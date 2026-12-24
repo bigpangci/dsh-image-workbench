@@ -130,14 +130,14 @@ test('image_generate dryRun exposes prompt warnings and confirmation metadata wi
       assert.match(rendered, /预演完成/)
       assert.match(rendered, /提示词：\d+ \/ 120（已压缩）/)
       assert.match(rendered, /确认：none/)
-      assert.match(rendered, /费用未知（未计价）/)
+      assert.match(rendered, /费用：0\.13/)
       assert.match(rendered, /生成前检查/)
 
       const done = await tool.execute({ prompt: longPrompt, requirement: '保持人物一致，不要文字' }, {})
       assert.equal(done.ok, true)
       assert.equal(done.compacted, true)
       assert.equal(done.confirmation, 'none')
-      assert.equal(done.costKnown, false)
+      assert.equal(done.costKnown, true)
       assert.equal(done.maxChars, 120)
       assert.ok(done.warnings.some((w) => w.code === 'prompt_truncated' || w.code === 'requirement_truncated'))
       assert.equal(mock.requests.length, 1)
@@ -148,7 +148,7 @@ test('image_generate dryRun exposes prompt warnings and confirmation metadata wi
       const doneText = tool.output.render({}, done)[0].text
       assert.match(doneText, /提示词：\d+ \/ 120（已压缩）/)
       assert.match(doneText, /确认：none/)
-      assert.match(doneText, /费用未知（未计价）/)
+      assert.match(doneText, /费用：0\.13/)
     } finally {
       for (const dispose of effects.reverse()) {
         try { dispose() } catch { /* ignore */ }

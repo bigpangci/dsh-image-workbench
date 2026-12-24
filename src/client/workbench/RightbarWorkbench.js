@@ -4,7 +4,7 @@ import { mainWorkbenchIntent, openMainWorkbenchFromRightbar, requestFillChat, re
 import { ACTIVE_CREATE_JOB_KEY, apiDelete, apiGet, apiPost, cx, isAbortError, readStoredJob, taskStore, writeStoredJob } from '../shared/api.js'
 import { ASPECTS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { effectiveCapabilities } from '../shared/config-model.js'
-import { baselineDefaultsForRecord, formatTime, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
+import { baselineDefaultsForRecord, formatTime, imageSizeText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
 import { promptContextItems, readCompareContext, reviewContextText } from '../shared/ai-assist.js'
 import { AiUndoBar, PromptAssistantPanel, usePromptAssistant } from '../shared/prompt-assistant.js'
@@ -403,42 +403,54 @@ function RightbarWorkbench(props) {
     } finally { setReviewBusy('') }
   }
 
-  async function rerunWithSuggestion(record, promptOverride) {
+  async function rerunRecord(record, promptOverride, flowMode) {
     if (!record || busy || noKey) return
+    const isRegenerate = flowMode === 'regenerate'
+    const flowLabel = isRegenerate ? '重新生成' : '重试'
     if (record.presetId && presets.length && !presets.some(function (p) { return p.id === record.presetId })) {
-      showToast('原模型预设已不存在，请打开完整工作台选择替代预设后重试', 'error')
+      showToast('原模型预设已不存在，请打开完整工作台选择替代预设后' + flowLabel, 'error')
       return
     }
-    const override = String(promptOverride || (record.review && record.review.suggestedPrompt) || '').trim()
+    const override = isRegenerate ? '' : String(promptOverride || (record.review && record.review.suggestedPrompt) || '').trim()
     const sid = sessionId || resolveActiveSessionId()
     setDetail(null)
-    setJob({ id: '', status: 'submitting', stage: override ? '准备按建议重跑…' : '准备重试提示词…', items: [], count: 1 })
+    setJob({
+      id: '', status: 'submitting',
+      stage: isRegenerate ? '准备重新生成…' : (override ? '准备按建议重跑…' : '准备重试提示词…'),
+      items: [], count: 1,
+    })
     try {
-      const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', {
+      const basePath = '/history/' + encodeURIComponent(record.id)
+      const previewRes = await apiPost(basePath + (isRegenerate ? '/regenerate/preview' : '/retry/preview'), {
         sessionId: sid,
-        ...(override ? { prompt: override } : {}),
+        ...(!isRegenerate && override ? { prompt: override } : {}),
       })
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
       setJob(null)
       genConfirm.open({
-        title: override ? '确认按建议重跑' : '确认重试任务',
-        subtitle: override ? '将使用 AI 评图建议的提示词重新生成 1 张图片，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成 1 张图片，请核对本次执行的提示词',
+        title: isRegenerate ? '确认重新生成' : (override ? '确认按建议重跑' : '确认重试任务'),
+        subtitle: isRegenerate
+          ? '将按这条已保存的结果重新生成 1 张图片，原结果保留在版本链中，请核对本次执行的提示词'
+          : (override ? '将使用 AI 评图建议的提示词重新生成 1 张图片，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成 1 张图片，请核对本次执行的提示词'),
         preview: previewRes.preview,
         budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
-        confirmLabel: override ? '确认按建议重跑' : '确认重试',
-        note: '重试会重新调用模型生成 1 张图片，可能产生费用。',
+        confirmLabel: isRegenerate ? '确认重新生成' : (override ? '确认按建议重跑' : '确认重试'),
+        note: isRegenerate
+          ? '重新生成会重新调用模型生成 1 张图片，可能产生费用；原结果不会删除。'
+          : '重试会重新调用模型生成 1 张图片，可能产生费用。',
         onCancel: function () { setJob(null); taskStore.set('create', null) },
         onConfirm: async function (token, opts) {
-          setJob({ id: '', status: 'submitting', stage: '提交重试任务…', items: [], count: 1 })
+          setJob({ id: '', status: 'submitting', stage: isRegenerate ? '提交重新生成任务…' : '提交重试任务…', items: [], count: 1 })
           try {
-            const r = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry', { confirmToken: token, sessionId: sid, budgetOverride: !!(opts && opts.budgetOverride) })
+            const r = await apiPost(basePath + (isRegenerate ? '/regenerate' : '/retry'), { confirmToken: token, sessionId: sid, budgetOverride: !!(opts && opts.budgetOverride) })
             if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
             writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, sid), { jobId: r.jobId, count: 1, savedAt: Date.now() })
-            const next = { id: r.jobId, status: 'running', stage: override ? '按建议重跑中…' : '重试中…', items: [], count: 1, sessionId: sid }
+            const stage = isRegenerate ? '重新生成中…' : (override ? '按建议重跑中…' : '重试中…')
+            const next = { id: r.jobId, status: 'running', stage: stage, items: [], count: 1, sessionId: sid }
             setJob(next)
             taskStore.set('create', { id: r.jobId, status: 'running', stage: next.stage, count: 1, sessionId: sid })
-            showToast(override ? '已提交按建议重跑任务' : '已提交重试任务', 'info')
+            showToast(isRegenerate ? '已提交重新生成任务' : (override ? '已提交按建议重跑任务' : '已提交重试任务'), 'info')
           } catch (e) {
             setJob(null)
             taskStore.set('create', null)
@@ -449,8 +461,16 @@ function RightbarWorkbench(props) {
     } catch (e) {
       setJob(null)
       taskStore.set('create', null)
-      showToast('重试准备失败：' + String((e && e.message) || e), 'error')
+      showToast(flowLabel + '准备失败：' + String((e && e.message) || e), 'error')
     }
+  }
+
+  async function rerunWithSuggestion(record, promptOverride) {
+    return rerunRecord(record, promptOverride, 'retry')
+  }
+
+  async function regenerateRecord(record) {
+    return rerunRecord(record, '', 'regenerate')
   }
 
   async function generateVariant(record) {
@@ -548,6 +568,7 @@ function RightbarWorkbench(props) {
       detail.model ? detail.model : '',
       detail.resolution || '',
       detail.aspect || '',
+      imageSizeText(detail) ? '实际 ' + imageSizeText(detail) : '',
     ].filter(Boolean).join(' · ')),
     roleUsageText(detail) ? h('div', { key: 'roles', className: 'iwb-result-roles iwb-rb-detail-roles', title: roleUsageText(detail) }, roleUsageText(detail)) : null,
     detail.review ? h('div', { key: 'review', className: 'iwb-rb-review' }, [
@@ -575,6 +596,11 @@ function RightbarWorkbench(props) {
       h('summary', { key: 's', className: 'iwb-rb-more-summary' }, '更多操作'),
       h('div', { key: 'menu', className: 'iwb-rb-more-menu' }, [
         h('button', { key: 'variant', type: 'button', className: 'iwb-btn tiny', disabled: busy || noKey, onClick: function () { generateVariant(detail) } }, '生成变体'),
+        detail.status === 'done' ? h('button', {
+          key: 'regenerate', type: 'button', className: 'iwb-btn tiny', disabled: busy || noKey,
+          title: '按原参数重新生成 1 张，原结果保留在版本链中（会先确认）',
+          onClick: function () { regenerateRecord(detail) },
+        }, '重新生成') : null,
         h('button', { key: 'asset', type: 'button', className: 'iwb-btn tiny', onClick: function () { setAssetTarget(detail) } }, '存素材'),
         h('button', { key: 'baseline', type: 'button', className: 'iwb-btn tiny', title: '把这张结果设为角色的新基准 / 主参考', onClick: function () { openBaselineForDetail(detail) } }, '设为基准'),
         h('button', { key: 'role', type: 'button', className: 'iwb-btn tiny', onClick: function () { openRoleRef(detail) } }, '角色参考'),

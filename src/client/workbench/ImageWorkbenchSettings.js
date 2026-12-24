@@ -124,7 +124,10 @@ function ImageWorkbenchSettings(props) {
   const pageClass = 'iwb-settings-page' + (options.variant === 'modal' ? ' in-modal' : '')
   const storageInfo = (storage && storage.current) || null
   const storageControllable = !!(storageInfo && storageInfo.controllable)
-  const cap = effectiveCapabilities((currentProvider && currentProvider.capabilities) || {}, draft ? capabilityPatchOfDraft(draft) : null)
+  const cap = effectiveCapabilities(
+    draft && draft.capabilitiesResolved ? draft.capabilitiesResolved : ((currentProvider && currentProvider.capabilities) || {}),
+    draft ? capabilityPatchOfDraft(draft) : null,
+  )
   const capResolutions = (Array.isArray(cap.resolutions) && cap.resolutions.length) ? cap.resolutions : RESOLUTIONS
   const capAspects = (Array.isArray(cap.aspects) && cap.aspects.length) ? cap.aspects : ASPECTS
   const capFormats = (Array.isArray(cap.outputFormats) && cap.outputFormats.length) ? cap.outputFormats : ['png', 'jpeg']
@@ -176,7 +179,7 @@ function ImageWorkbenchSettings(props) {
     ]),
     card('defaults', 'image', '默认生成参数', modelDirty ? '有未保存的修改' : '随页面底部「保存修改」保存', [
       h('div', { key: 'grid', className: 'iwb-settings-grid2' }, [
-        h(Field, { key: 'res', label: '默认分辨率' },
+        h(Field, { key: 'res', label: '默认分辨率', hint: '5.5 下 1K / 1.5K 同档价（¥0.13），1.5K 约 2.4× 像素；2K 为下一档（¥0.23）；具体以预算页计费口径为准' },
           h('select', { className: 'iwb-input', value: draft.resolution, onChange: function (e) { updateDraft({ resolution: e.target.value }) } },
             capResolutions.map(function (r) { return h('option', { key: r, value: r }, r) }))),
         h(Field, { key: 'fmt', label: '输出格式' },
@@ -195,7 +198,10 @@ function ImageWorkbenchSettings(props) {
           h(Field, { key: 'watermark', label: '水印' },
             h('select', { className: 'iwb-input', value: draft.watermark ? '1' : '0', onChange: function (e) { updateDraft({ watermark: e.target.value === '1' }) } },
               [['1', '添加水印'], ['0', '不添加水印']].map(function (x) { return h('option', { key: x[0], value: x[0] }, x[1]) }))),
-          h(Field, { key: 'maxc', label: '实际提示词上限（字）', hint: '完整提示词超出时自动压缩为精简版发送' },
+          h(Field, { key: 'responseFormat', label: '返回方式', hint: 'url：生成后立即下载（推荐）；b64_json：兼容无法访问结果 URL 的代理 / 网络环境' },
+            h('select', { className: 'iwb-input', value: draft.responseFormat === 'b64_json' ? 'b64_json' : 'url', onChange: function (e) { updateDraft({ responseFormat: e.target.value }) } },
+              [['url', 'URL（推荐）'], ['b64_json', 'Base64（兼容）']].map(function (x) { return h('option', { key: x[0], value: x[0] }, x[1]) }))),
+          h(Field, { key: 'maxc', label: '实际提示词上限（字）', hint: '完整提示词超出时自动压缩；官方建议中文描述不超过 300 字' },
             h('input', { type: 'number', min: 100, max: 2000, className: 'iwb-input', value: draft.promptMaxChars, onChange: function (e) { updateDraft({ promptMaxChars: e.target.value }) } })),
           h(Field, { key: 'comp', label: '提示词压缩' },
             h('select', { className: 'iwb-input', value: draft.compactPrompt ? '1' : '0', onChange: function (e) { updateDraft({ compactPrompt: e.target.value === '1' }) } },

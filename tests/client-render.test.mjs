@@ -459,8 +459,20 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
 
 test('已构建 bundle 的入口组件在渲染期不抛错', () => {
   const { test: components, settingsComponent } = loadBundle()
+  const sampleHistory = [
+    { id: 'h-done', status: 'done', files: ['a.png'], width: 1024, height: 1536, aspect: '2:3', resolution: '2K', createdAt: '2026-12-23T00:00:00Z' },
+    { id: 'h-child', status: 'done', files: ['a.png'], width: 1024, height: 1536, aspect: '2:3', resolution: '2K', threadId: 'h-done', parentHistoryId: 'h-done', createdAt: '2026-12-23T00:02:00Z' },
+    { id: 'h-failed', status: 'failed', error: '下载结果失败', downloadFailed: true, remoteUrl: 'http://127.0.0.1/x.png', createdAt: '2026-12-23T00:01:00Z' },
+  ]
+  const threadMeta = {
+    'h-done': { threadId: 'h-done', count: 2, version: 1, latestId: 'h-child', isLatest: false, expanded: true },
+    'h-child': { threadId: 'h-done', count: 2, version: 2, latestId: 'h-child', isLatest: true, expanded: true },
+  }
   const targets = [
     ['AssistantDock', components.AssistantDock, { available: true, target: 'prompt', values: { prompt: '', requirement: '' }, context: {}, sessionId: 'render-test' }],
+    ['ResultsPanel', components.ResultsPanel, { history: sampleHistory, job: null, threadMeta: threadMeta, onToggleThread: function () {}, onRegenerate: function () {}, onRetryDownload: function () {} }],
+    ['ResultsPanel compact', components.ResultsPanel, { compact: true, history: sampleHistory, job: null, onRegenerate: function () {}, onReuse: function () {} }],
+    ['HistoryModal', components.HistoryModal, { open: true, onClose: function () {}, history: sampleHistory, counts: { all: 3, done: 2, failed: 1, cancelled: 0, fav: 0 }, total: 3, onRegenerate: function () {}, onRetryDownload: function () {} }],
     ['WorkbenchPanel', components.WorkbenchPanel, { openConversation: function () {} }],
     ['ImageWorkbenchSettings', components.ImageWorkbenchSettings, { active: false }],
     ['settings.section', settingsComponent, {}],

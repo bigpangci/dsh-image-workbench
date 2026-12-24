@@ -16,6 +16,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - [创作流程设计](./docs/creation-workflow-design.md) / [线框稿](./docs/creation-workflow-wireframe.md)
 - [开发计划与实现记录](./docs/implementation-plan.md)
 - [后续待办与路线图](./docs/roadmap.md)
+- [借鉴评估：dsh-imagegen 可吸收的优点](./docs/learn-from-dsh-imagegen.md)
 - [产品优化任务清单（2026-12-22）](./docs/optimization-tasks-2026-12-22.md)
 
 ## 功能概要
@@ -50,15 +51,17 @@ dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 |---|---|---|
 | API Key | 空 | 火山方舟控制台创建的 Key；DSH credentials 服务可用时写入凭据存储，否则写入本机 `config.json`；留空时优先从 DSH credentials 解析 `ARK_API_KEY`（可用 `apiKeyEnv` 指定其他变量名），否则回退到环境变量/本地配置。页面只显示来源与尾号 |
 | Base URL | `https://ark.cn-beijing.volces.com/api/v3` | 可填代理网关 |
-| Model ID | `doubao-seedream-5-5-261028` | 也支持 `ep-...` 推理接入点 |
+| Model ID | `doubao-seedream-5-5-261028` | 也支持 `ep-...` 推理接入点；`5.0-flash` 自动识别为轻量档案 |
+| 模型档案 | 自动 | 5.5 / 5.0-flash；`ep-...` 接入点可显式填写以确定能力、背景与计费 |
 | 超时 | 180 秒 | 30–1800 |
-| 重试 | 1 | 仅对 429 / 5xx 等错误重试；超时可能已经扣费 |
+| 重试 | 1 | 仅对连接阶段失败与 429 / 5xx 重试；请求超时可能已经扣费，不自动重试 |
 | 并发 | 2 | 多张生成时同时请求数 |
-| 默认分辨率 | 1K | 1K / 1.5K / 2K |
+| 默认分辨率 | 1.5K | 1K / 1.5K / 2K；5.5 下 1K / 1.5K 同为 ¥0.13 档，2K 为 ¥0.23 档 |
 | 默认画幅 | 3:4 | 1:1 / 3:4 / 4:3 / 2:3 / 3:2 / 9:16 / 16:9 |
 | 输出格式 | png | png / jpeg |
 | 背景类型 | opaque | opaque / transparent / auto；透明必须 PNG |
-| 提示词上限 | 600 字 | 完整提示词超出时自动压缩 |
+| 返回方式 | url | url（生成后立即下载，推荐）/ b64_json（兼容无法访问结果 URL 的代理环境） |
+| 提示词上限 | 600 字 | 完整提示词超出时自动压缩；官方建议中文描述 ≤300 字（超出仅提示，不阻断） |
 | 提示词压缩 | 开 | 发送精简版本，提升稳定性；分镜画面描述优先保留，项目风格压缩为短摘要，不挤占动作/服装/场景描述 |
 
 「校验配置」只做本地校验，不调用付费接口；勾选「真实生成测试图（会调用 Seedream，会计费）」再点测试才会真实请求一次 1K 图片。
@@ -98,11 +101,17 @@ dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 
 Seedream 5.5 说明：
 
-- 单次请求只出 1 张图；张数 > 1 由本插件排队请求 N 次。
+- 单次请求只出 1 张图；张数 > 1 由本插件排队请求 N 次，每次都会重复携带参考图。
 - 参考图最多 10 张，单张 ≤ 30MB。
 - 画幅通过提示词中的 `【画幅：x:y】` 控制；分辨率使用 `1K / 1.5K / 2K` 档位。
 - 不支持显式 mask 参数；「局部修改」通过原图 + 明确的修改指令实现，像素级局部重绘需要后续接入支持 mask 的 Provider。
 - 透明背景使用 `background: transparent` + `output_format: png`（Seedream 5.5 原生 RGBA）。
+- 计费估算使用官方静态价格：输入参考图 ¥0.05/张 + 输出按单图像素档位（≤2.61M ¥0.13；2.61–4.63M ¥0.23；4.63–8.30M ¥0.52）；手动填写「单张价格」则按人工总价覆盖。
+- 连续编辑（带来源历史）默认使用不透明背景以提高多轮一致性；显式选择透明背景时保留并给出提示。
+- 素材提取支持「图层拆分」（Seedream 5.5，`max_images` 默认 3、可选 2–6，按实际返回图层计费）与「重绘生成」两种方式；图层拆分不会传 `background`。
+- 局部修改原图槽位支持「标注区域」：在浏览器里框选修改区域，生成带标注的原图后再发送，并在提示词中固定加入“只修改图中标注区域”。
+- 模型预设可按 Model ID 自动识别档案：Seedream 5.5（输入 ¥0.05/张、像素档位计价、图层拆分）与 Seedream 5.0-flash（输入免费、输出 ¥0.12/张、`background` 不含 `auto`、不支持文生图透明）；`ep-...` 接入点可用「模型档案（可选）」显式指定。
+- 用量账本记录输入图数、输出 Token、实际尺寸、返回方式、请求 ID、耗时与实际成本，并在「模型用量」汇总展示。
 
 ## 数据目录
 
@@ -140,13 +149,15 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 283 项）
-npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动烟测（无浏览器时 SKIP）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 319 项）
+
+npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
+
 npm run build:client      # 由 src/client 重新打包 lib/client.js + .map
 npm run check             # node --check lib/client.js + 校验产物与 src/client 一致
 ```
 
-`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
+`test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约，并在真实 DOM 中挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格，模拟点击、勾选、展开版本链、Escape 与移除槽位；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
 测试覆盖范围、各批次回归点与验证说明见 [开发与测试](./docs/testing.md)；历史里程碑见 [阶段记录](./docs/changelog.md)。
 

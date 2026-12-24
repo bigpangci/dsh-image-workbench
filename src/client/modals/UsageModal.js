@@ -139,7 +139,10 @@ function UsageModal(props) {
           statNode('s3', '模型数', totals.models + ' 个'),
           statNode('s4', '今日生成', totals.todayImages + ' 张'),
           statNode('s5', '最近生成', totals.lastAt ? usageTimeText(totals.lastAt) : '—'),
-        ]),
+          statNode('s6', '输入参考图', (Number(totals.inputImages) || 0) + ' 张'),
+          statNode('s7', '输出 Token', Number(totals.outputTokens || 0).toLocaleString()),
+          Number(totals.cost) > 0 ? statNode('s8', '估算消费', Number(totals.cost).toFixed(2) + ' ' + (totals.costCurrency || 'CNY')) : null,
+        ].filter(Boolean)),
         totals.images === 0 && (Number(totals.textCalls) || 0) === 0
           ? h('div', { key: 'empty', className: 'iwb-usage-empty' }, [
             h('div', { key: 't' }, '该时间范围内暂无成功生成记录'),

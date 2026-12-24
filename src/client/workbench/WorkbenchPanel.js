@@ -755,6 +755,7 @@ function WorkbenchPanel(props) {
           historyId: r.historyId || '', roleId: r.roleId || '', refId: r.refId || '',
           refRole: r.refRole || '', roleName: r.roleName || '', primary: r.primary === true,
           roleMain: typeof r.roleMain === 'boolean' ? r.roleMain : undefined,
+          annotation: r.annotation === true,
         }
       }),
       recentResult: latest ? { id: latest.id, prompt: latest.prompt || '', model: latest.model || '', files: latest.files || [] } : null,
@@ -1016,7 +1017,7 @@ function WorkbenchPanel(props) {
   }, [job && job.id, job && job.status, refreshHistory, refreshRecentHistory, showToast, activeSessionId, activeShotId, projectId])
 
   const historyActions = createWorkbenchHistoryActions({ activeSessionId, aspects, drafts, editKind, effectiveMode, findModeDef, genConfirm, historyFavOnly, job, mode, modes, onMissingPreset: setRetryPresetRequest, options, presets, prompt, refreshHistory, resolutions, setAspect, setDrafts, setEditKind, setHistory, setHistoryView, setJob, setMode, setModelPresetId, setPrompt, setRequirementEdits, setResolution, setActiveShotId, setSlots, setStyle, setStyleDrafts: updateStyleDrafts, setTargetSlot, setTransparent, setWorkspace, showToast, style, styleDrafts })
-  const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord } = historyActions
+  const { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord, regenerateHistoryRecord, retryDownloadRecord } = historyActions
   const reviewActions = createWorkbenchReview({ effectiveMode, projectId, prompt, refAnalyzeState, refreshHistory, refreshLibrary, setHistory, setHistoryView, setPrompt, setRefAnalyzeState, setRefBatchState, setReviewBatchState, setReviewState, setActiveShotId, setStyle, setTargetSlot, setWorkspace, showToast, switchMode })
   const { patchHistoryRecord, runImageReview, openImageReview, runBatchReview, applyReviewPrompt, sourceOfRef, runReferenceAnalyze, runBatchReferenceAnalyze, applyRefAnalysisPrompt, applyRefAnalysisSettings, saveRefAnalysisAsset } = reviewActions
 
@@ -1094,6 +1095,12 @@ function WorkbenchPanel(props) {
   const stablePickGallery = useStableCallback(pickGallery)
   const stableUploadFiles = useStableCallback(uploadFiles)
   const stableRemoveRef = useStableCallback(removeRef)
+  const stableApplyAnnotationRef = useStableCallback(function (ref) {
+    if (!ref) return
+    addRef('base', ref)
+    setTargetSlot('base')
+    showToast('已把标注图填入原图槽位；生成时会要求只修改标注区域', 'success')
+  })
   const stableGenerate = useStableCallback(generate)
   const stableCancel = useStableCallback(cancel)
   const stableFillCurrentToChat = useStableCallback(fillCurrentToChat)
@@ -1150,6 +1157,8 @@ function WorkbenchPanel(props) {
   const stableDeleteHistory = useStableCallback(deleteHistoryRecord)
   const stableReuseParams = useStableCallback(function (record, opts) { openContinueEdit('params', record, opts) })
   const stableRetryHistory = useStableCallback(retryHistoryRecord)
+  const stableRegenerateHistory = useStableCallback(regenerateHistoryRecord)
+  const stableRetryDownload = useStableCallback(retryDownloadRecord)
   const stableRetrySuggestion = useStableCallback(function (record, prompt) { return retryHistoryRecord(record, prompt) })
   const stableUndoAgentDraft = useStableCallback(undoAgentDraft)
   const stableOpenPreferences = useStableCallback(function () { setShowPreferences(true) })
@@ -1405,7 +1414,9 @@ function WorkbenchPanel(props) {
     onDelete: stableDeleteHistory,
     onReuseParams: stableReuseParams,
     onRetry: stableRetryHistory,
+    onRegenerate: stableRegenerateHistory,
     onRetrySuggestion: stableRetryHistory,
+    onRetryDownload: stableRetryDownload,
     autoThumb: !(config && config.defaults && config.defaults.autoOrganizeThumbnail === false),
     busy: busy,
     query: historyQuery,
@@ -1452,7 +1463,7 @@ function WorkbenchPanel(props) {
       h('button', { key: 'v', type: 'button', className: 'iwb-btn tiny', onClick: returnToSource }, '返回原结果'),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '关闭续改来源提示', onClick: function () { setReturnContext(null) } }, h(Icon, { name: 'x', size: 12 })),
     ]) : null,
-    workspace === 'create' ? renderCreateWorkspace({ mobilePane: createPane, onMobilePane: stableSetCreatePane, dropRef: stableDropRef, resultsProps: historyPanelProps, MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, roleOverrides, onRoleOverridesChange: stableSetRoleOverrides, activeShotId, selectedProject, stableClearProjectContext, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading, hasKey: hasKey, onOpenSettings: stableOpenConfig, slotUndo: slotUndo, onUndoSlot: undoSlotReplace, onReorderSlot: reorderSlotRef, onDropRejected: function (slot, reason) { showToast(reason || '无法放入该槽位', 'error') } }) : workspace === 'project' ? h(ProjectWorkspace, {
+    workspace === 'create' ? renderCreateWorkspace({ mobilePane: createPane, onMobilePane: stableSetCreatePane, dropRef: stableDropRef, resultsProps: historyPanelProps, MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, aspect, aspectLabels, aspects, busy, compareA, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, historyFavOnly, historyLoading, historyLoadingMore, historyMore, historyQuery, historyTotal, historyView, job, libLoading, libLoadingMore, library, loadAll, loadMoreHistory, loadMoreLibrary, loading, maxRefs, mode, modeDef, modeLabel, modes, options, presets, presetId: effectivePresetId, onSelectPreset: setModelPresetId, onApplyAnnotation: stableApplyAnnotationRef, projects, prompt, providerCap, providerLabel, refCount, refreshHistory, requirement, resetRequirement, resolution, resolutions, rolePlansRef, roles, roleOverrides, onRoleOverridesChange: stableSetRoleOverrides, activeShotId, selectedProject, stableClearProjectContext, setAspect, setCount, setHistoryFavOnly, setHistoryQuery, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableAnalyzeReference, stableApplyRoleSelection, stableBatchReview, stableApplyTemplate, stableOpenPreferences, stableAssistPrompt, stableCancel, stableCompareHistory, stableCreativeChat, stableDeleteHistory, stableDeleteTemplate, stableDownloadHistory, stableFillCurrentToChat, stableFillCurrentChatFull, stableFillRecordToChat, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenReview, stableOpenRoleRef, stableOpenSaveAsset, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableRetryHistory, stableReuseParams, stableReuseRecord, stableSelectProject, stableSelectRoleForMode, stableSetHistoryBaseline, stableSetPrimaryRole, stableSwitchEditKind, stableToggleFavorite, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, stableViewPrompt, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading, hasKey: hasKey, onOpenSettings: stableOpenConfig, slotUndo: slotUndo, onUndoSlot: undoSlotReplace, onReorderSlot: reorderSlotRef, onDropRejected: function (slot, reason) { showToast(reason || '无法放入该槽位', 'error') } }) : workspace === 'project' ? h(ProjectWorkspace, {
       key: 'project-workspace',
       projects: projects,
       roles: roles,
@@ -1639,7 +1650,10 @@ function WorkbenchPanel(props) {
       onConfirm: function (presetId) {
         const req = retryPresetRequest
         setRetryPresetRequest(null)
-        if (req) retryHistoryRecord(req.record, req.overridePrompt, { presetId: presetId })
+        if (req) {
+          if (req.mode === 'regenerate') regenerateHistoryRecord(req.record, { presetId: presetId })
+          else retryHistoryRecord(req.record, req.overridePrompt, { presetId: presetId })
+        }
       },
     }) : null,
     h(GlobalSearchModal, {

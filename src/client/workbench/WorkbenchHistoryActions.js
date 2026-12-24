@@ -121,29 +121,54 @@ export function createWorkbenchHistoryActions(ctx) {
     return true
   }
 
-  async function retryHistoryRecord(record, overridePrompt, retryOptions) {
+  async function retryDownloadRecord(record) {
+    if (!record || !record.id) return
+    try {
+      const res = await apiPost('/history/' + encodeURIComponent(record.id) + '/download-retry', {})
+      const updated = res && res.record
+      if (updated) {
+        setHistoryView(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, updated) : x }) })
+        setHistory(function (prev) { return prev.map(function (x) { return x.id === record.id ? Object.assign({}, x, updated) : x }) })
+      } else {
+        await refreshHistory()
+      }
+      showToast('已重新下载结果并保存', 'success')
+    } catch (e) {
+      showToast('重试下载失败：' + String((e && e.message) || e), 'error')
+    }
+  }
+
+  async function runHistoryGenerationFlow(record, overridePrompt, retryOptions, flowMode) {
     if (!record) return
+    const isRegenerate = flowMode === 'regenerate'
     if (job && (job.status === 'running' || job.status === 'submitting')) {
       showToast('已有生成任务进行中，请稍候', 'error')
       return
     }
     const opts = retryOptions && typeof retryOptions === 'object' ? retryOptions : {}
-    const promptOverride = typeof overridePrompt === 'string' && overridePrompt.trim() ? overridePrompt.trim().slice(0, 4000) : ''
+    const promptOverride = !isRegenerate && typeof overridePrompt === 'string' && overridePrompt.trim() ? overridePrompt.trim().slice(0, 4000) : ''
     const chosenPresetId = typeof opts.presetId === 'string' ? opts.presetId : ''
+    const flowLabel = isRegenerate ? '重新生成' : '重试'
     if (record.presetId && !chosenPresetId && Array.isArray(presets) && presets.length && !presets.some(function (p) { return p.id === record.presetId })) {
       if (typeof onMissingPreset === 'function') {
         onMissingPreset({
           record: record,
           overridePrompt: promptOverride,
+          mode: isRegenerate ? 'regenerate' : 'retry',
           missingPresetId: record.presetId || '',
           missingPresetName: record.presetName || '',
         })
         return
       }
     }
-    setJob({ id: '', status: 'submitting', stage: promptOverride ? '准备按建议重跑…' : '准备重试提示词…', items: [], count: 1 })
+    setJob({
+      id: '', status: 'submitting',
+      stage: isRegenerate ? '准备重新生成…' : (promptOverride ? '准备按建议重跑…' : '准备重试提示词…'),
+      items: [], count: 1,
+    })
     try {
-      const previewRes = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry/preview', {
+      const basePath = '/history/' + encodeURIComponent(record.id)
+      const previewRes = await apiPost(basePath + (isRegenerate ? '/regenerate/preview' : '/retry/preview'), {
         sessionId: activeSessionId,
         ...(chosenPresetId ? { presetId: chosenPresetId } : {}),
         ...(promptOverride ? { prompt: promptOverride } : {}),
@@ -151,23 +176,32 @@ export function createWorkbenchHistoryActions(ctx) {
       if (!previewRes || !previewRes.confirmToken) throw new Error('接口没有返回确认令牌')
       setJob(null)
       genConfirm.open({
-        title: promptOverride ? '确认按建议重跑' : '确认重试任务',
-        subtitle: promptOverride ? '将使用 AI 评图建议的提示词重新生成，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成，请核对本次执行的提示词',
+        title: isRegenerate ? '确认重新生成' : (promptOverride ? '确认按建议重跑' : '确认重试任务'),
+        subtitle: isRegenerate
+          ? '将按这条已保存的结果重新生成 1 张，原结果会保留在版本链中，请核对本次执行的提示词'
+          : (promptOverride ? '将使用 AI 评图建议的提示词重新生成，请核对本次执行的提示词' : '将使用保存的参数与提示词重新生成，请核对本次执行的提示词'),
         preview: previewRes.preview,
         budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
-        confirmLabel: promptOverride ? '确认按建议重跑' : '确认重试',
-        note: promptOverride ? '按建议重跑会重新调用模型生成 1 张图片，可能产生费用。' : '重试会重新调用模型生成 1 张图片，可能产生费用。',
+        confirmLabel: isRegenerate ? '确认重新生成' : (promptOverride ? '确认按建议重跑' : '确认重试'),
+        note: isRegenerate
+          ? '重新生成会重新调用模型生成 1 张图片，可能产生费用；原结果不会删除。'
+          : (promptOverride ? '按建议重跑会重新调用模型生成 1 张图片，可能产生费用。' : '重试会重新调用模型生成 1 张图片，可能产生费用。'),
         onCancel: function () { setJob(null); taskStore.set('create', null) },
-        onConfirm: async function (token, opts) {
-          setJob({ id: '', status: 'submitting', stage: '提交重试任务…', items: [], count: 1 })
+        onConfirm: async function (token, confirmOpts) {
+          setJob({ id: '', status: 'submitting', stage: isRegenerate ? '提交重新生成任务…' : '提交重试任务…', items: [], count: 1 })
           try {
-            const r = await apiPost('/history/' + encodeURIComponent(record.id) + '/retry', { confirmToken: token, sessionId: activeSessionId, budgetOverride: !!(opts && opts.budgetOverride) })
+            const r = await apiPost(basePath + (isRegenerate ? '/regenerate' : '/retry'), {
+              confirmToken: token,
+              sessionId: activeSessionId,
+              budgetOverride: !!(confirmOpts && confirmOpts.budgetOverride),
+            })
             if (!r || !r.jobId) throw new Error('接口没有返回任务 ID')
             writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, activeSessionId), { jobId: r.jobId, count: 1, savedAt: Date.now() })
-            setJob({ id: r.jobId, status: 'running', stage: '重试中…', items: [], count: 1 })
-            taskStore.set('create', { id: r.jobId, status: 'running', stage: '重试中…', count: 1, sessionId: activeSessionId })
-            showToast('已提交重试任务', 'info')
+            const runningStage = isRegenerate ? '重新生成中…' : '重试中…'
+            setJob({ id: r.jobId, status: 'running', stage: runningStage, items: [], count: 1 })
+            taskStore.set('create', { id: r.jobId, status: 'running', stage: runningStage, count: 1, sessionId: activeSessionId })
+            showToast(isRegenerate ? '已提交重新生成任务' : '已提交重试任务', 'info')
           } catch (e) {
             setJob(null)
             taskStore.set('create', null)
@@ -183,13 +217,23 @@ export function createWorkbenchHistoryActions(ctx) {
         onMissingPreset({
           record: record,
           overridePrompt: promptOverride,
+          mode: isRegenerate ? 'regenerate' : 'retry',
           missingPresetId: record.presetId || '',
           missingPresetName: record.presetName || '',
         })
         return
       }
-      showToast('重试准备失败：' + message, 'error')
+      showToast(flowLabel + '准备失败：' + message, 'error')
     }
   }
-  return { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord }
+
+  async function retryHistoryRecord(record, overridePrompt, retryOptions) {
+    return runHistoryGenerationFlow(record, overridePrompt, retryOptions, 'retry')
+  }
+
+  async function regenerateHistoryRecord(record, retryOptions) {
+    return runHistoryGenerationFlow(record, '', retryOptions, 'regenerate')
+  }
+
+  return { reuseRecord, toggleHistoryFavorite, deleteHistoryRecord, reuseParams, retryHistoryRecord, regenerateHistoryRecord, retryDownloadRecord }
 }
