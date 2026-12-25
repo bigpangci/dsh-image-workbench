@@ -4,6 +4,7 @@ import { formatDurationMs, formatTime, imageSizeText, recordUnitCostText, result
 import { ensureHistoryThumbnail, historyThumbUrl } from '../shared/organize.js'
 import { historyImagePath } from '../shared/paths.js'
 import { threadView } from '../shared/history-thread.js'
+import { ResultsRefsRow } from '../shared/ResultsRefsRow.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { taskItemStatusLabel, taskStatusInfo } from '../shared/studio-model.js'
 import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
@@ -288,6 +289,7 @@ function HistoryCard(props) {
         durationText ? h('span', { key: 'dur', className: 'iwb-result-meta-sub' }, durationText) : null,
       ].filter(Boolean)),
       roleUsage ? h('div', { key: 'roles', className: 'iwb-result-roles', title: roleUsage }, roleUsage) : null,
+      h(ResultsRefsRow, { key: 'result-refs', record: r }),
     ]),
   ])
 }

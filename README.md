@@ -150,7 +150,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 335 项）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 367 项）
 
 npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
 npm run bench:browser     # Edge/Chrome headless 浏览器渲染基线（无浏览器时 SKIP）

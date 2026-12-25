@@ -1,6 +1,8 @@
 // 角色库主视图：两种模式（参考图 / 提示词）与统一的元素设定、生成流程。
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
 import { ROLE_ELEMENT_FIELDS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, normalizeLocksClient, roleConsistencyStateOf, roleKindLabel, roleLifecycleOf, rolePrimaryRefOf, roleRefTypeOfClient, roleRefUseContainClient, roleRefsByOrigin, roleVersionCompare } from '../roles/role-model.js'
+import { RoleWordcardModal } from '../roles/RoleWordcardModal.js'
+import { fieldMaxLenOf } from '../roles/role-wordbank-model.js'
 import { cx } from '../shared/api.js'
 import { presetDisplayName } from '../shared/config-model.js'
 import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
@@ -1153,6 +1155,7 @@ function renderRoleAside(v) {
 
 function renderRoleWorkspace(v) {
   const roleAside = renderRoleAside(v)
+  const wordcardDef = v.wordcardField ? ROLE_ELEMENT_FIELDS.find(function (f) { return f.key === v.wordcardField }) : null
   return h(React.Fragment, null, [
     h('div', { key: 'layout', className: cx('iwb-role-layout iwb-role-simple', roleAside && 'iwb-role-with-aside') }, [
       renderSidebar(v),
@@ -1168,6 +1171,15 @@ function renderRoleWorkspace(v) {
     ]),
     renderCompareModal(v),
     renderTrashModal(v),
+    wordcardDef ? h(RoleWordcardModal, {
+      key: 'role-wordcard',
+      fieldKey: wordcardDef.key,
+      fieldLabel: wordcardDef.label,
+      value: v.draft ? v.draft[wordcardDef.key] || '' : '',
+      maxLen: fieldMaxLenOf(wordcardDef.key),
+      onApply: function (next) { if (typeof v.updateDraft === 'function') v.updateDraft(wordcardDef.key, next) },
+      onClose: v.closeWordcard,
+    }) : null,
     h(GenerateConfirmModal, {
       key: 'role-confirm',
       request: v.genConfirm.request,

@@ -11,6 +11,7 @@ import { injectStyles } from './shared/styles.js'
 import { AssistantDock } from './workbench/AssistantDock.js'
 import { ImageWorkbenchSettings } from './workbench/ImageWorkbenchSettings.js'
 import { ModelPresetPanel } from './workbench/ModelPresetPanel.js'
+import { ProjectWorkspace } from './workbench/ProjectWorkspace.js'
 import { RightbarWorkbench } from './workbench/RightbarWorkbench.js'
 import { HistoryModal, ResultsPanel } from './workbench/ResultsPanel.js'
 import { SlotGrid } from './workbench/SlotGrid.js'
@@ -209,6 +210,7 @@ const client = {
     WorkbenchToolRow: WorkbenchToolRow,
     ImageWorkbenchSettings: ImageWorkbenchSettings,
     ModelPresetPanel: ModelPresetPanel,
+    ProjectWorkspace: ProjectWorkspace,
     SidebarIcon: SidebarIcon,
   },
 }

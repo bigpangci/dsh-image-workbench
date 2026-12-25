@@ -118,6 +118,8 @@ test('single project export and import remaps assets, roles, uploads, history an
   await withServer(async ({ base }) => {
     const role = createRole({ name: '项目主角', appearance: '银发少女' })
     addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl: PNG_DATA_URL, primary: true })
+    const extraRole = createRole({ name: '镜头角色', appearance: '黑发少年' })
+    addRoleRef(extraRole.id, { label: '头像', refRole: '头像', dataUrl: PNG_DATA_URL, primary: true })
     const sceneEntry = saveEntry({ category: 'scenes', name: '街景素材', images: [{ dataUrl: PNG_DATA_URL }] })
     const outfitEntry = saveEntry({ category: 'outfits', name: '主角服装', images: [{ dataUrl: PNG_DATA_URL }] })
     updateRole(role.id, { defaultOutfitId: outfitEntry.id })
@@ -143,6 +145,7 @@ test('single project export and import remaps assets, roles, uploads, history an
     })
     const shot = addShots(project.id, [{
       title: '镜头一', prompt: '角色站在雨夜街角', mode: 'free', aspect: '16:9', resolution: '1K', style: 'film',
+      roleIds: [role.id, extraRole.id],
       outfitMode: 'reference',
       outfitRef: { type: 'library', category: outfitEntry.category, id: outfitEntry.id, file: outfitEntry.cover, role: 'outfit', label: outfitEntry.name },
       refs: [
@@ -161,7 +164,7 @@ test('single project export and import remaps assets, roles, uploads, history an
     assert.equal(preview.missing.length, 0)
     assert.equal(preview.counts.libraryAssets, 2)
     assert.equal(preview.counts.uploads, 1)
-    assert.equal(preview.counts.roles, 1)
+    assert.equal(preview.counts.roles, 2)
     assert.equal(preview.counts.histories, 2)
     assert.equal(preview.counts.finals, 1)
 
@@ -177,6 +180,7 @@ test('single project export and import remaps assets, roles, uploads, history an
     assert.ok([...zipFiles.keys()].some((n) => n.startsWith('library/scenes/')))
     assert.ok([...zipFiles.keys()].some((n) => n.startsWith('library/outfits/')))
     assert.ok([...zipFiles.keys()].some((n) => n.startsWith(`roles/${role.id}/`)))
+    assert.ok([...zipFiles.keys()].some((n) => n.startsWith(`roles/${extraRole.id}/`)))
     assert.ok([...zipFiles.keys()].some((n) => n.startsWith('refs/uploads/')))
     assert.ok(zipFiles.has('outputs/2026-12/final.png'))
     assert.ok(zipFiles.has('outputs/2026-12/ref.png'))
@@ -194,7 +198,7 @@ test('single project export and import remaps assets, roles, uploads, history an
     assert.ok(importRes.project.id !== project.id)
     assert.match(importRes.project.name, /（导入）/)
     assert.equal(importRes.libraryImported, 2)
-    assert.equal(importRes.rolesImported, 1)
+    assert.equal(importRes.rolesImported, 2)
     assert.equal(importRes.uploadsImported, 1)
     assert.equal(importRes.historiesImported, 2)
     assert.equal(importRes.outputsImported, 2)
@@ -216,6 +220,11 @@ test('single project export and import remaps assets, roles, uploads, history an
     assert.equal(importedRole.defaultOutfitId, mappedOutfit.id)
 
     const importedShot = imported.shots[0]
+    assert.equal(importedShot.roleIds.length, 2)
+    assert.equal(importedShot.roleIds[0], mappedRoleId)
+    const mappedExtraRoleId = importedShot.roleIds[1]
+    assert.ok(mappedExtraRoleId && mappedExtraRoleId !== extraRole.id)
+    assert.ok(getRole(mappedExtraRoleId))
     assert.ok(importedShot.historyId && importedShot.historyId !== 'hist-src-final')
     assert.equal(importedShot.finalHistoryId, importedShot.historyId)
     assert.ok(importedShot.candidateHistoryIds.includes(importedShot.historyId))

@@ -2,6 +2,7 @@
 import { ImageReviewModal } from '../modals/ImageReviewModal.js'
 import { ProjectAssistModal } from '../modals/ProjectAssistModal.js'
 import { DirectorModal } from '../modals/DirectorModal.js'
+import { MatrixModal } from './MatrixModal.js'
 import { apiDelete, apiGet, apiPost, apiPut, cx, prepareReferenceDataUrl } from '../shared/api.js'
 import { aiThreadStorageKey, dropAiThread, readAiThread, readCompareContext, reviewContextText, writeAiThread } from '../shared/ai-assist.js'
 import { API, ASPECT_LABELS, ASPECTS, CATS, CAT_LABELS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PACKAGES, STYLE_PRESETS } from '../shared/constants.js'
@@ -15,13 +16,15 @@ import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectD
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { loadHistoryRecords } from '../shared/history-thread.js'
 import { Icon, Img, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
-import { CompareModal } from './HistoryModals.js'
+import { CompareModal, HistoryToRoleRefModal } from './HistoryModals.js'
+import { ShotHistoryRefModal } from './ShotHistoryRefModal.js'
 import { ProjectExportModal } from './ProjectExportModal.js'
 import { ProjectFinalGallery } from './ProjectFinalGallery.js'
 import { ProjectReviewView } from './ProjectReviewView.js'
 import { ProjectShotBoard } from './ProjectShotBoard.js'
 import { ProjectShotCandidates } from './ProjectShotCandidates.js'
-import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, initialProjectWorkspaceState, nextSelectedProjectId, projectReviewBatch, projectShotSelection, projectSwitchState } from './project-workspace-model.js'
+import { ProjectStoryViewer } from './ProjectStoryViewer.js'
+import { activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, effectiveRoleIds, initialProjectWorkspaceState, intendedDiffMapOf, isShotBatchGeneratable, nextSelectedProjectId, projectReviewBatch, projectShotSelection, projectSwitchState, shotAdjacentDiffHints, shotBatchIdsOf, skippedShotSummary, storyViewerItems } from './project-workspace-model.js'
 
 const SHOT_ACTION_PRESETS = ['对峙', '回头', '奔跑', '坐姿', '站立', '行走', '低头', '交谈', '战斗', '拥抱']
 const SHOT_SCENE_PRESETS = ['雨夜街道', '天台', '地铁', '咖啡馆', '室内', '森林', '废墟', '海边']
@@ -90,6 +93,7 @@ function ProjectWorkspace(props) {
   const [assistOpen, setAssistOpen] = useState(false)
   const [assistTab, setAssistTab] = useState('shots')
   const [addShotOpen, setAddShotOpen] = useState(false)
+  const [matrixOpen, setMatrixOpen] = useState(false)
   const [shotAddError, setShotAddError] = useState('')
   const [castBusy, setCastBusy] = useState(false)
   const [castIds, setCastIds] = useState(function () { return Array.isArray(initialWorkspace.castIds) ? initialWorkspace.castIds : [] })
@@ -97,8 +101,17 @@ function ProjectWorkspace(props) {
   const [editingShotId, setEditingShotId] = useState('')
   const [shotEditDraft, setShotEditDraft] = useState(emptyShotDraft)
   const [shotFilter, setShotFilter] = useState('all')
+  const [shotBatchFilter, setShotBatchFilter] = useState('all')
+  const [batchDeleteTarget, setBatchDeleteTarget] = useState(null)
+  const [batchDeleteBusy, setBatchDeleteBusy] = useState(false)
+  const [batchDeleteError, setBatchDeleteError] = useState('')
+  const [shotRefTarget, setShotRefTarget] = useState(null)
+  const [roleRefTarget, setRoleRefTarget] = useState(null)
+  const [storyOpen, setStoryOpen] = useState(false)
+  const [storyIncludeUnfinalized, setStoryIncludeUnfinalized] = useState(false)
+  const [finalsExportBusy, setFinalsExportBusy] = useState(false)
+  const [finalsExportConfirm, setFinalsExportConfirm] = useState(null)
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [intendedShotDiffs, setIntendedShotDiffs] = useState({})
   const [activeTab, setActiveTab] = useState(initialWorkspace.activeTab || 'settings')
   const [outfitItems, setOutfitItems] = useState([])
   const [styleInput, setStyleInput] = useState('')
@@ -141,7 +154,7 @@ function ProjectWorkspace(props) {
   const [directorOpen, setDirectorOpen] = useState(false)
   const [directorSelectId, setDirectorSelectId] = useState('')
   const anyModalOpen = !!(
-    batchPreview || addShotOpen || reviewModal || compareA || compareB || assistOpen ||
+    batchPreview || addShotOpen || matrixOpen || batchDeleteTarget || shotRefTarget || roleRefTarget || storyOpen || finalsExportConfirm || reviewModal || compareA || compareB || assistOpen ||
     stylePresetPending || styleRefOpen || styleReuseOpen || posePicker ||
     templatesOpen || templateSaveOpen || exportOpen || importResult || directorOpen
   )
@@ -154,6 +167,7 @@ function ProjectWorkspace(props) {
     return function () { alive = false }
   }, [])
   const batchDialogRef = useRef(null)
+  const batchDeleteDialogRef = useRef(null)
   const addDialogRef = useRef(null)
   const batchPreviewSeq = useRef(0)
   const stylePresetDialogRef = useRef(null)
@@ -163,6 +177,7 @@ function ProjectWorkspace(props) {
   const templatesDialogRef = useRef(null)
   const templateSaveDialogRef = useRef(null)
   const exportDialogRef = useRef(null)
+  const finalsExportDialogRef = useRef(null)
   const importResultDialogRef = useRef(null)
   const projectImportInputRef = useRef(null)
   const templateImportInputRef = useRef(null)
@@ -180,21 +195,57 @@ function ProjectWorkspace(props) {
   useDialogA11y(templateSaveOpen, function () { if (!templateSaveBusy) setTemplateSaveOpen(false) }, templateSaveDialogRef)
   useDialogA11y(exportOpen, function () { if (!exportBusy) setExportOpen(false) }, exportDialogRef)
   useDialogA11y(!!importResult, function () { setImportResult(null) }, importResultDialogRef)
+  useDialogA11y(!!batchDeleteTarget, function () { if (!batchDeleteBusy) setBatchDeleteTarget(null) }, batchDeleteDialogRef)
+  useDialogA11y(!!finalsExportConfirm, function () { if (!finalsExportBusy) setFinalsExportConfirm(null) }, finalsExportDialogRef)
 
   const selected = projects.find(function (p) { return p.id === selectedId }) || null
   const shots = selected && Array.isArray(selected.shots) ? selected.shots : []
+  const storyItems = useMemo(() => storyViewerItems(shots, storyIncludeUnfinalized, records), [shots, storyIncludeUnfinalized, records])
   const candidateIds = useMemo(() => candidateIdsOfProject(shots), [shots])
   const candidateKey = candidateIds.join(',')
   const reviewBatch = useMemo(() => projectReviewBatch(candidateIds, records), [candidateIds, records])
-  const batchTargets = shots.filter(function (shot) { return shot.status === 'planned' || shot.status === 'failed' })
-  const { stageOfShot, activeShots, finalizedShots, stageCounts, filteredShots } = useMemo(
+  const shotBatchIds = useMemo(() => shotBatchIdsOf(shots), [shots])
+  const effectiveBatchFilter = shotBatchFilter === 'all' || shotBatchFilter === 'none' || shotBatchIds.indexOf(shotBatchFilter) >= 0
+    ? shotBatchFilter
+    : 'all'
+  const batchScopedShots = useMemo(function () {
+    if (effectiveBatchFilter === 'all') return shots
+    if (effectiveBatchFilter === 'none') return shots.filter(function (shot) { return !shot.batchId })
+    return shots.filter(function (shot) { return shot.batchId === effectiveBatchFilter })
+  }, [shots, effectiveBatchFilter])
+  const batchTargets = useMemo(
+    () => batchScopedShots.filter(function (shot) { return isShotBatchGeneratable(shot, batchRunningIds) }),
+    [batchScopedShots, batchRunningIds],
+  )
+  const { stageOfShot, activeShots, finalizedShots } = useMemo(
     () => projectShotSelection(shots, { shotFilter, batchRunningIds }),
     [shots, shotFilter, batchRunningIds],
   )
-  const activeDiffHints = useMemo(
-    () => selected ? activeShotDiffHints(selected, activeShots, intendedShotDiffs) : [],
-    [selected, activeShots, intendedShotDiffs],
+  const boardSelection = useMemo(
+    () => projectShotSelection(batchScopedShots, { shotFilter, batchRunningIds }),
+    [batchScopedShots, shotFilter, batchRunningIds],
   )
+  const boardActiveShots = boardSelection.activeShots
+  const boardFilteredShots = boardSelection.filteredShots
+  const boardStageCounts = boardSelection.stageCounts
+  const intendedDiffMap = useMemo(() => intendedDiffMapOf(shots), [shots])
+  const activeDiffHints = useMemo(
+    () => selected ? activeShotDiffHints(shotAdjacentDiffHints(selected, activeShots), intendedDiffMap) : [],
+    [selected, activeShots, intendedDiffMap],
+  )
+  const boardDiffHints = useMemo(
+    () => selected ? activeShotDiffHints(shotAdjacentDiffHints(selected, boardActiveShots), intendedDiffMap) : [],
+    [selected, boardActiveShots, intendedDiffMap],
+  )
+  const activeBatchStats = useMemo(function () {
+    if (effectiveBatchFilter === 'all' || effectiveBatchFilter === 'none') return null
+    const list = shots.filter(function (shot) { return shot.batchId === effectiveBatchFilter })
+    return {
+      batchId: effectiveBatchFilter,
+      total: list.length,
+      finalizedCount: list.filter(function (shot) { return shot.status === 'done' && !!shot.finalHistoryId }).length,
+    }
+  }, [shots, effectiveBatchFilter])
   const finalGalleryItems = finalizedShots.map(function (item) {
     const hid = item.finalHistoryId
     const rec = hid ? records[hid] || null : null
@@ -277,21 +328,59 @@ function ProjectWorkspace(props) {
     setRoleToAdd('')
     setEditingShotId('')
     setShotFilter('all')
+    setShotBatchFilter('all')
     setActiveTab(Array.isArray(selected.shots) && selected.shots.length ? 'shots' : 'settings')
     setError('')
     setDeleteArmed(false)
     setArmedShotId('')
   }, [selected, draftProjectId, newMode])
 
-  useEffect(function () {
+  function resetProjectTransientState() {
+    batchPreviewSeq.current += 1
+    setBatchPreview(null)
+    setBatchBusy('')
+    setBatchError('')
+    setBatchBudgetAccepted(false)
+    setBatchProgress('')
+    setBatchRunningIds([])
+    setBatchShotIds([])
+    setBatchAspect('')
+    setBatchResolution('')
+    setShotFilter('all')
+    setShotBatchFilter('all')
+    setBatchDeleteTarget(null)
+    setBatchDeleteBusy(false)
+    setBatchDeleteError('')
+    setShotRefTarget(null)
+    setRoleRefTarget(null)
+    setMatrixOpen(false)
+    setStoryOpen(false)
+    setStoryIncludeUnfinalized(false)
+    setFinalsExportConfirm(null)
+    setFinalsExportBusy(false)
+    setAddShotOpen(false)
+    setReviewModal(null)
     setCompareA(null)
     setCompareB(null)
     setReviewOpen(false)
-    setIntendedShotDiffs({})
     setReviewBusy(false)
     setReviewSummary('')
     setReviewStage('')
+    setExportOpen(false)
+    setExportPreview(null)
+    setExportPreviewLoading(false)
+    setExportPreviewError('')
+    setTemplatesOpen(false)
+    setTemplateSaveOpen(false)
+    setDirectorOpen(false)
+    setDirectorSelectId('')
+    setImportResult(null)
     setRecords({})
+    resetAssistState()
+  }
+
+  useEffect(function () {
+    resetProjectTransientState()
     return () => {
       reviewPoll.current?.abort()
       reviewPoll.current = null
@@ -395,7 +484,7 @@ function ProjectWorkspace(props) {
     if (!confirmDiscard('新建项目')) return
     closeProjectMenus()
     setNewMode(true)
-    setAddShotOpen(false)
+    resetProjectTransientState()
     setSelectedId('')
     setDraft(emptyProjectDraft())
     setDraftProjectId('')
@@ -408,7 +497,6 @@ function ProjectWorkspace(props) {
     setDeleteArmed(false)
     setArmedShotId('')
     setShotDraft(emptyShotDraft())
-    resetAssistState()
   }
 
   function selectItem(project) {
@@ -418,7 +506,7 @@ function ProjectWorkspace(props) {
     closeProjectMenus()
     const next = projectSwitchState(project)
     setNewMode(false)
-    setAddShotOpen(false)
+    resetProjectTransientState()
     setSelectedId(next.selectedId)
     setDraft(next.draft)
     setDraftProjectId(next.draftProjectId)
@@ -426,13 +514,11 @@ function ProjectWorkspace(props) {
     setRoleToAdd(next.roleToAdd)
     setEditingShotId(next.editingShotId)
     setShotFilter(next.shotFilter)
+    setShotBatchFilter(next.batchFilter || 'all')
     setActiveTab(next.activeTab)
     setError(next.error)
     setDeleteArmed(next.deleteArmed)
     setArmedShotId(next.armedShotId)
-    setCompareA(null)
-    setCompareB(null)
-    resetAssistState()
   }
 
   function updateField(key, value) {
@@ -834,6 +920,29 @@ function ProjectWorkspace(props) {
     setAddShotOpen(false)
   }
 
+  function openMatrixModal() {
+    if (!selected || newMode) return
+    setError('')
+    setMatrixOpen(true)
+  }
+
+  function closeMatrixModal() {
+    setMatrixOpen(false)
+  }
+
+  function applyMatrixResult(result) {
+    if (result && result.project) replaceProject(result.project)
+    setMatrixOpen(false)
+    setShotFilter('all')
+    setShotBatchFilter(result && result.batchId ? result.batchId : 'all')
+    setActiveTab('shots')
+    if (result) {
+      const count = Array.isArray(result.shots) ? result.shots.length : 0
+      const batchLabel = String(result.batchId || '').slice(-4)
+      toast('已添加 ' + count + ' 个矩阵镜头（批次 ' + batchLabel + '）', 'success')
+    }
+  }
+
   async function addShot() {
     if (!selected || busy || shotAddAiBusy) return
     if (!String(shotDraft.title || shotDraft.prompt || '').trim()) {
@@ -905,8 +1014,21 @@ function ProjectWorkspace(props) {
     return putShot(shot.id, { finalHistoryId: historyId }, '已设为定稿')
   }
 
-  function markShotDiffIntent(hint) {
-    setIntendedShotDiffs(function (prev) { return acknowledgeShotDiff(prev, hint) })
+  async function markShotDiffIntent(hint) {
+    if (!selected || !hint || !hint.shotId || !hint.key || busy) return
+    setBusy('diff:' + hint.shotId)
+    setError('')
+    try {
+      const r = await apiPut('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(hint.shotId), {
+        intendedDiffs: { [hint.key]: hint.signature || '' },
+      })
+      if (r && r.project) replaceProject(r.project)
+      toast('已标记为有意变化', 'success')
+    } catch (e) {
+      const message = String((e && e.message) || e)
+      setError('标记有意变化失败：' + message)
+      toast('标记有意变化失败：' + message, 'error')
+    } finally { setBusy('') }
   }
 
   function closeMenu(e) {
@@ -914,6 +1036,81 @@ function ProjectWorkspace(props) {
       const details = e && e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest('details') : null
       if (details) details.open = false
     } catch (x) { /* ignore */ }
+  }
+
+  function openStoryViewer() {
+    if (!selected || newMode) return
+    setStoryStartIndex(0)
+    setStoryOpen(true)
+  }
+
+  function finalsDispositionFilename(disp, fallback) {
+    let filename = ''
+    const star = /filename\*=UTF-8''([^;]+)/i.exec(disp || '')
+    if (star) { try { filename = decodeURIComponent(star[1]) } catch (e) { /* ignore */ } }
+    if (!filename) {
+      const plain = /filename="([^"]+)"/.exec(disp || '')
+      if (plain) filename = plain[1]
+    }
+    return filename || fallback
+  }
+
+  async function fetchFinalsZipAndDownload(projectId) {
+    const res = await fetch(API + '/projects/' + encodeURIComponent(projectId) + '/finals/export', { credentials: 'same-origin' })
+    if (!res.ok) {
+      let message = 'HTTP ' + res.status
+      try { const data = await res.json(); if (data && data.error) message = data.error } catch (e) { /* ignore */ }
+      throw new Error(message)
+    }
+    const blob = await res.blob()
+    const fallback = (String((selected && selected.name) || draft.name || '项目').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 40) || '项目') + '-定稿.zip'
+    const filename = finalsDispositionFilename(res.headers.get('content-disposition') || '', fallback)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(function () { try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ } }, 10000)
+    return filename
+  }
+
+  async function exportFinalsZip() {
+    if (!selected || newMode || finalsExportBusy) return
+    setFinalsExportBusy(true)
+    try {
+      const preview = await apiGet('/projects/' + encodeURIComponent(selected.id) + '/finals/export/preview')
+      if (!preview || !preview.count) {
+        toast('项目还没有已定稿的镜头', 'info')
+        return
+      }
+      const skipped = Array.isArray(preview.skipped) ? preview.skipped : []
+      if (skipped.length) {
+        setFinalsExportConfirm({ count: preview.count, skipped: skipped })
+        return
+      }
+      const filename = await fetchFinalsZipAndDownload(selected.id)
+      toast('已按顺序导出定稿 zip：' + filename, 'success')
+    } catch (e) {
+      toast('按顺序导出失败：' + String((e && e.message) || e), 'error')
+    } finally {
+      setFinalsExportBusy(false)
+    }
+  }
+
+  async function confirmFinalsExport() {
+    if (!selected || finalsExportBusy) return
+    setFinalsExportBusy(true)
+    try {
+      const filename = await fetchFinalsZipAndDownload(selected.id)
+      setFinalsExportConfirm(null)
+      toast('已按顺序导出定稿 zip：' + filename, 'success')
+    } catch (e) {
+      toast('按顺序导出失败：' + String((e && e.message) || e), 'error')
+    } finally {
+      setFinalsExportBusy(false)
+    }
   }
 
   function exportFinalList() {
@@ -1908,6 +2105,70 @@ function ProjectWorkspace(props) {
     }
   }
 
+  function requestDeleteBatch(batchId) {
+    if (!selected || !batchId || busy) return
+    const list = shots.filter(function (shot) { return shot.batchId === batchId })
+    if (!list.length) { toast('没有找到要删除的镜头', 'info'); return }
+    if (list.some(function (shot) { return batchRunningIds.indexOf(shot.id) >= 0 })) {
+      toast('有镜头正在生成，请先取消或等待完成', 'error')
+      return
+    }
+    setBatchDeleteError('')
+    setBatchDeleteTarget({
+      batchId: batchId,
+      total: list.length,
+      finalizedCount: list.filter(function (shot) { return shot.status === 'done' && !!shot.finalHistoryId }).length,
+    })
+  }
+
+  async function confirmDeleteBatch() {
+    if (!selected || !batchDeleteTarget || batchDeleteBusy || busy) return
+    const batchId = batchDeleteTarget.batchId
+    setBatchDeleteBusy(true)
+    setBatchDeleteError('')
+    try {
+      const r = await apiPost('/projects/' + encodeURIComponent(selected.id) + '/shots/batch', { action: 'delete', batchId: batchId })
+      if (r && r.project) replaceProject(r.project)
+      if (shotBatchFilter === batchId) setShotBatchFilter('all')
+      setBatchDeleteTarget(null)
+      toast('已删除本批 ' + (Number(r && r.removed) || 0) + ' 个镜头', 'info')
+    } catch (e) {
+      const message = String((e && e.message) || e)
+      setBatchDeleteError('删除批次失败：' + message)
+      toast('删除批次失败：' + message, 'error')
+    } finally {
+      setBatchDeleteBusy(false)
+    }
+  }
+
+  function openShotRefModal(shot, record) {
+    if (!shot || !record || !record.id) return
+    setShotRefTarget({ shot: shot, record: record })
+  }
+
+  function handleShotRefSaved(result) {
+    if (result && result.project) replaceProject(result.project)
+    toast('已设为镜头参考', 'success')
+  }
+
+  function openRoleRefModal(shot, record, mode) {
+    if (!record || !record.id) return
+    const roleIds = effectiveRoleIds(selected, shot)
+    const defaultRoleId = roleIds[0] || (selected && Array.isArray(selected.characterIds) ? selected.characterIds[0] : '') || ''
+    setRoleRefTarget({
+      record: record,
+      mode: mode === 'baseline' ? 'baseline' : 'ref',
+      defaultRoleId: defaultRoleId,
+      defaultLabel: shot && shot.title ? shot.title : '',
+    })
+  }
+
+  function handleRoleRefSaved() {
+    if (typeof props.onRefreshRoles === 'function') {
+      try { props.onRefreshRoles() } catch (e) { /* 刷新角色库失败不影响参考图已保存 */ }
+    }
+  }
+
   function openBatchPreview(shotIds) {
     if (!selected || batchBusy) return
     const explicit = Array.isArray(shotIds) ? shotIds.filter(Boolean) : null
@@ -2208,6 +2469,7 @@ function ProjectWorkspace(props) {
       ]),
     ]) : null
     const candidateGallery = buildShotCandidateGallery(shot, records)
+    const shotRoleCount = effectiveRoleIds(selected, shot).length
     return h('article', {
       key: shot.id, className: cx('iwb-project-shot-card', editing && 'is-editing'),
       ref: shot.id === repairShotId ? repairShotRef : null, tabIndex: -1,
@@ -2269,6 +2531,9 @@ function ProjectWorkspace(props) {
           shot.outfitMode && shot.outfitMode !== 'inherit'
             ? '服装：' + outfitSummaryOf(shot.outfitMode, shot.outfit, shot.outfitRef)
             : (selected && selected.outfitMode && selected.outfitMode !== 'inherit' ? '服装：跟随项目' : ''),
+          shotRoleCount ? '角色 ' + shotRoleCount : '',
+          shot.batchId ? '批次 ' + String(shot.batchId).slice(-4) : '',
+          shot.axis ? '轴：' + String(shot.axis).slice(0, 40) : '',
           shot.refs && shot.refs.length ? '参考 ' + shot.refs.length + ' 张' : '',
           shot.updatedAt ? formatTime(shot.updatedAt) : '',
         ].filter(Boolean).join(' · ')),
@@ -2387,6 +2652,10 @@ function ProjectWorkspace(props) {
           onToggleFinal: toggleFinal,
           onSetCompareA: setCompareA,
           onSetCompareB: setCompareB,
+          onContinue: function (shotItem, rec) { if (props.onContinueShot && selected) props.onContinueShot(selected, shotItem, rec) },
+          onSetShotRef: openShotRefModal,
+          onRoleRef: openRoleRefModal,
+          onSaveAsset: props.onSaveAsset,
         }),
       ]),
     ])
@@ -2488,16 +2757,6 @@ function ProjectWorkspace(props) {
       selected && !newMode ? h('details', { key: 'more', className: 'iwb-project-menu' }, [
         h('summary', { key: 's', className: 'iwb-project-menu-summary' }, '更多 ▾'),
         h('div', { key: 'list', className: 'iwb-project-menu-list' }, [
-          h('button', {
-            key: 'director', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
-            title: '持久化目标与待办：预览确认后批量生成，自动评图并给出低分 / 失败镜头重跑建议',
-            onClick: function (e) { closeMenu(e); setDirectorOpen(true) },
-          }, '导演模式'),
-          h('button', {
-            key: 'brief', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
-            title: '导出当前项目的创作 Brief Markdown（目标、风格设定、角色、参考图与镜头清单）',
-            onClick: function (e) { closeMenu(e); exportProjectBrief() },
-          }, '导出 Brief 文档'),
           h('button', {
             key: 'cleanup', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
             title: '清理已不存在的角色、素材、上传参考与历史结果引用',
@@ -2718,14 +2977,14 @@ function ProjectWorkspace(props) {
             h('div', { key: 'a', className: 'iwb-section-title' }, newMode ? '新建项目' : 'Style Bible / 项目设定'),
             h('div', { key: 'b', className: 'iwb-section-sub' }, newMode ? '填写名称与风格设定，创建后可添加分镜镜头' : '项目风格会自动加入提示词，并供 AI 助手与 Agent 读取'),
           ]),
-          h('div', { key: 'a', className: 'iwb-row iwb-project-head-actions' }, [
+          newMode ? h('div', { key: 'a', className: 'iwb-row iwb-project-head-actions' }, [
             h('button', {
               key: 'ai', type: 'button', className: 'iwb-btn small primary',
               disabled: !!busy || props.assistAvailable === false,
               title: '打开项目 AI 助手：分镜策划 / 续写 / 风格推荐',
               onClick: function () { setAssistTab('shots'); setAssistOpen(true) },
             }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 生成设定与分镜']),
-          ]),
+          ]) : null,
         ]),
         projectTypeNode,
         h('div', { key: 'basic', className: 'iwb-project-basic-grid' }, [
@@ -2815,28 +3074,40 @@ function ProjectWorkspace(props) {
         stageCounts: stageCounts,
         busy: busy,
         onExport: exportFinalList,
+        onOpenStoryViewer: openStoryViewer,
+        onExportFinalsZip: exportFinalsZip,
+        exportZipBusy: finalsExportBusy,
         onOpenImage: props.onOpenImage,
         onOpenGallery: props.onOpenGallery,
         onDownloadHistory: props.onDownloadHistory,
         onSaveAsset: props.onSaveAsset,
         onToggleFinal: toggleFinal,
+        onContinue: function (shotItem, rec) { if (props.onContinueShot && selected) props.onContinueShot(selected, shotItem, rec) },
+        onSetShotRef: openShotRefModal,
+        onRoleRef: openRoleRefModal,
       })
     } else {
       const filterDefs = [
-        ['all', '全部未定稿', activeShots.length],
-        ['planned', '待生成', stageCounts.planned],
-        ['review', '待审片', stageCounts.review],
-        ['failed', '需重跑', stageCounts.failed],
+        ['all', '全部未定稿', boardActiveShots.length],
+        ['planned', '待生成', boardStageCounts.planned],
+        ['review', '待审片', boardStageCounts.review],
+        ['failed', '需重跑', boardStageCounts.failed],
       ]
-      if (stageCounts.running) filterDefs.splice(1, 0, ['running', '生成中', stageCounts.running])
+      if (boardStageCounts.running) filterDefs.splice(1, 0, ['running', '生成中', boardStageCounts.running])
       tabContent = h(ProjectShotBoard, {
         key: 'shots',
-        activeShots: activeShots,
-        filteredShots: filteredShots,
+        activeShots: boardActiveShots,
+        filteredShots: boardFilteredShots,
         shots: shots,
         filterDefs: filterDefs,
         shotFilter: shotFilter,
         onSetShotFilter: setShotFilter,
+        batchFilter: effectiveBatchFilter,
+        batches: shotBatchIds,
+        batchSummary: activeBatchStats,
+        batchScope: effectiveBatchFilter,
+        onSetBatchFilter: setShotBatchFilter,
+        onDeleteBatch: requestDeleteBatch,
         busy: !!busy,
         assistAvailable: props.assistAvailable,
         reviewBusy: reviewBusy,
@@ -2848,12 +3119,13 @@ function ProjectWorkspace(props) {
         batchProgress: batchProgress,
         reviewStage: reviewStage,
         reviewSummary: reviewSummary,
-        activeDiffHints: activeDiffHints,
+        activeDiffHints: boardDiffHints,
         onMarkIntent: markShotDiffIntent,
         onAdd: openAddShot,
+        onOpenMatrix: openMatrixModal,
         onReviewView: function () { setReviewOpen(true) },
         onAudit: function () { setAssistTab('audit'); setAssistOpen(true) },
-        onBatch: openBatchPreview,
+        onBatch: function () { openBatchPreview(batchTargets.map(function (shot) { return shot.id })) },
         onReviewCandidates: reviewProjectCandidates,
         renderShot: shotCard,
       })
@@ -2869,6 +3141,64 @@ function ProjectWorkspace(props) {
     ])
   }
 
+  const finalsSkippedSummary = finalsExportConfirm ? skippedShotSummary(finalsExportConfirm.skipped, 5) : null
+  const finalsExportConfirmModal = finalsExportConfirm ? h('div', {
+    key: 'finals-export-confirm', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !finalsExportBusy) setFinalsExportConfirm(null) },
+  }, h('div', {
+    className: 'iwb-modal iwb-confirm-modal', ref: finalsExportDialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-finals-export-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-finals-export-title', className: 'iwb-modal-title' }, '按顺序导出定稿'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '将导出 ' + finalsExportConfirm.count + ' 张定稿图片；有 ' + finalsExportConfirm.skipped.length + ' 个镜头会被跳过'),
+      ]),
+      h('button', {
+        key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭按顺序导出确认',
+        disabled: finalsExportBusy, title: '关闭', onClick: function () { setFinalsExportConfirm(null) },
+      }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-confirm-body' }, [
+      h('div', { key: 'tip', className: 'iwb-foot-note' }, '按镜头顺序导出图片为「序号-标题.扩展名」，并写入 manifest.json；跳过镜头不会出现在 zip 中。'),
+      finalsSkippedSummary && finalsSkippedSummary.lines.length ? h('div', { key: 'skip', className: 'iwb-validation' }, [
+        h('div', { key: 't', className: 'iwb-field-label' }, '将被跳过的镜头：'),
+        h('ul', { key: 'ul' }, finalsSkippedSummary.lines.map(function (line, i) { return h('li', { key: i }, line) })),
+        finalsSkippedSummary.more > 0 ? h('div', { key: 'more', className: 'iwb-foot-hint' }, '还有 ' + finalsSkippedSummary.more + ' 个镜头未列出。') : null,
+      ]) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn small', disabled: finalsExportBusy, onClick: function () { setFinalsExportConfirm(null) } }, '取消'),
+      h('button', { key: 'ok', type: 'button', className: 'iwb-btn small primary', disabled: finalsExportBusy, onClick: confirmFinalsExport }, finalsExportBusy ? '导出中…' : '仍然导出'),
+    ]),
+  ])) : null
+  const batchDeleteModal = batchDeleteTarget ? h('div', {
+    key: 'batch-delete-confirm', className: 'iwb-modal-overlay',
+    onMouseDown: function (e) { if (e.target === e.currentTarget && !batchDeleteBusy) setBatchDeleteTarget(null) },
+  }, h('div', {
+    className: 'iwb-modal iwb-confirm-modal', ref: batchDeleteDialogRef, tabIndex: -1,
+    role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'iwb-batch-delete-title',
+  }, [
+    h('div', { key: 'head', className: 'iwb-modal-head' }, [
+      h('div', { key: 't' }, [
+        h('div', { key: 'a', id: 'iwb-batch-delete-title', className: 'iwb-modal-title' }, '删除本批镜头'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '批次 ' + String(batchDeleteTarget.batchId || '').slice(-4) + ' · 共 ' + batchDeleteTarget.total + ' 个镜头'),
+      ]),
+      h('button', {
+        key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭删除批次确认',
+        disabled: batchDeleteBusy, title: '关闭', onClick: function () { setBatchDeleteTarget(null) },
+      }, h(Icon, { name: 'x', size: 18 })),
+    ]),
+    h('div', { key: 'body', className: 'iwb-modal-body iwb-confirm-body' }, [
+      h('div', { key: 'tip', className: 'iwb-foot-note' }, '删除批次会移除镜头条目；历史图片与历史记录仍保留，定稿镜头会从项目定稿列表消失。'),
+      batchDeleteTarget.finalizedCount > 0 ? h('div', { key: 'final', className: 'iwb-validation' }, '其中 ' + batchDeleteTarget.finalizedCount + ' 个镜头已定稿；删除批次会移除镜头条目并从项目定稿列表消失，已定稿图片仍保留在历史中') : null,
+      batchDeleteError ? h('div', { key: 'err', className: 'iwb-validation', role: 'alert' }, batchDeleteError) : null,
+    ]),
+    h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
+      h('button', { key: 'cancel', type: 'button', className: 'iwb-btn small', disabled: batchDeleteBusy, onClick: function () { setBatchDeleteTarget(null) } }, '取消'),
+      h('button', { key: 'ok', type: 'button', className: 'iwb-btn small primary danger', disabled: batchDeleteBusy, onClick: confirmDeleteBatch }, batchDeleteBusy ? '删除中…' : '确认删除'),
+    ]),
+  ])) : null
   const batchBg = batchPreview && batchPreview.budget ? batchPreview.budget : {}
   const batchModal = batchPreview ? h('div', {
     key: 'batch-confirm', className: 'iwb-modal-overlay',
@@ -3569,6 +3899,49 @@ function ProjectWorkspace(props) {
     listNode,
     h('main', { key: 'main', className: 'iwb-canvas iwb-project-ws-main' }, mainContent),
     projectOverview,
+    shotRefTarget ? h(ShotHistoryRefModal, {
+      key: 'shot-ref-from-history',
+      projectId: selected ? selected.id : '',
+      target: shotRefTarget,
+      toast: toast,
+      onClose: function () { setShotRefTarget(null) },
+      onSaved: handleShotRefSaved,
+    }) : null,
+    roleRefTarget && roleRefTarget.record ? h(HistoryToRoleRefModal, {
+      key: 'project-role-ref',
+      record: roleRefTarget.record,
+      mode: roleRefTarget.mode || 'ref',
+      defaultRoleId: roleRefTarget.defaultRoleId || '',
+      defaultRefRole: '',
+      defaultLabel: roleRefTarget.defaultLabel || '',
+      roles: roles,
+      toast: toast,
+      onClose: function () { setRoleRefTarget(null) },
+      onSaved: handleRoleRefSaved,
+    }) : null,
+    h(MatrixModal, {
+      key: 'matrix-modal',
+      open: matrixOpen && !!selected && !newMode,
+      project: selected,
+      roles: roles,
+      aspects: aspectChoices,
+      resolutions: resolutionChoices,
+      onClose: closeMatrixModal,
+      onApplied: applyMatrixResult,
+    }),
+    h(ProjectStoryViewer, {
+      key: 'story-viewer',
+      open: storyOpen && !!selected && !newMode,
+      items: storyItems,
+      records: records,
+      initialIndex: 0,
+      projectName: selected ? (selected.name || draft.name || '') : '',
+      includeUnfinalized: storyIncludeUnfinalized,
+      onToggleIncludeUnfinalized: setStoryIncludeUnfinalized,
+      onClose: function () { setStoryOpen(false) },
+    }),
+    finalsExportConfirmModal,
+    batchDeleteModal,
     batchModal,
     shotAddModal,
     stylePresetModal,

@@ -37,6 +37,7 @@ const EXPECTED_TEST_KEYS = [
   'ImageWorkbenchSettings',
   'MaintenanceModal',
   'ModelPresetPanel',
+  'ProjectWorkspace',
   'ResultsPanel',
   'RightbarWorkbench',
   'SessionWorkbenchBridge',
@@ -1067,6 +1068,79 @@ function pageHtml() {
         expect('点击账号列表选中该供应商账号', settingsCalls.indexOf('account:acct-1') >= 0, JSON.stringify(settingsCalls))
         h6.unmount(); handles.pop()
 
+        // 7) 项目工作台：切换项目、批次筛选、矩阵入口与重复入口收敛
+        var originalProjectFetch = window.fetch
+        window.fetch = function (url, init) {
+          var target = String(url)
+          if (target.indexOf('/api/image-workbench/') >= 0) {
+            return Promise.resolve({
+              ok: true, status: 200,
+              text: function () { return Promise.resolve(JSON.stringify({ items: [], roles: [] })) },
+            })
+          }
+          return originalProjectFetch(url, init)
+        }
+        try {
+          var projectA = {
+            id: 'p-a', name: '项目甲', type: 'film', brief: '', characterIds: [], styleKeywords: '', refs: [],
+            shots: [
+              { id: 's-a1', title: '镜头甲', prompt: '雨夜', status: 'planned', batchId: 'batch-alpha', mode: 'free' },
+              { id: 's-a2', title: '镜头甲二', prompt: '天台', status: 'planned', mode: 'free' },
+            ],
+          }
+          var projectB = {
+            id: 'p-b', name: '项目乙', type: 'film', brief: '', characterIds: [], styleKeywords: '', refs: [],
+            shots: [{ id: 's-b1', title: '镜头乙一', prompt: '街角', status: 'planned', mode: 'free' }],
+          }
+          var h7 = mountTest('ProjectWorkspace', {
+            projects: [projectA, projectB], activeId: 'p-a', roles: [], presets: [],
+            aspects: ['16:9'], resolutions: ['1K'], styleSamples: [],
+            toast: function () {},
+            onRefreshProjects: function () {},
+          })
+          handles.push(h7)
+          await new Promise(function (resolve) { setTimeout(resolve, 30) })
+          expect('项目工作台渲染项目列表、分镜与矩阵入口',
+            h7.text().indexOf('镜头甲') >= 0 && !!findButton(h7.container, '矩阵铺镜头'),
+            h7.text().slice(0, 160))
+          var itemB = h7.queryAll('.iwb-project-ws-item').filter(function (node) {
+            return String(node.textContent || '').indexOf('项目乙') >= 0
+          })[0]
+          if (itemB) h7.click(itemB)
+          await new Promise(function (resolve) { setTimeout(resolve, 30) })
+          var titleAfterB = h7.query('.iwb-project-title')
+          expect('切换项目后不白屏并显示目标项目',
+            !!titleAfterB && String(titleAfterB.textContent || '').indexOf('项目乙') >= 0 && h7.text().indexOf('镜头乙一') >= 0,
+            h7.text().slice(0, 180))
+          var itemA = h7.queryAll('.iwb-project-ws-item').filter(function (node) {
+            return String(node.textContent || '').indexOf('项目甲') >= 0
+          })[0]
+          if (itemA) h7.click(itemA)
+          await new Promise(function (resolve) { setTimeout(resolve, 30) })
+          var batchSelect = h7.query('.iwb-project-batch-select')
+          if (batchSelect) {
+            batchSelect.value = 'batch-alpha'
+            h7.change(batchSelect)
+          }
+          await new Promise(function (resolve) { setTimeout(resolve, 30) })
+          expect('批次筛选下只保留一个批量生成入口且按批次生效',
+            h7.text().indexOf('批量生成本批（1）') >= 0 &&
+              h7.text().indexOf('整批生成') < 0 &&
+              h7.text().indexOf('删除本批') >= 0,
+            h7.text().slice(0, 220))
+          var matrixBtn = findButton(h7.container, '矩阵铺镜头')
+          if (matrixBtn) h7.click(matrixBtn)
+          await new Promise(function (resolve) { setTimeout(resolve, 30) })
+          expect('点击矩阵铺镜头打开矩阵弹窗',
+            h7.text().indexOf('基础描述') >= 0 || h7.text().indexOf('应用到项目') >= 0,
+            h7.text().slice(0, 200))
+          var closeMatrix = h7.query('button[aria-label="关闭矩阵铺镜头"]')
+          if (closeMatrix) h7.click(closeMatrix)
+          h7.unmount(); handles.pop()
+        } finally {
+          window.fetch = originalProjectFetch
+        }
+
         return { checks: results, errors: window.__testErrors__ || [] }
       } catch (e) {
         return { error: String((e && e.stack) || e), checks: results, errors: window.__testErrors__ || [] }
@@ -1486,7 +1560,7 @@ async function main() {
     check('导出 name 为 ' + EXPECTED_NAME, boot.name === EXPECTED_NAME, String(boot.name))
     check('导出 inject 为 ' + EXPECTED_INJECT.join('/'), sameList(boot.inject, EXPECTED_INJECT), JSON.stringify(boot.inject))
     check('导出 apply 是函数', boot.applyType === 'function', boot.applyType)
-    check('__test 导出 16 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
+    check('__test 导出 17 个组件', sameList(boot.testKeys, EXPECTED_TEST_KEYS), JSON.stringify(boot.testKeys))
     check('__test 全部是函数组件', boot.testValueTypes.every((t) => t === 'function'), JSON.stringify(boot.testValueTypes))
 
     // ---- 2. apply(ctx)：可选服务缺失 ----

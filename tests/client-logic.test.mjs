@@ -18,8 +18,11 @@ import { lightboxItemView } from '../src/client/shared/lightbox.js'
 import { aspectBox, baselineRefRoleForPrompt, clipText, friendlyTaskError, groupLibraryItems, outfitSummaryOf, recordUnitCostText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../src/client/shared/format.js'
 import { classifyWorkbenchIssue, redactTechnicalDetail } from '../src/client/shared/issue.js'
 import { STYLE_DRAFTS_STORAGE_PREFIX, sanitizeStyleDrafts, styleDraftsStorageKey } from '../src/client/shared/style-drafts.js'
+import { createWorkbenchProjects } from '../src/client/workbench/WorkbenchProjects.js'
+import { requestRefSlots } from '../src/client/shared/result-refs.js'
+import { ROLE_FIELD_LIMITS, WORDCARD_GROUP_LABELS, fieldHasWord, fieldMaxLenOf, insertWord, wordcardGroupForField } from '../src/client/roles/role-wordbank-model.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
-import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, filterReviewSequence, initialProjectWorkspaceState, nextReviewItem, nextSelectedProjectId, projectShotSelection, projectSwitchState, shotAdjacentDiffHints } from '../src/client/workbench/project-workspace-model.js'
+import { activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, effectiveRoleIds, filterReviewSequence, initialProjectWorkspaceState, intendedDiffMapOf, isShotBatchGeneratable, nextReviewItem, nextSelectedProjectId, nextStoryIndex, projectShotSelection, projectSwitchState, shotAdjacentDiffHints, shotBatchIdsOf, skippedShotSummary, storyViewerItems } from '../src/client/workbench/project-workspace-model.js'
 import {
   accountConfigPatch, accountDraftConfig, automationPatch, automationSettingsSnapshot, effectiveCapabilities,
   formatBytes, generationDefaultsPatch, modelConfigPatch, modelDraftConfig, modelSettingsSnapshot, newAccountDraft,
@@ -899,10 +902,10 @@ test('project switch resets shot editing/filter/compare and keeps candidates sco
   const hints = shotAdjacentDiffHints(project, adjacent)
   assert.ok(hints.some((hint) => hint.key === 'outfit'))
   const targetHint = hints.find((hint) => hint.key === 'outfit')
-  const intended = acknowledgeShotDiff({}, targetHint)
-  assert.equal(activeShotDiffHints(project, adjacent, intended).some((hint) => hint.key === 'outfit'), false)
+  const intended = { s2: { outfit: targetHint.signature } }
+  assert.equal(activeShotDiffHints(hints, intended).some((hint) => hint.key === 'outfit'), false)
   adjacent[1].outfit = '红外套'
-  assert.equal(activeShotDiffHints(project, adjacent, intended).some((hint) => hint.key === 'outfit'), true)
+  assert.equal(activeShotDiffHints(shotAdjacentDiffHints(project, adjacent), intended).some((hint) => hint.key === 'outfit'), true)
 
   const gallery = buildShotCandidateGallery(
     { id: 's9', title: '候选镜头', prompt: '雨夜', historyId: 'h2', finalHistoryId: 'h1', candidateHistoryIds: ['h1', 'h2'] },
@@ -1068,6 +1071,243 @@ test('assistant dock guards stale suggestions and restores compact threads safel
     if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage)
     else delete globalThis.localStorage
   }
+})
+
+test('applyProjectShot restores effective roles even when the shot also has scene refs', () => {
+  const roleCalls = []
+  const ctx = {
+    activeShotId: '', editKind: 'create', effectiveMode: 'free', projectId: '',
+    aspects: ['1:1'], resolutions: ['1K'],
+    applySelectedRoleIds: function (ids, mode) { roleCalls.push([ids.slice(), mode]) },
+    applyShotRefs: function () { return true },
+    setActiveShotId: function () {}, setAspect: function () {}, setProjectId: function () {},
+    setProjects: function () {}, setPrompt: function () {}, setRequirementEdits: function () {},
+    setResolution: function () {}, setStyle: function () {}, setWorkspace: function () {},
+    showToast: function () {}, switchMode: function () {},
+  }
+  const actions = createWorkbenchProjects(ctx)
+  const project = { id: 'p1', characterIds: ['cast-1', 'cast-2'], refs: [] }
+  const shotWithRole = {
+    id: 's1', title: '镜头一', mode: 'character', prompt: 'p', roleIds: ['role-c'], refs: [
+      { type: 'library', category: 'scenes', id: 'scene-1', role: 'scene', label: '教室', file: 's.png' },
+    ],
+  }
+  actions.applyProjectShot(project, shotWithRole)
+  assert.deepEqual(roleCalls[0], [['role-c'], 'character'])
+  const shotInherited = { id: 's2', title: '镜头二', mode: 'character', prompt: 'p', roleIds: [], refs: shotWithRole.refs }
+  actions.applyProjectShot(project, shotInherited)
+  assert.deepEqual(roleCalls[1], [['cast-1', 'cast-2'], 'character'])
+})
+
+test('role wordcard mapping and field limits match server role fields', () => {
+  assert.equal(wordcardGroupForField('hair'), 'hair')
+  assert.equal(wordcardGroupForField('signature'), 'accessories')
+  assert.equal(wordcardGroupForField('defaultOutfit'), 'outfit')
+  assert.equal(wordcardGroupForField('unknown'), '')
+  assert.equal(WORDCARD_GROUP_LABELS.accessories, '标志配饰')
+  assert.equal(fieldMaxLenOf('defaultOutfit'), 120)
+  assert.equal(fieldMaxLenOf('face'), 2000)
+  assert.equal(fieldMaxLenOf('missing'), 0)
+  assert.equal(ROLE_FIELD_LIMITS.eyes, 500)
+})
+
+test('insertWord appends with Chinese comma, skips duplicates and rejects overflow', () => {
+  assert.deepEqual(insertWord('', '黑长直', 2000), { ok: true, reason: 'added', value: '黑长直' })
+  assert.deepEqual(insertWord('黑长直', '红瞳', 500), { ok: true, reason: 'added', value: '黑长直，红瞳' })
+  assert.deepEqual(insertWord('黑长直，', ' 红瞳 ', 500), { ok: true, reason: 'added', value: '黑长直，红瞳' })
+  assert.deepEqual(insertWord('黑长直，红瞳', '黑长直', 2000), { ok: false, reason: 'exists', value: '黑长直，红瞳' })
+  assert.deepEqual(insertWord('黑长直', '  ', 2000), { ok: false, reason: 'invalid', value: '黑长直' })
+  assert.equal(fieldHasWord('银色长发，黑框眼镜', '黑框眼镜'), true)
+  assert.equal(fieldHasWord('银色长发', '黑长直'), false)
+  assert.equal(fieldHasWord('abc', ''), false)
+
+  const limit = insertWord('已经写了十个字的描述', '新词条', 12)
+  assert.equal(limit.ok, false)
+  assert.equal(limit.reason, 'too_long')
+  assert.equal(limit.value, '已经写了十个字的描述')
+  assert.equal(limit.limit, 12)
+  assert.equal('已经写了十个字的描述，新词条'.length > 12, true)
+
+  const exact = insertWord('ab', 'cd', 5)
+  assert.equal(exact.ok, true)
+  assert.equal(exact.value, 'ab，cd')
+  const overByOne = insertWord('ab', 'cde', 5)
+  assert.equal(overByOne.ok, false)
+  assert.equal(overByOne.reason, 'too_long')
+})
+
+test('storyViewerItems keeps shot order, defaults to finals, and optionally includes latest unfinalized results', () => {
+  const shots = [
+    { id: 's1', title: '一', finalHistoryId: 'h1' },
+    { id: 's2', title: '二', historyId: 'h2', candidateHistoryIds: ['h0'] },
+    { id: 's3', title: '三', candidateHistoryIds: ['h3a', 'h3b'] },
+    { id: 's4', title: '四', finalHistoryId: 'h4', historyId: 'h4-latest' },
+    { id: 's5' },
+  ]
+  assert.deepEqual(storyViewerItems(shots), [
+    { shotId: 's1', title: '一', historyId: 'h1', unfinalized: false },
+    { shotId: 's4', title: '四', historyId: 'h4', unfinalized: false },
+  ])
+  assert.deepEqual(storyViewerItems(shots, true), [
+    { shotId: 's1', title: '一', historyId: 'h1', unfinalized: false },
+    { shotId: 's2', title: '二', historyId: 'h2', unfinalized: true },
+    { shotId: 's3', title: '三', historyId: 'h3a', unfinalized: true },
+    { shotId: 's4', title: '四', historyId: 'h4', unfinalized: false },
+  ])
+  assert.deepEqual(storyViewerItems(null, true), [])
+
+  const records = {
+    h1: { id: 'h1', status: 'done', files: ['a.png'] },
+    h2: { id: 'h2', status: 'done', files: [] },
+    h3a: { id: 'h3a', status: 'failed', files: ['x.png'] },
+    h3b: { id: 'h3b', status: 'done', files: ['b.png'] },
+    h4: { id: 'h4', status: 'done', files: ['c.png'] },
+  }
+  assert.deepEqual(storyViewerItems([
+    { id: 's1', title: '有效定稿', finalHistoryId: 'h1' },
+    { id: 's2', title: '缺失定稿', finalHistoryId: 'missing' },
+    { id: 's3', title: '空文件定稿', finalHistoryId: 'h2' },
+    { id: 's4', title: '缺定稿但有候选', historyId: 'h2', candidateHistoryIds: ['h3a', 'h3b'] },
+    { id: 's5', title: '无有效结果', historyId: 'h2' },
+  ], true, records), [
+    { shotId: 's1', title: '有效定稿', historyId: 'h1', unfinalized: false },
+    { shotId: 's4', title: '缺定稿但有候选', historyId: 'h3b', unfinalized: true },
+  ])
+})
+
+test('isShotBatchGeneratable only includes planned/failed shots not already running locally', () => {
+  const shots = [
+    { id: 's1', status: 'planned' },
+    { id: 's2', status: 'failed' },
+    { id: 's3', status: 'done' },
+    { id: 's4', status: 'running' },
+    { id: 's5', status: 'skipped' },
+    { id: 's6', status: 'planned' },
+  ]
+  assert.deepEqual(shots.filter((shot) => isShotBatchGeneratable(shot, ['s6'])).map((shot) => shot.id), ['s1', 's2'])
+  assert.equal(isShotBatchGeneratable(null), false)
+})
+
+test('nextStoryIndex clamps at boundaries and handles Home/End', () => {
+  assert.equal(nextStoryIndex(0, 0, 'ArrowRight'), 0)
+  assert.equal(nextStoryIndex(0, 3, 'ArrowRight'), 1)
+  assert.equal(nextStoryIndex(2, 3, 'ArrowRight'), 2)
+  assert.equal(nextStoryIndex(0, 3, 'ArrowLeft'), 0)
+  assert.equal(nextStoryIndex(2, 3, 'ArrowLeft'), 1)
+  assert.equal(nextStoryIndex(1, 3, 'Home'), 0)
+  assert.equal(nextStoryIndex(1, 3, 'End'), 2)
+  assert.equal(nextStoryIndex(99, 3, 'End'), 2)
+  assert.equal(nextStoryIndex(-5, 3, 'ArrowLeft'), 0)
+  assert.equal(nextStoryIndex(1, 3, 'Enter'), 1)
+})
+
+test('skippedShotSummary limits listed titles and reports remaining count', () => {
+  const skipped = Array.from({ length: 7 }, (_, i) => ({ shotId: 's' + i, title: '镜头' + i, reason: '没有定稿图' }))
+  const summary = skippedShotSummary(skipped, 5)
+  assert.equal(summary.count, 7)
+  assert.equal(summary.lines.length, 5)
+  assert.equal(summary.lines[0], '镜头0（没有定稿图）')
+  assert.equal(summary.more, 2)
+  assert.deepEqual(skippedShotSummary(null, 5), { count: 0, lines: [], more: 0 })
+  assert.deepEqual(skippedShotSummary([{ shotId: 'raw', reason: '定稿文件缺失' }], 5), {
+    count: 1, lines: ['raw（定稿文件缺失）'], more: 0,
+  })
+})
+
+test('requestRefSlots maps library/history/role/upload refs to urls and marks missing ones', () => {
+  assert.deepEqual(requestRefSlots(null), [])
+  assert.deepEqual(requestRefSlots({}), [])
+  const slots = requestRefSlots({
+    requestRefs: [
+      { type: 'library', category: 'outfits', id: 'l1', file: 'shirt.png', role: 'outfit', label: '白衬衫' },
+      { type: 'history', historyId: 'h1', index: 2, role: 'base', label: '上一轮结果' },
+      { type: 'role', roleId: 'r1', refId: 'f1', role: 'character', label: '主角' },
+      { type: 'upload', tmpId: 't1', role: 'pose', label: '上传姿势' },
+      { type: 'library', category: 'scenes', id: '', role: 'scene', label: '缺失场景' },
+      { type: 'role', roleId: 'r2', role: 'character' },
+    ],
+  })
+  assert.equal(slots.length, 6)
+  assert.deepEqual({ label: slots[0].label, role: slots[0].role, missing: slots[0].missing, url: slots[0].url }, {
+    label: '白衬衫', role: 'outfit', missing: false,
+    url: '/api/image-workbench/file?lib=outfits&id=l1&f=shirt.png',
+  })
+  assert.equal(slots[1].url, '/api/image-workbench/file?h=h1&i=2')
+  assert.equal(slots[1].missing, false)
+  assert.equal(slots[2].url, '/api/image-workbench/file?role=r1&ref=f1')
+  assert.equal(slots[2].missing, false)
+  assert.equal(slots[3].url, '/api/image-workbench/file?tmp=t1')
+  assert.equal(slots[3].missing, false)
+  assert.equal(slots[4].missing, true)
+  assert.equal(slots[4].url, '')
+  assert.equal(slots[4].label, '缺失场景')
+  assert.equal(slots[5].missing, true)
+  assert.equal(slots[5].label, '角色参考')
+  assert.equal(new Set(slots.map((s) => s.key)).size, 6)
+})
+
+test('intendedDiffMapOf and activeShotDiffHints persist acknowledged differences until signatures change', () => {
+  const project = { characterIds: [], outfitMode: 'inherit', outfit: '', refs: [] }
+  const shots = [
+    { id: 's1', status: 'planned', outfitMode: 'text', outfit: '白衬衫', refs: [] },
+    { id: 's2', status: 'planned', outfitMode: 'text', outfit: '蓝外套', refs: [] },
+  ]
+  const hints = shotAdjacentDiffHints(project, shots)
+  const outfitHint = hints.find((hint) => hint.key === 'outfit')
+  assert.ok(outfitHint)
+  assert.deepEqual(intendedDiffMapOf(shots), { s1: {}, s2: {} })
+  assert.equal(activeShotDiffHints(hints, intendedDiffMapOf(shots)).some((hint) => hint.key === 'outfit'), true)
+
+  const acknowledged = [
+    shots[0],
+    { ...shots[1], intendedDiffs: { outfit: outfitHint.signature } },
+  ]
+  const map = intendedDiffMapOf(acknowledged)
+  assert.equal(map.s2.outfit, outfitHint.signature)
+  assert.equal(activeShotDiffHints(hints, map).some((hint) => hint.key === 'outfit'), false)
+
+  const changed = [
+    shots[0],
+    { ...acknowledged[1], outfit: '红外套' },
+  ]
+  const changedHints = shotAdjacentDiffHints(project, changed)
+  assert.equal(activeShotDiffHints(changedHints, intendedDiffMapOf(changed)).some((hint) => hint.key === 'outfit'), true)
+
+  const refsChanged = [
+    shots[0],
+    { ...acknowledged[1], refs: [{ type: 'library', category: 'scenes', id: 'scene-new', role: 'scene' }] },
+  ]
+  const refsChangedHints = shotAdjacentDiffHints(project, refsChanged)
+  assert.equal(refsChangedHints.some((hint) => hint.key === 'refs'), true)
+  assert.equal(activeShotDiffHints(refsChangedHints, intendedDiffMapOf(refsChanged)).some((hint) => hint.key === 'outfit'), false)
+  assert.equal(activeShotDiffHints(refsChangedHints, intendedDiffMapOf(refsChanged)).some((hint) => hint.key === 'refs'), true)
+
+  const longRefs = Array.from({ length: 20 }, (_, i) => ({
+    type: 'library', role: 'scene', category: 'scenes', id: 'ref-' + i + '-' + 'x'.repeat(100), file: 'f'.repeat(180), label: 'L' + i,
+  }))
+  const longHints = shotAdjacentDiffHints(project, [
+    { id: 'l1', status: 'planned', outfitMode: 'text', outfit: '白衬衫', refs: [] },
+    { id: 'l2', status: 'planned', outfitMode: 'text', outfit: '蓝外套', refs: longRefs },
+  ])
+  assert.ok(longHints.length >= 2)
+  assert.ok(longHints.every((hint) => typeof hint.signature === 'string' && hint.signature.length <= 32))
+
+  const cleared = [
+    shots[0],
+    { ...acknowledged[1], intendedDiffs: {} },
+  ]
+  assert.equal(activeShotDiffHints(hints, intendedDiffMapOf(cleared)).some((hint) => hint.key === 'outfit'), true)
+
+  assert.deepEqual(shotBatchIdsOf([
+    { id: 'a', batchId: 'mtx-a' }, { id: 'b', batchId: '' }, { id: 'c', batchId: 'mtx-b' }, { id: 'd', batchId: 'mtx-a' },
+  ]), ['mtx-a', 'mtx-b'])
+})
+
+test('effectiveRoleIds prefers shot roleIds and falls back to project cast capped at three', () => {
+  assert.deepEqual(effectiveRoleIds({ characterIds: ['a', 'b', 'c', 'd'] }, { roleIds: [] }), ['a', 'b', 'c'])
+  assert.deepEqual(effectiveRoleIds({ characterIds: ['a', 'b'] }, { roleIds: ['x', 'x', 'y', 'z', 'w'] }), ['x', 'y', 'z'])
+  assert.deepEqual(effectiveRoleIds({}, { roleIds: ['x'] }), ['x'])
+  assert.deepEqual(effectiveRoleIds({}, {}), [])
 })
 
 test('path helpers encode ids and keep the shared API prefix', () => {

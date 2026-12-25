@@ -1,5 +1,6 @@
 // 工作台项目与分镜镜头操作：从 WorkbenchPanel 拆出的闭包工厂。
 import { FALLBACK_MODES, isSelectableMode } from '../shared/constants.js'
+import { effectiveRoleIds } from './project-workspace-model.js'
 
 export function createWorkbenchProjects(ctx) {
   const { activeShotId, applySelectedRoleIds, applyShotRefs, aspects, editKind, effectiveMode, projectId, resolutions, setActiveShotId, setAspect, setProjectId, setProjects, setPrompt, setRequirementEdits, setResolution, setStyle, setWorkspace, showToast, switchMode } = ctx
@@ -65,8 +66,9 @@ export function createWorkbenchProjects(ctx) {
     })
     const restoredRefs = mergedRefs.length && typeof applyShotRefs === 'function' ? applyShotRefs(targetMode, mergedRefs) : false
     const restoredCount = mergedRefs.length
-    if (!restoredRefs && targetMode === 'character' && Array.isArray(project.characterIds) && project.characterIds.length && typeof applySelectedRoleIds === 'function') {
-      applySelectedRoleIds(project.characterIds, targetMode)
+    if (targetMode === 'character' && typeof applySelectedRoleIds === 'function') {
+      const roleIds = effectiveRoleIds(project, shot)
+      if (roleIds.length) applySelectedRoleIds(roleIds, targetMode)
     }
     setProjectId(project.id)
     setActiveShotId(shot.id)

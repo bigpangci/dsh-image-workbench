@@ -1,7 +1,7 @@
 # 功能规划：矩阵铺镜头、成片回流、一页一镜（2026-12-25）
 
-- 基线版本：`0.40.0`（47 个测试文件 / 335 个用例）
-- 文档性质：规划与设计说明，**尚未开始实施，未改代码**
+- 基线版本：`0.40.0`（实施前 47 个测试文件 / 335 个用例；M1–M5 与项目模块审计修复完成后 51 个测试文件 / 367 个用例）
+- 文档性质：规划与设计说明；**M1 矩阵铺镜头、M2 批次与差异记忆、M3 成片回流与参考对照、M4 一页一镜与按顺序导出、M5 角色词卡已于 2026-12-25 实施，M6（可选）尚未开始**
 - 使用场景：主要自用。目标一句话：**可控角色 + 复用素材 + 一键铺出写真集 / 故事集的镜头，最后能一页一镜按顺序直接看图。**
 - 前置讨论：本规划延续 2026-12-25 的插件定位讨论（优先矩阵铺镜头，其次是纯浏览/顺序导出；只交付有序图片，不做 PDF/HTML 成册）。
 
@@ -9,11 +9,11 @@
 
 | 编号 | 任务 | 优先级 | 工作量 | 状态 | 一句话价值 |
 |---|---|---|---|---|---|
-| M1 | 矩阵铺镜头 | P0 | L（4–6 天） | 未开始 | 选 3–4 个轴，一次预览、一次应用，自动铺出 30+ 个规格统一的镜头 |
-| M2 | 批次与差异记忆 | P1 | S（0.5–1 天） | 未开始 | 一个批次的镜头可整组生成 / 删除；「有意变化」刷新后不丢 |
-| M3 | 成片回流与参考对照 | P1 | M（2–3 天） | 未开始 | 候选/定稿卡片一键「继续修改 / 设为镜头参考 / 设为角色基准」；结果详情能核对用了哪些参考图 |
-| M4 | 一页一镜与按顺序导出 | P1 | M（2–3 天） | 未开始 | 全屏一页一镜按镜头顺序翻定稿；按顺序导出 `01-标题.png` 的 zip |
-| M5 | 角色词卡 | P2 | M（2–3 天） | 未开始 | 角色字段旁边可选/搜索/自定义「词卡」，措辞统一、少打字 |
+| M1 | 矩阵铺镜头 | P0 | L（4–6 天） | 已完成（2026-12-25） | 选 3–4 个轴，一次预览、一次应用，自动铺出 30+ 个规格统一的镜头 |
+| M2 | 批次与差异记忆 | P1 | S（0.5–1 天） | 已完成（2026-12-25） | 一个批次的镜头可整组生成 / 删除；「有意变化」刷新后不丢 |
+| M3 | 成片回流与参考对照 | P1 | M（2–3 天） | 已完成（2026-12-25） | 候选/定稿卡片一键「继续修改 / 设为镜头参考 / 设为角色基准」；结果详情能核对用了哪些参考图 |
+| M4 | 一页一镜与按顺序导出 | P1 | M（2–3 天） | 已完成（2026-12-25） | 全屏一页一镜按镜头顺序翻定稿；按顺序导出 `01-标题.png` 的 zip |
+| M5 | 角色词卡 | P2 | M（2–3 天） | 已完成（2026-12-25） | 角色字段旁边可选/搜索/自定义「词卡」，措辞统一、少打字 |
 | M6 | 模板矩阵配方（可选） | P2 | S（0.5–1 天） | 未开始 | 把一次矩阵配方存进项目模板，下次套模板直接预填矩阵弹窗 |
 
 工作量口径沿用 `docs/iteration-plan-0.33.md`：S = 0.5–1 天、M = 2–3 天、L = 4–6 天。
@@ -111,7 +111,7 @@
 
 ## 4. 任务清单
 
-### M1 矩阵铺镜头（P0 / L / 未开始）
+### M1 矩阵铺镜头（P0 / L / 已完成 2026-12-25）
 
 #### 目标与「好处如何体现」
 
@@ -231,15 +231,15 @@
 
 #### 验收标准
 
-- [ ] 「5 服装 × 6 场景 = 30 镜」全组合：预览 `total=30, applied=30`；应用后 `project.shots.length` 增加 30，30 个镜头 `batchId` 相同、`axis`/`title` 正确、`outfitMode='reference'` 且 `outfitRef` 是库引用、`refs` 为空（姿势/场景未选时）。
-- [ ] 加 2 个姿势、文字场景/姿势：库引用走 `refs`，文字进 prompt，字段无重复。
-- [ ] `zip` 数量 = 最长轴长度；`sample` 数量 = `sample` 且项均在组合池内、不重复。
-- [ ] 单次上限 60、项目上限 120：超限被截断且 warnings 准确；`apply` 容量不足返回 409 且文案如约。
-- [ ] 角色不存在 / 素材不存在 / 输入为空等错误码与文案符合接口约定。
-- [ ] 矩阵请求全程不触发 `provider.generate`（测试用 mock 断言零请求）；不产生历史记录。
-- [ ] 应用后 `roleIds` 非空的镜头在批量生成时引用指定角色；`roleIds` 为空时沿用项目阵容（测试覆盖 cast × roleIds 四种组合）。
-- [ ] `applyProjectShot` 载入带 `roleIds` 的镜头后草稿角色槽正确；旧数据（无新字段）行为不变。
-- [ ] `tests/project-matrix.test.mjs` 新增；`tests/engine.test.mjs`、`tests/optimization.test.mjs`、`tests/creative-assist.test.mjs`、`tests/project-refs.test.mjs`、`tests/client-logic.test.mjs` 过；`npm test` + `npm run check` 全绿。
+- [x] 「5 服装 × 6 场景 = 30 镜」全组合：预览 `total=30, applied=30`；应用后 `project.shots.length` 增加 30，30 个镜头 `batchId` 相同、`axis`/`title` 正确、`outfitMode='reference'` 且 `outfitRef` 是库引用、`refs` 为空（姿势/场景未选时）。
+- [x] 加 2 个姿势、文字场景/姿势：库引用走 `refs`，文字进 prompt，字段无重复。
+- [x] `zip` 数量 = 最长轴长度；`sample` 数量 = `sample` 且项均在组合池内、不重复。
+- [x] 单次上限 60、项目上限 120：超限被截断且 warnings 准确；`apply` 容量不足返回 409 且文案如约。
+- [x] 角色不存在 / 素材不存在 / 输入为空等错误码与文案符合接口约定。
+- [x] 矩阵请求全程不触发 `provider.generate`（测试用 mock 断言零请求）；不产生历史记录。
+- [x] 应用后 `roleIds` 非空的镜头在批量生成时引用指定角色；`roleIds` 为空时沿用项目阵容（测试覆盖 cast × roleIds 四种组合）。
+- [x] `applyProjectShot` 载入带 `roleIds` 的镜头后草稿角色槽正确；旧数据（无新字段）行为不变。
+- [x] `tests/project-matrix.test.mjs` 新增；`tests/engine.test.mjs`、`tests/optimization.test.mjs`、`tests/creative-assist.test.mjs`、`tests/project-refs.test.mjs`、`tests/client-logic.test.mjs` 过；`npm test` + `npm run check` 全绿。
 
 #### 风险与实现注意
 
@@ -249,7 +249,7 @@
 - 预览与应用的时序：apply 以用户确认的 `items` 为准（不是重新按 params 生成），避免预览后素材变化导致应用内容不同；apply 重新校验存在性。
 - 仅角色库引用 type 为 `role`；历史图变镜头参考走 M3 的接口，不在 M1 里做。
 
-### M2 批次与差异记忆（P1 / S / 未开始）
+### M2 批次与差异记忆（P1 / S / 已完成 2026-12-25）
 
 #### 目标与「好处如何体现」
 
@@ -288,13 +288,13 @@
 
 #### 验收标准
 
-- [ ] 矩阵应用后按批次筛选能看到该批 N 镜；「整批生成」只对未定稿镜头出预览；无待生成时 toast。
-- [ ] 删除本批后镜头数减少，历史记录/历史图片仍在，定稿列表同步移除；running 镜头存在时返回 409 且前端提示。
-- [ ] 标记「有意变化」→ 刷新页面/重新进入项目后提示不再出现；修改相邻镜头的角色或参考后（签名变化）提示再次出现；清除标记后提示恢复。
-- [ ] `intendedDiffs` 合并/删除/上限校验正确；旧项目（无该字段）加载为 `{}`。
-- [ ] 测试：`tests/project-matrix.test.mjs` 或新增 `tests/project-batch-ops.test.mjs` 覆盖删除/校验；`tests/client-logic.test.mjs` 覆盖 `intendedDiffMapOf`、`activeShotDiffHints` 持久化判断。
+- [x] 矩阵应用后按批次筛选能看到该批 N 镜；「整批生成」只对未定稿镜头出预览；无待生成时 toast。
+- [x] 删除本批后镜头数减少，历史记录/历史图片仍在，定稿列表同步移除；running 镜头存在时返回 409 且前端提示。
+- [x] 标记「有意变化」→ 刷新页面/重新进入项目后提示不再出现；修改相邻镜头的角色或参考后（签名变化）提示再次出现；清除标记后提示恢复。
+- [x] `intendedDiffs` 合并/删除/上限校验正确；旧项目（无该字段）加载为 `{}`。
+- [x] 测试：`tests/project-matrix.test.mjs` 或新增 `tests/project-batch-ops.test.mjs` 覆盖删除/校验；`tests/client-logic.test.mjs` 覆盖 `intendedDiffMapOf`、`activeShotDiffHints` 持久化判断。
 
-### M3 成片回流与参考对照（P1 / M / 未开始）
+### M3 成片回流与参考对照（P1 / M / 已完成 2026-12-25）
 
 #### 目标与「好处如何体现」
 
@@ -333,13 +333,13 @@
 
 #### 验收标准
 
-- [ ] 候选卡片「继续修改」→ 确认 → 生成 → 完成后候选池新增这张（`historyId` 更新、旧候选保留、候选数 +1）；不切换项目上下文时不会写错镜头。
-- [ ] 「设为镜头参考」四种用途分别写入正确的 `refs[].role`； `outfit` 写 `outfitMode='reference'` + `outfitRef`；重复添加幂等；超过 10 张报错；历史不存在报错。
-- [ ] 「设为角色参考 / 基准」复用弹窗成功写入角色参考图，toast 正确；角色为空时有提示。
-- [ ] 结果详情显示参考图缩略条（库素材 / 历史 / 角色 / 上传都正确，缺失显示占位）；旧记录不显示。
-- [ ] 测试：`tests/project-refs.test.mjs` 补新路由用例；`tests/creative-assist.test.mjs`；`tests/client-logic.test.mjs`（`requestRefSlots` 映射/缺失判断）；引擎/历史回填既有用例保持通过。
+- [x] 候选卡片「继续修改」→ 确认 → 生成 → 完成后候选池新增这张（`historyId` 更新、旧候选保留、候选数 +1）；不切换项目上下文时不会写错镜头。
+- [x] 「设为镜头参考」四种用途分别写入正确的 `refs[].role`； `outfit` 写 `outfitMode='reference'` + `outfitRef`；重复添加幂等；超过 10 张报错；历史不存在报错。
+- [x] 「设为角色参考 / 基准」复用弹窗成功写入角色参考图，toast 正确；角色为空时有提示。
+- [x] 结果详情显示参考图缩略条（库素材 / 历史 / 角色 / 上传都正确，缺失显示占位）；旧记录不显示。
+- [x] 测试：`tests/project-refs.test.mjs` 补新路由用例；`tests/creative-assist.test.mjs`；`tests/client-logic.test.mjs`（`requestRefSlots` 映射/缺失判断）；引擎/历史回填既有用例保持通过。
 
-### M4 一页一镜与按顺序导出（P1 / M / 未开始）
+### M4 一页一镜与按顺序导出（P1 / M / 已完成 2026-12-25）
 
 #### 目标与「好处如何体现」
 
@@ -387,13 +387,13 @@
 
 #### 验收标准
 
-- [ ] viewer 按 `project.shots` 顺序只翻定稿；键盘与按钮导航正确；空项目/未定稿提示正确；「含未定稿」开关显示最新结果并带徽标。
-- [ ] 导出 zip 条目与顺序一致（序号连续、扩展名正确）、中文标题保留、Windows 非法字符/保留名/超长处理正确；`manifest.json` 字段完整。
-- [ ] preview 的 `items/skipped` 与导出实际一致；无定稿时 preview 成功、导出 400；现有项目导出与导入测试不变。
-- [ ] 60 镜 2K 图场景导出可用（关注内存，个人使用可接受；大项目风险记录在案）。
-- [ ] 测试：新增 `tests/project-finals-export.test.mjs`（preview 顺序、文件名净化、跳过项、manifest；用与 `project-transfer.test.mjs` 一致的 zip 读取方式校验），`tests/http` 相关已有用例保持；客户端纯逻辑（排序/筛选/viewer 序列）进 `tests/client-logic.test.mjs`。
+- [x] viewer 按 `project.shots` 顺序只翻定稿；键盘与按钮导航正确；空项目/未定稿提示正确；「含未定稿」开关显示最新结果并带徽标。
+- [x] 导出 zip 条目与顺序一致（序号连续、扩展名正确）、中文标题保留、Windows 非法字符/保留名/超长处理正确；`manifest.json` 字段完整。
+- [x] preview 的 `items/skipped` 与导出实际一致；无定稿时 preview 成功、导出 400；现有项目导出与导入测试不变。
+- [x] 60 镜 2K 图场景导出可用（关注内存，个人使用可接受；大项目风险记录在案）。
+- [x] 测试：新增 `tests/project-finals-export.test.mjs`（preview 顺序、文件名净化、跳过项、manifest；用与 `project-transfer.test.mjs` 一致的 zip 读取方式校验），`tests/http` 相关已有用例保持；客户端纯逻辑（排序/筛选/viewer 序列）进 `tests/client-logic.test.mjs`。
 
-### M5 角色词卡（P2 / M / 未开始）
+### M5 角色词卡（P2 / M / 已完成 2026-12-25）
 
 #### 目标与「好处如何体现」
 
@@ -423,9 +423,9 @@
 
 #### 验收标准
 
-- [ ] GET 返回 6 个分类的内置+自定义；PUT 可新增/删除自定义并持久化，非法输入有中文错误。
-- [ ] 角色编辑页点词卡写入字段：追加/去重/超限处理正确，刷新后自定义词仍在。
-- [ ] 不改变 `role` 数据结构与角色生成/一致性测试的既有行为；测试全绿。
+- [x] GET 返回 6 个分类的内置+自定义；PUT 可新增/删除自定义并持久化，非法输入有中文错误。
+- [x] 角色编辑页点词卡写入字段：追加/去重/超限处理正确，刷新后自定义词仍在。
+- [x] 不改变 `role` 数据结构与角色生成/一致性测试的既有行为；测试全绿。
 
 ### M6 模板矩阵配方（P2 / S，可选 / 未开始）
 
@@ -506,3 +506,8 @@ npm run check
 | 日期 | 决策 / 进展 | 记录 |
 |---|---|---|
 | 2026-12-25 | 规划文档初版完成，等待用户确认 | 本文 |
+| 2026-12-25 | M1 矩阵铺镜头落地（服务端 / HTTP / 客户端弹窗 / 测试 / 文档） | `lib/project-matrix.js`、`src/client/workbench/MatrixModal.js`、`tests/project-matrix.test.mjs` |
+| 2026-12-25 | M2 批次与差异记忆落地（批量删除接口 / 批次筛选与操作 / 差异持久化 / 测试） | `lib/projects.js`、`src/client/workbench/ProjectShotBoard.js`、`tests/project-batch-ops.test.mjs` |
+| 2026-12-25 | M3 成片回流与参考对照落地（镜头历史参考接口 / 候选与定稿操作菜单 / 角色参考弹窗 / 结果参考图条 / 测试） | `lib/projects.js`、`src/client/workbench/ShotHistoryRefModal.js`、`src/client/shared/result-refs.js` |
+| 2026-12-25 | M4 一页一镜与按顺序导出落地（定稿导出接口 / 全屏查看器 / zip 流程与跳过确认 / 测试） | `lib/project-transfer.js`、`src/client/workbench/ProjectStoryViewer.js`、`tests/project-finals-export.test.mjs` |
+| 2026-12-25 | M5 角色词卡落地（内置+自定义词库接口 / 角色编辑页词卡弹窗 / 纯逻辑与持久化测试） | `lib/role-wordbank.js`、`src/client/roles/RoleWordcardModal.js`、`tests/role-wordbank.test.mjs` |

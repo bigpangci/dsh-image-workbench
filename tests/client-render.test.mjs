@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUNDLE = path.join(ROOT, 'lib', 'client.js')
 
-function makeFakeReact() {
+function makeFakeReact(options = {}) {
   const R = {}
   R.createElement = function (type, props) {
     const children = Array.prototype.slice.call(arguments, 2)
@@ -39,8 +39,8 @@ function makeFakeReact() {
   R.useRef = function (initial) { return { current: initial } }
   R.useMemo = function (factory) { return factory() }
   R.useCallback = function (fn) { return fn }
-  R.useEffect = function () {}
-  R.useLayoutEffect = function () {}
+  R.useEffect = function (fn) { if (options.runEffects && typeof fn === 'function') fn() }
+  R.useLayoutEffect = R.useEffect
   R.useContext = function () { return null }
   R.useId = function () { return 'render-test-id' }
   R.useSyncExternalStore = function (subscribe, getSnapshot) { return getSnapshot ? getSnapshot() : undefined }
@@ -51,9 +51,9 @@ function makeFakeReact() {
   return R
 }
 
-function loadBundle(code = readFileSync(BUNDLE, 'utf8')) {
+function loadBundle(code = readFileSync(BUNDLE, 'utf8'), options = {}) {
   const noop = function () {}
-  const fakeReact = makeFakeReact()
+  const fakeReact = options.react || makeFakeReact(options)
   let captured = null
   const sandbox = {
     console: { log: noop, warn: noop, error: noop },
@@ -178,10 +178,13 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
         import { ProjectFinalGallery } from './workbench/ProjectFinalGallery.js'
         import { ProjectShotBoard } from './workbench/ProjectShotBoard.js'
         import { ProjectShotCandidates } from './workbench/ProjectShotCandidates.js'
+        import { ProjectStoryViewer } from './workbench/ProjectStoryViewer.js'
         import { ProjectWorkspace } from './workbench/ProjectWorkspace.js'
+        import { MatrixModal } from './workbench/MatrixModal.js'
+        import { RoleWordcardModal } from './roles/RoleWordcardModal.js'
         import { createWorkbenchHistoryActions } from './workbench/WorkbenchHistoryActions.js'
         export function apply() {}
-        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectWorkspace, ContinueEditModal, createWorkbenchHistoryActions }
+        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectStoryViewer, ProjectWorkspace, MatrixModal, RoleWordcardModal, ContinueEditModal, createWorkbenchHistoryActions }
       `,
     },
     write: false, bundle: true, format: 'cjs', external: ['react'],
@@ -387,7 +390,12 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     }],
     activeId: 'p1', roles: [], presets: [], aspects: ['16:9'], resolutions: ['1K'],
   })
-  assert.match(JSON.stringify(workspaceTree), /渲染测试项目/)
+  const workspaceText = JSON.stringify(workspaceTree)
+  assert.match(workspaceText, /渲染测试项目/)
+  assert.equal((workspaceText.match(/AI 起草分镜/g) || []).length, 1)
+  assert.doesNotMatch(workspaceText, /AI 生成设定与分镜/)
+  assert.doesNotMatch(workspaceText, /导出 Brief 文档/)
+  assert.equal((workspaceText.match(/导演模式/g) || []).length, 1)
 
   const presetWorkspaceTree = ui.ProjectWorkspace({
     projects: [{
@@ -417,6 +425,8 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   assert.match(finalText, /定稿镜头/)
   assert.match(finalText, /评图 92 分/)
   assert.match(finalText, /取消定稿/)
+  assert.match(finalText, /一页一镜/)
+  assert.match(finalText, /按顺序导出/)
   const finalButtons = []
   function collectFinal(node) {
     if (Array.isArray(node)) return node.forEach(collectFinal)
@@ -424,8 +434,43 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     if (node?.props) collectFinal(node.props.children)
   }
   collectFinal(finalTree)
-  finalButtons[0].onClick()
+  const exportFinalBtn = finalButtons.find(function (p) { return JSON.stringify(p.children || '').includes('导出定稿清单') })
+  assert.ok(exportFinalBtn)
+  exportFinalBtn.onClick()
   assert.equal(finalExportCount, 1)
+
+  assert.equal(ui.ProjectStoryViewer({ open: false, items: [] }), null)
+  const storyTree = ui.ProjectStoryViewer({
+    open: true,
+    projectName: '渲染测试项目',
+    includeUnfinalized: true,
+    initialIndex: 1,
+    items: [
+      { shotId: 's1', title: '定稿一', historyId: 'h1', unfinalized: false },
+      { shotId: 's2', title: '未定稿二', historyId: 'h2', unfinalized: true },
+    ],
+    records: { h1: { id: 'h1', review: { overall: 88 } }, h2: { id: 'h2' } },
+    onClose: function () {},
+  })
+  const storyText = JSON.stringify(storyTree)
+  assert.match(storyText, /一页一镜 · 渲染测试项目/)
+  assert.match(storyText, /2 \/ 2/)
+  assert.match(storyText, /未定稿二/)
+  assert.match(storyText, /评图 88 分|未定稿/)
+  assert.match(storyText, /上一张/)
+  assert.match(storyText, /下一张/)
+  const emptyStoryText = JSON.stringify(ui.ProjectStoryViewer({ open: true, items: [] }))
+  assert.match(emptyStoryText, /还没有定稿镜头，定稿后会出现在这里/)
+  assert.match(emptyStoryText, /含未定稿/)
+
+  const wordcardText = JSON.stringify(ui.RoleWordcardModal({
+    fieldKey: 'hair', fieldLabel: '发型', value: '黑长直', maxLen: 2000,
+    onApply: function () {}, onClose: function () {},
+  }))
+  assert.match(wordcardText, /词卡 · 发型/)
+  assert.match(wordcardText, /3 \/ 2000 字，还可输入 1997 字/)
+  assert.match(wordcardText, /只写入字段文本；保存角色设定后才会生效/)
+  assert.match(wordcardText, /完成/)
 
   let finalToggled = ''
   const compareCalls = []
@@ -466,6 +511,10 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     shots: [{ id: 's1' }, { id: 's2' }],
     filterDefs: [['all', '全部未定稿', 2], ['review', '待审片', 1]],
     shotFilter: 'all',
+    batchFilter: 'batch-1',
+    batches: ['batch-1'],
+    batchScope: 'batch-1',
+    batchSummary: { batchId: 'batch-1', total: 2, finalizedCount: 0 },
     onSetShotFilter: function (value) { boardCalls.push('filter:' + value) },
     activeDiffHints: [{ shotId: 'abcdefgh1234', key: 'outfit', label: '服装', detail: '红外套' }],
     onMarkIntent: function (hint) { boardCalls.push('mark:' + hint.key) },
@@ -481,6 +530,9 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   const boardText = JSON.stringify(boardTree)
   assert.match(boardText, /分镜镜头（2）/)
   assert.match(boardText, /标记为有意变化/)
+  assert.match(boardText, /批量生成本批（1）/)
+  assert.doesNotMatch(boardText, /整批生成/)
+  assert.match(boardText, /删除本批/)
   assert.deepEqual(renderedShots, ['s2:1'])
   const boardButtons = []
   function collectBoard(node) {
@@ -551,6 +603,131 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   prevented = false
   okButton.onKeyDown({ key: 'Enter', isComposing: false, preventDefault: function () { prevented = true } })
   assert.equal(prevented, false)
+})
+
+test('渲染回归：项目工作台挂载时 effect 不引用已移除的状态 setter', async () => {
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: path.join(ROOT, 'src/client'),
+      contents: `
+        import { ProjectWorkspace } from './workbench/ProjectWorkspace.js'
+        export function apply() {}
+        export const __test = { ProjectWorkspace }
+      `,
+    },
+    write: false, bundle: true, format: 'cjs', external: ['react'],
+    banner: { js: 'window.__ModuleLoader__.load({ factory(require) { const module = { exports: {} }' },
+    footer: { js: 'return module.exports } })' },
+  })
+  const { test: ui } = loadBundle(outputFiles[0].text, { runEffects: true })
+  assert.doesNotThrow(function () {
+    ui.ProjectWorkspace({
+      projects: [{
+        id: 'p1', name: '项目切换回归', type: 'film', brief: '', characterIds: [], styleKeywords: '', refs: [],
+        shots: [{ id: 's1', title: '镜头一', status: 'planned', historyId: 'h1', candidateHistoryIds: ['h1'], prompt: '测试', mode: 'free' }],
+      }],
+      activeId: 'p1', roles: [], presets: [], aspects: ['16:9'], resolutions: ['1K'],
+    })
+  })
+})
+
+function makeStatefulReact() {
+  const hooks = []
+  let index = 0
+  let dirty = false
+  const R = makeFakeReact()
+  R.useState = function (initial) {
+    const i = index++
+    if (!(i in hooks)) hooks[i] = typeof initial === 'function' ? initial() : initial
+    const set = function (next) {
+      const value = typeof next === 'function' ? next(hooks[i]) : next
+      if (!Object.is(value, hooks[i])) { hooks[i] = value; dirty = true }
+    }
+    return [hooks[i], set]
+  }
+  R.useReducer = function (reducer, initial) {
+    const i = index++
+    if (!(i in hooks)) hooks[i] = initial
+    const dispatch = function (action) { hooks[i] = reducer(hooks[i], action); dirty = true }
+    return [hooks[i], dispatch]
+  }
+  R.useRef = function (initial) {
+    const i = index++
+    if (!(i in hooks)) hooks[i] = { current: initial }
+    return hooks[i]
+  }
+  R.useMemo = function (factory) { index++; return factory() }
+  R.useCallback = function (fn) { index++; return fn }
+  R.useEffect = function (fn, deps) {
+    const i = index++
+    const prev = hooks[i]
+    const changed = !prev || !Array.isArray(deps) || !Array.isArray(prev.deps) ||
+      deps.length !== prev.deps.length || deps.some(function (dep, j) { return !Object.is(dep, prev.deps[j]) })
+    if (!changed) return
+    if (prev && typeof prev.cleanup === 'function') prev.cleanup()
+    const cleanup = fn()
+    hooks[i] = { deps: Array.isArray(deps) ? deps.slice() : null, cleanup: typeof cleanup === 'function' ? cleanup : null }
+  }
+  R.useLayoutEffect = R.useEffect
+  return {
+    R: R,
+    render: function (component, props) {
+      let out = null
+      for (let i = 0; i < 8; i++) {
+        dirty = false
+        index = 0
+        out = component(props)
+        if (!dirty) break
+      }
+      return out
+    },
+  }
+}
+
+function collectNodes(node, out = []) {
+  if (!node) return out
+  if (Array.isArray(node)) { node.forEach((item) => collectNodes(item, out)); return out }
+  if (typeof node !== 'object') return out
+  out.push(node)
+  if (node.props) collectNodes(node.props.children, out)
+  return out
+}
+
+test('矩阵弹窗切换项目后重置上一个项目表单和角色选择', async () => {
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: path.join(ROOT, 'src/client'),
+      contents: "import { MatrixModal } from './workbench/MatrixModal.js'\nexport function apply() {}\nexport const __test = { MatrixModal }",
+    },
+    write: false, bundle: true, format: 'cjs', external: ['react'],
+    banner: { js: 'window.__ModuleLoader__.load({ factory(require) { const module = { exports: {} }' },
+    footer: { js: 'return module.exports } })' },
+  })
+  const runtime = makeStatefulReact()
+  const { test: ui } = loadBundle(outputFiles[0].text, { react: runtime.R })
+  const rolesA = [{ id: 'role-a', name: '甲角色' }]
+  const rolesB = [{ id: 'role-b', name: '乙角色' }]
+  const propsA = { open: true, project: { id: 'proj-a', name: '项目甲' }, roles: rolesA, aspects: ['16:9'], resolutions: ['1K'], onClose: function () {}, onApplied: function () {} }
+  const treeA = runtime.render(ui.MatrixModal, propsA)
+  const textareaA = collectNodes(treeA).find((n) => n.type === 'textarea' && n.props && n.props['aria-label'] === '基础描述')
+  assert.ok(textareaA)
+  textareaA.props.onChange({ target: { value: 'A 的旧描述' } })
+  const afterText = runtime.render(ui.MatrixModal, propsA)
+  assert.match(JSON.stringify(afterText), /A 的旧描述/)
+  const roleButton = collectNodes(afterText).find((n) => n.type === 'button' && n.props && JSON.stringify(n.props.children).includes('甲角色'))
+  assert.ok(roleButton)
+  roleButton.props.onClick()
+  const afterRole = runtime.render(ui.MatrixModal, propsA)
+  assert.match(JSON.stringify(afterRole), /已选 1 个/)
+
+  runtime.render(ui.MatrixModal, { ...propsA, open: false })
+  const propsB = { ...propsA, project: { id: 'proj-b', name: '项目乙' }, roles: rolesB }
+  const treeB = runtime.render(ui.MatrixModal, propsB)
+  const text = JSON.stringify(treeB)
+  assert.doesNotMatch(text, /A 的旧描述/)
+  assert.doesNotMatch(text, /已选 1 个/)
+  const textareaB = collectNodes(treeB).find((n) => n.type === 'textarea' && n.props && n.props['aria-label'] === '基础描述')
+  assert.equal(textareaB.props.value, '')
 })
 
 test('已构建 bundle 的入口组件在渲染期不抛错', () => {

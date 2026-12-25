@@ -51,6 +51,7 @@ function RoleWorkspace(props) {
   const [elementEdits, setElementEdits] = useState(emptyRoleElementEdits)
   const [fieldAssistBusy, setFieldAssistBusy] = useState('')
   const [elementsOpen, setElementsOpen] = useState(false)
+  const [wordcardField, setWordcardField] = useState('')
   const [genKind, setGenKind] = useState('')
   const [modelPresetId, setModelPresetId] = useState('')
   const [createNameError, setCreateNameError] = useState(false)
@@ -338,6 +339,15 @@ function RoleWorkspace(props) {
     setRoleModule(module === 'consistency' || module === 'versions' || module === 'manage' ? module : 'dossier')
   }
 
+  function openWordcard(fieldKey) {
+    if (!fieldKey) return
+    setWordcardField(fieldKey)
+  }
+
+  function closeWordcard() {
+    setWordcardField('')
+  }
+
   function goToConsistencyScore() {
     setRoleModule('consistency')
     if (typeof window === 'undefined') return
@@ -461,6 +471,9 @@ function RoleWorkspace(props) {
     elementChanges,
     elementEdits,
     elementsOpen,
+    wordcardField,
+    openWordcard,
+    closeWordcard,
     fieldAssistBusy,
     genKind,
     polishChangeField,

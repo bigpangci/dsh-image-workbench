@@ -49,6 +49,7 @@ test('deleting a role or library asset cleans project references automatically',
     })
     const shot = addShots(project.id, [{
       title: '镜头一', prompt: '测试',
+      roleIds: [role.id],
       refs: [
         { type: 'role', roleId: role.id, role: 'character', roleMain: true, name: '将被删除的角色' },
         { type: 'library', category: scene.category, id: scene.id, file: scene.cover, role: 'scene', label: scene.name },
@@ -62,6 +63,7 @@ test('deleting a role or library asset cleans project references automatically',
     assert.equal(roleDelete.projectsUpdated, 1)
     let updated = getProject(project.id)
     assert.equal(updated.characterIds.length, 0)
+    assert.deepEqual(updated.shots[0].roleIds, [])
     assert.equal(updated.refs.some((r) => r.type === 'role' && r.roleId === role.id), false)
     assert.equal(updated.shots[0].refs.some((r) => r.type === 'role' && r.roleId === role.id), false)
     assert.equal(updated.refs.some((r) => r.type === 'library' && r.id === scene.id), true)
@@ -113,6 +115,7 @@ test('project cleanup endpoint removes dangling role, library, upload and histor
     })
     addShots(project.id, [{
       title: '混合镜头', prompt: '保留有效引用',
+      roleIds: ['role-missing', liveRole.id],
       refs: [
         { type: 'role', roleId: 'role-missing', role: 'character' },
         { type: 'library', category: 'scenes', id: 'scene-missing', role: 'scene' },
@@ -150,6 +153,7 @@ test('project cleanup endpoint removes dangling role, library, upload and histor
     assert.equal(cleaned.refs.some((r) => r.type === 'upload' && r.tmpId === liveUpload.id), true)
     assert.equal(cleaned.outfitRef, null)
     const cleanedShot = cleaned.shots[0]
+    assert.deepEqual(cleanedShot.roleIds, [liveRole.id])
     assert.equal(cleanedShot.refs.length, 1)
     assert.equal(cleanedShot.refs.some((r) => r.type === 'history' && r.historyId === 'hist-missing'), false)
     assert.equal(cleanedShot.refs.some((r) => r.type === 'history' && r.historyId === 'hist-live-ok'), true)
@@ -159,5 +163,72 @@ test('project cleanup endpoint removes dangling role, library, upload and histor
     assert.deepEqual(cleanedShot.candidateHistoryIds, ['hist-live-ok'])
     assert.equal(cleanedShot.status, 'planned')
     assert.ok(findHistory('hist-live-ok'))
+  })
+})
+
+test('project shot history ref route adds refs idempotently, writes outfitRef, and validates limits', async () => {
+  await withServer(async ({ base }) => {
+    appendHistory({ id: 'hist-ref-1', status: 'done', prompt: '历史图', files: ['2026-12/ref.png'] })
+    const project = createProject({ name: '历史参考项目' })
+    const shot = addShots(project.id, [{ title: '镜头一', prompt: '测试' }]).shots[0]
+    const url = `${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/shots/${encodeURIComponent(shot.id)}/refs/from-history`
+    const post = async (body) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return { status: res.status, body: await res.json() }
+    }
+
+    const added = await post({ historyId: 'hist-ref-1', role: 'scene', label: '教室' })
+    assert.equal(added.status, 200, JSON.stringify(added.body))
+    assert.equal(added.body.ok, true)
+    assert.equal(added.body.shot.id, shot.id)
+    assert.equal(added.body.shot.refs.length, 1)
+    assert.equal(added.body.shot.refs[0].type, 'history')
+    assert.equal(added.body.shot.refs[0].historyId, 'hist-ref-1')
+    assert.equal(added.body.shot.refs[0].index, 0)
+    assert.equal(added.body.shot.refs[0].role, 'scene')
+    assert.equal(added.body.shot.refs[0].label, '教室')
+
+    const duplicate = await post({ historyId: 'hist-ref-1', role: 'scene' })
+    assert.equal(duplicate.status, 200, JSON.stringify(duplicate.body))
+    assert.equal(duplicate.body.shot.refs.length, 1)
+
+    const pose = await post({ historyId: 'hist-ref-1', role: 'pose' })
+    assert.equal(pose.status, 200, JSON.stringify(pose.body))
+    assert.equal(pose.body.shot.refs.length, 2)
+    const poseRef = pose.body.shot.refs.find((r) => r.role === 'pose')
+    assert.equal(poseRef.label, '姿势参考')
+
+    const outfit = await post({ historyId: 'hist-ref-1', role: 'outfit', index: 2 })
+    assert.equal(outfit.status, 200, JSON.stringify(outfit.body))
+    assert.equal(outfit.body.shot.outfitMode, 'reference')
+    assert.equal(outfit.body.shot.outfitRef.type, 'history')
+    assert.equal(outfit.body.shot.outfitRef.role, 'outfit')
+    assert.equal(outfit.body.shot.outfitRef.historyId, 'hist-ref-1')
+    assert.equal(outfit.body.shot.outfitRef.index, 2)
+    assert.equal(outfit.body.shot.outfitRef.label, '服装参考')
+    const outfitAgain = await post({ historyId: 'hist-ref-1', role: 'outfit', index: 2 })
+    assert.equal(outfitAgain.status, 200, JSON.stringify(outfitAgain.body))
+    assert.equal(outfitAgain.body.shot.outfitRef.historyId, 'hist-ref-1')
+
+    const missingHistory = await post({ historyId: 'missing-hist', role: 'scene' })
+    assert.equal(missingHistory.status, 400)
+    assert.equal(missingHistory.body.error, '找不到历史记录：missing-hist')
+
+    const missingShotUrl = `${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/shots/missing-shot/refs/from-history`
+    const missingShot = await fetch(missingShotUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ historyId: 'hist-ref-1', role: 'scene' }) })
+    assert.equal(missingShot.status, 404)
+
+    const fullShot = addShots(project.id, [{
+      title: '满额镜头', prompt: '测试',
+      refs: Array.from({ length: 10 }, (_, i) => ({ type: 'upload', tmpId: 'up-' + i, role: 'extra' })),
+    }]).shots[0]
+    const fullUrl = `${base}/api/image-workbench/projects/${encodeURIComponent(project.id)}/shots/${encodeURIComponent(fullShot.id)}/refs/from-history`
+    const fullRes = await fetch(fullUrl, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ historyId: 'hist-ref-1', role: 'scene' }),
+    })
+    assert.equal(fullRes.status, 400)
+    const fullBody = await fullRes.json()
+    assert.equal(fullBody.error, '镜头参考图已达上限（10 张），请先删除不用的镜头参考图')
   })
 })

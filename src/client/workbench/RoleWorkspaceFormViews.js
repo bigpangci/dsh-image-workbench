@@ -152,6 +152,12 @@ function renderElementCard(v, field) {
     h('div', { key: 'foot', className: 'iwb-role-element-foot' }, [
       h('span', { key: 'h', className: 'iwb-foot-hint' }, field.hint),
       h('button', {
+        key: 'wordcard', type: 'button', className: 'iwb-btn tiny',
+        disabled: lockedRole || typeof v.openWordcard !== 'function',
+        title: lockedRole ? '角色已锁定，解锁后才能修改' : '从词卡选择常用描述，点选追加到这个字段',
+        onClick: function () { if (typeof v.openWordcard === 'function') v.openWordcard(field.key) },
+      }, '词卡'),
+      h('button', {
         key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
         disabled: aiDisabled,
         title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色 / 补全这个字段，结果只写入草稿，保存后才生效'),

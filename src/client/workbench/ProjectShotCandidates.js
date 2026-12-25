@@ -4,6 +4,7 @@ import { historyImagePath } from '../shared/paths.js'
 import { shotReviewScore } from '../shared/project-model.js'
 import { h } from '../shared/react.js'
 import { Img } from '../shared/ui.js'
+import { ResultActionMenu } from './ResultActionMenu.js'
 
 function ProjectShotCandidates(props) {
   const shot = props.shot && typeof props.shot === 'object' ? props.shot : {}
@@ -74,6 +75,13 @@ function ProjectShotCandidates(props) {
               if (typeof props.onSetCompareB === 'function') props.onSetCompareB(null)
             },
           }, compareRole || '比'),
+          h(ResultActionMenu, {
+            key: 'more', kind: 'result', record: rec, disabled: shotBusy,
+            onContinue: typeof props.onContinue === 'function' ? function () { props.onContinue(shot, rec) } : null,
+            onSetShotRef: typeof props.onSetShotRef === 'function' ? function () { props.onSetShotRef(shot, rec) } : null,
+            onRoleRef: typeof props.onRoleRef === 'function' ? function (mode) { props.onRoleRef(shot, rec, mode) } : null,
+            onSaveAsset: typeof props.onSaveAsset === 'function' ? function () { props.onSaveAsset(rec) } : null,
+          }),
         ]),
       ])
     })),

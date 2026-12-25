@@ -133,7 +133,7 @@ Restart DSH desktop after installing. Client edits require `npm run build:client
 
 ## Testing & QA
 
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 47 test files + `helpers.mjs` (335 cases). No coverage config or thresholds.
+- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 51 test files + `helpers.mjs` (367 cases). No coverage config or thresholds.
 - **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
 - **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
 - **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.

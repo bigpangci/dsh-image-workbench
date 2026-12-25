@@ -24,6 +24,7 @@ export function projectSwitchState(project) {
     roleToAdd: '',
     editingShotId: '',
     shotFilter: 'all',
+    batchFilter: 'all',
     activeTab: shots.length ? 'shots' : 'settings',
     error: '',
     deleteArmed: false,
@@ -172,19 +173,37 @@ export function nextReviewItem(items = [], currentShotId = '') {
 
 function refKey(ref) {
   const r = ref && typeof ref === 'object' ? ref : {}
-  return [r.type || '', r.role || '', r.category || '', r.id || '', r.file || '', r.tmpId || '', r.historyId || '', r.roleId || '', r.refId || ''].join('|')
+  return [
+    r.type || '', r.role || '', r.category || '', r.id || '', r.file || '', r.tmpId || '',
+    r.historyId || '', r.index || 0, r.roleId || '', r.refId || '',
+    Array.isArray(r.refIds) ? r.refIds.join(',') : '',
+  ].join('|')
+}
+
+/** 有效角色规则：镜头 roleIds 非空时覆盖项目阵容，否则沿用项目角色前 3 个（与服务端 project-batch 一致）。 */
+export function effectiveRoleIds(project, shot) {
+  const cleanIds = function (list) {
+    return (Array.isArray(list) ? list : [])
+      .map(function (id) { return typeof id === 'string' ? id.trim() : '' })
+      .filter(Boolean)
+      .filter(function (id, i, arr) { return arr.indexOf(id) === i })
+  }
+  const shotIds = cleanIds(shot && shot.roleIds)
+  const castIds = cleanIds(project && project.characterIds)
+  return (shotIds.length ? shotIds : castIds).slice(0, 3)
 }
 
 function rolesOfShot(project, shot) {
-  const projectRoles = Array.isArray(project.characterIds) ? project.characterIds.slice() : []
+  const effective = effectiveRoleIds(project, shot)
+  if (effective.length) return effective.slice().sort()
   const shotRoles = (Array.isArray(shot && shot.refs) ? shot.refs : [])
     .filter(function (ref) { return ref && (ref.type === 'role' || ref.roleId) })
     .map(function (ref) { return String(ref.roleId || ref.id || '') })
     .filter(Boolean)
-  return projectRoles.concat(shotRoles).filter(function (id, i, arr) { return arr.indexOf(id) === i }).sort()
+  return shotRoles.filter(function (id, i, arr) { return arr.indexOf(id) === i }).sort()
 }
 
-export function shotReferenceSignature(project = {}, shot = {}) {
+function shotReferenceSignature(project = {}, shot = {}) {
   const roleIds = rolesOfShot(project, shot)
   const fixed = Array.isArray(project.refs) ? project.refs.map(refKey) : []
   const own = Array.isArray(shot.refs) ? shot.refs.map(refKey) : []
@@ -198,41 +217,142 @@ export function shotReferenceSignature(project = {}, shot = {}) {
 }
 
 /** 相邻镜头差异提示：只基于角色 / 引用 / 服装记录生成；缺少记录依据时不提示。 */
+function shortSignature(value) {
+  const text = JSON.stringify(value === undefined ? null : value)
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ code, 0x01000193)
+    h2 = Math.imul(h2 ^ code, 0x85ebca6b)
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')
+}
+
 export function shotAdjacentDiffHints(project = {}, shots = []) {
   const list = Array.isArray(shots) ? shots.filter(Boolean) : []
   const hints = []
   for (let i = 1; i < list.length; i++) {
     const prev = list[i - 1]
     const shot = list[i]
-    const signature = shotReferenceSignature(project, shot)
     if (prev.status === 'skipped' || shot.status === 'skipped') continue
     const prevSig = JSON.parse(shotReferenceSignature(project, prev) || '{}')
-    const nowSig = JSON.parse(signature || '{}')
+    const nowSig = JSON.parse(shotReferenceSignature(project, shot) || '{}')
     if (JSON.stringify(prevSig.roles) !== JSON.stringify(nowSig.roles)) {
-      hints.push({ shotId: shot.id, prevShotId: prev.id, key: 'roles', label: '角色变化', detail: '角色关联与上一镜不同', signature })
+      hints.push({ shotId: shot.id, prevShotId: prev.id, key: 'roles', label: '角色变化', detail: '角色关联与上一镜不同', signature: shortSignature(nowSig.roles) })
     }
-    if (prevSig.outfitMode !== nowSig.outfitMode || prevSig.outfit !== nowSig.outfit || prevSig.outfitRef !== nowSig.outfitRef) {
-      hints.push({ shotId: shot.id, prevShotId: prev.id, key: 'outfit', label: '服装变化', detail: '服装来源/描述与上一镜不同', signature })
+    const prevOutfit = [prevSig.outfitMode, prevSig.outfit, prevSig.outfitRef]
+    const nowOutfit = [nowSig.outfitMode, nowSig.outfit, nowSig.outfitRef]
+    if (JSON.stringify(prevOutfit) !== JSON.stringify(nowOutfit)) {
+      hints.push({ shotId: shot.id, prevShotId: prev.id, key: 'outfit', label: '服装变化', detail: '服装来源/描述与上一镜不同', signature: shortSignature(nowOutfit) })
     }
     if (JSON.stringify(prevSig.refs) !== JSON.stringify(nowSig.refs)) {
-      hints.push({ shotId: shot.id, prevShotId: prev.id, key: 'refs', label: '参考图变化', detail: '参考图引用与上一镜不同', signature })
+      hints.push({ shotId: shot.id, prevShotId: prev.id, key: 'refs', label: '参考图变化', detail: '参考图引用与上一镜不同', signature: shortSignature(nowSig.refs) })
     }
   }
   return hints
 }
 
-export function acknowledgeShotDiff(intended = {}, hint = {}) {
-  const map = intended && typeof intended === 'object' ? Object.assign({}, intended) : {}
-  if (!hint || !hint.shotId || !hint.key) return map
-  map[hint.shotId + '|' + hint.key] = hint.signature || ''
+export function intendedDiffMapOf(shots = []) {
+  const map = {}
+  for (const shot of Array.isArray(shots) ? shots : []) {
+    if (!shot || typeof shot.id !== 'string' || !shot.id) continue
+    const diffs = shot.intendedDiffs && typeof shot.intendedDiffs === 'object' ? shot.intendedDiffs : {}
+    map[shot.id] = Object.assign({}, diffs)
+  }
   return map
 }
 
-export function activeShotDiffHints(project = {}, shots = [], intended = {}) {
-  const map = intended && typeof intended === 'object' ? intended : {}
-  return shotAdjacentDiffHints(project, shots).filter(function (hint) {
-    return map[hint.shotId + '|' + hint.key] !== hint.signature
+/** 批次内可进入批量生成的镜头：未定稿且不在本地运行中列表里。 */
+export function isShotBatchGeneratable(shot, batchRunningIds = []) {
+  if (!shot || typeof shot !== 'object') return false
+  const running = Array.isArray(batchRunningIds) ? batchRunningIds : []
+  if (running.indexOf(shot.id) >= 0) return false
+  return shot.status === 'planned' || shot.status === 'failed'
+}
+
+export function shotBatchIdsOf(shots = []) {
+  const out = []
+  const seen = new Set()
+  for (const shot of Array.isArray(shots) ? shots : []) {
+    const id = shot && typeof shot.batchId === 'string' ? shot.batchId.trim() : ''
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+  }
+  return out
+}
+
+/** 过滤相邻镜头差异提示：intendedMap 为 shotId → shot.intendedDiffs。 */
+export function activeShotDiffHints(hints = [], intendedMap = {}) {
+  const list = Array.isArray(hints) ? hints : []
+  const map = intendedMap && typeof intendedMap === 'object' ? intendedMap : {}
+  return list.filter(function (hint) {
+    const diffs = map[hint.shotId]
+    return !(diffs && typeof diffs === 'object' && diffs[hint.key] === hint.signature)
   })
+}
+
+function storyRecordPlayable(records, id) {
+  if (!id) return false
+  if (!records || typeof records !== 'object') return true
+  const record = records[id]
+  if (!record) return false
+  if (record.status && record.status !== 'done') return false
+  return Array.isArray(record.files) && !!record.files[0]
+}
+
+/**
+ * 一页一镜条目：按 project.shots 原顺序；默认只含定稿，可选包含最新结果（标 unfinalized）。
+ * 传入 records 时过滤记录缺失 / 非完成态 / 没有输出文件的条目，避免出现空白页。
+ */
+export function storyViewerItems(shots = [], includeUnfinalized = false, records = null) {
+  const out = []
+  const hasRecords = !!records && typeof records === 'object'
+  for (const shot of Array.isArray(shots) ? shots : []) {
+    if (!shot) continue
+    const title = String(shot.title || '未命名镜头')
+    const finalId = typeof shot.finalHistoryId === 'string' ? shot.finalHistoryId.trim() : ''
+    if (finalId) {
+      if (!hasRecords || storyRecordPlayable(records, finalId)) {
+        out.push({ shotId: shot.id || '', title, historyId: finalId, unfinalized: false })
+      }
+      continue
+    }
+    if (!includeUnfinalized) continue
+    const candidates = Array.isArray(shot.candidateHistoryIds) ? shot.candidateHistoryIds : []
+    const ordered = [shot.historyId].concat(candidates).map(function (id) { return typeof id === 'string' ? id.trim() : '' }).filter(Boolean)
+    const latest = hasRecords
+      ? ordered.find(function (id) { return storyRecordPlayable(records, id) }) || ''
+      : (ordered[0] || '')
+    if (!latest) continue
+    out.push({ shotId: shot.id || '', title, historyId: latest, unfinalized: true })
+  }
+  return out
+}
+
+/** 一页一镜键盘导航：边界不循环（←→↑↓ / Home / End）。 */
+export function nextStoryIndex(index = 0, total = 0, key = '') {
+  const count = Math.max(0, Number(total) || 0)
+  if (!count) return 0
+  const current = Math.max(0, Math.min(count - 1, Math.floor(Number(index) || 0)))
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return Math.max(0, current - 1)
+  if (key === 'ArrowRight' || key === 'ArrowDown') return Math.min(count - 1, current + 1)
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return current
+}
+
+/** 导出跳过镜头摘要：最多列出 max 个标题，其余用 more 表示。 */
+export function skippedShotSummary(skipped = [], max = 5) {
+  const list = Array.isArray(skipped) ? skipped : []
+  const limit = Math.max(0, Number(max) || 0)
+  const lines = list.slice(0, limit).map(function (item) {
+    const title = item && item.title ? String(item.title) : (item && item.shotId ? String(item.shotId) : '未命名镜头')
+    const reason = item && item.reason ? '（' + String(item.reason) + '）' : ''
+    return title + reason
+  })
+  return { count: list.length, lines: lines, more: Math.max(0, list.length - lines.length) }
 }
 
 export function bytesLabelOf(bytes) {

@@ -11,7 +11,7 @@
 
 - 已落地三个工作区：图片创作 / 素材库 / 角色库
 - 已完成里程碑：M0–M63（见 [changelog.md](./changelog.md)）
-- 自动化测试：335 项全部通过（`npm test`，见 [testing.md](./testing.md)）
+- 自动化测试：367 项全部通过（`npm test`，见 [testing.md](./testing.md)）
 - 最新一轮：配置 v3 供应商账号与模型选项拆分（同账号多个模型共享 Key / Base URL / 连接参数，旧 v2 预设自动迁移合并并保留 `presetId`），同步更新设置界面、备份脱敏与测试；此前已补全字节 Seedream 模型档案（5.5 / 5.0-pro / 5.0-flash / 4.0）、参考图首张免费计价与 4.0 的 1K/2K/4K / 14 参考图能力
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
@@ -521,7 +521,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 335 项；完整最新覆盖清单见 [testing.md](./testing.md)）。
+- 以下测试均已包含在 `npm test` 中（当前共 367 项；完整最新覆盖清单见 [testing.md](./testing.md)）。
 
 ### 单元 / 接口测试
 

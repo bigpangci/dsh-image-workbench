@@ -1113,7 +1113,10 @@ function WorkbenchPanel(props) {
   function openContinueEdit(kind, record, extra) {
     if (!record) return
     const ex = extra && typeof extra === 'object' ? extra : {}
-    const project = record.projectId && Array.isArray(projects) ? projects.find(function (p) { return p && p.id === record.projectId }) : null
+    const explicitProjectId = typeof ex.projectId === 'string' ? ex.projectId : ''
+    const explicitShotId = typeof ex.shotId === 'string' ? ex.shotId : ''
+    const projectKey = explicitProjectId || record.projectId
+    const project = projectKey && Array.isArray(projects) ? projects.find(function (p) { return p && p.id === projectKey }) : null
     setContinueEditRequest({
       kind,
       record,
@@ -1122,7 +1125,9 @@ function WorkbenchPanel(props) {
       filter: historyFilter,
       sessionId: activeSessionId,
       promptOverride: typeof ex.promptOverride === 'string' ? ex.promptOverride : '',
-      projectName: project ? (project.name || project.id) : '',
+      projectName: (typeof ex.projectName === 'string' && ex.projectName) || (project ? (project.name || project.id) : ''),
+      targetProjectId: explicitProjectId,
+      targetShotId: explicitShotId,
       draft: {
         modeLabel: (modeDef && modeDef.label) || effectiveMode || mode,
         prompt: prompt || '',
@@ -1143,6 +1148,8 @@ function WorkbenchPanel(props) {
       ? reuseParams(req.record, { presetId })
       : reuseRecord(req.record, { presetId, promptOverride: req.promptOverride })
     if (!applied) return
+    if (req.targetProjectId) setProjectId(req.targetProjectId)
+    if (req.targetShotId) setActiveShotId(req.targetShotId)
     setShowHistory(false)
     setHistoryReturn(null)
     setReturnContext({
@@ -1164,6 +1171,16 @@ function WorkbenchPanel(props) {
       setResultFocus({ id: ctx.recordId, nonce: Date.now() })
     }
   }
+  function openContinueShot(project, shot, record) {
+    if (!project || !shot || !record) return
+    openContinueEdit('edit', record, {
+      origin: 'project-shot',
+      projectId: project.id,
+      shotId: shot.id,
+      projectName: project.name || '',
+    })
+  }
+  const stableContinueShot = useStableCallback(function (project, shot, record) { openContinueShot(project, shot, record) })
   const stableReuseRecord = useStableCallback(function (record, opts) { openContinueEdit('edit', record, opts) })
   const stableApplyReviewSuggestionEdit = useStableCallback(function (record, prompt) {
     if (!record) return
@@ -1501,6 +1518,8 @@ function WorkbenchPanel(props) {
       onApplyReviewPrompt: applyReviewPrompt,
       onApplyReviewSuggestionEdit: stableApplyReviewSuggestionEdit,
       onRetryReviewSuggestion: stableRetrySuggestion,
+      onContinueShot: stableContinueShot,
+      onRefreshRoles: stableOnRoleCreated,
       assistAvailable: !!(options.promptAssist && options.promptAssist.available),
       assistModel: (options.promptAssist && options.promptAssist.model) || '',
       sessionId: activeSessionId,

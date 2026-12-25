@@ -6,6 +6,7 @@ import { ASPECTS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shar
 import { effectiveCapabilities } from '../shared/config-model.js'
 import { baselineDefaultsForRecord, formatTime, imageSizeText, resultChatIntent, roleUsageOfRecord, roleUsageText } from '../shared/format.js'
 import { historyImagePath, historyResourceAddress } from '../shared/paths.js'
+import { ResultsRefsRow } from '../shared/ResultsRefsRow.js'
 import { promptContextItems, readCompareContext, reviewContextText } from '../shared/ai-assist.js'
 import { AiUndoBar, PromptAssistantPanel, usePromptAssistant } from '../shared/prompt-assistant.js'
 import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
@@ -571,6 +572,7 @@ function RightbarWorkbench(props) {
       imageSizeText(detail) ? '实际 ' + imageSizeText(detail) : '',
     ].filter(Boolean).join(' · ')),
     roleUsageText(detail) ? h('div', { key: 'roles', className: 'iwb-result-roles iwb-rb-detail-roles', title: roleUsageText(detail) }, roleUsageText(detail)) : null,
+    h(ResultsRefsRow, { key: 'refs', record: detail, className: 'iwb-rb-detail-refs' }),
     detail.review ? h('div', { key: 'review', className: 'iwb-rb-review' }, [
       h('div', { key: 'top', className: 'iwb-row' }, [
         h('span', { key: 's', className: cx('iwb-result-review', Number(detail.review.overall) >= 85 ? 'good' : Number(detail.review.overall) >= 70 ? 'warn' : 'bad') }, 'AI 评图 ' + (detail.review.overall ?? '-') + ' 分'),
