@@ -191,24 +191,39 @@ test('agent role, asset, and batch tools operate end to end', async () => {
 
   const generated = await execJson(roleManage, { action: 'generate', id: roleId, kind: 'portrait' })
   assert.equal(generated.ok, true)
+  assert.equal(generated.kind, 'role-generate')
+  assert.equal(generated.status, 'done')
   assert.equal(generated.role.refs.some((r) => r.label === '头像'), true)
-  assert.equal(generated.job.kind, 'role-generate')
-  assert.ok(generated.job.apiPrompt.includes('红瞳不可改变'))
-  const historyId = generated.job.items[0].historyId
+  assert.ok(generated.roleId)
+  assert.ok(Number.isFinite(generated.elapsedMs))
+  assert.ok(generated.prompt.includes('红瞳不可改变'))
+  assert.equal(generated.promptDisplayLimit, 400)
+  assert.equal(typeof generated.promptDisplayTruncated, 'boolean')
+  assert.match(generated.promptNote, /不代表生成时被截断/)
+  assert.equal(Object.hasOwn(generated, 'promptTruncated'), false)
+  assert.equal(generated.job, undefined)
+  const historyId = generated.historyId
   assert.ok(historyId)
+  assert.ok(generated.file)
 
   const consistency = await execJson(roleManage, {
     action: 'consistency', id: roleId, prompts: ['室内看镜头', '雨夜街道'],
   })
   assert.equal(consistency.ok, true)
-  assert.equal(consistency.role.consistency.results.length, 2)
-  assert.ok(consistency.role.consistency.version)
+  assert.equal(consistency.historyIds.length, 2)
+  assert.equal(consistency.job, undefined)
+  assert.ok(consistency.role.version)
 
   const refAdded = await execJson(roleManage, {
     action: 'addRefFromHistory', id: roleId, historyId, label: '生成头像参考', refRole: '脸部', primary: false,
   })
   assert.equal(refAdded.ok, true)
   assert.equal(refAdded.role.refs.length, 2)
+
+  const detailed = await execJson(roleManage, { action: 'generate', id: roleId, kind: 'portrait', includeDetails: true })
+  assert.equal(detailed.ok, true)
+  assert.equal(detailed.job.kind, 'role-generate')
+  assert.equal(Array.isArray(detailed.role.versions), true)
   const roleLibrary = tool('role_library')
   const roleDetail = await roleLibrary.execute({ id: roleId }, {})
   assert.match(roleDetail, /\[refId: /)
@@ -233,13 +248,33 @@ test('agent role, asset, and batch tools operate end to end', async () => {
   })
   assert.equal(batchStarted.ok, true)
   assert.ok(batchStarted.jobId)
+  assert.equal(batchStarted.prompts, undefined)
+  assert.equal(batchStarted.items.length, 2)
   const batchJob = await waitForJob(getJob, batchStarted.jobId)
   assert.equal(batchJob.status, 'done')
   assert.equal(batchJob.kind, 'batch-generate')
   assert.equal(batchJob.prompts.length, 2)
   assert.equal(batchJob.items.filter((it) => it.status === 'done').length, 2)
-  assert.equal(mock.requests.length, 1 + 2 + 1 + 2)
+  assert.equal(mock.requests.length, 1 + 2 + 1 + 1 + 2)
   assert.ok(listTasks(50).some((task) => task.id === batchStarted.jobId && task.prompts.length === 2))
+
+  const outfitRole = await execJson(roleManage, {
+    action: 'create',
+    patch: { name: '换装角色', appearance: '银发少女', face: '鹅蛋脸', hair: '银白长发', defaultOutfit: '黑色皮质飞行夹克', locks: ['face', 'hair', 'eyes', 'body', 'signature', 'outfit'] },
+  })
+  await execJson(roleManage, { action: 'addRef', id: outfitRole.role.id, dataUrl, label: '头像', refRole: '头像', primary: true })
+  const imageTool = tool('image_generate')
+  const outfitPreview = await imageTool.execute({
+    dryRun: true,
+    mode: 'character',
+    prompt: '站在白色摄影棚中，给角色换上白色衬衫配深色背带裙',
+    references: [{ type: 'role', roleId: outfitRole.role.id, roleOverride: { outfit: '白色衬衫配深色背带裙' } }],
+  }, {})
+  assert.equal(outfitPreview.ok, true)
+  assert.equal(outfitPreview.mode, 'character')
+  assert.ok(outfitPreview.apiPrompt.includes('服装改为：白色衬衫配深色背带裙'))
+  assert.equal(outfitPreview.apiPrompt.includes('黑色皮质飞行夹克'), false)
+  assert.equal(outfitPreview.apiPrompt.includes('服装（必须保持）'), false)
     })
   })
 })
@@ -263,7 +298,8 @@ test('agent confirmation policy applies to role, asset, and batch tools', async 
   const roleDone = await execJson(roleManage, { action: 'generate', id: roleId, kind: 'portrait', confirmToken: pendingRole.confirmToken })
   assert.equal(roleDone.ok, true)
   assert.equal(mock.requests.length, 1)
-  const historyId = roleDone.job.items[0].historyId
+  const historyId = roleDone.historyId
+  assert.ok(historyId)
 
   const pendingAsset = await execJson(assetManage, { action: 'extract', historyId, type: 'outfit' })
   assert.equal(pendingAsset.requiresConfirmation, true)
@@ -274,14 +310,30 @@ test('agent confirmation policy applies to role, asset, and batch tools', async 
   assert.equal(mock.requests.length, 2)
 
   const tasks = [{ prompt: '批量确认一' }, { prompt: '批量确认二' }]
+  const dryBatch = await execJson(batchTool, { tasks, dryRun: true })
+  assert.equal(dryBatch.ok, true)
+  assert.equal(dryBatch.dryRun, true)
+  assert.equal(dryBatch.prompts.length, 2)
+  assert.equal(dryBatch.prompts[0].fullPrompt, undefined)
+  assert.ok(Array.isArray(dryBatch.prompts[0].warnings))
+  assert.equal(dryBatch.confirmation, 'native-or-token')
+  assert.equal(mock.requests.length, 2)
   const pendingBatch = await execJson(batchTool, { tasks })
   assert.equal(pendingBatch.requiresConfirmation, true)
   assert.equal(pendingBatch.prompts.length, 2)
+  assert.equal(pendingBatch.prompts[0].fullPrompt, undefined)
+  assert.ok(Array.isArray(pendingBatch.prompts[0].warnings))
   assert.equal(mock.requests.length, 2)
   const batchDone = await execJson(batchTool, { tasks, confirmToken: pendingBatch.confirmToken, wait: true })
   assert.equal(batchDone.ok, true)
+  assert.equal(batchDone.kind, 'batch-generate')
+  assert.equal(batchDone.status, 'done')
+  assert.equal(batchDone.items.length, 2)
+  assert.equal(batchDone.historyIds.length, 2)
   assert.equal(batchDone.job.kind, 'batch-generate')
   assert.equal(batchDone.job.status, 'done')
+  assert.equal(batchDone.job.prompts, undefined)
+  assert.ok(Array.isArray(batchDone.items[0].warnings))
   assert.equal(mock.requests.length, 4)
 
   const batchAgain = await execJson(batchTool, { tasks, confirmToken: pendingBatch.confirmToken })

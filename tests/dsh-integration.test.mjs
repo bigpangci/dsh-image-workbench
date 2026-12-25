@@ -172,6 +172,15 @@ test('agent confirmation uses DSH native approval when available and falls back 
       const generatedJob = getJob(allowed.jobId)
       assert.equal(generatedJob.sessionId, 'session-approval')
 
+      const roleTool = h.tool('role_manage')
+      const createdRole = JSON.parse(await roleTool.execute({ action: 'create', patch: { name: '原生审批角色', appearance: '黑发少女' } }, exec))
+      assert.equal(createdRole.ok, true)
+      const roleAllowed = JSON.parse(await roleTool.execute({ action: 'generate', id: createdRole.role.id, kind: 'portrait' }, exec))
+      assert.equal(roleAllowed.ok, true)
+      assert.equal(roleAllowed.confirmation, 'native-allowed-once')
+      assert.equal(roleAllowed.pending, undefined)
+      assert.equal(seen.toolName, 'role_manage')
+
       mode = 'rejected'
       const rejected = await tool.execute({ prompt: '不应生成', aspect: '1:1', resolution: '1K' }, exec)
       assert.equal(rejected.ok, false)
@@ -183,12 +192,24 @@ test('agent confirmation uses DSH native approval when available and falls back 
       assert.match(seen.reason, /提示词长度/)
       assert.match(seen.reason, /生成前检查/)
 
+      const batchTool = h.tool('image_batch_generate')
+      const warnedBatch = JSON.parse(await batchTool.execute({ tasks: [{ prompt: '长'.repeat(700) }] }, exec))
+      assert.equal(warnedBatch.ok, false)
+      assert.match(seen.reason, /第 1 项/)
+      assert.match(seen.reason, /生成前检查/)
+
       mode = 'unavailable'
       const fallback = await tool.execute({ prompt: '回退确认令牌', aspect: '1:1', resolution: '1K' }, exec)
       assert.equal(fallback.pending, true)
       assert.equal(fallback.requiresConfirmation, true)
       assert.equal(fallback.confirmation, 'confirm-token')
       assert.ok(fallback.confirmToken)
+
+      const roleFallback = JSON.parse(await roleTool.execute({ action: 'generate', id: createdRole.role.id, kind: 'portrait' }, exec))
+      assert.equal(roleFallback.pending, true)
+      assert.equal(roleFallback.requiresConfirmation, true)
+      assert.equal(roleFallback.confirmation, 'confirm-token')
+      assert.ok(roleFallback.confirmToken)
     } finally {
       h.dispose()
     }

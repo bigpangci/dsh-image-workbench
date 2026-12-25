@@ -84,6 +84,8 @@ dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 
 环境变量 `DSH_IMAGE_WORKBENCH_DATA_DIR` 可覆盖数据根目录；环境变量生效时页面「存储位置」为只读，移除环境变量并重启 DSH 后可继续在页面修改。
 
+> Agent 工具通过插件进程直接读写数据根目录，不需要提升会话沙箱权限；不要写临时脚本绕过工具直接改 `workbench/` 数据。如果希望会话工作区能直接访问图片，请在设置页把存储位置改到工作区内，或设置 `DSH_IMAGE_WORKBENCH_DATA_DIR` 指向工作区目录（不推荐作为默认方案）。
+
 模型配置保存位置：
 
 ```text
@@ -150,7 +152,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 367 项）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 373 项）
 
 npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
 npm run bench:browser     # Edge/Chrome headless 浏览器渲染基线（无浏览器时 SKIP）

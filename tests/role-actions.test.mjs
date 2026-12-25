@@ -161,7 +161,7 @@ test('role asset prompts keep full settings with multiple refs without truncatio
       eyes: '深红色瞳孔，眼型偏长',
       body: '身形纤细，肩线平直',
       signature: '左耳银色月牙耳坠',
-      defaultOutfit: '白色衬衫配深色背带裙，黑色短靴',
+      defaultOutfit: '白色衬衫配深色背带裙，黑色短靴，左耳银色月牙耳坠',
       locks: ['face', 'hair', 'eyes', 'body', 'signature', 'outfit'],
     })
     addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
@@ -172,9 +172,34 @@ test('role asset prompts keep full settings with multiple refs without truncatio
     assert.ok(prep.plan.apiPrompt.length <= 2000)
     assert.equal(preview.warnings.some((w) => w.code === 'prompt_truncated'), false)
     assert.ok(prep.plan.apiPrompt.includes('角色固定设定'))
-    // 参考图说明只保留锁定提示，不再为每张图重复整段角色设定
-    assert.equal(prep.plan.apiPrompt.split('外观描述：').length - 1, 1)
+    assert.ok(prep.plan.apiPrompt.includes('角色资产档案照规范'))
+    assert.equal(prep.plan.apiPrompt.includes('进入画面描述中的场景与动作'), false)
+    // appearance 与分项字段、signature 与 defaultOutfit 重复内容只保留一次
+    assert.equal(prep.plan.apiPrompt.split('鹅蛋脸').length - 1, 1)
+    assert.equal(prep.plan.apiPrompt.split('左耳银色月牙耳坠').length - 1, 1)
+    assert.equal(prep.plan.apiPrompt.includes('外观描述：'), false)
   } finally { cleanupRoot(dir) }
+})
+
+test('role asset refs distinguish uploaded baselines from generated avatars', async () => {
+  const dir = makeTempRoot()
+  const mock = await startMockArk(() => ({ data: [{ b64_json: PNG_1X1.toString('base64') }] }))
+  configureMockProvider(mock.baseUrl)
+  try {
+    const role = createRole({ name: '来源区分角色', appearance: '黑发少女' })
+    addRoleRef(role.id, { label: '上传参考图', refRole: '参考图', dataUrl, primary: true })
+    await generateRoleImage(role.id, { kind: 'portrait' })
+    const { prep } = previewRoleGeneration(role.id, { kind: 'fullBody' })
+    const labels = prep.plan.refs.map((ref) => ref.label)
+    assert.match(labels[0], /基准原图/)
+    assert.ok(labels.some((label) => /生成角色头像/.test(label)))
+    assert.ok(prep.plan.apiPrompt.includes('用户上传的角色身份基准原图'))
+    assert.ok(prep.plan.apiPrompt.includes('生成角色头像'))
+    assert.equal(labels.some((label) => /基准.*生成角色头像|生成角色头像.*基准/.test(label)), false)
+  } finally {
+    await mock.close()
+    cleanupRoot(dir)
+  }
 })
 
 test('one-off element changes compile into prompt without persisting role settings', async () => {

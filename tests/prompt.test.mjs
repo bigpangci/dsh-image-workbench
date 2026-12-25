@@ -11,7 +11,7 @@ test('validateMode enforces required and requiredAny slots', () => {
 
   const wardrobe = validateMode('wardrobe', { base: [{ label: 'a' }], outfit: [] })
   assert.equal(wardrobe.ok, false)
-  assert.ok(wardrobe.errors.some((e) => e.includes('服饰')))
+  assert.ok(wardrobe.errors.some((e) => e.includes('服饰') && e.includes('roleOverride')))
 
   // 旧版设定图模式仍可校验以支持旧历史重试，但不再属于新入口可选模式。
   const sheet = validateMode('sheet', { character: [{ label: 'x' }] })
@@ -132,6 +132,23 @@ test('wardrobe allows role reference instead of base and adapts requirement', ()
   })
   assert.equal(withBase.validation.ok, true)
   assert.match(withBase.fullPrompt, /保持人物长相、姿势、镜头和背景不变/)
+})
+
+test('buildPrompts keeps custom requirement under compact when role settings are long', () => {
+  const requirement = '只更换服装，保持人物身份、脸型、发型、体型和标志性特征完全一致，不要改变背景、姿势、构图与镜头，服装为白色衬衫配深色背带裙，注意材质与褶皱自然。'
+  const out = buildPrompts({
+    mode: 'character',
+    prompt: '站在白色摄影棚中，全身正面站姿，柔和棚拍光',
+    requirement,
+    refs: [{ role: 'character', label: '角色', description: '很长的角色设定描述'.repeat(40) }],
+    compact: true,
+    maxChars: 300,
+  })
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 300)
+  assert.ok(out.apiPrompt.includes(requirement))
+  assert.equal(out.truncation.requirement, false)
+  assert.equal(out.warnings.some((w) => w.code === 'requirement_truncated'), false)
 })
 
 test('buildPrompts accepts flat refs and reports empty prompt', () => {

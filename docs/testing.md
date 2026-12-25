@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**367 项**（51 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**373 项**（52 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -15,7 +15,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；另含交互级 DOM 冒烟：内置零依赖最小 React 运行时挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格 / 项目工作台，模拟点击预算确认、展开/收起版本链、重新生成与重试下载回调、Escape 关闭、槽位切换，以及项目切换不白屏、批次筛选下只保留一个按批次生效的批量生成入口、打开矩阵弹窗；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元和集成测试共 367 项，覆盖以下场景
+单元和集成测试共 373 项，覆盖以下场景
 
 - 205 条候选跨批读取与去重、切换项目停止后续请求、批量评图跳过已有评分并继续处理下一批
 - 素材与历史刷新乱序返回、组件卸载取消请求及迟到响应隔离
@@ -38,6 +38,9 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 成片回流：镜头参考图接口按用途写入 refs / outfitRef、重复幂等、10 张上限与历史不存在校验；结果详情 `requestRefSlots` 映射库素材 / 历史 / 角色 / 上传与缺失占位
 - 一页一镜与顺序导出：定稿导出预览/zip（镜头顺序、文件名净化与 Windows 保留名、扩展名保留、manifest 字段、跳过镜头、无定稿 400）；`storyViewerItems` 顺序与未定稿过滤、`nextStoryIndex` 边界导航、`skippedShotSummary`、一页一镜组件渲染
 - 角色词卡：6 个内置分类、PUT 替换/去重/超限/未知分类中文错误、缓存重启后持久化、坏文件与旧扁平格式兜底；`insertWord` 追加/已包含/超限、`fieldHasWord`、字段上限与分类映射、词卡弹窗渲染
+- Agent 角色参考图入口：`role_manage(addRef)` 支持 `dataUrl / tmpId / filePath / historyId`、格式与 30MB 校验、`primary` 基准与版本递增、缺失/非法来源与锁定角色中文错误；schema、工作流 guidance 与 `iwb-character-sheet` 技能包含新规则
+- Agent 生成冷启动凭据：`role_manage` / `asset_manage` / `image_batch_generate` / `director_manage` 与 `image_generate` / `workbench_context` 共用凭据刷新，DSH 重启后首轮角色生成预览不再误报「请先填写 API Key」
+- 角色链路修复：角色资产提示词去重 appearance / 分项字段与 signature / defaultOutfit 重复、使用独立档案照 requirement；有参考图且存在结构化字段时不拼接 appearance；上传基准原图与生成头像参考说明区分；`role_manage` 默认精简返回与 `includeDetails` 详情返回，Agent 视图摘要使用 `promptDisplayTruncated` / `promptDisplayLimit` / `promptNote` 区分展示截断与真实截断；角色技能与 guidance 评图规则一致；生成类工具原生审批 `allowed-once` 返回 `confirmation: native-allowed-once`，回退令牌返回 `confirm-token`（含 role_manage）
 - 跨分类选材和顺序保留、重复与超限拦截、A/B 视口缩放锚点和复位、任务计数与费用缺失处理
 - 素材库、评图、对比、任务中心和预算确认的组件渲染，失败项与可重试历史记录的关联
 - 跨入口任务状态（排队/生成/保存/完成/部分完成/失败/取消）、评图建议组合与撤销、双图按住查看和 A/B 切换
@@ -71,11 +74,11 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 统一 AI 助手共享逻辑：上下文摘要、提示词替换/追加、多轮历史裁剪、AI 线程持久化、评图/对比/参考图上下文与缓存助手、AI 回复 Markdown 解析与纯文本转换（标题 / 粗体 / 列表 / 代码 / 表格）、从问答回复提取建议提示词（标题 / 标签 / 代码块 / 多候选 / 无提示词回退）
 - 生成前二次确认：workbench / 角色参考图 / 角色一致性 / 素材提取 / 历史重试的预览提示词、确认令牌一次性与类型校验、未确认拒绝、任务记录保留完整与实际提示词、历史记录保留提示词与重试自定义要求；确认令牌仅保存引用不保存 base64、角色/模型变化后拒绝旧确认
 - 持久任务与 Agent 确认：`tasks.jsonl` 快照保存与中断恢复、`/jobs` / `/job` 历史任务补齐、工具生图任务记录、`agentConfirmBeforeGenerate` 两阶段确认与一次性令牌
-- 换装模式：关联角色 + 服饰可省略原图、无原图时自动切换角色换装要求、原图 + 角色仍保留构图要求
+- 换装模式：关联角色 + 服饰可省略原图、无原图时自动切换角色换装要求、原图 + 角色仍保留构图要求；缺少服饰参考时的报错给出角色出演 + `roleOverride` 替代路径；压缩提示词优先保留自定义 requirement，不再固定截到 60 字
 - UI 走查修复：会话搜索在未声明 `sessionQuery` 时安全降级；透明提取提示词不再要求纯色背景并去重参考图称谓；预算接口返回单价配置状态（支持按当前模型预设）并在未配置单价/上限时明确提示「未启用费用保护」；任务错误提供中文摘要与可折叠技术详情；画风草稿按会话/模式持久化
 - 客户端纯逻辑：参考槽位展开与 payload、素材分组与角色使用摘要、画幅形状、项目 / 配置草稿转换、镜头定稿分组与定稿清单导出、角色参考排序与槽位计划应用、路径编码
 - 上下文与确认回归：过期前端同步不覆盖 Agent 草稿、`/image` 先预览再凭 token 确认、`image_history` 历史查询、配置损坏保留副本并返回 warning、默认开启 Agent 二次确认
-- Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
+- Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务与精简返回 / `dryRun` 预演 / 审批 warning 汇总、各写操作工具的二次确认；角色引用 `roleOverride` 与顶层 `roleOverrides` 支持只换服装且自动解除默认服饰锁
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 - Batch 3 备份 / 存储 / 缓存回归：项目与模板随标准备份导出/导入并冲突改名、历史与任务按保留天数清理（保留收藏 / 运行中）、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存按文件签名刷新与损坏副本保留
 - Batch 4 体验与智能辅助回归：参考图分析缓存命中 / 强制刷新、批量评图队列 / 跳过已有 / 强制重评 / Agent 摘要、生成后自动评图不递归、损坏项目与模板 warning 通过 `/state` 返回、旧历史清理立即删除文件并计入释放空间
