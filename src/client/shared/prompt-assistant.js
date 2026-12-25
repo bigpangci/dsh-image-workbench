@@ -11,7 +11,7 @@ import {
 } from './ai-assist.js'
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from './markdown.js'
 import { h, useEffect, useRef, useState } from './react.js'
-import { Icon, useDialogA11y } from './ui.js'
+import { Icon } from './ui.js'
 
 function emptyChat(model) {
   return { messages: [], input: '', busy: false, error: '', model: model || '' }
@@ -782,20 +782,6 @@ function PromptAssistantPanel(props) {
   ])
 }
 
-function PromptAssistantDialog(props) {
-  const ai = props.ai
-  const dialogRef = useRef(null)
-  useDialogA11y(true, function () { if (ai) ai.close() }, dialogRef)
-  function close() { if (ai) ai.close() }
-  return h('div', {
-    className: 'iwb-modal-overlay iwb-ai-dialog-overlay',
-    onMouseDown: function (e) { if (e.target === e.currentTarget) close() },
-  }, h('div', {
-    className: 'iwb-modal iwb-ai-dialog',
-    ref: dialogRef, tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': 'AI 助手',
-  }, h(PromptAssistantPanel, Object.assign({}, props, { dialog: true }))))
-}
-
 function AiUndoBar(props) {
   const ai = props.ai
   if (!ai || !ai.undo) return null
@@ -807,4 +793,4 @@ function AiUndoBar(props) {
   ])
 }
 
-export { usePromptAssistant, PromptAssistantPanel, PromptAssistantDialog, MarkdownContent, AiUndoBar, AI_ASSIST_GOALS, AI_CHAT_QUICK_ACTIONS }
+export { usePromptAssistant, PromptAssistantPanel, MarkdownContent, AiUndoBar, AI_ASSIST_GOALS, AI_CHAT_QUICK_ACTIONS }

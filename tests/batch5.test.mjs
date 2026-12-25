@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { appendHistory, findHistory } from '../lib/history.js'
+import { appendHistory } from '../lib/history.js'
 import { createHandler } from '../lib/http.js'
 import { compareHistoryImages, normalizeComparison, comparisonSummaryText } from '../lib/image-review.js'
 import { getEntry, saveEntry, updateEntry } from '../lib/library.js'

@@ -22,7 +22,7 @@ export function makeTempRoot(prefix = 'dsh-iwb-') {
   return dir
 }
 
-export function restoreRoot() {
+function restoreRoot() {
   __setRootForTest('')
   __resetConfigCacheForTest()
   loadConfig()

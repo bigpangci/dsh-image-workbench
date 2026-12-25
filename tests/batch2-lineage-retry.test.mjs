@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
 import {
   PNG_1X1, cleanupRoot, configureMockProvider, makeTempRoot, startMockArk, waitForJob,
 } from './helpers.mjs'
-import { appendHistory, findHistory, readHistory } from '../lib/history.js'
+import { appendHistory, findHistory } from '../lib/history.js'
 import { abortAllJobs, getJob, startJob } from '../lib/engine.js'
 import { createHandler } from '../lib/http.js'
 import { threadIdOf, threadView } from '../src/client/shared/history-thread.js'

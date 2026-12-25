@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 
-import { configureDirector, createDirectorRun, directorManageTool, getDirectorRun, resetDirectorForTest, retryDirectorReview } from '../lib/director.js'
+import { configureDirector, createDirectorRun, directorManageTool, getDirectorRun, resetDirectorForTest } from '../lib/director.js'
 import { createHandler } from '../lib/http.js'
 import { appendHistory, findHistory } from '../lib/history.js'
 import { addShots, createProject, getProject, importProjects, updateShot } from '../lib/projects.js'

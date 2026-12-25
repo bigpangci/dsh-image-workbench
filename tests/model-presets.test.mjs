@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
 import { cleanupRoot, makeTempRoot, PNG_1X1, startMockArk, waitForJob } from './helpers.mjs'
-import { getConfig, updateConfig } from '../lib/config.js'
+import { updateConfig } from '../lib/config.js'
 import { createHandler } from '../lib/http.js'
 import { abortAllJobs, getJob, startJob } from '../lib/engine.js'
 import { findHistory } from '../lib/history.js'

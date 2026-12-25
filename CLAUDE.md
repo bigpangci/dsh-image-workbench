@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-npm test                                   # node --test tests/*.test.mjs（40 个文件 / 250 个用例）
+npm test                                   # node --test tests/*.test.mjs（47 个文件 / 335 个用例）
 node --test tests/engine.test.mjs          # 只跑一个测试文件
 node --test --test-name-pattern="confirm" tests/generation-confirm.test.mjs   # 只跑匹配的用例
 npm run build:client                       # 由 src/client 重新打包 lib/client.js + .map
@@ -101,7 +101,7 @@ Agent 侧：`lib/index.js` 的 `apply(ctx)` 注册聊天工具；工具调用经
 - `tests/helpers.mjs` 提供：`makeTempRoot()`（会设置 `__setRootForTest`、重置配置缓存）、`configureMockProvider(baseUrl)`、`startMockArk(handler)`、`waitForJob(getJob, id)`、`PNG_1X1`。
 - 断言错误用 `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`。
 - 需要改内部状态时用模块导出的 `__test` 对象或 `__*ForTest` 重置函数（`__setRootForTest`、`__resetConfigCacheForTest`、`invalidateLibrary`、`resetCredentialBinding` 等）。
-- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到测试覆盖清单时同步更新计数（当前 250 项，见 `docs/testing.md`）。
+- 行为变更要在 `tests/<area>.test.mjs` 补用例；改到测试覆盖清单时同步更新计数（当前 335 项，见 `docs/testing.md`）。
 - 纯客户端逻辑（槽位、格式化、项目/配置草稿转换、角色模型与槽位计划）由 `tests/client-logic.test.mjs` 直接导入 `src/client/**` 覆盖；组件渲染依赖浏览器冒烟。
 
 ## 文档

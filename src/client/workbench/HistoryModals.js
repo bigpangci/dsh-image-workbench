@@ -11,7 +11,7 @@ import { classifyWorkbenchIssue } from '../shared/issue.js'
 import { historyImagePath } from '../shared/paths.js'
 import { PromptExecutionList } from '../shared/prompt-display.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
-import { Field, Icon, Img, useDialogA11y } from '../shared/ui.js'
+import { Field, Icon, useDialogA11y } from '../shared/ui.js'
 
 function SaveHistoryAssetModal(props) {
   const record = props.record

@@ -1,6 +1,6 @@
 // 预算与消费设置：预算上限、拦截策略、会话 / 项目消费统计。
 import { apiGet, apiPut } from '../shared/api.js'
-import { React, h, useEffect, useRef, useState } from '../shared/react.js'
+import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Field, Icon, useDialogA11y } from '../shared/ui.js'
 
 function moneyText(n) {
@@ -220,44 +220,4 @@ function BudgetModal(props) {
   ]))
 }
 
-function BudgetSettingsCard(props) {
-  const options = props || {}
-  const [data, setData] = useState(null)
-  const [open, setOpen] = useState(false)
-  const [error, setError] = useState('')
-  function load() {
-    return apiGet('/budget').then(function (r) {
-      setData(r)
-      setError('')
-    }).catch(function (e) { setError(String((e && e.message) || e)) })
-  }
-  useEffect(function () { load() }, [])
-  const settings = data && data.settings
-  const summary = data && data.summary
-  return h(React.Fragment, { key: 'budget-card' }, [
-    h('section', { key: 'card', className: 'iwb-settings-card' }, [
-      h('div', { key: 'h', className: 'iwb-settings-card-head' }, [
-        h('div', { key: 't', className: 'iwb-settings-card-title' }, [h(Icon, { key: 'i', name: 'tasks', size: 15 }), '预算与消费']),
-        h('span', { key: 's', className: 'iwb-settings-card-sub' }, settings ? limitSummary(settings, data.pricing) : '读取中…'),
-      ]),
-      h('div', { key: 'body', className: 'iwb-settings-card-body' }, [
-        error ? h('div', { key: 'e', className: 'iwb-settings-hint' }, '读取预算失败：' + error) : null,
-        data && data.warning ? h('div', { key: 'w', className: 'iwb-settings-hint' }, data.warning) : null,
-        data && data.pricing && data.pricing.configured === false ? h('div', { key: 'poff', className: 'iwb-settings-hint iwb-budget-off-hint' }, '当前模型没有官方静态价格且未填写单张价格，费用估算和预算拦截未启用') : null,
-        summary ? h('div', { key: 'stats', className: 'iwb-settings-hint' }, '累计消费 ' + moneyText(summary.total) + ' ' + (summary.currency || 'CNY') + ' · 共 ' + (summary.count || 0) + ' 条记录') : null,
-        h('div', { key: 'actions', className: 'iwb-settings-actions' }, [
-          h('button', { key: 'open', type: 'button', className: 'iwb-btn small', onClick: function () { setOpen(true) } }, '设置预算与查看消费'),
-        ]),
-      ]),
-    ]),
-    open ? h(BudgetModal, {
-      key: 'budget-modal', open: true,
-      sessionId: options.sessionId || '',
-      projectId: options.projectId || '',
-      onClose: function () { setOpen(false); load() },
-      onSaved: function () { load() },
-    }) : null,
-  ])
-}
-
-export { BudgetModal, BudgetSettingsCard, moneyText }
+export { BudgetModal }

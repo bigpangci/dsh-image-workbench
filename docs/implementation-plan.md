@@ -521,7 +521,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 250 项；完整最新覆盖清单见 [testing.md](./testing.md)）。
+- 以下测试均已包含在 `npm test` 中（当前共 335 项；完整最新覆盖清单见 [testing.md](./testing.md)）。
 
 ### 单元 / 接口测试
 

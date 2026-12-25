@@ -18,6 +18,7 @@ DeepSeek Harness 图片创作工作台插件：多模式创作、参考槽位、
 - [后续待办与路线图](./docs/roadmap.md)
 - [借鉴评估：dsh-imagegen 可吸收的优点](./docs/learn-from-dsh-imagegen.md)
 - [产品优化任务清单（2026-12-22）](./docs/optimization-tasks-2026-12-22.md)
+- [模型使用优化计划（2026-12-23）](./docs/model-usage-optimization-plan-2026-12-23.md)
 
 ## 功能概要
 
