@@ -35,9 +35,10 @@ function mockContext(output, extra = {}) {
       const index = calls.length
       calls.push(options)
       const text = Array.isArray(extra.outputs) ? extra.outputs[Math.min(index, extra.outputs.length - 1)] : output
+      const kind = Array.isArray(extra.kinds) ? extra.kinds[Math.min(index, extra.kinds.length - 1)] : 'stop'
       return (async function* () {
         yield { type: 'text-delta', index: 0, text: text }
-        yield { type: 'finish', reason: { kind: 'stop' } }
+        yield { type: 'finish', reason: { kind } }
       })()
     },
   }
@@ -102,6 +103,12 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
     assert.equal(project.shots.length, 0)
     const updated = updateProject(project.id, { notes: '主角固定为霜蓝' })
     assert.equal(updated.notes, '主角固定为霜蓝')
+    const marked = updateProject(project.id, {
+      intendedShotDiffs: { 'shot-a|outfit': 'sig-1', 'shot-b|unknown': 'sig-2', '|roles': 'sig-3', 'shot-c|refs': 42 },
+    })
+    assert.deepEqual(marked.intendedShotDiffs, { 'shot-a|outfit': 'sig-1' })
+    assert.deepEqual(getProject(project.id).intendedShotDiffs, { 'shot-a|outfit': 'sig-1' })
+    assert.deepEqual(updateProject(project.id, { notes: '保留有意变化标记' }).intendedShotDiffs, { 'shot-a|outfit': 'sig-1' })
     const added = addShots(project.id, [
       { title: '街角相遇', prompt: '雨夜街角，青蓝霓虹，主角撑伞回头', mode: 'character', aspect: '16:9', style: 'film' },
       { title: '天台远眺', description: '天台边缘，城市灯光背景' },
@@ -307,6 +314,48 @@ test('project AI assist asks for per-shot outfits and keeps role default outfit 
   } finally { cleanupRoot(dir) }
 })
 
+test('project AI assist retries once when the model truncates JSON and reports truncation clearly', async () => {
+  const dir = makeTempRoot()
+  try {
+    const valid = JSON.stringify({
+      project: { styleKeywords: '写实人像、自然光' },
+      shots: [{ title: '窗边侧影', prompt: '窗边自然光下的少女侧身回头，白衬衫，浅景深虚化背景', mode: 'character' }],
+      notes: '已补全',
+    })
+    const retryMock = mockContext('', {
+      outputs: ['{"project":{"styleKeywords":"写实人像、自然光"}', valid],
+      kinds: ['length', 'stop'],
+    })
+    const res = await assistProject(retryMock.ctx, { name: '小宁写真', brief: '自然光 JK 写真', shotCount: 1 })
+    assert.equal(res.ok, true)
+    assert.equal(res.suggestion.project.styleKeywords, '写实人像、自然光')
+    assert.equal(res.suggestion.shots.length, 1)
+    assert.equal(retryMock.calls.length, 2)
+    assert.match(retryMock.calls[1].messages[2].content[0].text, /不是完整合法的 JSON/)
+    assert.match(retryMock.calls[1].messages[2].content[0].text, /shots 必须正好 1 条/)
+    assert.ok(retryMock.calls[1].maxTokens > retryMock.calls[0].maxTokens)
+
+    const broken = mockContext('', {
+      outputs: ['{"project":{"styleKeywords":"写实人像"'],
+      kinds: ['length'],
+    })
+    await assert.rejects(
+      assistProject(broken.ctx, { name: '小宁写真', shotCount: 1 }),
+      (e) => e.status === 502 && /截断/.test(e.message),
+    )
+    assert.equal(broken.calls.length, 2)
+
+    const shotRetryMock = mockContext('', {
+      outputs: ['{"shot":{"title":"窗边', JSON.stringify({ shot: { title: '窗边侧影', prompt: '窗边自然光下的少女侧身回头，白衬衫', mode: 'character' } })],
+      kinds: ['length', 'stop'],
+    })
+    const shotRes = await assistProjectShot(shotRetryMock.ctx, { name: '小宁写真', shotCount: 1 })
+    assert.equal(shotRes.ok, true)
+    assert.equal(shotRes.shot.title, '窗边侧影')
+    assert.equal(shotRetryMock.calls.length, 2)
+  } finally { cleanupRoot(dir) }
+})
+
 test('project shot assist continues existing shots and supports append-only mode and feedback refinement', async () => {
   const dir = makeTempRoot()
   try {
@@ -463,6 +512,18 @@ test('project storyboard audit reports issues, reads shot reviews, and maps shot
     assert.equal(retried.audit.score, 81)
     assert.equal(retryMock.calls.length, 2)
     assert.match(retryMock.calls[1].messages[2].content[0].text, /不是合法 JSON/)
+    assert.ok(retryMock.calls[1].maxTokens > retryMock.calls[0].maxTokens)
+    const body = { projectId: project.id }
+    for (const [output, kind, expected] of [
+      ['', 'stop', /未返回正文/],
+      ['{"summary":', 'length', /输出长度上限/],
+      ['我建议调整第二个镜头', 'stop', /无法读取 JSON/],
+    ]) {
+      const failed = mockContext(output, { kinds: [kind] })
+      await assert.rejects(auditProjectStoryboard(failed.ctx, body), (e) =>
+        e.status === 502 && expected.test(e.message) && e.message.includes(failed.calls[1].model))
+      assert.equal(failed.calls.length, 2)
+    }
   } finally { cleanupRoot(dir) }
 })
 

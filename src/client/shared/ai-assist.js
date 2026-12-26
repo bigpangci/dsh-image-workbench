@@ -306,6 +306,20 @@ function aiThreadStorageKey(scope, id) {
   return AI_THREAD_PREFIX + String(scope || 'assist') + ':' + String(id || 'default')
 }
 
+// 项目 AI 助手会话：已保存项目按 projectId 隔离；未保存的新建项目共用同一个草稿槽。
+// 草稿槽只属于当前这次「新建项目」流程，新建 / 取消 / 保存 / 应用建议后都必须清理，
+// 否则下一次新建项目时会恢复上一次的建议（把上一个项目的分镜镜头带进来）。
+const PROJECT_ASSIST_SCOPE = 'project-assist'
+const PROJECT_ASSIST_DRAFT_ID = 'draft'
+
+function projectAssistThreadKey(projectId) {
+  return aiThreadStorageKey(PROJECT_ASSIST_SCOPE, projectId || PROJECT_ASSIST_DRAFT_ID)
+}
+
+function clearProjectAssistDraftThread() {
+  dropAiThread(projectAssistThreadKey(''))
+}
+
 function readAiThread(key) {
   const store = browserStorage()
   if (!key || !store) return null
@@ -431,6 +445,8 @@ export {
   promptApplyLabel,
   promptSuggestionDiff,
   aiThreadStorageKey,
+  projectAssistThreadKey,
+  clearProjectAssistDraftThread,
   readAiThread,
   writeAiThread,
   dropAiThread,

@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
 import {
-  AI_ASSIST_GOALS, aiThreadStorageKey, applyPromptSuggestion, comparisonContextText, compactAiHistory,
-  dropAiThread, extractPromptCandidates, promptApplyLabel, promptContextItems, promptSuggestionDiff, readAiThread, readCompareContext, readRefAnalysisCache,
+  AI_ASSIST_GOALS, aiThreadStorageKey, applyPromptSuggestion, clearProjectAssistDraftThread, comparisonContextText, compactAiHistory,
+  dropAiThread, extractPromptCandidates, projectAssistThreadKey, promptApplyLabel, promptContextItems, promptSuggestionDiff, readAiThread, readCompareContext, readRefAnalysisCache,
   refAnalysisContextText, reviewContextText, saveCompareContext, saveRefAnalysisCache, writeAiThread,
 } from '../src/client/shared/ai-assist.js'
 import {
@@ -115,6 +115,16 @@ test('shared AI context helpers keep review, compare, reference and thread state
     assert.equal(readAiThread(threadKey).tab, 'audit')
     dropAiThread(threadKey)
     assert.equal(readAiThread(threadKey), null)
+    // 新建项目草稿的 AI 会话必须与已保存项目隔离，且清理草稿时不能误删项目自己的会话。
+    const draftKey = projectAssistThreadKey('')
+    const savedKey = projectAssistThreadKey('p1')
+    assert.notEqual(draftKey, savedKey)
+    assert.equal(draftKey, 'dsh-iwb:ai-thread:v1:project-assist:draft')
+    writeAiThread(draftKey, { projectId: '', result: { shots: [{ title: '上一个项目的镜头' }] } })
+    writeAiThread(savedKey, { projectId: 'p1', result: { shots: [{ title: '项目自己的镜头' }] } })
+    clearProjectAssistDraftThread()
+    assert.equal(readAiThread(draftKey), null)
+    assert.equal(readAiThread(savedKey).result.shots[0].title, '项目自己的镜头')
     const ref = { type: 'library', category: 'outfits', id: 'o1', file: 'a.png' }
     saveRefAnalysisCache(ref, { summary: '黑色风衣', clothing: '风衣', tags: ['黑色', '风衣'] })
     const cached = readRefAnalysisCache(ref)
@@ -849,6 +859,9 @@ test('project switch resets shot editing/filter/compare and keeps candidates sco
   assert.equal(nextSelectedProjectId({ projects, selectedId: 'p1', activeId: 'p2' }), 'p1')
   assert.equal(nextSelectedProjectId({ projects: [], selectedId: 'p1', activeId: 'p1' }), '')
   assert.equal(nextSelectedProjectId({ projects, selectedId: 'p1', newMode: true }), '')
+  const finalShot = { status: 'done', finalHistoryId: 'final-image' }
+  assert.equal(projectSwitchState({ shots: [finalShot] }).activeTab, 'final')
+  assert.equal(projectSwitchState({ shots: [finalShot, { status: 'planned' }] }).activeTab, 'shots')
 
   const switched = projectSwitchState(projects[1])
   assert.equal(switched.selectedId, 'p2')

@@ -24,13 +24,19 @@ export function projectSwitchState(project) {
     roleToAdd: '',
     editingShotId: '',
     shotFilter: 'all',
-    activeTab: shots.length ? 'shots' : 'settings',
+    activeTab: defaultProjectTab(shots),
     error: '',
     deleteArmed: false,
     armedShotId: '',
     compareA: null,
     compareB: null,
   }
+}
+
+/** 打开项目时进入当前制作阶段，保留手动切换三个标签的能力。 */
+export function defaultProjectTab(shots) {
+  if (!Array.isArray(shots) || !shots.length) return 'settings'
+  return shots.every((shot) => shotStageOf(shot).finalized) ? 'final' : 'shots'
 }
 
 /** 首次进入项目工作区时的状态：直接落到当前项目与首个标签，避免先渲染「项目设定」再跳到分镜。 */

@@ -470,6 +470,7 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     activeDiffHints: [{ shotId: 'abcdefgh1234', key: 'outfit', label: '服装', detail: '红外套' }],
     onMarkIntent: function (hint) { boardCalls.push('mark:' + hint.key) },
     batchTargetsCount: 1,
+    hasCandidates: true,
     batchPreviewing: false,
     batchBusy: '',
     reviewBusy: false,
@@ -479,8 +480,19 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     renderShot: function (shot, index) { renderedShots.push(shot.id + ':' + index); return shot.id },
   })
   const boardText = JSON.stringify(boardTree)
+  const emptyBoard = JSON.stringify(ui.ProjectShotBoard({}))
+  assert.match(emptyBoard, /起草分镜/)
+  assert.doesNotMatch(emptyBoard, /生成候选图|检查分镜连续性|审片并定稿|AI 辅助评图/)
+  const plannedBoard = JSON.stringify(ui.ProjectShotBoard({ shots: [{ id: 's1' }], batchTargetsCount: 1 }))
+  assert.match(plannedBoard, /生成候选图（1 镜）/)
+  assert.match(plannedBoard, /检查分镜连续性/)
+  assert.doesNotMatch(plannedBoard, /审片并定稿|AI 辅助评图/)
   assert.match(boardText, /分镜镜头（2）/)
   assert.match(boardText, /标记为有意变化/)
+  assert.match(JSON.stringify(ui.ProjectShotBoard({ batchBusy: 'preview' })), /准备中/)
+  const runningBoard = JSON.stringify(ui.ProjectShotBoard({ batchBusy: 'running', batchProgress: '已完成 1 张' }))
+  assert.match(runningBoard, /批量生成中/)
+  assert.match(runningBoard, /已完成 1 张/)
   assert.deepEqual(renderedShots, ['s2:1'])
   const boardButtons = []
   function collectBoard(node) {
@@ -491,8 +503,8 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   collectBoard(boardTree)
   boardButtons.find((p) => p.children && JSON.stringify(p.children).includes('待审片')).onClick()
   boardButtons.find((p) => /iwb-shot-diff-intent/.test(p.className || '') || JSON.stringify(p.children).includes('标记为有意变化')).onClick()
-  boardButtons.find((p) => JSON.stringify(p.children).includes('连续审片')).onClick()
-  boardButtons.find((p) => JSON.stringify(p.children).includes('批量评图')).onClick()
+  boardButtons.find((p) => JSON.stringify(p.children).includes('审片并定稿')).onClick()
+  boardButtons.find((p) => JSON.stringify(p.children).includes('AI 辅助评图')).onClick()
   assert.deepEqual(boardCalls, ['filter:review', 'mark:outfit', 'review-view', 'review'])
   for (const budget of [{ blocked: true }, { requiresConfirmation: true }, { known: false }]) {
     const tree = ui.GenerateConfirmModal({ request: {
