@@ -72,6 +72,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
 - Agent 分镜生成接口：`project_manage` / `updateProject` 更新项目 `outfitMode` 后持久化、`image_generate` / `image_batch_generate` 传 `shotId` 继承镜头提示词 / 参数 / 生效服装方案与参考图（显式参数优先、历史保留 `shotId`）、`image_generate` dryRun / 确认返回可无损 JSON 序列化且预算明细完整
 - Agent 接口精简与项目批量：`project_manage` 默认 compact 视图与保存前逐镜预检（apiPrompt 字数 / 截断 / 警告 / 服装 / 费用，`compact:false` 取完整项目）、`director_manage preview` 默认精简镜头项并保留实际 `apiPrompt`、`generate_project_shots` 轻量项目镜头批量工具（默认 planned / failed 镜头、确认令牌、预算闸门、等待 / 异步 jobId、跳过镜头与历史保留 `shotId`）
+- 参考图描述与资产生成提示词：无描述参考图按槽位补默认说明（完整与压缩提示词一致）、压缩提示词按预算平均分配各图描述并保留每张参考图编号、素材提取不追加自由创作默认要求、角色资产使用标准档案照要求而角色一致性测试保留场景出演要求
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 - Batch 3 备份 / 存储 / 缓存回归：项目与模板随标准备份导出/导入并冲突改名、历史与任务按保留天数清理（保留收藏 / 运行中）、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存按文件签名刷新与损坏副本保留
 - Batch 4 体验与智能辅助回归：参考图分析缓存命中 / 强制刷新、批量评图队列 / 跳过已有 / 强制重评 / Agent 摘要、生成后自动评图不递归、损坏项目与模板 warning 通过 `/state` 返回、旧历史清理立即删除文件并计入释放空间

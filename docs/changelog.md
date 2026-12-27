@@ -5,6 +5,7 @@
 
 ## 阶段记录
 
+- M66（参考图描述与资产生成提示词修复）：无描述参考图按槽位补可执行默认说明（原图 / 人物 / 服饰 / 姿势 / 场景 / 道具）并同步用于完整与压缩提示词；压缩提示词把参考图预算平均分给各图描述，避免固定 24 字截断丢失角色外观与服装细节；素材提取不再追加自由创作默认要求；角色资产生成改用标准档案照要求（不加入场景或动作），角色一致性测试保留场景出演要求；补充 `docs/workspace-layout-study.html` 布局交互草案；回归测试 342 项
 - M65（Agent 接口精简与项目批量工具）：`project_manage` get / create / update / set_active 默认返回 compact 视图（项目元信息、进度统计与逐镜预检：shotId / 标题 / 服装 / apiPrompt 字数 / 截断与警告 / 预估费用），保存前即可发现压缩截断与风格警告，`compact:false` 返回完整项目；`director_manage preview`（及无令牌 confirm）默认精简镜头项（省略重复的 prompt 与 fullPrompt，保留实际 apiPrompt、字数、截断与警告、费用），`compact:false` 返回完整预览与摘要；新增轻量工具 `generate_project_shots`，直接复用项目风格 / 角色 / 每镜服装方案与参考图，默认处理 planned / failed 镜头，支持 shotIds / 画幅 / 分辨率 / 预设覆盖、二次确认令牌、预算闸门、等待或返回 jobId，不创建 Goal / 待办、不自动评图；客户端工具卡片与 workflow guidance 同步；新增 2 项回归测试（共 342 项）
 - M64（Agent 分镜生成接口修复）：修复 `updateProject` 忽略 `outfitMode` 导致项目服装方案创建后无法切换；修复 `evaluateBudget` 汇总字段缺失 `inputAmount` / `outputAmount`（undefined）导致 `image_generate` dryRun / 预算返回无法无损 JSON 序列化；`image_generate` 与 `image_batch_generate` 的 tasks[] 支持 `shotId`，自动继承镜头提示词 / 要求 / 模式 / 画风 / 画幅 / 分辨率 / 生效服装方案与参考图（显式参数优先，历史记录保留 `shotId`），并在工具 description 与 workflow guidance 写明使用规则；新增 2 项回归测试（共 340 项）
 - M63（0.40.0，2026-12-24，产品质量与体验专项）：完成 0.33–0.38 全部 24 项规划验收（预算共享预占与逐张结算、计划校验与确认、四工作区响应式与键盘状态、A/B 对比与续改返回、角色本次替换与失效参考拦截、素材跨类选材、项目连续审片与相邻差异、导演选镜/逐镜改词/失败低分混合重跑/重启恢复）；补齐请求准入与下载重试、生成血缘版本链、单张重新生成、交互标注、5.0-flash 模型档案与用量账本；修复预算按实际尺寸/输入图数结算、下载重试核销与并发锁、会话草稿隔离与历史图编号、多角色提示词编号与压缩保留、历史续改窗口/版本链恢复、连续审片修复定位、百条候选分批读取与批量评图筛选竞态、工作台初始化与素材分页请求取消；新增 `scripts/bench-browser.mjs` 与浏览器渲染/内存/滚回基线，自动化测试 329 项，真实 DSH 宿主与人工验收全部完成

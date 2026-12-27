@@ -319,6 +319,66 @@ test('buildPrompts keeps reference descriptions in compact prompts', () => {
   assert.ok(tiny.warnings.some((w) => w.code === 'refs_truncated'))
 })
 
+test('buildPrompts describes library refs without descriptions by slot role', () => {
+  const out = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '换成这套衣服',
+    refs: [{ role: 'base', label: '原图' }, { role: 'outfit', label: '套装' }],
+    aspect: '3:4',
+    maxChars: 1000,
+  })
+  assert.ok(out.fullPrompt.includes('图1（原图）：保留原图主体、姿势与构图'))
+  assert.ok(out.fullPrompt.includes('图2（服饰·套装）：保持服装款式、颜色、材质与配饰'))
+  assert.equal(out.fullPrompt.includes('按参考图内容保持主体特征'), false)
+
+  const compact = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '把画面里的人物换成参考服装，保持原图人物姿势、构图与背景不变，注意面料与光影自然',
+    refs: [{ role: 'base', label: '原图' }, { role: 'outfit', label: '套装' }],
+    aspect: '3:4',
+    compact: true,
+    maxChars: 160,
+  })
+  assert.equal(compact.compacted, true)
+  assert.ok(compact.apiPrompt.length <= 160)
+  assert.ok(compact.apiPrompt.includes('图1（原图）：'))
+  assert.ok(compact.apiPrompt.includes('保留原图主体') || compact.apiPrompt.includes('图2（服饰·套装）：'))
+  assert.equal(compact.apiPrompt.includes('按参考图内容保持主体特征'), false)
+})
+
+test('buildPrompts spreads compact reference budget across all refs with usable descriptions', () => {
+  const refs = [
+    { role: 'character', label: '小柳', description: '主角「小柳」：严格保持脸型、五官、发型发色与气质一致；名字：小柳；外观描述：长黑发中分微卷，灰蓝色瞳孔，唇下有一颗小痣，锁骨戴银色链条' },
+    { role: 'outfit', label: '瑜伽服', description: '服装参考：浅灰运动背心与高腰瑜伽裤，保留款式、颜色、材质与褶皱细节' },
+  ]
+  const out = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '把人物换成参考图中的服饰，保持人物长相与体型一致，注意服装材质与褶皱自然',
+    refs,
+    aspect: '3:4',
+    compact: true,
+    maxChars: 260,
+  })
+  assert.equal(out.compacted, true)
+  assert.ok(out.apiPrompt.length <= 260)
+  assert.ok(out.apiPrompt.includes('图1（角色·小柳）：主角「小柳」：严格保持脸型'))
+  assert.ok(out.apiPrompt.includes('图2（服饰·瑜伽服）：服装参考：浅灰运动背心'))
+
+  const crowded = buildPrompts({
+    mode: 'wardrobe',
+    prompt: '把人物换成参考图中的服饰，保持人物长相与体型一致，注意服装材质与褶皱自然',
+    refs: refs.concat([{ role: 'pose', label: '站立・双手扶腰', description: '姿势参考：站立・双手扶腰，全身单人，只参考动作与构图' }]),
+    aspect: '3:4',
+    compact: true,
+    maxChars: 220,
+  })
+  assert.equal(crowded.compacted, true)
+  assert.ok(crowded.apiPrompt.length <= 220)
+  assert.ok(crowded.apiPrompt.includes('图1（角色·小柳）'))
+  assert.ok(crowded.apiPrompt.includes('图2（服饰·瑜伽服）'))
+  assert.ok(crowded.apiPrompt.includes('图3（姿势·站立・双手扶腰）'))
+})
+
 test('buildPrompts supports custom requirement override and empty requirement', () => {
   const custom = buildPrompts({
     mode: 'free',

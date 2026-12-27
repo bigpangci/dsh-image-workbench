@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图片工作台 · 布局交互草案</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;font:15px/1.55 "Microsoft YaHei",system-ui,sans-serif;color:#25332d;background:#f5f6f2}
+body{margin:0}header,main{max-width:1380px;margin:auto;padding:18px clamp(16px,4vw,60px)}
+header{display:flex;align-items:center;gap:32px;border-bottom:1px solid #cdd4ca}header strong{letter-spacing:.07em}nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,summary,select,textarea,input{font:inherit}button,summary,select{cursor:pointer}
+button,select{border:1px solid #bdc9bf;background:#fff;border-radius:7px;padding:7px 13px;color:inherit}button:hover,summary:hover{background:#e6ece6}
+button:focus-visible,summary:focus-visible{outline:3px solid #42886e;outline-offset:2px}
+nav button{border:0;background:transparent}.primary,nav button[aria-current=page]{background:#245541;color:white}.primary:hover{background:#173e2f}
+.note{margin-left:auto;font-size:13px;color:#54635a}main{padding-top:30px}h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,36px);letter-spacing:-.045em}h2{font-size:18px}
+.heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;gap:12px}.muted,small{color:#56655d}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,28%);gap:22px;align-items:start}
+aside,.panel{border:1px solid #d3d9d1;background:#fff;border-radius:12px;padding:20px}
+aside>*+*,.stack>*+*{margin-top:14px}figure{margin:0}figure img,.thumb img,.tile img,.shot img{width:100%;display:block;object-fit:cover}
+.canvas{background:#e4e8e0;border-radius:12px;padding:18px;text-align:center}.canvas img{height:clamp(230px,46vh,520px);object-fit:contain}.canvas figcaption{margin-top:10px;font-size:13px}
+.thumb{width:72px;padding:3px}.thumb img{height:48px}.picked{outline:2px solid #31785c;outline-offset:1px}
+textarea{width:100%;min-height:105px;border:1px solid #c8d1c8;border-radius:7px;padding:10px;resize:vertical}
+details{border-top:1px solid #d9dfd7;padding:10px 0}summary{padding:4px;border-radius:4px}details p{padding:7px 4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px}
+.tile{padding:0;text-align:left;overflow:hidden}.tile img{height:165px}.tile span{display:block;padding:10px 12px}
+.shot{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid #e2e7df}.shot img{width:80px;height:65px;border-radius:6px}.shot strong{flex:1}
+.status{min-height:1.5em;margin-top:12px;color:#305940}.role-img{width:100%;height:clamp(210px,42vh,420px);object-fit:contain;background:#e9ece6;border-radius:9px}
+[hidden]{display:none!important}@media(max-width:800px){header{flex-wrap:wrap;gap:8px 18px}.split{grid-template-columns:1fr}.note{margin-left:0}.heading{flex-wrap:wrap}.canvas img{height:30vh}}
+</style>
+<header><strong>图片工作台</strong><nav aria-label="工作区"></nav><span class="note">交互草案 · 示例数据</span></header>
+<main>
+<section id="create"><div class="heading"><h1>图片创作</h1><label>创作模式 <select><option>自由创作</option><option>角色出演</option><option>局部修改</option></select></label></div>
+<div class="split"><div class="stack"><figure class="canvas"><img id="canvas" src="../lib/style-samples/film.jpg" alt="所选画风样张"><figcaption>当前结果</figcaption></figure><div class="row" id="strip" aria-label="切换结果"></div></div>
+<aside><h2>画面描述</h2><textarea aria-label="画面描述">傍晚的街口，柔和自然光，保留环境细节。</textarea><details><summary>参考图 · 添加</summary><p>角色、服装、场景、姿势或其他参考</p><button data-page="assets">去素材库选图</button></details><details><summary>生成参数 · <span id="spec">3:4</span> · 1K</summary><label>画幅 <select id="aspect"><option>3:4</option><option>1:1</option><option>16:9</option></select></label></details><button class="primary" id="preview">预览生成</button><p id="quote" hidden class="muted"></p></aside></div></section>
+<section id="project" hidden><div class="heading"><div><small>项目 / 分镜制作</small><h1>街角的一天</h1></div><label>制作阶段 <select id="phase"><option>起草</option><option selected>待生成</option><option>待审片</option><option>已定稿</option></select></label></div>
+<div class="panel stack"><div class="row"><h2 id="boardTitle"></h2><span class="muted" id="progress"></span></div><div id="shots"></div><button id="advance" class="primary"></button><details><summary>项目设定与镜头工具</summary><p>项目风格 · 电影感　／　画幅 · 3:4</p><p id="audit"></p></details></div></section>
+<section id="assets" hidden><div class="heading"><h1>素材库</h1><label>筛选素材 <select id="filter"><option>全部</option><option>摄影</option><option>插画</option></select></label></div><div class="split"><div class="grid" id="tiles"></div><aside><h2 id="assetName">选择素材</h2><p class="muted" id="assetCopy">点缩略图查看详情，可跨类别选取。</p><button id="use" class="primary" hidden>带入创作</button><details><summary>视图与整理</summary><p>排序、密度和批量整理放在这里。</p></details></aside></div></section>
+<section id="role" hidden><div class="heading"><div><small>角色库 / 档案</small><h1>林澈</h1></div><button class="primary" id="cast">用于创作</button></div>
+<div class="split"><div class="panel stack"><img class="role-img" src="../lib/style-samples/studio.jpg" alt="角色档案版式示例图"><h2>主参考图</h2><p class="muted">自然光 · 棚拍造型参考</p></div><aside><h2>角色资料</h2><p>统一棚拍造型，用于系列镜头。</p><details><summary>编辑外观与参考图</summary><textarea aria-label="角色外观">简洁的服装，柔和侧光。</textarea></details><details><summary>一致性测试</summary><p>在多个场景下对照造型、外观和服装，逐图评分。</p></details><details><summary>资产与版本</summary><p>当前版本 · 日间造型</p><p>上一版本 · 棚拍初稿</p></details></aside></div></section>
+<p role="status" id="message" class="status"></p></main>
+<script>
+const byId = id => document.getElementById(id)
+const pages = {create:'创作',project:'项目',assets:'素材',role:'角色'}
+function show(page) {
+  for (const id of Object.keys(pages)) byId(id).hidden = id !== page
+  for (const btn of document.querySelectorAll('nav button')) {
+    if (btn.dataset.page === page) btn.setAttribute('aria-current','page')
+    else btn.removeAttribute('aria-current')
+  }
+  byId('message').textContent = ''
+}
+for (const [id,label] of Object.entries(pages)) {
+  const button = document.createElement('button')
+  button.dataset.page = id
+  button.textContent = label
+  document.querySelector('nav').append(button)
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-page]')
+  if (button) show(button.dataset.page)
+})
+const samples = [['film','电影感','摄影'],['photo','自然光','摄影'],['studio','棚拍','摄影'],['watercolor','水彩','插画'],['guofeng','国风','插画'],['oil','油画','插画']]
+const imagePath = key => '../lib/style-samples/' + key + '.jpg'
+function imageButton(parent,item,cls,select) {
+  const btn = document.createElement('button')
+  const img = document.createElement('img')
+  const label = document.createElement('span')
+  btn.className = cls
+  img.src = imagePath(item[0])
+  img.alt = ''
+  label.textContent = item[1]
+  btn.append(img,label)
+  btn.onclick = () => select(btn,item)
+  parent.append(btn)
+  return btn
+}
+for (const item of samples.slice(0,3)) imageButton(byId('strip'),item,'thumb',(btn,entry) => {
+  byId('canvas').src = imagePath(entry[0])
+  for (const child of btn.parentElement.children) child.classList.toggle('picked', child === btn)
+})
+byId('strip').firstElementChild.click()
+byId('aspect').onchange = e => { byId('spec').textContent = e.target.value; byId('quote').hidden = true }
+byId('preview').onclick = () => {
+  byId('quote').textContent = '预览 · ' + byId('aspect').value + ' · 1K · 1 张。正式提交前在这里核对提示词与费用。'
+  byId('quote').hidden = false
+}
+const selected = new Set()
+function drawAssets() {
+  byId('tiles').replaceChildren()
+  for (const item of samples.filter(s => byId('filter').value === '全部' || s[2] === byId('filter').value)) {
+    const btn = imageButton(byId('tiles'),item,'tile',() => {
+      if (selected.has(item[1])) selected.delete(item[1])
+      else selected.add(item[1])
+      drawAssets()
+    })
+    btn.classList.toggle('picked',selected.has(item[1]))
+    btn.setAttribute('aria-pressed',String(selected.has(item[1])))
+  }
+  byId('assetName').textContent = selected.size ? '已选 ' + selected.size + ' 项' : '选择素材'
+  byId('assetCopy').textContent = [...selected].join('、') || '点缩略图选择素材，可跨类别选取。'
+  byId('use').hidden = !selected.size
+}
+byId('filter').onchange = drawAssets
+function bring(label) {
+  show('create')
+  const summary = byId('create').querySelector('details summary')
+  summary.textContent = '参考图 · ' + label
+  byId('message').textContent = '已带入当前草案：' + label
+}
+byId('use').onclick = () => bring([...selected].join('、'))
+byId('cast').onclick = () => bring('林澈')
+const stages = ['起草分镜','预览生成候选图','审片并定稿','查看定稿清单']
+function drawProject() {
+  const n = byId('phase').selectedIndex
+  byId('boardTitle').textContent = n === 3 ? '定稿管理' : '分镜制作'
+  byId('progress').textContent = ['尚无镜头','2 镜待生成','2 镜待审片','2 / 2 已定稿'][n]
+  byId('shots').replaceChildren()
+  if (n) for (const [index,title] of ['街角全景','人物近景'].entries()) {
+    const row = document.createElement('div')
+    row.className = 'shot'
+    const label = document.createElement('strong')
+    label.textContent = '镜头 ' + (index + 1) + '　' + title
+    if (n >= 2) {
+      const img = document.createElement('img')
+      img.src = imagePath(samples[index][0])
+      img.alt = title
+      row.append(img)
+    }
+    row.append(label)
+    byId('shots').append(row)
+  }
+  byId('audit').textContent = n ? '分镜文字可检查连续性；候选图可在审片时评分。' : '填写项目目标后，可以起草第一组分镜。'
+  byId('advance').textContent = stages[n]
+  byId('message').textContent = ''
+}
+byId('phase').onchange = drawProject
+byId('advance').onclick = () => {
+  const phase = byId('phase')
+  if (phase.selectedIndex < 3) { phase.selectedIndex++; drawProject() }
+  else byId('message').textContent = '定稿清单 · 街角全景、人物近景'
+}
+drawAssets()
+drawProject()
+show('project')
+</script>
+</html>
