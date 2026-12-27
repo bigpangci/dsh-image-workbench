@@ -111,6 +111,7 @@ function WorkbenchToolRow(props) {
     reference_analyze: { '': '参考图理解' },
     reference_save_asset: { '': '保存参考素材' },
     project_manage: { list: '项目列表', get: '项目设定', create: '创建项目', update: '更新项目', delete: '删除项目', set_active: '切换项目', clear_active: '取消项目' },
+    generate_project_shots: { '': '项目镜头批量生成', generate_project_shots: '项目镜头批量生成' },
     director_manage: { list: '导演计划', get: '导演计划', create: '创建导演计划', preview: '预览导演批量生成', confirm: '确认导演批量生成' },
     storyboard_manage: { list: '分镜列表', get: '分镜详情', add_shots: '添加镜头', update_shot: '更新镜头', remove_shot: '删除镜头', attach_result: '回填镜头结果', apply_shot: '载入镜头', next: '载入下一个镜头', apply_next: '载入下一个镜头' },
   }
@@ -156,9 +157,9 @@ function WorkbenchToolRow(props) {
   if (meta.role && meta.role.name) summary.push('角色：' + meta.role.name)
   if (meta.entry && meta.entry.name) summary.push('素材：' + meta.entry.name + (meta.category ? '（' + meta.category + '）' : ''))
   if (meta.jobId) summary.push('任务 ' + String(meta.jobId).slice(0, 18) + (taskStatusLabel(meta.jobStatus || meta.status) ? ' · ' + taskStatusLabel(meta.jobStatus || meta.status) : ''))
-  if (meta.count && tool === 'image_batch_generate') summary.push(meta.count + ' 项')
+  if (meta.count && (tool === 'image_batch_generate' || tool === 'generate_project_shots')) summary.push(meta.count + ' 项')
   if (meta.count && action === 'consistency') summary.push(meta.count + ' 个测试场景')
-  const canOpenWorkbench = tool === 'workbench_draft_update' || tool === 'project_manage' || tool === 'storyboard_manage' || tool === 'director_manage'
+  const canOpenWorkbench = tool === 'workbench_draft_update' || tool === 'project_manage' || tool === 'generate_project_shots' || tool === 'storyboard_manage' || tool === 'director_manage'
   const openIntent = tool === 'workbench_draft_update' || (tool === 'storyboard_manage' && ['next', 'apply_next', 'apply_shot'].includes(action)) ? 'create' : ''
   return h('div', { className: 'iwb-toolcard' }, [
     h('div', { key: 'h', className: 'iwb-tool-head' }, [h(Icon, { key: 'i', name: 'sparkles', size: 14 }), toolTitle + '完成']),

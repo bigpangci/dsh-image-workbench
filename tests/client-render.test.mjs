@@ -218,6 +218,12 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   })
   assert.match(JSON.stringify(toolCard), /已完成/)
   assert.doesNotMatch(JSON.stringify(toolCard), /· done/)
+  const projectShotsCard = ui.WorkbenchToolRow({
+    phase: 'result',
+    block: { meta: { ok: true, jobId: 'job-proj-123456', jobStatus: 'done', workbenchTool: 'generate_project_shots', action: 'generate_project_shots', count: 3 } },
+  })
+  assert.match(JSON.stringify(projectShotsCard), /项目镜头批量生成完成/)
+  assert.match(JSON.stringify(projectShotsCard), /3 项/)
   const cancelledCard = ui.ImageGenRow({ phase: 'result', block: { meta: { ok: false, jobStatus: 'cancelled', message: '已取消' } } })
   assert.match(JSON.stringify(cancelledCard), /图片生成已取消/)
 

@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**335 项**（47 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**342 项**（47 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -15,7 +15,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；另含交互级 DOM 冒烟：内置零依赖最小 React 运行时挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格，模拟点击预算确认、展开/收起版本链、重新生成与重试下载回调、Escape 关闭和槽位切换；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元和集成测试共 326 项，覆盖以下场景
+单元和集成测试共 342 项，覆盖以下场景
 
 - 205 条候选跨批读取与去重、切换项目停止后续请求、批量评图跳过已有评分并继续处理下一批
 - 素材与历史刷新乱序返回、组件卸载取消请求及迟到响应隔离
@@ -70,6 +70,8 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 客户端纯逻辑：参考槽位展开与 payload、素材分组与角色使用摘要、画幅形状、项目 / 配置草稿转换、镜头定稿分组与定稿清单导出、角色参考排序与槽位计划应用、路径编码
 - 上下文与确认回归：过期前端同步不覆盖 Agent 草稿、`/image` 先预览再凭 token 确认、`image_history` 历史查询、配置损坏保留副本并返回 warning、默认开启 Agent 二次确认
 - Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
+- Agent 分镜生成接口：`project_manage` / `updateProject` 更新项目 `outfitMode` 后持久化、`image_generate` / `image_batch_generate` 传 `shotId` 继承镜头提示词 / 参数 / 生效服装方案与参考图（显式参数优先、历史保留 `shotId`）、`image_generate` dryRun / 确认返回可无损 JSON 序列化且预算明细完整
+- Agent 接口精简与项目批量：`project_manage` 默认 compact 视图与保存前逐镜预检（apiPrompt 字数 / 截断 / 警告 / 服装 / 费用，`compact:false` 取完整项目）、`director_manage preview` 默认精简镜头项并保留实际 `apiPrompt`、`generate_project_shots` 轻量项目镜头批量工具（默认 planned / failed 镜头、确认令牌、预算闸门、等待 / 异步 jobId、跳过镜头与历史保留 `shotId`）
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 - Batch 3 备份 / 存储 / 缓存回归：项目与模板随标准备份导出/导入并冲突改名、历史与任务按保留天数清理（保留收藏 / 运行中）、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存按文件签名刷新与损坏副本保留
 - Batch 4 体验与智能辅助回归：参考图分析缓存命中 / 强制刷新、批量评图队列 / 跳过已有 / 强制重评 / Agent 摘要、生成后自动评图不递归、损坏项目与模板 warning 通过 `/state` 返回、旧历史清理立即删除文件并计入释放空间

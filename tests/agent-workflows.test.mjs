@@ -8,8 +8,9 @@ import {
 import { apply, __test } from '../lib/index.js'
 import { createHandler } from '../lib/http.js'
 import { getConfig, updateConfig } from '../lib/config.js'
-import { getJob } from '../lib/engine.js'
+import { findHistory, getJob } from '../lib/engine.js'
 import { getEntry } from '../lib/library.js'
+import { createProject } from '../lib/projects.js'
 import { previewRoleConsistency, startRoleConsistencyJob } from '../lib/role-actions.js'
 import { addRoleRef, createRole, getRole, scoreConsistencyResult } from '../lib/roles.js'
 import { listTasks, saveTask } from '../lib/tasks.js'
@@ -240,6 +241,194 @@ test('agent role, asset, and batch tools operate end to end', async () => {
   assert.equal(batchJob.items.filter((it) => it.status === 'done').length, 2)
   assert.equal(mock.requests.length, 1 + 2 + 1 + 2)
   assert.ok(listTasks(50).some((task) => task.id === batchStarted.jobId && task.prompts.length === 2))
+    })
+  })
+})
+
+test('image_generate and image_batch_generate inherit project shot prompt, outfit and refs via shotId', async () => {
+  await withMock(async ({ mock }) => {
+    updateConfig({ defaults: { ...getConfig().defaults, agentConfirmBeforeGenerate: true } })
+    const role = createRole({ name: '镜头角色', appearance: '银发少女' })
+    addRoleRef(role.id, { label: '头像', refRole: '头像', dataUrl, primary: true })
+    const project = createProject({
+      name: '逐镜换装项目',
+      characterIds: [role.id],
+      outfitMode: 'text',
+      outfit: '项目默认黑风衣',
+      shots: [
+        { id: 'shot-a', title: '街角', prompt: '雨夜街角撑伞回头', mode: 'character', aspect: '16:9', style: 'film', outfitMode: 'text', outfit: '红色雨衣' },
+        { id: 'shot-b', title: '天台', description: '天台边缘，城市灯光', mode: 'character', aspect: '3:4', outfitMode: 'inherit' },
+      ],
+    })
+
+    const inherited = __test.normalizeToolArgs({ shotId: 'shot-a' })
+    assert.equal(inherited.prompt, '雨夜街角撑伞回头')
+    assert.equal(inherited.mode, 'character')
+    assert.equal(inherited.aspect, '16:9')
+    assert.equal(inherited.style, 'film')
+    assert.equal(inherited.projectId, project.id)
+    assert.equal(inherited.shotId, 'shot-a')
+    assert.equal(inherited.refs.length, 1)
+    assert.equal(inherited.refs[0].type, 'role')
+    assert.equal(inherited.refs[0].roleId, role.id)
+    assert.ok(inherited.inheritedFrom.includes('shot.prompt'))
+    assert.ok(inherited.inheritedFrom.includes('shot.refs'))
+    const overridden = __test.normalizeToolArgs({ shotId: 'shot-a', prompt: '自定义画面', requirement: '自定义要求', aspect: '1:1' })
+    assert.equal(overridden.prompt, '自定义画面')
+    assert.equal(overridden.requirement, '自定义要求')
+    assert.equal(overridden.aspect, '1:1')
+    assert.equal(overridden.style, 'film')
+    assert.throws(() => __test.normalizeToolArgs({ shotId: 'missing-shot' }), (e) => e.status === 404)
+
+    await withPluginTools(async ({ tool }) => {
+      const gen = tool('image_generate')
+      const dry = await gen.execute({ shotId: 'shot-a', dryRun: true }, {})
+      assert.equal(dry.ok, true)
+      assert.equal(dry.dryRun, true)
+      assert.equal(dry.shotId, 'shot-a')
+      assert.equal(dry.projectId, project.id)
+      assert.match(dry.fullPrompt, /雨夜街角撑伞回头/)
+      assert.match(dry.apiPrompt, /红色雨衣/)
+      assert.equal(typeof dry.budget.outputAmount, 'number')
+      assert.deepEqual(JSON.parse(JSON.stringify(dry)), dry)
+      assert.equal(mock.requests.length, 0)
+
+      const pending = await gen.execute({ shotId: 'shot-a' }, {})
+      assert.equal(pending.ok, false)
+      assert.equal(pending.pending, true)
+      assert.ok(pending.confirmToken)
+      assert.equal(pending.shotId, 'shot-a')
+      assert.match(pending.apiPrompt, /红色雨衣/)
+      assert.equal(mock.requests.length, 0)
+      const done = await gen.execute({ shotId: 'shot-a', confirmToken: pending.confirmToken }, {})
+      assert.equal(done.ok, true)
+      assert.equal(done.shotId, 'shot-a')
+      assert.equal(done.projectId, project.id)
+      assert.equal(mock.requests.length, 1)
+      assert.match(mock.requests[0].body.prompt, /雨夜街角撑伞回头/)
+      assert.match(mock.requests[0].body.prompt, /红色雨衣/)
+      assert.equal(findHistory(done.id).shotId, 'shot-a')
+
+      const missing = await gen.execute({ shotId: 'missing-shot' }, {})
+      assert.equal(missing.ok, false)
+      assert.match(missing.message, /分镜镜头不存在/)
+
+      const batch = tool('image_batch_generate')
+      const tasks = [{ shotId: 'shot-a' }, { shotId: 'shot-b', prompt: '天台改词' }]
+      const pendingBatch = JSON.parse(await batch.execute({ tasks }, {}))
+      assert.equal(pendingBatch.pending, true)
+      assert.equal(pendingBatch.prompts.length, 2)
+      assert.equal(pendingBatch.prompts[0].shotId, 'shot-a')
+      assert.equal(pendingBatch.prompts[0].prompt, '雨夜街角撑伞回头')
+      assert.match(pendingBatch.prompts[0].apiPrompt, /红色雨衣/)
+      assert.equal(pendingBatch.prompts[1].shotId, 'shot-b')
+      assert.equal(pendingBatch.prompts[1].prompt, '天台改词')
+      assert.match(pendingBatch.prompts[1].apiPrompt, /项目默认黑风衣/)
+      assert.equal(mock.requests.length, 1)
+
+      const batchDone = JSON.parse(await batch.execute({ tasks, confirmToken: pendingBatch.confirmToken, wait: true }, {}))
+      assert.equal(batchDone.ok, true)
+      assert.equal(batchDone.job.status, 'done')
+      assert.equal(batchDone.job.items.length, 2)
+      assert.equal(mock.requests.length, 3)
+      const sentPrompts = mock.requests.slice(1).map((r) => r.body.prompt)
+      assert.ok(sentPrompts.some((p) => /红色雨衣/.test(p)))
+      assert.ok(sentPrompts.some((p) => /项目默认黑风衣/.test(p) && /天台改词/.test(p)))
+      assert.equal(findHistory(batchDone.job.items[0].historyId).shotId, 'shot-a')
+      assert.equal(findHistory(batchDone.job.items[1].historyId).shotId, 'shot-b')
+    })
+  })
+})
+
+test('generate_project_shots previews project shots, confirms once and submits a batch job', async () => {
+  await withMock(async ({ mock }) => {
+    updateConfig({ defaults: { ...getConfig().defaults, agentConfirmBeforeGenerate: true } })
+    await withPluginTools(async ({ tool }) => {
+      const project = createProject({
+        name: '项目套图',
+        styleKeywords: '雨夜霓虹',
+        outfitMode: 'text',
+        outfit: '项目黑风衣',
+        shots: [
+          { id: 'shot-p1', title: '街角', prompt: '雨夜街角撑伞', mode: 'free', aspect: '16:9', outfitMode: 'text', outfit: '红色雨衣' },
+          { id: 'shot-p2', title: '天台', prompt: '天台夜景', mode: 'free', aspect: '3:4', outfitMode: 'inherit' },
+          { id: 'shot-p3', title: '已定稿', prompt: '已完成的镜头', mode: 'free', status: 'done' },
+        ],
+      })
+      const shotsTool = tool('generate_project_shots')
+      assert.ok(shotsTool)
+      const pending = JSON.parse(await shotsTool.execute({ projectId: project.id }, {}))
+      assert.equal(pending.ok, false)
+      assert.equal(pending.pending, true)
+      assert.equal(pending.requiresConfirmation, true)
+      assert.equal(pending.action, 'generate_project_shots')
+      assert.ok(pending.confirmToken)
+      assert.equal(pending.count, 2)
+      assert.equal(pending.total, 2)
+      assert.deepEqual(pending.shotIds, ['shot-p1', 'shot-p2'])
+      assert.equal(pending.prompts.length, 2)
+      const p1 = pending.prompts[0]
+      assert.equal(p1.shotId, 'shot-p1')
+      assert.equal(p1.title, '街角')
+      assert.equal(p1.outfit, '红色雨衣')
+      assert.match(p1.apiPrompt, /雨夜街角撑伞/)
+      assert.match(p1.apiPrompt, /红色雨衣/)
+      assert.equal(p1.maxChars, 300)
+      assert.equal(p1.promptChars <= 300, true)
+      assert.equal(p1.prompt, undefined)
+      assert.equal(p1.fullPrompt, undefined)
+      assert.equal(p1.cost.known, true)
+      assert.equal(typeof p1.cost.amount, 'number')
+      assert.equal(pending.prompts[1].outfit, '项目黑风衣')
+      assert.match(pending.prompts[1].apiPrompt, /项目黑风衣/)
+      assert.equal(pending.budget.known, true)
+      assert.equal(mock.requests.length, 0)
+      const meta = shotsTool.output.presentationMeta({}, JSON.stringify(pending))
+      assert.equal(meta.workbenchTool, 'generate_project_shots')
+      assert.equal(meta.count, 2)
+      assert.equal(meta.prompts.length, 2)
+
+      const fullPending = JSON.parse(await shotsTool.execute({ projectId: project.id, compact: false }, {}))
+      assert.equal(fullPending.pending, true)
+      assert.equal(fullPending.prompts[0].prompt, '雨夜街角撑伞')
+      assert.match(fullPending.prompts[0].fullPrompt, /雨夜街角撑伞/)
+      assert.equal(mock.requests.length, 0)
+
+      const done = JSON.parse(await shotsTool.execute({
+        projectId: project.id, confirmToken: pending.confirmToken, wait: true,
+      }, {}))
+      assert.equal(done.ok, true)
+      assert.equal(done.action, 'generate_project_shots')
+      assert.equal(done.job.status, 'done')
+      assert.equal(done.job.kind, 'batch-generate')
+      assert.equal(done.job.items.length, 2)
+      assert.equal(done.shotIds.length, 2)
+      assert.equal(mock.requests.length, 2)
+      const sent = mock.requests.map((r) => r.body.prompt)
+      assert.ok(sent.some((p) => /红色雨衣/.test(p)))
+      assert.ok(sent.some((p) => /项目黑风衣/.test(p)))
+      assert.equal(findHistory(done.job.items[0].historyId).shotId, 'shot-p1')
+      assert.equal(findHistory(done.job.items[1].historyId).shotId, 'shot-p2')
+
+      const reused = JSON.parse(await shotsTool.execute({ projectId: project.id, confirmToken: pending.confirmToken }, {}))
+      assert.equal(reused.ok, false)
+      assert.match(reused.error, /过期|不存在/)
+
+      const subset = JSON.parse(await shotsTool.execute({ projectId: project.id, shotIds: ['shot-p2'] }, {}))
+      assert.equal(subset.pending, true)
+      assert.deepEqual(subset.shotIds, ['shot-p2'])
+      const badShot = JSON.parse(await shotsTool.execute({ projectId: project.id, shotIds: ['missing-shot'] }, {}))
+      assert.equal(badShot.ok, false)
+      assert.match(badShot.error, /镜头不存在/)
+      const noProject = JSON.parse(await shotsTool.execute({ projectId: 'missing-project' }, {}))
+      assert.equal(noProject.ok, false)
+      assert.match(noProject.error, /项目不存在/)
+
+      updateConfig({ defaults: { ...getConfig().defaults, agentConfirmBeforeGenerate: false } })
+      const direct = JSON.parse(await shotsTool.execute({ projectId: project.id, shotIds: ['shot-p2'], wait: true }, {}))
+      assert.equal(direct.ok, true)
+      assert.equal(direct.job.status, 'done')
+      assert.equal(mock.requests.length, 3)
     })
   })
 })

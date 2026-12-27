@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+import { getConfig, updateConfig } from '../lib/config.js'
+
 import {
   getWorkbenchContext, setWorkbenchContext, updateWorkbenchDraft, workbenchContextText, __resetContextForTest,
 } from '../lib/context.js'
@@ -13,7 +15,7 @@ import {
 } from '../lib/creative-tools.js'
 import { analyzeReference, saveReferenceAsAsset, __test as referenceTest } from '../lib/reference-assist.js'
 import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
-import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects } from '../lib/projects.js'
+import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects, __resetProjectsCacheForTest } from '../lib/projects.js'
 import { planGeneration } from '../lib/engine.js'
 import { refinePrompt } from '../lib/prompt-assist.js'
 import { assistProject, assistProjectShot, auditProjectStoryboard, suggestProjectStyle, __test as projectAssistTest } from '../lib/project-assist.js'
@@ -145,7 +147,13 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
     assert.throws(() => planGeneration({ prompt: 'x', shotId: shot.id, refs: [], mode: 'free' }), (e) => e.status === 400)
 
     const tool = projectManageTool({ action: 'get', projectId: project.id }, 'sess-1')
-    assert.match(tool.summary, /雨夜侦探/)
+    assert.equal(tool.compact, true)
+    assert.match(tool.message, /雨夜侦探/)
+    assert.match(tool.project.name, /雨夜侦探/)
+    const fullTool = projectManageTool({ action: 'get', projectId: project.id, compact: false }, 'sess-1')
+    assert.match(fullTool.summary, /雨夜侦探/)
+    assert.equal(fullTool.compact, undefined)
+    assert.equal(fullTool.project.shots.length, 2)
     const active = projectManageTool({ action: 'set_active', projectId: project.id }, 'sess-1')
     assert.equal(active.draft.projectId, project.id)
     assert.equal(getWorkbenchContext('sess-1').projectId, project.id)
@@ -160,6 +168,88 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
 
     deleteProject(project.id)
     assert.equal(listProjects().length, 0)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project manage returns compact preflight checks and full project on demand', () => {
+  const dir = makeTempRoot()
+  try {
+    configureMockProvider('http://127.0.0.1:1')
+    updateConfig({ defaults: { ...getConfig().defaults, promptMaxChars: 120, compactPrompt: true } })
+    const longPrompt = '雨夜街角撑着透明雨伞回头的银发少女与霓虹灯牌倒影'.repeat(8)
+    const created = projectManageTool({
+      action: 'create',
+      name: '预检项目',
+      outfitMode: 'text',
+      outfit: '黑色风衣',
+      shots: [
+        { title: '长镜头', prompt: longPrompt, mode: 'free', aspect: '16:9', style: 'film', outfitMode: 'text', outfit: '红色雨衣' },
+        { title: '短镜头', prompt: '天台夜景', mode: 'free', outfitMode: 'inherit' },
+      ],
+    }, 'sess-preflight')
+    assert.equal(created.ok, true)
+    assert.equal(created.compact, true)
+    assert.equal(created.project.shots, undefined)
+    assert.equal(created.project.outfitMode, 'text')
+    assert.equal(created.shots.length, 2)
+    const first = created.shots[0]
+    assert.equal(first.title, '长镜头')
+    assert.equal(first.ok, true)
+    assert.equal(first.outfit, '红色雨衣')
+    assert.equal(first.maxChars, 120)
+    assert.ok(first.promptChars <= 120)
+    assert.equal(first.compacted, true)
+    assert.equal(first.truncated, true)
+    assert.ok(first.truncation && typeof first.truncation === 'object')
+    assert.ok(first.warnings.some((w) => w.code === 'prompt_truncated' || w.code === 'requirement_truncated'))
+    assert.equal(first.cost.known, true)
+    assert.equal(typeof first.cost.amount, 'number')
+    assert.equal(first.apiPrompt, undefined)
+    assert.equal(created.shots[1].outfit, '黑色风衣')
+    assert.equal(created.shots[1].truncated, false)
+    assert.ok(created.checks.truncatedCount >= 1)
+    assert.ok(created.checks.warningCount >= 1)
+    assert.equal(created.checks.ok, true)
+    assert.match(created.message, /完整项目/)
+
+    const updated = projectManageTool({
+      action: 'update',
+      projectId: created.project.id,
+      patch: {
+        shots: [
+          { id: first.shotId, title: '长镜头', prompt: '雨夜街角短提示词', mode: 'free', aspect: '16:9', style: 'film', outfitMode: 'text', outfit: '红色雨衣' },
+          { id: created.shots[1].shotId, title: '短镜头', prompt: '天台夜景', mode: 'free', outfitMode: 'inherit' },
+        ],
+      },
+    }, 'sess-preflight')
+    assert.equal(updated.compact, true)
+    assert.equal(updated.shots[0].truncated, false)
+    assert.equal(updated.checks.truncatedCount, 0)
+
+    const full = projectManageTool({ action: 'get', projectId: created.project.id, compact: false }, 'sess-preflight')
+    assert.equal(full.compact, undefined)
+    assert.equal(full.project.shots[0].prompt, '雨夜街角短提示词')
+    assert.match(full.summary, /预检项目/)
+    assert.match(full.summary, /雨夜街角短提示词/)
+  } finally {
+    __resetContextForTest()
+    cleanupRoot(dir)
+  }
+})
+
+test('project outfitMode can be switched after creation and persists', () => {
+  const dir = makeTempRoot()
+  try {
+    const project = createProject({ name: '服装方案项目', outfitMode: 'text', outfit: '黑色风衣' })
+    assert.equal(project.outfitMode, 'text')
+    assert.equal(updateProject(project.id, { outfitMode: 'inherit' }).outfitMode, 'inherit')
+    assert.equal(updateProject(project.id, { outfitMode: 'role', outfit: '' }).outfitMode, 'role')
+    __resetProjectsCacheForTest()
+    assert.equal(getProject(project.id).outfitMode, 'role')
+    assert.equal(listProjects().find((p) => p.id === project.id).outfitMode, 'role')
+    const back = updateProject(project.id, { outfitMode: 'text', outfit: '白色衬衫' })
+    assert.equal(back.outfitMode, 'text')
+    assert.equal(back.outfit, '白色衬衫')
   } finally { cleanupRoot(dir) }
 })
 
