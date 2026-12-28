@@ -357,26 +357,18 @@ test('character batch generation uses effective roles and falls back to own role
   })
 })
 
-test('shot model persists roleIds, batchId, axis and merges intendedDiffs safely', async () => {
+test('shot model persists roleIds, batchId and axis', async () => {
   await withServer(async () => {
     const project = createProject({ name: '字段测试' })
     const shot = addShots(project.id, [{
       title: '镜头', prompt: '测试',
       roleIds: ['role-1', 'role-1', 'role-2', 'role-3', 'role-4'],
       batchId: 'mtx-abc-1234', axis: '轴标签',
-      intendedDiffs: { roles: 'sig-roles', outfit: 'sig-outfit', unknown: 'ignored' },
     }]).shots[0]
     assert.deepEqual(shot.roleIds, ['role-1', 'role-2', 'role-3'])
     assert.equal(shot.batchId, 'mtx-abc-1234')
     assert.equal(shot.axis, '轴标签')
-    assert.deepEqual(shot.intendedDiffs, { roles: 'sig-roles', outfit: 'sig-outfit' })
 
-    const merged = updateShot(project.id, shot.id, { intendedDiffs: { roles: '', refs: 'sig-refs' } }).shot
-    assert.deepEqual(merged.intendedDiffs, { outfit: 'sig-outfit', refs: 'sig-refs' })
-    assert.throws(
-      () => updateShot(project.id, shot.id, { intendedDiffs: { roles: 'x'.repeat(2001), outfit: 'y'.repeat(2001) } }),
-      (e) => e.status === 400 && /有意变化标记过大/.test(e.message),
-    )
     const cleared = updateShot(project.id, shot.id, { roleIds: [], batchId: '', axis: '' }).shot
     assert.deepEqual(cleared.roleIds, [])
     assert.equal(cleared.batchId, '')

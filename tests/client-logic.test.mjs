@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CATS, MODE_ORDER, SLOT_ORDER, STYLE_PACKAGES, STYLE_PRESETS, assetUseTargetOf, isSelectableMode } from '../src/client/shared/constants.js'
 import {
-  AI_ASSIST_GOALS, aiThreadStorageKey, applyPromptSuggestion, comparisonContextText, compactAiHistory,
-  dropAiThread, extractPromptCandidates, promptApplyLabel, promptContextItems, promptSuggestionDiff, readAiThread, readCompareContext, readRefAnalysisCache,
+  AI_ASSIST_GOALS, aiThreadStorageKey, applyPromptSuggestion, clearProjectAssistDraftThread, comparisonContextText, compactAiHistory,
+  dropAiThread, extractPromptCandidates, projectAssistThreadKey, promptApplyLabel, promptContextItems, promptSuggestionDiff, readAiThread, readCompareContext, readRefAnalysisCache,
   refAnalysisContextText, reviewContextText, saveCompareContext, saveRefAnalysisCache, writeAiThread,
 } from '../src/client/shared/ai-assist.js'
 import {
@@ -22,7 +22,7 @@ import { createWorkbenchProjects } from '../src/client/workbench/WorkbenchProjec
 import { requestRefSlots } from '../src/client/shared/result-refs.js'
 import { ROLE_FIELD_LIMITS, WORDCARD_GROUP_LABELS, fieldHasWord, fieldMaxLenOf, insertWord, wordcardGroupForField } from '../src/client/roles/role-wordbank-model.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, projectShotBuckets, shotCandidateIdsOf, shotReviewScore, shotStageOf, splitStyleKeywords } from '../src/client/shared/project-model.js'
-import { activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, effectiveRoleIds, filterReviewSequence, initialProjectWorkspaceState, intendedDiffMapOf, isShotBatchGeneratable, nextReviewItem, nextSelectedProjectId, nextStoryIndex, projectShotSelection, projectSwitchState, shotAdjacentDiffHints, shotBatchIdsOf, skippedShotSummary, storyViewerItems } from '../src/client/workbench/project-workspace-model.js'
+import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildReviewSequence, buildShotCandidateGallery, bytesLabelOf, candidateIdsOfProject, effectiveRoleIds, filterReviewSequence, initialProjectWorkspaceState, isShotBatchGeneratable, nextReviewItem, nextSelectedProjectId, nextStoryIndex, projectShotSelection, projectSwitchState, shotAdjacentDiffHints, shotBatchIdsOf, skippedShotSummary, storyViewerItems } from '../src/client/workbench/project-workspace-model.js'
 import {
   accountConfigPatch, accountDraftConfig, automationPatch, automationSettingsSnapshot, effectiveCapabilities,
   formatBytes, generationDefaultsPatch, modelConfigPatch, modelDraftConfig, modelSettingsSnapshot, newAccountDraft,
@@ -118,6 +118,16 @@ test('shared AI context helpers keep review, compare, reference and thread state
     assert.equal(readAiThread(threadKey).tab, 'audit')
     dropAiThread(threadKey)
     assert.equal(readAiThread(threadKey), null)
+    // 新建项目草稿的 AI 会话必须与已保存项目隔离，且清理草稿时不能误删项目自己的会话。
+    const draftKey = projectAssistThreadKey('')
+    const savedKey = projectAssistThreadKey('p1')
+    assert.notEqual(draftKey, savedKey)
+    assert.equal(draftKey, 'dsh-iwb:ai-thread:v1:project-assist:draft')
+    writeAiThread(draftKey, { projectId: '', result: { shots: [{ title: '上一个项目的镜头' }] } })
+    writeAiThread(savedKey, { projectId: 'p1', result: { shots: [{ title: '项目自己的镜头' }] } })
+    clearProjectAssistDraftThread()
+    assert.equal(readAiThread(draftKey), null)
+    assert.equal(readAiThread(savedKey).result.shots[0].title, '项目自己的镜头')
     const ref = { type: 'library', category: 'outfits', id: 'o1', file: 'a.png' }
     saveRefAnalysisCache(ref, { summary: '黑色风衣', clothing: '风衣', tags: ['黑色', '风衣'] })
     const cached = readRefAnalysisCache(ref)
@@ -852,6 +862,9 @@ test('project switch resets shot editing/filter/compare and keeps candidates sco
   assert.equal(nextSelectedProjectId({ projects, selectedId: 'p1', activeId: 'p2' }), 'p1')
   assert.equal(nextSelectedProjectId({ projects: [], selectedId: 'p1', activeId: 'p1' }), '')
   assert.equal(nextSelectedProjectId({ projects, selectedId: 'p1', newMode: true }), '')
+  const finalShot = { status: 'done', finalHistoryId: 'final-image' }
+  assert.equal(projectSwitchState({ shots: [finalShot] }).activeTab, 'final')
+  assert.equal(projectSwitchState({ shots: [finalShot, { status: 'planned' }] }).activeTab, 'shots')
 
   const switched = projectSwitchState(projects[1])
   assert.equal(switched.selectedId, 'p2')
@@ -902,10 +915,10 @@ test('project switch resets shot editing/filter/compare and keeps candidates sco
   const hints = shotAdjacentDiffHints(project, adjacent)
   assert.ok(hints.some((hint) => hint.key === 'outfit'))
   const targetHint = hints.find((hint) => hint.key === 'outfit')
-  const intended = { s2: { outfit: targetHint.signature } }
-  assert.equal(activeShotDiffHints(hints, intended).some((hint) => hint.key === 'outfit'), false)
+  const intended = acknowledgeShotDiff({}, targetHint)
+  assert.equal(activeShotDiffHints(project, adjacent, intended).some((hint) => hint.key === 'outfit'), false)
   adjacent[1].outfit = '红外套'
-  assert.equal(activeShotDiffHints(shotAdjacentDiffHints(project, adjacent), intended).some((hint) => hint.key === 'outfit'), true)
+  assert.equal(activeShotDiffHints(project, adjacent, intended).some((hint) => hint.key === 'outfit'), true)
 
   const gallery = buildShotCandidateGallery(
     { id: 's9', title: '候选镜头', prompt: '雨夜', historyId: 'h2', finalHistoryId: 'h1', candidateHistoryIds: ['h1', 'h2'] },
@@ -1246,7 +1259,7 @@ test('requestRefSlots maps library/history/role/upload refs to urls and marks mi
   assert.equal(new Set(slots.map((s) => s.key)).size, 6)
 })
 
-test('intendedDiffMapOf and activeShotDiffHints persist acknowledged differences until signatures change', () => {
+test('acknowledgeShotDiff and activeShotDiffHints persist acknowledged differences until signatures change', () => {
   const project = { characterIds: [], outfitMode: 'inherit', outfit: '', refs: [] }
   const shots = [
     { id: 's1', status: 'planned', outfitMode: 'text', outfit: '白衬衫', refs: [] },
@@ -1255,32 +1268,21 @@ test('intendedDiffMapOf and activeShotDiffHints persist acknowledged differences
   const hints = shotAdjacentDiffHints(project, shots)
   const outfitHint = hints.find((hint) => hint.key === 'outfit')
   assert.ok(outfitHint)
-  assert.deepEqual(intendedDiffMapOf(shots), { s1: {}, s2: {} })
-  assert.equal(activeShotDiffHints(hints, intendedDiffMapOf(shots)).some((hint) => hint.key === 'outfit'), true)
+  assert.equal(activeShotDiffHints(project, shots, {}).some((hint) => hint.key === 'outfit'), true)
 
-  const acknowledged = [
-    shots[0],
-    { ...shots[1], intendedDiffs: { outfit: outfitHint.signature } },
-  ]
-  const map = intendedDiffMapOf(acknowledged)
-  assert.equal(map.s2.outfit, outfitHint.signature)
-  assert.equal(activeShotDiffHints(hints, map).some((hint) => hint.key === 'outfit'), false)
+  const intended = acknowledgeShotDiff({}, outfitHint)
+  assert.equal(intended['s2|outfit'], outfitHint.signature)
+  assert.equal(activeShotDiffHints(project, shots, intended).some((hint) => hint.key === 'outfit'), false)
 
-  const changed = [
-    shots[0],
-    { ...acknowledged[1], outfit: '红外套' },
-  ]
-  const changedHints = shotAdjacentDiffHints(project, changed)
-  assert.equal(activeShotDiffHints(changedHints, intendedDiffMapOf(changed)).some((hint) => hint.key === 'outfit'), true)
+  const changed = [shots[0], { ...shots[1], outfit: '红外套' }]
+  assert.equal(activeShotDiffHints(project, changed, intended).some((hint) => hint.key === 'outfit'), true)
 
   const refsChanged = [
     shots[0],
-    { ...acknowledged[1], refs: [{ type: 'library', category: 'scenes', id: 'scene-new', role: 'scene' }] },
+    { ...shots[1], refs: [{ type: 'library', category: 'scenes', id: 'scene-new', role: 'scene' }] },
   ]
-  const refsChangedHints = shotAdjacentDiffHints(project, refsChanged)
-  assert.equal(refsChangedHints.some((hint) => hint.key === 'refs'), true)
-  assert.equal(activeShotDiffHints(refsChangedHints, intendedDiffMapOf(refsChanged)).some((hint) => hint.key === 'outfit'), false)
-  assert.equal(activeShotDiffHints(refsChangedHints, intendedDiffMapOf(refsChanged)).some((hint) => hint.key === 'refs'), true)
+  assert.equal(activeShotDiffHints(project, refsChanged, intended).some((hint) => hint.key === 'outfit'), false)
+  assert.equal(activeShotDiffHints(project, refsChanged, intended).some((hint) => hint.key === 'refs'), true)
 
   const longRefs = Array.from({ length: 20 }, (_, i) => ({
     type: 'library', role: 'scene', category: 'scenes', id: 'ref-' + i + '-' + 'x'.repeat(100), file: 'f'.repeat(180), label: 'L' + i,
@@ -1292,11 +1294,9 @@ test('intendedDiffMapOf and activeShotDiffHints persist acknowledged differences
   assert.ok(longHints.length >= 2)
   assert.ok(longHints.every((hint) => typeof hint.signature === 'string' && hint.signature.length <= 32))
 
-  const cleared = [
-    shots[0],
-    { ...acknowledged[1], intendedDiffs: {} },
-  ]
-  assert.equal(activeShotDiffHints(hints, intendedDiffMapOf(cleared)).some((hint) => hint.key === 'outfit'), true)
+  const cleared = { ...intended }
+  delete cleared['s2|outfit']
+  assert.equal(activeShotDiffHints(project, shots, cleared).some((hint) => hint.key === 'outfit'), true)
 
   assert.deepEqual(shotBatchIdsOf([
     { id: 'a', batchId: 'mtx-a' }, { id: 'b', batchId: '' }, { id: 'c', batchId: 'mtx-b' }, { id: 'd', batchId: 'mtx-a' },

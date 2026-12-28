@@ -25,13 +25,19 @@ export function projectSwitchState(project) {
     editingShotId: '',
     shotFilter: 'all',
     batchFilter: 'all',
-    activeTab: shots.length ? 'shots' : 'settings',
+    activeTab: defaultProjectTab(shots),
     error: '',
     deleteArmed: false,
     armedShotId: '',
     compareA: null,
     compareB: null,
   }
+}
+
+/** 打开项目时进入当前制作阶段，保留手动切换三个标签的能力。 */
+export function defaultProjectTab(shots) {
+  if (!Array.isArray(shots) || !shots.length) return 'settings'
+  return shots.every((shot) => shotStageOf(shot).finalized) ? 'final' : 'shots'
 }
 
 /** 首次进入项目工作区时的状态：直接落到当前项目与首个标签，避免先渲染「项目设定」再跳到分镜。 */
@@ -253,16 +259,6 @@ export function shotAdjacentDiffHints(project = {}, shots = []) {
   return hints
 }
 
-export function intendedDiffMapOf(shots = []) {
-  const map = {}
-  for (const shot of Array.isArray(shots) ? shots : []) {
-    if (!shot || typeof shot.id !== 'string' || !shot.id) continue
-    const diffs = shot.intendedDiffs && typeof shot.intendedDiffs === 'object' ? shot.intendedDiffs : {}
-    map[shot.id] = Object.assign({}, diffs)
-  }
-  return map
-}
-
 /** 批次内可进入批量生成的镜头：未定稿且不在本地运行中列表里。 */
 export function isShotBatchGeneratable(shot, batchRunningIds = []) {
   if (!shot || typeof shot !== 'object') return false
@@ -283,13 +279,17 @@ export function shotBatchIdsOf(shots = []) {
   return out
 }
 
-/** 过滤相邻镜头差异提示：intendedMap 为 shotId → shot.intendedDiffs。 */
-export function activeShotDiffHints(hints = [], intendedMap = {}) {
-  const list = Array.isArray(hints) ? hints : []
-  const map = intendedMap && typeof intendedMap === 'object' ? intendedMap : {}
-  return list.filter(function (hint) {
-    const diffs = map[hint.shotId]
-    return !(diffs && typeof diffs === 'object' && diffs[hint.key] === hint.signature)
+export function acknowledgeShotDiff(intended = {}, hint = {}) {
+  const map = intended && typeof intended === 'object' ? Object.assign({}, intended) : {}
+  if (!hint || !hint.shotId || !hint.key) return map
+  map[hint.shotId + '|' + hint.key] = hint.signature || ''
+  return map
+}
+
+export function activeShotDiffHints(project = {}, shots = [], intended = {}) {
+  const map = intended && typeof intended === 'object' ? intended : {}
+  return shotAdjacentDiffHints(project, shots).filter(function (hint) {
+    return map[hint.shotId + '|' + hint.key] !== hint.signature
   })
 }
 

@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+import { getConfig, updateConfig } from '../lib/config.js'
+
 import {
   getWorkbenchContext, setWorkbenchContext, updateWorkbenchDraft, workbenchContextText, __resetContextForTest,
 } from '../lib/context.js'
@@ -13,7 +15,7 @@ import {
 } from '../lib/creative-tools.js'
 import { analyzeReference, saveReferenceAsAsset, __test as referenceTest } from '../lib/reference-assist.js'
 import { reviewHistoryImage, normalizeReview } from '../lib/image-review.js'
-import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects } from '../lib/projects.js'
+import { listProjects, createProject, getProject, updateProject, deleteProject, addShots, updateShot, importProjects, __resetProjectsCacheForTest } from '../lib/projects.js'
 import { planGeneration } from '../lib/engine.js'
 import { refinePrompt } from '../lib/prompt-assist.js'
 import { assistProject, assistProjectShot, auditProjectStoryboard, suggestProjectStyle, __test as projectAssistTest } from '../lib/project-assist.js'
@@ -35,9 +37,10 @@ function mockContext(output, extra = {}) {
       const index = calls.length
       calls.push(options)
       const text = Array.isArray(extra.outputs) ? extra.outputs[Math.min(index, extra.outputs.length - 1)] : output
+      const kind = Array.isArray(extra.kinds) ? extra.kinds[Math.min(index, extra.kinds.length - 1)] : 'stop'
       return (async function* () {
         yield { type: 'text-delta', index: 0, text: text }
-        yield { type: 'finish', reason: { kind: 'stop' } }
+        yield { type: 'finish', reason: { kind } }
       })()
     },
   }
@@ -102,6 +105,12 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
     assert.equal(project.shots.length, 0)
     const updated = updateProject(project.id, { notes: '主角固定为霜蓝' })
     assert.equal(updated.notes, '主角固定为霜蓝')
+    const marked = updateProject(project.id, {
+      intendedShotDiffs: { 'shot-a|outfit': 'sig-1', 'shot-b|unknown': 'sig-2', '|roles': 'sig-3', 'shot-c|refs': 42 },
+    })
+    assert.deepEqual(marked.intendedShotDiffs, { 'shot-a|outfit': 'sig-1' })
+    assert.deepEqual(getProject(project.id).intendedShotDiffs, { 'shot-a|outfit': 'sig-1' })
+    assert.deepEqual(updateProject(project.id, { notes: '保留有意变化标记' }).intendedShotDiffs, { 'shot-a|outfit': 'sig-1' })
     const added = addShots(project.id, [
       { title: '街角相遇', prompt: '雨夜街角，青蓝霓虹，主角撑伞回头', mode: 'character', aspect: '16:9', style: 'film' },
       { title: '天台远眺', description: '天台边缘，城市灯光背景' },
@@ -138,7 +147,13 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
     assert.throws(() => planGeneration({ prompt: 'x', shotId: shot.id, refs: [], mode: 'free' }), (e) => e.status === 400)
 
     const tool = projectManageTool({ action: 'get', projectId: project.id }, 'sess-1')
-    assert.match(tool.summary, /雨夜侦探/)
+    assert.equal(tool.compact, true)
+    assert.match(tool.message, /雨夜侦探/)
+    assert.match(tool.project.name, /雨夜侦探/)
+    const fullTool = projectManageTool({ action: 'get', projectId: project.id, compact: false }, 'sess-1')
+    assert.match(fullTool.summary, /雨夜侦探/)
+    assert.equal(fullTool.compact, undefined)
+    assert.equal(fullTool.project.shots.length, 2)
     const active = projectManageTool({ action: 'set_active', projectId: project.id }, 'sess-1')
     assert.equal(active.draft.projectId, project.id)
     assert.equal(getWorkbenchContext('sess-1').projectId, project.id)
@@ -153,6 +168,88 @@ test('projects store style bible, fixed fields and shots; prompt adds project st
 
     deleteProject(project.id)
     assert.equal(listProjects().length, 0)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project manage returns compact preflight checks and full project on demand', () => {
+  const dir = makeTempRoot()
+  try {
+    configureMockProvider('http://127.0.0.1:1')
+    updateConfig({ defaults: { ...getConfig().defaults, promptMaxChars: 120, compactPrompt: true } })
+    const longPrompt = '雨夜街角撑着透明雨伞回头的银发少女与霓虹灯牌倒影'.repeat(8)
+    const created = projectManageTool({
+      action: 'create',
+      name: '预检项目',
+      outfitMode: 'text',
+      outfit: '黑色风衣',
+      shots: [
+        { title: '长镜头', prompt: longPrompt, mode: 'free', aspect: '16:9', style: 'film', outfitMode: 'text', outfit: '红色雨衣' },
+        { title: '短镜头', prompt: '天台夜景', mode: 'free', outfitMode: 'inherit' },
+      ],
+    }, 'sess-preflight')
+    assert.equal(created.ok, true)
+    assert.equal(created.compact, true)
+    assert.equal(created.project.shots, undefined)
+    assert.equal(created.project.outfitMode, 'text')
+    assert.equal(created.shots.length, 2)
+    const first = created.shots[0]
+    assert.equal(first.title, '长镜头')
+    assert.equal(first.ok, true)
+    assert.equal(first.outfit, '红色雨衣')
+    assert.equal(first.maxChars, 120)
+    assert.ok(first.promptChars <= 120)
+    assert.equal(first.compacted, true)
+    assert.equal(first.truncated, true)
+    assert.ok(first.truncation && typeof first.truncation === 'object')
+    assert.ok(first.warnings.some((w) => w.code === 'prompt_truncated' || w.code === 'requirement_truncated'))
+    assert.equal(first.cost.known, true)
+    assert.equal(typeof first.cost.amount, 'number')
+    assert.equal(first.apiPrompt, undefined)
+    assert.equal(created.shots[1].outfit, '黑色风衣')
+    assert.equal(created.shots[1].truncated, false)
+    assert.ok(created.checks.truncatedCount >= 1)
+    assert.ok(created.checks.warningCount >= 1)
+    assert.equal(created.checks.ok, true)
+    assert.match(created.message, /完整项目/)
+
+    const updated = projectManageTool({
+      action: 'update',
+      projectId: created.project.id,
+      patch: {
+        shots: [
+          { id: first.shotId, title: '长镜头', prompt: '雨夜街角短提示词', mode: 'free', aspect: '16:9', style: 'film', outfitMode: 'text', outfit: '红色雨衣' },
+          { id: created.shots[1].shotId, title: '短镜头', prompt: '天台夜景', mode: 'free', outfitMode: 'inherit' },
+        ],
+      },
+    }, 'sess-preflight')
+    assert.equal(updated.compact, true)
+    assert.equal(updated.shots[0].truncated, false)
+    assert.equal(updated.checks.truncatedCount, 0)
+
+    const full = projectManageTool({ action: 'get', projectId: created.project.id, compact: false }, 'sess-preflight')
+    assert.equal(full.compact, undefined)
+    assert.equal(full.project.shots[0].prompt, '雨夜街角短提示词')
+    assert.match(full.summary, /预检项目/)
+    assert.match(full.summary, /雨夜街角短提示词/)
+  } finally {
+    __resetContextForTest()
+    cleanupRoot(dir)
+  }
+})
+
+test('project outfitMode can be switched after creation and persists', () => {
+  const dir = makeTempRoot()
+  try {
+    const project = createProject({ name: '服装方案项目', outfitMode: 'text', outfit: '黑色风衣' })
+    assert.equal(project.outfitMode, 'text')
+    assert.equal(updateProject(project.id, { outfitMode: 'inherit' }).outfitMode, 'inherit')
+    assert.equal(updateProject(project.id, { outfitMode: 'role', outfit: '' }).outfitMode, 'role')
+    __resetProjectsCacheForTest()
+    assert.equal(getProject(project.id).outfitMode, 'role')
+    assert.equal(listProjects().find((p) => p.id === project.id).outfitMode, 'role')
+    const back = updateProject(project.id, { outfitMode: 'text', outfit: '白色衬衫' })
+    assert.equal(back.outfitMode, 'text')
+    assert.equal(back.outfit, '白色衬衫')
   } finally { cleanupRoot(dir) }
 })
 
@@ -304,6 +401,48 @@ test('project AI assist asks for per-shot outfits and keeps role default outfit 
     assert.match(mock.calls[0].system, /不能直接照搬角色默认服装/)
     const userText = mock.calls[0].messages[0].content[0].text
     assert.match(userText, /默认服装（仅作设定参考，不要在每个镜头照搬）：银白色珠饰礼服/)
+  } finally { cleanupRoot(dir) }
+})
+
+test('project AI assist retries once when the model truncates JSON and reports truncation clearly', async () => {
+  const dir = makeTempRoot()
+  try {
+    const valid = JSON.stringify({
+      project: { styleKeywords: '写实人像、自然光' },
+      shots: [{ title: '窗边侧影', prompt: '窗边自然光下的少女侧身回头，白衬衫，浅景深虚化背景', mode: 'character' }],
+      notes: '已补全',
+    })
+    const retryMock = mockContext('', {
+      outputs: ['{"project":{"styleKeywords":"写实人像、自然光"}', valid],
+      kinds: ['length', 'stop'],
+    })
+    const res = await assistProject(retryMock.ctx, { name: '小宁写真', brief: '自然光 JK 写真', shotCount: 1 })
+    assert.equal(res.ok, true)
+    assert.equal(res.suggestion.project.styleKeywords, '写实人像、自然光')
+    assert.equal(res.suggestion.shots.length, 1)
+    assert.equal(retryMock.calls.length, 2)
+    assert.match(retryMock.calls[1].messages[2].content[0].text, /不是完整合法的 JSON/)
+    assert.match(retryMock.calls[1].messages[2].content[0].text, /shots 必须正好 1 条/)
+    assert.ok(retryMock.calls[1].maxTokens > retryMock.calls[0].maxTokens)
+
+    const broken = mockContext('', {
+      outputs: ['{"project":{"styleKeywords":"写实人像"'],
+      kinds: ['length'],
+    })
+    await assert.rejects(
+      assistProject(broken.ctx, { name: '小宁写真', shotCount: 1 }),
+      (e) => e.status === 502 && /截断/.test(e.message),
+    )
+    assert.equal(broken.calls.length, 2)
+
+    const shotRetryMock = mockContext('', {
+      outputs: ['{"shot":{"title":"窗边', JSON.stringify({ shot: { title: '窗边侧影', prompt: '窗边自然光下的少女侧身回头，白衬衫', mode: 'character' } })],
+      kinds: ['length', 'stop'],
+    })
+    const shotRes = await assistProjectShot(shotRetryMock.ctx, { name: '小宁写真', shotCount: 1 })
+    assert.equal(shotRes.ok, true)
+    assert.equal(shotRes.shot.title, '窗边侧影')
+    assert.equal(shotRetryMock.calls.length, 2)
   } finally { cleanupRoot(dir) }
 })
 
@@ -463,6 +602,18 @@ test('project storyboard audit reports issues, reads shot reviews, and maps shot
     assert.equal(retried.audit.score, 81)
     assert.equal(retryMock.calls.length, 2)
     assert.match(retryMock.calls[1].messages[2].content[0].text, /不是合法 JSON/)
+    assert.ok(retryMock.calls[1].maxTokens > retryMock.calls[0].maxTokens)
+    const body = { projectId: project.id }
+    for (const [output, kind, expected] of [
+      ['', 'stop', /未返回正文/],
+      ['{"summary":', 'length', /输出长度上限/],
+      ['我建议调整第二个镜头', 'stop', /无法读取 JSON/],
+    ]) {
+      const failed = mockContext(output, { kinds: [kind] })
+      await assert.rejects(auditProjectStoryboard(failed.ctx, body), (e) =>
+        e.status === 502 && expected.test(e.message) && e.message.includes(failed.calls[1].model))
+      assert.equal(failed.calls.length, 2)
+    }
   } finally { cleanupRoot(dir) }
 })
 

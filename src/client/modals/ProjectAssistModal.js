@@ -1,6 +1,6 @@
 // 项目 AI 助手弹窗：统一分镜策划 / 续写、多轮反馈与风格推荐。
 import { apiPost, cx } from '../shared/api.js'
-import { aiThreadStorageKey, readAiThread, writeAiThread } from '../shared/ai-assist.js'
+import { projectAssistThreadKey, readAiThread, writeAiThread } from '../shared/ai-assist.js'
 import { FALLBACK_MODES, STYLE_PRESETS } from '../shared/constants.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
 import { h, useEffect, useRef, useState } from '../shared/react.js'
@@ -56,7 +56,7 @@ function ProjectAssistModal(props) {
   const [applyConfirm, setApplyConfirm] = useState(null)
   const hydratedRef = useRef(false)
   const skipSaveRef = useRef(false)
-  const storageKey = aiThreadStorageKey('project-assist', props.projectId || 'draft')
+  const storageKey = projectAssistThreadKey(props.projectId)
 
   useDialogA11y(open, function () { if (!busy && !styleBusy && !auditBusy && !auditApplying && props.onClose) props.onClose() }, dialogRef)
   useEffect(function () {
@@ -77,9 +77,9 @@ function ProjectAssistModal(props) {
     setAuditBusy(false)
     setAuditApplying(false)
     setAuditError('')
-    const requestedTab = props.initialTab === 'style' ? 'style' : (props.initialTab === 'audit' ? 'audit' : '')
-    const savedTab = validSaved && ['shots', 'style', 'audit'].includes(validSaved.tab) ? validSaved.tab : ''
-    setTab(requestedTab || savedTab || 'shots')
+    const tabs = hasExisting ? ['shots', 'style', 'audit'] : ['shots', 'style']
+    const requestedTab = [props.initialTab, validSaved?.tab].find((value) => tabs.includes(value))
+    setTab(requestedTab || 'shots')
     setAssistMode(validSaved && validSaved.assistMode === 'project' && !existingShots.length
       ? 'project'
       : (validSaved && (validSaved.assistMode === 'project' || validSaved.assistMode === 'append')
@@ -472,19 +472,19 @@ function ProjectAssistModal(props) {
       className: cx('iwb-ai-tab', tab === 'shots' && 'active'),
       disabled: !!busy || styleBusy || auditBusy || auditApplying,
       onClick: function () { switchTab('shots') },
-    }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), '分镜策划 / 续写']),
+    }, [h(Icon, { key: 'i', name: 'sparkles', size: 12 }), '起草分镜']),
     h('button', {
       key: 'style', type: 'button', role: 'tab', 'aria-selected': tab === 'style',
       className: cx('iwb-ai-tab', tab === 'style' && 'active'),
       disabled: !!busy || styleBusy || auditBusy || auditApplying,
       onClick: function () { switchTab('style') },
     }, [h(Icon, { key: 'i', name: 'palette', size: 12 }), '风格推荐']),
-    h('button', {
+    hasExisting ? h('button', {
       key: 'audit', type: 'button', role: 'tab', 'aria-selected': tab === 'audit',
       className: cx('iwb-ai-tab', tab === 'audit' && 'active'),
       disabled: !!busy || styleBusy || auditBusy || auditApplying,
       onClick: function () { switchTab('audit') },
-    }, [h(Icon, { key: 'i', name: 'layers', size: 12 }), '分镜体检']),
+    }, [h(Icon, { key: 'i', name: 'layers', size: 12 }), '检查分镜连续性']) : null,
   ])
 
   const shotsBody = [

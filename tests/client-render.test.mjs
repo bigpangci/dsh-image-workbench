@@ -221,6 +221,12 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   })
   assert.match(JSON.stringify(toolCard), /已完成/)
   assert.doesNotMatch(JSON.stringify(toolCard), /· done/)
+  const projectShotsCard = ui.WorkbenchToolRow({
+    phase: 'result',
+    block: { meta: { ok: true, jobId: 'job-proj-123456', jobStatus: 'done', workbenchTool: 'generate_project_shots', action: 'generate_project_shots', count: 3 } },
+  })
+  assert.match(JSON.stringify(projectShotsCard), /项目镜头批量生成完成/)
+  assert.match(JSON.stringify(projectShotsCard), /3 项/)
   const cancelledCard = ui.ImageGenRow({ phase: 'result', block: { meta: { ok: false, jobStatus: 'cancelled', message: '已取消' } } })
   assert.match(JSON.stringify(cancelledCard), /图片生成已取消/)
 
@@ -392,9 +398,8 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   })
   const workspaceText = JSON.stringify(workspaceTree)
   assert.match(workspaceText, /渲染测试项目/)
-  assert.equal((workspaceText.match(/AI 起草分镜/g) || []).length, 1)
   assert.doesNotMatch(workspaceText, /AI 生成设定与分镜/)
-  assert.doesNotMatch(workspaceText, /导出 Brief 文档/)
+  assert.match(workspaceText, /导出 Brief 文档/)
   assert.equal((workspaceText.match(/导演模式/g) || []).length, 1)
 
   const presetWorkspaceTree = ui.ProjectWorkspace({
@@ -519,6 +524,7 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     activeDiffHints: [{ shotId: 'abcdefgh1234', key: 'outfit', label: '服装', detail: '红外套' }],
     onMarkIntent: function (hint) { boardCalls.push('mark:' + hint.key) },
     batchTargetsCount: 1,
+    hasCandidates: true,
     batchPreviewing: false,
     batchBusy: '',
     reviewBusy: false,
@@ -528,11 +534,22 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     renderShot: function (shot, index) { renderedShots.push(shot.id + ':' + index); return shot.id },
   })
   const boardText = JSON.stringify(boardTree)
+  const emptyBoard = JSON.stringify(ui.ProjectShotBoard({}))
+  assert.match(emptyBoard, /起草分镜/)
+  assert.doesNotMatch(emptyBoard, /生成候选图|检查分镜连续性|审片并定稿|AI 辅助评图/)
+  const plannedBoard = JSON.stringify(ui.ProjectShotBoard({ shots: [{ id: 's1' }], batchTargetsCount: 1 }))
+  assert.match(plannedBoard, /生成候选图（1 镜）/)
+  assert.match(plannedBoard, /检查分镜连续性/)
+  assert.doesNotMatch(plannedBoard, /审片并定稿|AI 辅助评图/)
   assert.match(boardText, /分镜镜头（2）/)
   assert.match(boardText, /标记为有意变化/)
   assert.match(boardText, /批量生成本批（1）/)
   assert.doesNotMatch(boardText, /整批生成/)
   assert.match(boardText, /删除本批/)
+  assert.match(JSON.stringify(ui.ProjectShotBoard({ batchBusy: 'preview' })), /准备中/)
+  const runningBoard = JSON.stringify(ui.ProjectShotBoard({ batchBusy: 'running', batchProgress: '已完成 1 张' }))
+  assert.match(runningBoard, /批量生成中/)
+  assert.match(runningBoard, /已完成 1 张/)
   assert.deepEqual(renderedShots, ['s2:1'])
   const boardButtons = []
   function collectBoard(node) {
@@ -543,8 +560,8 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   collectBoard(boardTree)
   boardButtons.find((p) => p.children && JSON.stringify(p.children).includes('待审片')).onClick()
   boardButtons.find((p) => /iwb-shot-diff-intent/.test(p.className || '') || JSON.stringify(p.children).includes('标记为有意变化')).onClick()
-  boardButtons.find((p) => JSON.stringify(p.children).includes('连续审片')).onClick()
-  boardButtons.find((p) => JSON.stringify(p.children).includes('批量评图')).onClick()
+  boardButtons.find((p) => JSON.stringify(p.children).includes('审片并定稿')).onClick()
+  boardButtons.find((p) => JSON.stringify(p.children).includes('AI 辅助评图')).onClick()
   assert.deepEqual(boardCalls, ['filter:review', 'mark:outfit', 'review-view', 'review'])
   for (const budget of [{ blocked: true }, { requiresConfirmation: true }, { known: false }]) {
     const tree = ui.GenerateConfirmModal({ request: {

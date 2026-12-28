@@ -3,6 +3,56 @@ import { cx } from '../shared/api.js'
 import { h } from '../shared/react.js'
 import { Icon } from '../shared/ui.js'
 
+/** 按镜头进度显示制作操作，辅助检查收进镜头工具。 */
+function shotToolbar(props, hasShots) {
+  const { busy, batchBusy, reviewBusy } = props
+  const canGenerate = props.batchTargetsCount > 0 || !!batchBusy
+  const canRate = props.candidateIdsCount > 0 || reviewBusy
+  const batchFilter = props.batchFilter || 'all'
+  const batches = Array.isArray(props.batches) ? props.batches : []
+  const batchScope = props.batchScope || 'all'
+  const batchActionLabel = batchScope === 'none' ? '批量生成未分批' : (batchScope !== 'all' ? '批量生成本批' : '')
+  const batchLabel = batchBusy === 'preview' ? '准备中…'
+    : (batchBusy === 'running' ? '批量生成中…'
+      : (batchScope !== 'all' ? batchActionLabel + '（' + (props.batchTargetsCount || 0) + '）' : '生成候选图（' + (props.batchTargetsCount || 0) + ' 镜）'))
+  function button(key, label, onClick, disabled, primary = false) {
+    return h('button', {
+      key, type: 'button', className: cx('iwb-btn small', primary && 'primary'), disabled: !!disabled, onClick,
+    }, label)
+  }
+  const draft = button('draft', '起草分镜', props.onDraft, busy || props.assistAvailable === false, !hasShots)
+  const audit = button('audit', '检查分镜连续性', props.onAudit, busy || props.assistAvailable === false)
+  const rate = button('rate', reviewBusy ? '评图中…' : 'AI 辅助评图（' + props.candidateIdsCount + '）', props.onReviewCandidates, reviewBusy || batchBusy)
+  return h('div', { key: 'tools', className: 'iwb-row iwb-project-review-tools' }, [
+    h('select', {
+      key: 'batch-filter', className: 'iwb-input small iwb-project-batch-select', value: batchFilter,
+      disabled: !!busy,
+      'aria-label': '按批次筛选镜头', title: '按批次筛选镜头',
+      onChange: function (e) { if (typeof props.onSetBatchFilter === 'function') props.onSetBatchFilter(e.target.value) },
+    }, [
+      h('option', { key: 'all', value: 'all' }, '全部镜头'),
+      h('option', { key: 'none', value: 'none' }, '未分批'),
+      ...batches.map(function (id) {
+        return h('option', { key: id, value: id }, '批次 ' + String(id).slice(-4))
+      }),
+    ]),
+    props.hasCandidates ? button('review', '审片并定稿', props.onReviewView, false, true)
+      : (hasShots ? button('review-view', '连续审片', props.onReviewView, false) : null),
+    canGenerate ? button('batch', batchLabel, props.onBatch, batchBusy || props.batchPreviewing || reviewBusy, !props.hasCandidates) : null,
+    !hasShots ? draft : null,
+    button('add', '添加镜头', props.onAdd, busy),
+    hasShots ? button('matrix', '矩阵铺镜头', props.onOpenMatrix, busy) : null,
+    hasShots ? h('details', { key: 'menu', className: 'iwb-project-menu' }, [
+      h('summary', { key: 'summary', className: 'iwb-project-menu-summary' }, '镜头工具'),
+      h('div', { key: 'items', className: 'iwb-project-menu-list', onClick: function (event) {
+        if (event.target.closest('button')) event.currentTarget.parentElement.open = false
+      } }, [draft, audit, canRate ? rate : null]),
+    ]) : null,
+    batchBusy === 'running' && props.batchProgress ? h('span', { key: 'progress', className: 'iwb-foot-hint', role: 'status' }, props.batchProgress) : null,
+    reviewBusy || props.reviewSummary ? h('span', { key: 'review-state', className: 'iwb-foot-hint', role: 'status' }, reviewBusy ? (props.reviewStage || '批量评图中…') : props.reviewSummary) : null,
+  ])
+}
+
 function ProjectShotBoard(props) {
   const activeShots = Array.isArray(props.activeShots) ? props.activeShots : []
   const filteredShots = Array.isArray(props.filteredShots) ? props.filteredShots : []
@@ -11,14 +61,10 @@ function ProjectShotBoard(props) {
   const activeDiffHints = Array.isArray(props.activeDiffHints) ? props.activeDiffHints : []
   const shotFilter = props.shotFilter || 'all'
   const batchFilter = props.batchFilter || 'all'
-  const batches = Array.isArray(props.batches) ? props.batches : []
   const batchSummary = props.batchSummary && typeof props.batchSummary === 'object' ? props.batchSummary : null
   const showBatchBar = batchFilter !== 'all' && batchFilter !== 'none' && !!batchSummary && batchSummary.batchId === batchFilter
   const busy = !!props.busy
-  const reviewBusy = !!props.reviewBusy
   const batchBusy = !!props.batchBusy
-  const batchScope = props.batchScope || 'all'
-  const batchActionLabel = batchScope === 'none' ? '批量生成未分批' : (batchScope !== 'all' ? '批量生成本批' : '批量生成待制作')
   const renderShot = typeof props.renderShot === 'function' ? props.renderShot : function () { return null }
   const call = function (name, arg) { if (typeof props[name] === 'function') props[name](arg) }
   return h('section', { className: 'iwb-project-ws-card iwb-project-ws-shots' }, [
@@ -27,62 +73,7 @@ function ProjectShotBoard(props) {
         h('div', { key: 'a', className: 'iwb-section-title' }, '分镜镜头（' + activeShots.length + '）'),
         h('div', { key: 'b', className: 'iwb-section-sub' }, '仅显示未定稿镜头；定稿后的结果在「定稿管理」查看。点候选图预览，下方按钮设为定稿。'),
       ]),
-      h('div', { key: 'tools', className: 'iwb-row iwb-project-review-tools' }, [
-        h('select', {
-          key: 'batch-filter', className: 'iwb-input small iwb-project-batch-select', value: batchFilter,
-          disabled: busy,
-          'aria-label': '按批次筛选镜头', title: '按批次筛选镜头',
-          onChange: function (e) { call('onSetBatchFilter', e.target.value) },
-        }, [
-          h('option', { key: 'all', value: 'all' }, '全部镜头'),
-          h('option', { key: 'none', value: 'none' }, '未分批'),
-          ...batches.map(function (id) {
-            return h('option', { key: id, value: id }, '批次 ' + String(id).slice(-4))
-          }),
-        ]),
-        h('button', {
-          key: 'add-shot', type: 'button', className: 'iwb-btn small primary',
-          disabled: busy,
-          title: '填写标题与画面描述来添加一个分镜镜头',
-          onClick: function () { call('onAdd') },
-        }, [h(Icon, { key: 'i', name: 'plus', size: 12 }), '添加镜头']),
-        h('button', {
-          key: 'matrix', type: 'button', className: 'iwb-btn small',
-          disabled: busy,
-          title: '按角色 × 服装 × 场景 × 姿势一次铺出多个镜头；只预览与本地写入，不调用模型',
-          onClick: function () { call('onOpenMatrix') },
-        }, [h(Icon, { key: 'i', name: 'layers', size: 12 }), '矩阵铺镜头']),
-        h('button', {
-          key: 'review-view', type: 'button', className: 'iwb-btn small',
-          disabled: !shots.length,
-          title: '连续审片：当前镜头居中，前后定稿作为上下文；支持仅未定稿 / 仅异常与定稿并下一镜',
-          onClick: function () { call('onReviewView') },
-        }, [h(Icon, { key: 'i', name: 'photo', size: 12 }), '连续审片']),
-        h('button', {
-          key: 'audit', type: 'button', className: 'iwb-btn small',
-          disabled: busy || !shots.length || props.assistAvailable === false,
-          title: 'AI 分镜体检：检查重复动作 / 场景 / 构图、角色连续性、节奏与风格冲突',
-          onClick: function () { call('onAudit') },
-        }, [h(Icon, { key: 'i', name: 'layers', size: 12 }), 'AI 体检']),
-        h('button', {
-          key: 'batch', type: 'button', className: 'iwb-btn small',
-          disabled: batchBusy || !!props.batchPreviewing || reviewBusy || !props.batchTargetsCount,
-          title: batchScope !== 'all' && batchScope !== 'none'
-            ? '按当前批次未定稿的待生成 / 失败镜头批量生成；先预览再确认'
-            : '按待生成 / 失败镜头列表批量生成；先预览提示词、费用与错误，再统一确认',
-          onClick: function () { call('onBatch') },
-        }, batchBusy === 'preview' ? '准备中…' : (batchBusy === 'running' ? '批量生成中…' : (batchActionLabel + '（' + (props.batchTargetsCount || 0) + '）'))),
-        h('button', {
-          key: 'review', type: 'button', className: 'iwb-btn small',
-          disabled: reviewBusy || batchBusy || !props.candidateIdsCount,
-          title: '只评审未评分的可用候选图，每次最多 30 张',
-          onClick: function () { call('onReviewCandidates') },
-        }, reviewBusy ? '评图中…' : (props.pendingReviewCount
-          ? '批量评图（' + props.candidateIdsCount + ' / ' + props.pendingReviewCount + '）'
-          : '批量评图')),
-        batchBusy === 'running' && props.batchProgress ? h('span', { key: 'bp', className: 'iwb-foot-hint' }, props.batchProgress) : null,
-        reviewBusy || props.reviewSummary ? h('span', { key: 'state', className: 'iwb-foot-hint' }, reviewBusy ? (props.reviewStage || '批量评图中…') : props.reviewSummary) : null,
-      ]),
+      shotToolbar(props, shots.length > 0),
     ]),
     showBatchBar ? h('div', { key: 'batch-bar', className: 'iwb-project-batch-bar' }, [
       h('span', { key: 't', className: 'iwb-project-batch-label' }, '本批：' + (batchSummary.total || 0) + ' 镜'),
@@ -119,7 +110,7 @@ function ProjectShotBoard(props) {
         ? [h('div', { key: 'a' }, '当前批次没有可显示的镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '切换为「全部镜头」查看其它批次，或继续添加新镜头。')]
         : (shots.length
           ? [h('div', { key: 'a' }, '所有镜头都已定稿'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '可在「定稿管理」查看或取消定稿；也可以继续添加新镜头。')]
-          : [h('div', { key: 'a' }, '还没有镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击「添加镜头」可手动填写或用 AI 结合项目续写；也可用「AI 生成设定与分镜」一次生成分镜清单。')])),
+          : [h('div', { key: 'a' }, '还没有镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '用「起草分镜」根据项目目标生成草案，或点「添加镜头」逐镜填写。')])),
   ])
 }
 

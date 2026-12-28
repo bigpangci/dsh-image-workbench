@@ -57,6 +57,7 @@ const EXPECTED_SLOT_NAMES = [
 const EXPECTED_TOOLVIEW_KEYS = [
   'asset_manage',
   'director_manage',
+  'generate_project_shots',
   'image_batch_generate',
   'image_compare',
   'image_generate',
@@ -1593,7 +1594,7 @@ async function main() {
     check('settings.section 注册 id=image-workbench', byName('settings.section').length === 1 && byName('settings.section')[0].key === 'image-workbench', JSON.stringify(byName('settings.section')))
 
     const toolviews = byName('tool.call.toolview')
-    check('tool.call.toolview 注册 15 个卡片', toolviews.length === EXPECTED_TOOLVIEW_KEYS.length, '实际 ' + toolviews.length)
+    check('tool.call.toolview 注册 16 个卡片', toolviews.length === EXPECTED_TOOLVIEW_KEYS.length, '实际 ' + toolviews.length)
     check('tool.call.toolview 覆盖全部 key', sameList(toolviews.map((r) => r.key), EXPECTED_TOOLVIEW_KEYS), JSON.stringify(toolviews.map((r) => r.key)))
     check('tool.call.toolview 全部是函数组件', toolviews.every((r) => r.componentType === 'function'), JSON.stringify(toolviews.map((r) => r.componentType)))
 

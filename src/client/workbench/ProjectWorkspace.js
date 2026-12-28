@@ -4,7 +4,7 @@ import { ProjectAssistModal } from '../modals/ProjectAssistModal.js'
 import { DirectorModal } from '../modals/DirectorModal.js'
 import { MatrixModal } from './MatrixModal.js'
 import { apiDelete, apiGet, apiPost, apiPut, cx, prepareReferenceDataUrl } from '../shared/api.js'
-import { aiThreadStorageKey, dropAiThread, readAiThread, readCompareContext, reviewContextText, writeAiThread } from '../shared/ai-assist.js'
+import { aiThreadStorageKey, clearProjectAssistDraftThread, dropAiThread, readAiThread, readCompareContext, reviewContextText, writeAiThread } from '../shared/ai-assist.js'
 import { API, ASPECT_LABELS, ASPECTS, CATS, CAT_LABELS, FALLBACK_MODES, MODE_ORDER, PROJECT_TYPES, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PACKAGES, STYLE_PRESETS } from '../shared/constants.js'
 import { presetDisplayName } from '../shared/config-model.js'
 import { formatTime, outfitSummaryOf } from '../shared/format.js'
@@ -24,7 +24,7 @@ import { ProjectReviewView } from './ProjectReviewView.js'
 import { ProjectShotBoard } from './ProjectShotBoard.js'
 import { ProjectShotCandidates } from './ProjectShotCandidates.js'
 import { ProjectStoryViewer } from './ProjectStoryViewer.js'
-import { activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, effectiveRoleIds, initialProjectWorkspaceState, intendedDiffMapOf, isShotBatchGeneratable, nextSelectedProjectId, projectReviewBatch, projectShotSelection, projectSwitchState, shotAdjacentDiffHints, shotBatchIdsOf, skippedShotSummary, storyViewerItems } from './project-workspace-model.js'
+import { acknowledgeShotDiff, activeShotDiffHints, buildExportQuery, buildShotCandidateGallery, candidateIdsOfProject, defaultProjectTab, effectiveRoleIds, initialProjectWorkspaceState, isShotBatchGeneratable, nextSelectedProjectId, projectReviewBatch, projectShotSelection, projectSwitchState, shotBatchIdsOf, skippedShotSummary, storyViewerItems } from './project-workspace-model.js'
 
 const SHOT_ACTION_PRESETS = ['对峙', '回头', '奔跑', '坐姿', '站立', '行走', '低头', '交谈', '战斗', '拥抱']
 const SHOT_SCENE_PRESETS = ['雨夜街道', '天台', '地铁', '咖啡馆', '室内', '森林', '废墟', '海边']
@@ -228,14 +228,13 @@ function ProjectWorkspace(props) {
   const boardActiveShots = boardSelection.activeShots
   const boardFilteredShots = boardSelection.filteredShots
   const boardStageCounts = boardSelection.stageCounts
-  const intendedDiffMap = useMemo(() => intendedDiffMapOf(shots), [shots])
   const activeDiffHints = useMemo(
-    () => selected ? activeShotDiffHints(shotAdjacentDiffHints(selected, activeShots), intendedDiffMap) : [],
-    [selected, activeShots, intendedDiffMap],
+    () => selected ? activeShotDiffHints(selected, activeShots, selected.intendedShotDiffs || {}) : [],
+    [selected, activeShots],
   )
   const boardDiffHints = useMemo(
-    () => selected ? activeShotDiffHints(shotAdjacentDiffHints(selected, boardActiveShots), intendedDiffMap) : [],
-    [selected, boardActiveShots, intendedDiffMap],
+    () => selected ? activeShotDiffHints(selected, boardActiveShots, selected.intendedShotDiffs || {}) : [],
+    [selected, boardActiveShots],
   )
   const activeBatchStats = useMemo(function () {
     if (effectiveBatchFilter === 'all' || effectiveBatchFilter === 'none') return null
@@ -329,7 +328,7 @@ function ProjectWorkspace(props) {
     setEditingShotId('')
     setShotFilter('all')
     setShotBatchFilter('all')
-    setActiveTab(Array.isArray(selected.shots) && selected.shots.length ? 'shots' : 'settings')
+    setActiveTab(defaultProjectTab(selected.shots))
     setError('')
     setDeleteArmed(false)
     setArmedShotId('')
@@ -390,6 +389,12 @@ function ProjectWorkspace(props) {
   useEffect(function () {
     if (editorRef.current) editorRef.current.scrollTop = 0
   }, [selectedId, activeTab, newMode])
+
+  // 离开新建流程（保存 / 应用建议 / 取消 / 切走）后立即丢弃草稿 AI 会话，
+  // 避免下次新建项目时从共享的 draft 槽恢复上一个项目的分镜建议。
+  useEffect(function () {
+    if (!newMode) clearProjectAssistDraftThread()
+  }, [newMode])
 
   useEffect(function () {
     if (!repairShotId) return
@@ -483,6 +488,8 @@ function ProjectWorkspace(props) {
   function startNew() {
     if (!confirmDiscard('新建项目')) return
     closeProjectMenus()
+    // 新建项目草稿的 AI 分镜建议不能跨项目复用，否则会带出上一个项目的镜头。
+    clearProjectAssistDraftThread()
     setNewMode(true)
     resetProjectTransientState()
     setSelectedId('')
@@ -1015,13 +1022,12 @@ function ProjectWorkspace(props) {
   }
 
   async function markShotDiffIntent(hint) {
-    if (!selected || !hint || !hint.shotId || !hint.key || busy) return
-    setBusy('diff:' + hint.shotId)
+    if (!selected || newMode || busy) return
+    const next = acknowledgeShotDiff(selected.intendedShotDiffs || {}, hint)
+    setBusy('intent')
     setError('')
     try {
-      const r = await apiPut('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(hint.shotId), {
-        intendedDiffs: { [hint.key]: hint.signature || '' },
-      })
+      const r = await apiPut('/projects/' + encodeURIComponent(selected.id), { intendedShotDiffs: next })
       if (r && r.project) replaceProject(r.project)
       toast('已标记为有意变化', 'success')
     } catch (e) {
@@ -2661,19 +2667,14 @@ function ProjectWorkspace(props) {
     ])
   }
 
+  function openStoryboardDraft() {
+    setAssistTab('shots')
+    setAssistOpen(true)
+  }
+
   const projectFooter = (selected || newMode) ? h('div', { key: 'project-foot', className: 'iwb-project-footer' }, [
     h('span', { key: 'hint', className: 'iwb-foot-hint' }, '保存只写入当前项目，不触发生成'),
     h('span', { key: 'spacer', className: 'iwb-spacer' }),
-    selected && !newMode ? h('button', {
-      key: 'brief', type: 'button', className: 'iwb-btn', disabled: !!busy || importBusy,
-      title: '导出当前项目的创作 Brief Markdown（目标、风格设定、角色、参考图与镜头清单）',
-      onClick: exportProjectBrief,
-    }, [h(Icon, { key: 'i', name: 'fileExport', size: 14 }), '导出 Brief']) : null,
-    selected && !newMode ? h('button', {
-      key: 'director', type: 'button', className: 'iwb-btn', disabled: !!busy || importBusy,
-      title: '持久化目标与待办：预览确认后批量生成，自动评图并给出低分 / 失败镜头重跑建议',
-      onClick: function () { setDirectorOpen(true) },
-    }, [h(Icon, { key: 'i', name: 'play', size: 14 }), '导演模式']) : null,
     newMode && projects.length ? h('button', {
       key: 'cancel-new', type: 'button', className: 'iwb-btn', disabled: !!busy,
       onClick: function () { selectItem(projects[0]) },
@@ -2738,25 +2739,22 @@ function ProjectWorkspace(props) {
       projectDirty ? h('span', { key: 'dirty', className: 'iwb-pill warn' }, '未保存') : null,
     ]),
     h('div', { key: 'acts', className: 'iwb-project-header-actions' }, [
-      h('button', {
-        key: 'new', type: 'button', className: 'iwb-btn small', disabled: !!busy || importBusy,
-        title: '新建项目', onClick: startNew,
-      }, [h(Icon, { key: 'i', name: 'plus', size: 13 }), '新建项目']),
-      selected && !newMode ? h('button', {
-        key: 'ai-shots', type: 'button', className: 'iwb-btn small', disabled: !!busy || importBusy,
-        title: '用 AI 结合项目设定起草分镜镜头',
-        onClick: function () { setAssistTab('shots'); setAssistOpen(true) },
-      }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 起草分镜']) : null,
       selected && !newMode && selected.id !== activeId ? h('button', {
         key: 'use', type: 'button', className: 'iwb-btn', disabled: !!busy, onClick: setActiveProject,
       }, '设为当前') : null,
-      newMode && projects.length ? h('button', {
-        key: 'cancel-new', type: 'button', className: 'iwb-btn', disabled: !!busy,
-        onClick: function () { selectItem(projects[0]) },
-      }, '取消') : null,
       selected && !newMode ? h('details', { key: 'more', className: 'iwb-project-menu' }, [
         h('summary', { key: 's', className: 'iwb-project-menu-summary' }, '更多 ▾'),
         h('div', { key: 'list', className: 'iwb-project-menu-list' }, [
+          h('button', {
+            key: 'director', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            title: '持久化目标与待办：预览确认后批量生成，自动评图并给出低分 / 失败镜头重跑建议',
+            onClick: function (e) { closeMenu(e); setDirectorOpen(true) },
+          }, '导演模式'),
+          h('button', {
+            key: 'brief', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
+            title: '导出当前项目的创作 Brief Markdown（目标、风格设定、角色、参考图与镜头清单）',
+            onClick: function (e) { closeMenu(e); exportProjectBrief() },
+          }, '导出 Brief 文档'),
           h('button', {
             key: 'cleanup', type: 'button', className: 'iwb-project-menu-item', disabled: !!busy || importBusy,
             title: '清理已不存在的角色、素材、上传参考与历史结果引用',
@@ -2977,14 +2975,14 @@ function ProjectWorkspace(props) {
             h('div', { key: 'a', className: 'iwb-section-title' }, newMode ? '新建项目' : 'Style Bible / 项目设定'),
             h('div', { key: 'b', className: 'iwb-section-sub' }, newMode ? '填写名称与风格设定，创建后可添加分镜镜头' : '项目风格会自动加入提示词，并供 AI 助手与 Agent 读取'),
           ]),
-          newMode ? h('div', { key: 'a', className: 'iwb-row iwb-project-head-actions' }, [
+          h('div', { key: 'a', className: 'iwb-row iwb-project-head-actions' }, [
             h('button', {
               key: 'ai', type: 'button', className: 'iwb-btn small primary',
               disabled: !!busy || props.assistAvailable === false,
               title: '打开项目 AI 助手：分镜策划 / 续写 / 风格推荐',
-              onClick: function () { setAssistTab('shots'); setAssistOpen(true) },
-            }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), 'AI 生成设定与分镜']),
-          ]) : null,
+              onClick: openStoryboardDraft,
+            }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), '起草分镜']),
+          ]),
         ]),
         projectTypeNode,
         h('div', { key: 'basic', className: 'iwb-project-basic-grid' }, [
@@ -3062,7 +3060,7 @@ function ProjectWorkspace(props) {
             }))),
           ]),
         ]),
-        h('div', { key: 'hint', className: 'iwb-foot-hint' }, '保存项目不会触发付费生成；修改后点击右上角「保存」，镜头结果回填后状态会自动更新'),
+        h('div', { key: 'hint', className: 'iwb-foot-hint' }, '保存项目不会触发付费生成；修改后点击「保存项目」，镜头结果回填后状态会自动更新'),
       ])
     } else if (viewTab === 'final') {
       tabContent = h(ProjectFinalGallery, {
@@ -3121,6 +3119,8 @@ function ProjectWorkspace(props) {
         reviewSummary: reviewSummary,
         activeDiffHints: boardDiffHints,
         onMarkIntent: markShotDiffIntent,
+        hasCandidates: candidateIds.length > 0,
+        onDraft: openStoryboardDraft,
         onAdd: openAddShot,
         onOpenMatrix: openMatrixModal,
         onReviewView: function () { setReviewOpen(true) },
@@ -3137,7 +3137,7 @@ function ProjectWorkspace(props) {
         error ? h('div', { key: 'err', className: 'iwb-validation' }, error) : null,
         tabContent,
       ]),
-      projectFooter,
+      viewTab === 'settings' || projectDirty ? projectFooter : null,
     ])
   }
 
@@ -3841,10 +3841,10 @@ function ProjectWorkspace(props) {
     return (found && (presetDisplayName(found) || found.label)) || wanted
   })()
   const nextStep = (function () {
+    if (projectDirty) return { title: '保存项目设定', copy: '当前有未保存修改，保存后即可使用最新设定制作分镜。', act: 'save', btn: '保存项目' }
     if (!totalShots) return { title: '添加第一个镜头', copy: '可以手动添加，或用 AI 起草分镜；项目风格会自动加入镜头提示词。', act: 'add', btn: '添加镜头' }
-    if (finalizedShots.length < totalShots) return { title: '继续制作分镜', copy: '还有 ' + (totalShots - finalizedShots.length) + ' 个镜头未定稿，确认候选与定稿后再批量生成。', act: 'shots', btn: '查看分镜' }
-    if (projectDirty) return { title: '保存项目设定', copy: '当前有未保存修改；保存后再进入导演模式或批量生成。', act: 'save', btn: '保存项目' }
-    return { title: '进入导演模式', copy: '所有镜头已定稿；可创建导演任务检查提示词、预算并批量生成。', act: 'director', btn: '打开导演模式' }
+    if (finalizedShots.length < totalShots) return { title: '继续制作分镜', copy: '还有 ' + (totalShots - finalizedShots.length) + ' 个镜头未定稿。生成候选图后，选出每个镜头的定稿。', act: 'shots', btn: '查看分镜' }
+    return { title: '查看定稿', copy: '所有镜头已定稿，可按镜头顺序检查最终结果。', act: 'final', btn: '查看定稿' }
   })()
   const projectOverview = selected && !newMode ? h('aside', { key: 'overview', className: 'iwb-project-overview', 'aria-label': '项目概览' }, [
     h('div', { key: 'head', className: 'iwb-project-overview-head' }, [
@@ -3878,9 +3878,8 @@ function ProjectWorkspace(props) {
             key: 'a', type: 'button', className: 'iwb-btn small',
             onClick: function () {
               if (nextStep.act === 'add') openAddShot()
-              else if (nextStep.act === 'shots') setActiveTab('shots')
               else if (nextStep.act === 'save') saveProject()
-              else setDirectorOpen(true)
+              else setActiveTab(nextStep.act)
             },
           }, nextStep.btn),
         ]),

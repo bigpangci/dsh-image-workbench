@@ -124,6 +124,12 @@ test('image_generate dryRun exposes prompt warnings and confirmation metadata wi
       assert.equal(Array.isArray(dry.warnings), true)
       assert.ok(dry.warnings.some((w) => w.code === 'prompt_truncated' || w.code === 'requirement_truncated'))
       assert.equal(dry.files.length, 0)
+      // DSH 要求工具返回值必须是可无损 JSON 序列化的对象（不能含 undefined / NaN / Infinity）。
+      assert.deepEqual(JSON.parse(JSON.stringify(dry)), dry)
+      assert.equal(dry.budget.known, true)
+      assert.equal(typeof dry.budget.inputAmount, 'number')
+      assert.equal(typeof dry.budget.outputAmount, 'number')
+      assert.equal(dry.budget.outputAmount, 0.13)
       assert.equal(mock.requests.length, 0)
       assert.equal(listTasks(50).filter((task) => task.kind === 'tool-generate').length, 0)
       const rendered = tool.output.render({}, dry)[0].text
@@ -185,9 +191,11 @@ test('agent confirmation policy pauses image_generate until confirmToken is prov
       assert.equal(pending.apiPrompt, pending.fullPrompt)
       assert.equal(mock.requests.length, 0)
       assert.equal(listTasks(20).filter((task) => task.kind === 'tool-generate').length, 0)
+      assert.deepEqual(JSON.parse(JSON.stringify(pending)), pending)
 
       const done = await tool.execute({ ...args, confirmToken: pending.confirmToken }, {})
       assert.equal(done.ok, true)
+      assert.deepEqual(JSON.parse(JSON.stringify(done)), done)
       assert.ok(done.id)
       assert.ok(done.jobId)
       assert.equal(done.apiPrompt, pending.apiPrompt)

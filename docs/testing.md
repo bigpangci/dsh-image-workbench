@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**373 项**（52 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**380 项**（52 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -15,7 +15,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；另含交互级 DOM 冒烟：内置零依赖最小 React 运行时挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格 / 项目工作台，模拟点击预算确认、展开/收起版本链、重新生成与重试下载回调、Escape 关闭、槽位切换，以及项目切换不白屏、批次筛选下只保留一个按批次生效的批量生成入口、打开矩阵弹窗；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元和集成测试共 373 项，覆盖以下场景
+单元和集成测试共 380 项，覆盖以下场景
 
 - 205 条候选跨批读取与去重、切换项目停止后续请求、批量评图跳过已有评分并继续处理下一批
 - 素材与历史刷新乱序返回、组件卸载取消请求及迟到响应隔离
@@ -33,7 +33,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 确认令牌计划校验：冻结默认水印/分辨率、参考内容摘要、模型/预设/地址与单价变化拒绝，复用与跨操作令牌隔离
 
 - 矩阵铺镜头：5 服装 × 6 场景预览/应用、全组合 / 一一配对 / 随机抽样、文字与素材库轴、60 项与项目容量截断、角色/素材存在性校验、零模型调用；逐镜 `roleIds` 覆盖项目阵容与旧数据回退、character 模式不回写角色引用；批量预览超过 40 项在确认前返回 400
-- 批次操作与差异记忆：按 batchId / shotIds 批量删除、running 镜头 409 拦截、历史记录保留与定稿引用清理、`intendedDiffMapOf` / 持久化 `activeShotDiffHints` 按维度短签名抑制与失效恢复；角色删除 / 清理接口与项目包导出导入同步处理 `shot.roleIds`
+- 批次操作与差异记忆：按 batchId / shotIds 批量删除、running 镜头 409 拦截、历史记录保留与定稿引用清理、`acknowledgeShotDiff` / 持久化 `activeShotDiffHints`（项目级 `intendedShotDiffs`）按维度短签名抑制与失效恢复；角色删除 / 清理接口与项目包导出导入同步处理 `shot.roleIds`
 - 项目模块审计回归：真实批量任务运行中阻止单镜 / 批量 / 项目删除并在取消后释放锁；整包 `updateProject` 校验定稿候选归属；矩阵弹窗跨项目重置表单；一页一镜过滤缺失 / 非完成 / 无输出文件记录；批量待生成仅包含 planned / failed 且排除运行中；Windows 保留名带后缀文件名净化
 - 成片回流：镜头参考图接口按用途写入 refs / outfitRef、重复幂等、10 张上限与历史不存在校验；结果详情 `requestRefSlots` 映射库素材 / 历史 / 角色 / 上传与缺失占位
 - 一页一镜与顺序导出：定稿导出预览/zip（镜头顺序、文件名净化与 Windows 保留名、扩展名保留、manifest 字段、跳过镜头、无定稿 400）；`storyViewerItems` 顺序与未定稿过滤、`nextStoryIndex` 边界导航、`skippedShotSummary`、一页一镜组件渲染
@@ -79,6 +79,10 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - 客户端纯逻辑：参考槽位展开与 payload、素材分组与角色使用摘要、画幅形状、项目 / 配置草稿转换、镜头定稿分组与定稿清单导出、角色参考排序与槽位计划应用、路径编码
 - 上下文与确认回归：过期前端同步不覆盖 Agent 草稿、`/image` 先预览再凭 token 确认、`image_history` 历史查询、配置损坏保留副本并返回 warning、默认开启 Agent 二次确认
 - Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务与精简返回 / `dryRun` 预演 / 审批 warning 汇总、各写操作工具的二次确认；角色引用 `roleOverride` 与顶层 `roleOverrides` 支持只换服装且自动解除默认服饰锁
+- Agent 写操作与批量：`workbench_context` 上下文同步、`role_manage` 创建/更新/生成/一致性/历史转参考、`asset_manage` 提取/保存历史、`image_batch_generate` 批量任务、各写操作工具的二次确认
+- Agent 分镜生成接口：`project_manage` / `updateProject` 更新项目 `outfitMode` 后持久化、`image_generate` / `image_batch_generate` 传 `shotId` 继承镜头提示词 / 参数 / 生效服装方案与参考图（显式参数优先、历史保留 `shotId`）、`image_generate` dryRun / 确认返回可无损 JSON 序列化且预算明细完整
+- Agent 接口精简与项目批量：`project_manage` 默认 compact 视图与保存前逐镜预检（apiPrompt 字数 / 截断 / 警告 / 服装 / 费用，`compact:false` 取完整项目）、`director_manage preview` 默认精简镜头项并保留实际 `apiPrompt`、`generate_project_shots` 轻量项目镜头批量工具（默认 planned / failed 镜头、确认令牌、预算闸门、等待 / 异步 jobId、跳过镜头与历史保留 `shotId`）
+- 参考图描述与资产生成提示词：无描述参考图按槽位补默认说明（完整与压缩提示词一致）、压缩提示词按预算平均分配各图描述并保留每张参考图编号、素材提取不追加自由创作默认要求、角色资产使用标准档案照要求而角色一致性测试保留场景出演要求
 - 一致性工作流与备份：自定义场景、单张评分/问题标签、HTTP 评分接口、平均分、版本绑定、合并重跑、完整备份导出/导入 `tasks.jsonl`
 - Batch 3 备份 / 存储 / 缓存回归：项目与模板随标准备份导出/导入并冲突改名、历史与任务按保留天数清理（保留收藏 / 运行中）、历史回收站迁移与旧分类目录警告、旧素材目录配置缓存刷新、项目 / 模板缓存按文件签名刷新与损坏副本保留
 - Batch 4 体验与智能辅助回归：参考图分析缓存命中 / 强制刷新、批量评图队列 / 跳过已有 / 强制重评 / Agent 摘要、生成后自动评图不递归、损坏项目与模板 warning 通过 `/state` 返回、旧历史清理立即删除文件并计入释放空间

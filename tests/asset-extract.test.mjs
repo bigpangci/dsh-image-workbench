@@ -108,6 +108,7 @@ test('POST /library/extract: preview must be confirmed before starting job', asy
       assert.equal(preview.preview.kind, 'asset-extract')
       assert.equal(preview.preview.category, 'hairs')
       assert.ok(preview.preview.apiPrompt.includes('提取'))
+      assert.equal(preview.preview.apiPrompt.includes('主体清晰、构图完整'), false)
       assert.equal(mock.requests.length, 0)
 
       const unconfirmed = await fetch(`${base}/api/image-workbench/library/extract`, {
