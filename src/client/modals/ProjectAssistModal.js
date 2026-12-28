@@ -695,7 +695,7 @@ function ProjectAssistModal(props) {
         option.avoid ? h('div', { key: 'a', className: 'iwb-style-preset-meta' }, '避免项：' + option.avoid) : null,
       ])
     })) : null,
-    h('div', { key: 'hint', className: 'iwb-foot-hint' }, '应用到项目后仍可在风格标签和更多设定中手动修改'),
+    h('div', { key: 'hint', className: 'iwb-foot-hint', title: '应用到项目后仍可在风格标签和更多设定中手动修改' }, '应用后仍可手动修改'),
   ]
 
   const auditBody = [

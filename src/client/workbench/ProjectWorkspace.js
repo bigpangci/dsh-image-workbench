@@ -15,7 +15,7 @@ import { PromptWarnings } from '../shared/prompt-display.js'
 import { buildProjectBriefMarkdown, buildProjectFinalListMarkdown, emptyProjectDraft, normalizeProjectType, normalizeStyleKeywords, projectDraftOf, projectPayloadOf, shotCandidateIdsOf, shotReviewScore, splitStyleKeywords } from '../shared/project-model.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { loadHistoryRecords } from '../shared/history-thread.js'
-import { Icon, Img, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
+import { EmptyState, Icon, Img, Skeleton, styleOptionNodes, useDialogA11y } from '../shared/ui.js'
 import { CompareModal, HistoryToRoleRefModal } from './HistoryModals.js'
 import { ShotHistoryRefModal } from './ShotHistoryRefModal.js'
 import { ProjectExportModal } from './ProjectExportModal.js'
@@ -300,6 +300,19 @@ function ProjectWorkspace(props) {
     const role = roles.find(function (x) { return x && x.id === id })
     return role ? (role.name || '') : ''
   }).filter(Boolean)
+  // 项目角色表（含已失效引用），供顶部摘要条、设定页角色卡与概览栏共用。
+  const castEntries = castIds.map(function (id) {
+    const role = roles.find(function (x) { return x && x.id === id }) || null
+    return {
+      id: id,
+      role: role,
+      name: role ? (role.name || '未命名角色') : '已失效角色',
+      missing: !role,
+      locked: !!(role && role.status === '已锁定'),
+    }
+  })
+  // 场景 / 商品项目角色可选；其余项目（分镜叙事等）角色是主要带入对象。
+  const castNeedsRole = activeProjectType !== 'scene' && activeProjectType !== 'product'
   const assistSubjectPresets = castNames.length ? castNames : (draft.name ? [draft.name] : [])
   const assistActionPresets = activeProjectType === 'scene'
     ? ['全景建立', '俯视布局', '入口视角', '侧面视角', '材质特写', '夜晚版本', '雨天版本']
@@ -574,6 +587,19 @@ function ProjectWorkspace(props) {
   function removeCast(id) {
     if (castBusy) return
     persistCast(castIds.filter(function (x) { return x !== id }))
+  }
+
+  // 「管理角色 / 去关联」入口：切到项目设定并把滚动区拉回顶部，让角色面板可见。
+  function openProjectCast() {
+    setActiveTab('settings')
+    const reset = function () {
+      const el = editorRef.current
+      if (el && typeof el.scrollTo === 'function') {
+        try { el.scrollTo({ top: 0, behavior: 'smooth' }) } catch (e) { /* ignore */ }
+      }
+    }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reset)
+    else reset()
   }
 
   function replaceProject(project) {
@@ -2468,7 +2494,7 @@ function ProjectWorkspace(props) {
           })
         },
       }),
-      h('div', { key: 'refhint', className: 'iwb-foot-hint' }, '参考图：载入工作台后可在槽位调整，修改会自动同步回此镜头；批量生成会复用这些参考图。'),
+      h('div', { key: 'refhint', className: 'iwb-foot-hint', title: '参考图：载入工作台后可在槽位调整，修改会自动同步回此镜头；批量生成会复用这些参考图' }, '参考图可在工作台调整，修改自动同步回镜头'),
       h('div', { key: 'acts', className: 'iwb-row iwb-project-shot-edit-actions' }, [
         h('button', { type: 'button', className: 'iwb-btn small primary', disabled: shotBusy, onClick: function () { saveShotEdit(shot) } }, shotBusy ? '保存中…' : '保存修改'),
         h('button', { type: 'button', className: 'iwb-btn small', disabled: shotBusy, onClick: function () { setEditingShotId('') } }, '取消'),
@@ -2562,7 +2588,7 @@ function ProjectWorkspace(props) {
           ]),
         ]),
         h('details', { key: 'assist', className: 'iwb-shot-assist' }, [
-          h('summary', { key: 's', className: 'iwb-shot-assist-summary' }, '分镜辅助 · ' + (projectTypeDef.subjectLabel || '主体') + ' / ' + (projectTypeDef.actionLabel || '动作') + ' / 场景 / 镜头语言'),
+          h('summary', { key: 's', className: 'iwb-shot-assist-summary', title: (projectTypeDef.subjectLabel || '主体') + ' / ' + (projectTypeDef.actionLabel || '动作') + ' / 场景 / 镜头语言' }, '分镜辅助'),
           h('div', { key: 'body', className: 'iwb-shot-assist-body' }, [
             h('div', { key: 'fields', className: 'iwb-shot-assist-fields' }, [
               assistRow(shot, shotBusy, projectTypeDef.subjectLabel || '主体', 'subjects', assistSubjectPresets),
@@ -2673,7 +2699,6 @@ function ProjectWorkspace(props) {
   }
 
   const projectFooter = (selected || newMode) ? h('div', { key: 'project-foot', className: 'iwb-project-footer' }, [
-    h('span', { key: 'hint', className: 'iwb-foot-hint' }, '保存只写入当前项目，不触发生成'),
     h('span', { key: 'spacer', className: 'iwb-spacer' }),
     newMode && projects.length ? h('button', {
       key: 'cancel-new', type: 'button', className: 'iwb-btn', disabled: !!busy,
@@ -2682,7 +2707,7 @@ function ProjectWorkspace(props) {
     h('button', {
       key: 'save', type: 'button', className: 'iwb-btn primary',
       disabled: !!busy || (!newMode && !!selected && !projectDirty),
-      title: !newMode && selected && !projectDirty ? '当前没有未保存的修改' : '保存项目设定',
+      title: !newMode && selected && !projectDirty ? '当前没有未保存的修改' : '保存项目设定（不触发付费生成）',
       onClick: saveProject,
     }, [h(Icon, { key: 'i', name: 'floppy', size: 14 }), busy === 'save' ? (newMode ? '创建中…' : '保存中…') : (newMode ? '创建项目' : '保存项目')]),
   ]) : null
@@ -2709,7 +2734,7 @@ function ProjectWorkspace(props) {
     ]),
     h('div', { key: 'list', className: 'iwb-project-ws-list' },
       projects.length === 0
-        ? h('div', { key: 'empty', className: 'iwb-empty' }, [h('div', { key: 'a' }, '还没有项目'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '点击「新建」建立项目设定与分镜')])
+        ? h(EmptyState, { key: 'empty', compact: true, icon: 'folder', title: '还没有项目', desc: '点击「新建」建立项目设定与分镜' })
         : projects.map(function (p) {
           const list = Array.isArray(p.shots) ? p.shots : []
           const finalCount = list.filter(function (shot) { return stageOfShot(shot).key === 'final' }).length
@@ -2725,6 +2750,23 @@ function ProjectWorkspace(props) {
     ),
   ])
 
+  const projectCastStrip = (selected || newMode) ? h('div', { key: 'caststrip', className: cx('iwb-project-caststrip', !castEntries.length && 'is-empty') }, [
+    h('span', { key: 'k', className: 'iwb-project-caststrip-label' }, '项目角色'),
+    castEntries.length
+      ? h('div', { key: 'list', className: 'iwb-project-caststrip-list' }, castEntries.slice(0, 4).map(function (e) {
+        return h('span', {
+          key: e.id,
+          className: cx('iwb-project-caststrip-chip', e.missing && 'is-missing'),
+          title: e.missing ? '已失效角色，请在项目设定里移除' : (e.locked ? e.name + ' · 已锁定' : e.name),
+        }, e.name)
+      }).concat(castEntries.length > 4 ? [h('span', { key: 'more', className: 'iwb-project-caststrip-more' }, '+' + (castEntries.length - 4))] : []))
+      : h('span', { key: 'none', className: 'iwb-project-caststrip-empty' }, castNeedsRole ? '未关联角色' : '未关联角色（可选）'),
+    !newMode ? h('button', {
+      key: 'manage', type: 'button', className: 'iwb-project-caststrip-btn',
+      title: castEntries.length ? '在项目设定中管理项目角色表' : '前往项目设定关联角色',
+      onClick: openProjectCast,
+    }, castEntries.length ? '管理角色' : '去关联') : null,
+  ]) : null
   const projectTitle = newMode ? '新建项目' : (selected ? (draft.name || selected.name || '未命名项目') : '')
   const tabDefs = [
     { key: 'settings', label: '项目设定' },
@@ -2775,6 +2817,7 @@ function ProjectWorkspace(props) {
         ]),
       ]) : null,
     ]),
+    projectCastStrip,
   ]) : null
   const projectTabs = selected && !newMode ? h('div', { key: 'tabs', className: 'iwb-project-tabs', role: 'tablist', 'aria-label': '项目工作区' },
     tabDefs.map(function (tab) {
@@ -2959,21 +3002,75 @@ function ProjectWorkspace(props) {
 
   let mainContent
   if (!selected && !newMode) {
-    mainContent = h('div', { key: 'empty-main', className: 'iwb-empty iwb-project-ws-empty' }, [
-      h(Icon, { key: 'i', name: 'layers', size: 30 }),
-      h('div', { key: 'a' }, '还没有项目'),
-      h('div', { key: 'b', className: 'iwb-empty-sub' }, '新建项目后可以保存 Style Bible、管理分镜镜头并载入图片创作工作台。'),
-      h('button', { key: 'c', type: 'button', className: 'iwb-btn primary', onClick: startNew }, '新建项目'),
-    ])
+    mainContent = h(EmptyState, {
+      key: 'empty-main',
+      className: 'iwb-project-ws-empty',
+      icon: 'layers',
+      iconSize: 30,
+      title: '还没有项目',
+      desc: '新建项目后管理风格设定与分镜镜头。',
+      actions: [h('button', { key: 'c', type: 'button', className: 'iwb-btn primary', onClick: startNew }, '新建项目')],
+    })
   } else {
     const viewTab = newMode ? 'settings' : activeTab
     let tabContent = null
     if (viewTab === 'settings') {
-      tabContent = h('section', { key: 'style', className: 'iwb-project-ws-card' }, [
+      const castSaveHint = newMode || !selected ? '保存项目时一起保存' : (castBusy ? '正在保存关联角色…' : '选择即保存')
+      const projectCastPanel = h('section', { key: 'cast', className: 'iwb-project-ws-card iwb-project-cast', 'aria-label': '项目角色表' }, [
+        h('div', { key: 'head', className: 'iwb-project-cast-head' }, [
+          h('div', { key: 't', className: 'iwb-project-cast-title-wrap' }, [
+            h('div', { key: 'a', className: 'iwb-section-title' }, '项目角色'),
+            h('div', {
+              key: 'b', className: 'iwb-section-sub',
+              title: castNeedsRole
+                ? '选择即关联；角色会带入 AI 分镜策划与角色镜头批量生成（最多前 3 个）'
+                : '场景 / 商品项目可以不关联角色；关联后会带入 AI 分镜与角色镜头',
+            }, castNeedsRole ? '关联角色（项目角色表）· 最多带入 3 个角色' : '关联角色（项目角色表）· 场景 / 商品项目可选'),
+          ]),
+          h('span', { key: 'c', className: cx('iwb-pill', castEntries.length && 'ok') }, castEntries.length ? '已关联 ' + castEntries.length : '未关联'),
+        ]),
+        castEntries.length ? h('div', { key: 'list', className: 'iwb-project-cast-list' }, castEntries.map(function (e) {
+          return h('div', { key: e.id, className: cx('iwb-project-cast-chip', e.missing && 'is-missing') }, [
+            h('span', { key: 'av', className: 'iwb-project-cast-avatar', 'aria-hidden': true }, String(e.name || '角').slice(0, 1)),
+            h('span', { key: 'm', className: 'iwb-project-cast-meta' }, [
+              h('span', { key: 'n', className: 'iwb-project-cast-name', title: e.name }, e.name),
+              h('span', { key: 's', className: 'iwb-project-cast-sub' }, e.missing ? '已失效，建议移除' : (e.locked ? '已锁定 · 角色库' : '来自角色库')),
+            ]),
+            h('button', {
+              key: 'x', type: 'button', className: 'iwb-project-cast-remove',
+              disabled: castBusy,
+              'aria-label': '移除关联角色 ' + e.name, title: '移除关联角色',
+              onClick: function () { removeCast(e.id) },
+            }, h(Icon, { name: 'x', size: 12 })),
+          ])
+        })) : h('div', { key: 'empty', className: 'iwb-project-cast-empty' }, [
+          h('div', { key: 'a', className: 'iwb-project-cast-empty-title' }, castNeedsRole ? '还没有关联角色' : '还没有关联角色（可选）'),
+          h('div', { key: 'b', className: 'iwb-foot-hint' }, castNeedsRole
+            ? '关联后，角色会带入 AI 分镜策划与角色镜头的批量生成；角色库为空时请先到顶部「角色」工作区新建。'
+            : '场景 / 商品项目可以不关联角色；关联后同样会带入 AI 分镜策划。'),
+        ]),
+        h('div', { key: 'add', className: 'iwb-project-cast-add' }, [
+          h('label', { key: 'l', className: 'iwb-field-label', htmlFor: 'iwb-project-cast-select' }, '添加角色'),
+          h('div', { key: 'row', className: 'iwb-project-cast-add-row' }, [
+            h('select', {
+              key: 'sel', id: 'iwb-project-cast-select', className: 'iwb-input', value: roleToAdd,
+              disabled: castBusy || !!busy,
+              'aria-label': '选择要关联的角色',
+              onChange: function (e) { addCast(e.target.value) },
+            }, [h('option', { key: '', value: '' }, addableRoles.length ? '选择角色加入项目…' : '角色库暂无可关联角色')].concat(addableRoles.map(function (role) {
+              return h('option', { key: role.id, value: role.id }, (role.name || '未命名角色') + (role.status === '已锁定' ? ' · 已锁定' : ''))
+            }))),
+          ]),
+        ]),
+        h('div', { key: 'foot', className: 'iwb-project-cast-foot' }, castSaveHint),
+      ])
+      tabContent = h('div', { key: 'settings-layout', className: 'iwb-project-settings-layout' }, [
+        projectCastPanel,
+        h('section', { key: 'style', className: 'iwb-project-ws-card iwb-project-settings-main' }, [
         h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
           h('div', { key: 't' }, [
             h('div', { key: 'a', className: 'iwb-section-title' }, newMode ? '新建项目' : 'Style Bible / 项目设定'),
-            h('div', { key: 'b', className: 'iwb-section-sub' }, newMode ? '填写名称与风格设定，创建后可添加分镜镜头' : '项目风格会自动加入提示词，并供 AI 助手与 Agent 读取'),
+            newMode ? null : h('div', { key: 'b', className: 'iwb-section-sub', title: '项目风格会自动加入提示词，并供 AI 助手与 Agent 读取' }, '自动加入提示词'),
           ]),
           h('div', { key: 'a', className: 'iwb-row iwb-project-head-actions' }, [
             h('button', {
@@ -3028,39 +3125,8 @@ function ProjectWorkspace(props) {
             field('notes', '备注 / 验收偏好', { multiline: true, rows: 2, wide: true, placeholder: '角色、道具、场景连续性等长期要求' }),
           ]),
         ]),
-        h('div', { key: 'cast', className: 'iwb-project-cast' }, [
-          h('div', { key: 'head', className: 'iwb-row iwb-project-cast-head' }, [
-            h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色（项目角色表）'),
-            h('span', { key: 'h', className: 'iwb-foot-hint' }, castBusy
-              ? '正在保存关联角色…'
-              : (activeProjectType === 'scene' || activeProjectType === 'product'
-                ? '可选：场景 / 商品项目可以不关联角色；关联后会带入 AI 分镜与角色镜头'
-                : '选择即关联并保存；角色会带入 AI 分镜策划与角色镜头批量生成（最多前 3 个）')),
-          ]),
-          castIds.length ? h('div', { key: 'list', className: 'iwb-project-cast-list' }, castIds.map(function (id) {
-            const role = roles.find(function (x) { return x && x.id === id })
-            return h('span', { key: id, className: cx('iwb-project-cast-chip', !role && 'is-missing') }, [
-              h('span', { key: 'n', className: 'iwb-project-cast-name' }, role ? (role.name || '未命名角色') : ('已失效角色 ' + id)),
-              h('button', {
-                key: 'x', type: 'button', className: 'iwb-project-cast-remove',
-                disabled: castBusy,
-                'aria-label': '移除关联角色 ' + (role ? role.name : id), title: '移除关联角色',
-                onClick: function () { removeCast(id) },
-              }, h(Icon, { name: 'x', size: 11 })),
-            ])
-          })) : h('div', { key: 'empty', className: 'iwb-foot-hint' }, '还没有关联角色；在下方选择角色即可立即关联。'),
-          h('div', { key: 'add', className: 'iwb-row iwb-project-cast-add' }, [
-            h('select', {
-              key: 'sel', className: 'iwb-input small', value: roleToAdd,
-              disabled: castBusy || !!busy,
-              'aria-label': '选择要关联的角色',
-              onChange: function (e) { addCast(e.target.value) },
-            }, [h('option', { key: '', value: '' }, addableRoles.length ? '选择角色加入项目…' : '角色库暂无可关联角色')].concat(addableRoles.map(function (role) {
-              return h('option', { key: role.id, value: role.id }, (role.name || '未命名角色') + (role.status === '已锁定' ? ' · 已锁定' : ''))
-            }))),
-          ]),
-        ]),
-        h('div', { key: 'hint', className: 'iwb-foot-hint' }, '保存项目不会触发付费生成；修改后点击「保存项目」，镜头结果回填后状态会自动更新'),
+        h('div', { key: 'hint', className: 'iwb-foot-hint', title: '保存项目不会触发付费生成；修改后点击「保存项目」，镜头结果回填后状态会自动更新' }, '保存不触发付费生成'),
+      ]),
       ])
     } else if (viewTab === 'final') {
       tabContent = h(ProjectFinalGallery, {
@@ -3240,7 +3306,7 @@ function ProjectWorkspace(props) {
             onChange: function (e) { changeBatchResolution(e.target.value) },
           }, resolutionOptions(batchResolution, batchShotIds.length > 1 ? '跟随各镜头设置' : '默认分辨率（跟随全局）')),
         ]),
-        h('div', { key: 'hint', className: 'iwb-foot-hint iwb-batch-param-hint' }, batchBusy === 'preview' ? '正在更新预览…' : '修改后会重新生成预览；确认后同步保存到镜头设置'),
+        h('div', { key: 'hint', className: 'iwb-foot-hint iwb-batch-param-hint', title: '修改后会重新生成预览；确认后同步保存到镜头设置' }, batchBusy === 'preview' ? '正在更新预览…' : '修改后需重新预览'),
       ]),
       h('div', { key: 'list', className: 'iwb-batch-list' }, (batchPreview.items || []).map(function (item, index) {
         return h('div', { key: item.shotId || index, className: cx('iwb-batch-item', !item.ok && 'is-bad') }, [
@@ -3475,7 +3541,7 @@ function ProjectWorkspace(props) {
       shotAddError ? h('div', { key: 'err', className: 'iwb-validation' }, shotAddError) : null,
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('span', { key: 'hint', className: 'iwb-foot-hint' }, 'AI 只生成文本建议，不调用生图模型计费；添加镜头也不会触发生成或计费'),
+      h('span', { key: 'hint', className: 'iwb-foot-hint', title: 'AI 只生成文本建议，不调用生图模型计费；添加镜头也不会触发生成或计费' }, 'AI 只生成文本建议，不生成图片、不计费'),
       h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', disabled: busy === 'shot-add' || shotAddAiBusy, onClick: closeAddShot }, '取消'),
       h('button', { key: 'ok', type: 'button', className: 'iwb-btn primary', disabled: !!busy || shotAddAiBusy, onClick: addShot }, busy === 'shot-add' ? '添加中…' : '添加镜头'),
     ]),
@@ -3504,7 +3570,7 @@ function ProjectWorkspace(props) {
         h('div', { key: 'co', className: 'iwb-style-preset-meta' }, '构图：' + (stylePresetPending.composition || '')),
         h('div', { key: 'a', className: 'iwb-style-preset-meta' }, '避免项：' + (stylePresetPending.avoid || '')),
       ]),
-      h('div', { key: 'hint', className: 'iwb-foot-hint' }, '「合并」会保留已有风格关键词，只补充当前为空的配色 / 光线 / 镜头 / 构图 / 避免项。'),
+      h('div', { key: 'hint', className: 'iwb-foot-hint', title: '「合并」会保留已有风格关键词，只补充当前为空的配色 / 光线 / 镜头 / 构图 / 避免项' }, '合并只补充空白项'),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('button', { key: 'cancel', type: 'button', className: 'iwb-btn', onClick: function () { setStylePresetPending(null) } }, '取消'),
@@ -3555,7 +3621,7 @@ function ProjectWorkspace(props) {
           : h('img', { key: 'im', src: styleRefSource.previewPath, alt: styleRefSource.name }),
         h('div', { key: 'meta', className: 'iwb-style-ref-source-meta' }, [
           h('div', { key: 'n', className: 'iwb-style-ref-source-name' }, styleRefSource.name || '参考图'),
-          h('div', { key: 'h', className: 'iwb-foot-hint' }, '分析只用于项目风格设定，不会把参考图主体写入角色或分镜'),
+          h('div', { key: 'h', className: 'iwb-foot-hint', title: '分析只用于项目风格设定，不会把参考图主体写入角色或分镜' }, '仅用于项目风格设定'),
         ]),
       ]) : null,
       styleRefError ? h('div', { key: 'err', className: 'iwb-validation' }, styleRefError) : null,
@@ -3614,10 +3680,7 @@ function ProjectWorkspace(props) {
         ]),
         h('button', { key: 'b', type: 'button', className: 'iwb-btn small', onClick: function () { applyReuseProjectStyle(projectItem) } }, '沿用这套设定'),
       ])
-    }) : h('div', { key: 'empty', className: 'iwb-empty' }, [
-      h('div', { key: 'a' }, '没有其他项目可沿用'),
-      h('div', { key: 'b', className: 'iwb-empty-sub' }, '先创建或保存另一个项目，再来复用它的风格设定。'),
-    ])),
+    }) : h(EmptyState, { key: 'empty', compact: true, icon: 'layers', title: '没有其他项目可沿用', desc: '先创建或保存另一个项目，再来复用它的风格设定。' })),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('button', { key: 'close', type: 'button', className: 'iwb-btn', onClick: function () { setStyleReuseOpen(false) } }, '关闭'),
     ]),
@@ -3643,17 +3706,14 @@ function ProjectWorkspace(props) {
           onClick: function () { changeAssetPickerCategory(cat) },
         }, CAT_LABELS[cat] || cat)
       })),
-      posePicker.loading ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取素材…'])
+      posePicker.loading ? h(Skeleton, { key: 'loading', kind: 'card', count: 4, className: 'iwb-pose-skeleton', label: '读取素材' })
         : posePicker.error ? h('div', { key: 'err', className: 'iwb-validation' }, posePicker.error)
           : posePicker.items.length ? h('div', { key: 'grid', className: 'iwb-pose-grid' }, posePicker.items.map(function (item) {
             return h('button', { key: item.id, type: 'button', className: 'iwb-pose-item', title: item.name, onClick: function () { applyAssetItem(item) } }, [
               h('div', { key: 'im', className: 'iwb-pose-thumb' }, h(Img, { path: libraryPath(item), alt: item.name })),
               h('div', { key: 'n', className: 'iwb-pose-name' }, item.name || '未命名素材'),
             ])
-          })) : h('div', { key: 'empty', className: 'iwb-empty' }, [
-            h('div', { key: 'a' }, '素材库里还没有「' + (CAT_LABELS[posePicker.category] || posePicker.category) + '」素材'),
-            h('div', { key: 'b', className: 'iwb-empty-sub' }, '可切换到其他分类，或先到素材库添加素材。'),
-          ]),
+          })) : h(EmptyState, { key: 'empty', compact: true, icon: 'image', title: '素材库里还没有「' + (CAT_LABELS[posePicker.category] || posePicker.category) + '」素材', desc: '可切换到其他分类，或先到素材库添加素材。' }),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('button', { key: 'close', type: 'button', className: 'iwb-btn', onClick: function () { setPosePicker(null) } }, '关闭'),
@@ -3679,7 +3739,7 @@ function ProjectWorkspace(props) {
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-project-template-body' }, [
       templatesError ? h('div', { key: 'err', className: 'iwb-validation' }, templatesError) : null,
-      templatesLoading ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取项目模板…'])
+      templatesLoading ? h(Skeleton, { key: 'loading', kind: 'card', count: 4, className: 'iwb-template-skeleton', label: '读取项目模板' })
         : projectTemplates.length ? h('div', { key: 'grid', className: 'iwb-project-template-grid' }, projectTemplates.map(function (tpl) {
           const typeDef = PROJECT_TYPES.find(function (t) { return t.value === normalizeProjectType(tpl.type) }) || PROJECT_TYPES[0]
           const styleText = [tpl.styleKeywords, tpl.palette, tpl.lighting].filter(Boolean).join(' · ')
@@ -3719,10 +3779,7 @@ function ProjectWorkspace(props) {
               }, templateArmedId === tpl.id ? '确认删除' : '删除') : null,
             ]),
           ])
-        })) : h('div', { key: 'empty', className: 'iwb-empty' }, [
-          h('div', { key: 'a' }, '还没有项目模板'),
-          h('div', { key: 'b', className: 'iwb-empty-sub' }, '在项目右上角「更多」中可以把当前项目保存为模板。'),
-        ]),
+        })) : h(EmptyState, { key: 'empty', compact: true, icon: 'template', title: '还没有项目模板', desc: '在项目右上角「更多」中可以把当前项目保存为模板。' }),
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
       h('label', { key: 'import', className: 'iwb-btn iwb-project-template-import' }, [
@@ -3852,6 +3909,18 @@ function ProjectWorkspace(props) {
       h('span', { key: 's' }, '批量前核对'),
     ]),
     h('div', { key: 'body', className: 'iwb-project-overview-body' }, [
+      h('section', { key: 'cast', className: 'iwb-overview-block iwb-overview-cast' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '项目角色'),
+        castEntries.length
+          ? h('div', { key: 'chips', className: 'iwb-overview-cast-chips' }, castEntries.map(function (e) {
+            return h('span', { key: e.id, className: cx('iwb-overview-cast-chip', e.missing && 'is-missing'), title: e.missing ? '已失效角色' : e.name }, e.name)
+          }))
+          : h('div', { key: 'none', className: 'iwb-foot-hint' }, castNeedsRole ? '还没有关联角色' : '场景 / 商品项目可不关联'),
+        h('button', {
+          key: 'manage', type: 'button', className: 'iwb-link-btn iwb-overview-cast-manage',
+          onClick: openProjectCast,
+        }, castEntries.length ? '管理项目角色' : '去关联角色'),
+      ]),
       h('section', { key: 'style', className: 'iwb-overview-block' }, [
         h('div', { key: 'k', className: 'iwb-overview-kicker' }, 'Style Bible'),
         h('div', { key: 'v', className: 'iwb-overview-title' }, String(draft.styleKeywords || '').trim() || '尚未填写风格关键词'),
@@ -3864,7 +3933,6 @@ function ProjectWorkspace(props) {
       h('section', { key: 'ctx', className: 'iwb-overview-block' }, [
         h('div', { key: 'k', className: 'iwb-overview-kicker' }, '项目上下文'),
         h('div', { key: 'list', className: 'iwb-overview-kv' }, [
-          h('div', { key: 'cast', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '角色'), h('b', { key: 'b' }, castNames.length ? castNames.join('、') : '未关联')]),
           h('div', { key: 'outfit', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '项目服装'), h('b', { key: 'b', title: outfitLabel }, outfitLabel)]),
           h('div', { key: 'model', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '默认模型'), h('b', { key: 'b', title: presetLabel }, presetLabel)]),
         ]),

@@ -175,15 +175,16 @@ function GlobalSearchModal(props) {
   const totals = (result && result.totals) || {}
   const totalCount = Object.keys(totals).reduce(function (n, k) { return n + (Number(totals[k]) || 0) }, 0)
   const showGroups = filter === 'all' ? GROUPS : GROUPS.filter(function (g) { return g[0] === filter })
-  const scopeNotes = ['默认检索全部项目与全部会话。']
+  const hasQuery = !!String(query || '').trim()
+  const scopeNotes = []
   if (projectScope === 'current') {
     scopeNotes.push(projectScopeReady
-      ? '当前项目：分镜镜头只查当前项目的镜头；历史 / 素材 / 角色 / 版本仍检索全部。'
+      ? '分镜镜头只查当前项目，其余类别仍跨全部项目。'
       : '当前没有打开的项目，无法限定到当前项目。')
   }
   if (sessionScope === 'current') {
     scopeNotes.push(sessionScopeReady
-      ? '当前会话：DSH 会话搜索限定在当前会话所在工作区；本地检索按当前会话上下文解析「这个角色 / 当前项目」。'
+      ? '会话搜索限定在当前会话所在工作区，本地检索按当前会话上下文解析。'
       : '当前没有活动会话，无法限定到当前会话。')
   }
 
@@ -317,11 +318,7 @@ function GlobalSearchModal(props) {
     return buttons
   }
 
-  const qText = String(query || '').trim().toLowerCase()
-  const matchedCommands = SEARCH_COMMANDS.filter(function (c) {
-    if (!qText) return true
-    return c.title.toLowerCase().indexOf(qText) >= 0 || c.terms.indexOf(qText) >= 0
-  })
+  const matchedCommands = hasQuery ? [] : SEARCH_COMMANDS
   function runCommand(id) {
     if (typeof onClose === 'function') onClose()
     if (id === 'open-history' && typeof props.onOpenHistory === 'function') props.onOpenHistory()
@@ -359,20 +356,20 @@ function GlobalSearchModal(props) {
     h('div', { key: 'head', className: 'iwb-modal-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', id: 'iwb-search-title', className: 'iwb-modal-title' }, '全局搜索'),
-        h('div', { key: 'b', className: 'iwb-modal-sub' }, '默认跨全部项目与全部会话查找历史、素材、角色、角色版本、分镜镜头与 DSH 会话，可直接复用；需要时在下方收窄范围'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '跨全部项目与会话查找历史、素材、角色、版本、镜头与会话，选中即可复用'),
       ]),
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭全局搜索', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-search-body' }, [
       h('div', { key: 'input', className: 'iwb-search-input-wrap' }, [
-        h(Icon, { key: 'i', name: 'search', size: 16 }),
+        h(Icon, { key: 'i', name: 'search', size: 17 }),
         h('input', {
           key: 'in', ref: inputRef, type: 'text', className: 'iwb-input iwb-search-global-input',
-          value: query, placeholder: '试试：上次那张蓝色和服雨景 / 还没用过的服装素材',
+          value: query, placeholder: '描述你想找的内容，或直接输入关键词…',
           'aria-label': '自然语言搜索', autoComplete: 'off',
-          onChange: function (e) { setQuery(e.target.value) },
+          onChange: function (e) { setQuery(e.target.value); setCmdIndex(-1) },
           onKeyDown: function (e) {
-            if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); return }
+            if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); setCmdIndex(-1); return }
             if (!matchedCommands.length) return
             if (e.key === 'ArrowDown') {
               e.preventDefault()
@@ -386,68 +383,77 @@ function GlobalSearchModal(props) {
             }
           },
         }),
-        query ? h('button', { key: 'clear', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '清空搜索', onClick: function () { setQuery('') } }, h(Icon, { name: 'x', size: 12 })) : null,
+        query ? h('button', { key: 'clear', type: 'button', className: 'iwb-icon-btn tiny', 'aria-label': '清空搜索', onClick: function () { setQuery(''); setCmdIndex(-1) } }, h(Icon, { name: 'x', size: 12 })) : h('span', { key: 'kbd', className: 'iwb-search-kbd', 'aria-hidden': true }, 'Esc'),
       ]),
-      h('div', { key: 'filters', className: 'iwb-search-filters', role: 'group', 'aria-label': '结果类别' }, FILTERS.map(function (f) {
-        return h('button', {
-          key: f[0], type: 'button',
-          className: cx('iwb-chip iwb-search-filter', filter === f[0] && 'active'),
-          'aria-pressed': filter === f[0], title: f[2],
-          onClick: function () { setFilter(f[0]) },
-        }, f[1])
-      })),
-      h('div', { key: 'scope', className: 'iwb-search-filters', role: 'group', 'aria-label': '搜索范围' }, [
-        h('span', { key: 'pl', className: 'iwb-foot-hint' }, '项目范围'),
-      ].concat(PROJECT_SCOPES.map(function (s) {
-        const disabled = s[0] === 'current' && !projectScopeReady
-        return h('button', {
-          key: 'p-' + s[0], type: 'button',
-          className: cx('iwb-chip iwb-search-filter', projectScope === s[0] && 'active'),
-          'aria-pressed': projectScope === s[0], disabled: disabled,
-          title: disabled ? '当前没有打开的项目，无法限定到当前项目' : s[2],
-          onClick: function () { setProjectScope(s[0]) },
-        }, s[1])
-      }), [
-        h('span', { key: 'sl', className: 'iwb-foot-hint' }, '会话范围'),
-      ], SESSION_SCOPES.map(function (s) {
-        const disabled = s[0] === 'current' && !sessionScopeReady
-        return h('button', {
-          key: 's-' + s[0], type: 'button',
-          className: cx('iwb-chip iwb-search-filter', sessionScope === s[0] && 'active'),
-          'aria-pressed': sessionScope === s[0], disabled: disabled,
-          title: disabled ? '当前没有活动会话，无法限定到当前会话' : s[2],
-          onClick: function () { setSessionScope(s[0]) },
-        }, s[1])
-      }))),
-      h('div', { key: 'scope-note', className: 'iwb-foot-hint' }, scopeNotes.join(' ')),
-      matchedCommands.length ? h('section', { key: 'cmd-group', className: 'iwb-search-group' }, [
-        h('div', { key: 'h', className: 'iwb-search-group-head' }, [
-          h('span', { key: 't', className: 'iwb-search-group-title' }, '快捷操作'),
-          h('span', { key: 'c', className: 'iwb-search-group-count' }, '↑ ↓ 选择 · Enter 打开'),
-        ]),
-        h('div', { key: 'l', className: 'iwb-search-group-list' }, matchedCommands.map(function (c, i) {
+      h('div', { key: 'toolbar', className: 'iwb-search-toolbar' }, [
+        h('div', { key: 'filters', className: 'iwb-search-filters', role: 'group', 'aria-label': '结果类别' }, FILTERS.map(function (f) {
           return h('button', {
-            key: c.id, type: 'button',
-            className: cx('iwb-search-result', 'iwb-search-result-command', cmdIndex === i && 'is-active'),
-            onMouseEnter: function () { setCmdIndex(i) },
-            onClick: function () { runCommand(c.id) },
-          }, [
-            h('div', { key: 'cover', className: 'iwb-search-result-cover' }, h(Icon, { key: 'i', name: c.icon, size: 17 })),
-            h('div', { key: 'main', className: 'iwb-search-result-main' }, [
-              h('div', { key: 'title', className: 'iwb-search-result-title' }, c.title),
-              h('div', { key: 'sub', className: 'iwb-search-result-sub' }, c.sub),
-            ]),
-            h(Icon, { key: 'go', name: 'arrowUpRight', size: 14 }),
-          ])
+            key: f[0], type: 'button',
+            className: cx('iwb-search-filter', filter === f[0] && 'is-active'),
+            'aria-pressed': filter === f[0], title: f[2],
+            onClick: function () { setFilter(f[0]) },
+          }, f[1])
         })),
-      ]) : null,
-      !query ? h('div', { key: 'empty', className: 'iwb-search-empty' }, [
-        h(Icon, { key: 'i', name: 'search', size: 22 }),
-        h('div', { key: 't' }, '用自然语言描述你想找的内容'),
-        h('div', { key: 's' }, '支持中文关键词、时间（今天 / 上周 / 最近 7 天）、画风、创作模式、收藏、未使用、角色版本稳定性等。'),
-        h('div', { key: 'ex', className: 'iwb-search-examples' }, EXAMPLES.map(function (ex) {
-          return h('button', { key: ex, type: 'button', className: 'iwb-chip iwb-search-example', onClick: function () { setQuery(ex) } }, ex)
-        })),
+        h('div', { key: 'scopes', className: 'iwb-search-scopes', role: 'group', 'aria-label': '搜索范围' }, [
+          h('div', { key: 'p', className: 'iwb-search-scope-group' }, [
+            h('span', { key: 'l', className: 'iwb-search-scope-label' }, '项目'),
+          ].concat(PROJECT_SCOPES.map(function (s) {
+            const disabled = s[0] === 'current' && !projectScopeReady
+            return h('button', {
+              key: s[0], type: 'button',
+              className: cx('iwb-search-scope-btn', projectScope === s[0] && 'is-active'),
+              'aria-pressed': projectScope === s[0], disabled: disabled,
+              title: disabled ? '当前没有打开的项目，无法限定到当前项目' : s[2],
+              onClick: function () { setProjectScope(s[0]) },
+            }, s[1])
+          }))),
+          h('span', { key: 'div', className: 'iwb-search-scope-div', 'aria-hidden': true }),
+          h('div', { key: 's', className: 'iwb-search-scope-group' }, [
+            h('span', { key: 'l', className: 'iwb-search-scope-label' }, '会话'),
+          ].concat(SESSION_SCOPES.map(function (s) {
+            const disabled = s[0] === 'current' && !sessionScopeReady
+            return h('button', {
+              key: s[0], type: 'button',
+              className: cx('iwb-search-scope-btn', sessionScope === s[0] && 'is-active'),
+              'aria-pressed': sessionScope === s[0], disabled: disabled,
+              title: disabled ? '当前没有活动会话，无法限定到当前会话' : s[2],
+              onClick: function () { setSessionScope(s[0]) },
+            }, s[1])
+          }))),
+        ]),
+        scopeNotes.length ? h('div', { key: 'scope-note', className: 'iwb-search-scope-note' }, scopeNotes.join(' ')) : null,
+      ]),
+      !hasQuery ? h('div', { key: 'landing', className: 'iwb-search-landing' }, [
+        h('section', { key: 'examples', className: 'iwb-search-section' }, [
+          h('div', { key: 'h', className: 'iwb-search-section-title' }, '试试这样搜'),
+          h('div', { key: 'l', className: 'iwb-search-examples' }, EXAMPLES.map(function (ex) {
+            return h('button', { key: ex, type: 'button', className: 'iwb-search-example', onClick: function () { setQuery(ex) } }, [
+              h(Icon, { key: 'i', name: 'search', size: 13 }),
+              h('span', { key: 't', className: 'iwb-search-example-text' }, ex),
+            ])
+          })),
+        ]),
+        h('section', { key: 'commands', className: 'iwb-search-section' }, [
+          h('div', { key: 'h', className: 'iwb-search-section-head' }, [
+            h('span', { key: 't', className: 'iwb-search-section-title' }, '快捷操作'),
+            h('span', { key: 'c', className: 'iwb-search-section-meta' }, '↑ ↓ 选择 · Enter 打开'),
+          ]),
+          h('div', { key: 'l', className: 'iwb-search-command-grid' }, SEARCH_COMMANDS.map(function (c, i) {
+            return h('button', {
+              key: c.id, type: 'button',
+              className: cx('iwb-search-command', cmdIndex === i && 'is-active'),
+              onMouseEnter: function () { setCmdIndex(i) },
+              onClick: function () { runCommand(c.id) },
+            }, [
+              h('span', { key: 'icon', className: 'iwb-search-command-icon' }, h(Icon, { name: c.icon, size: 16 })),
+              h('span', { key: 'main', className: 'iwb-search-command-main' }, [
+                h('span', { key: 't', className: 'iwb-search-command-title' }, c.title),
+                h('span', { key: 's', className: 'iwb-search-command-sub' }, c.sub),
+              ]),
+              h(Icon, { key: 'go', name: 'arrowUpRight', size: 14 }),
+            ])
+          })),
+        ]),
       ]) : null,
       loading ? h('div', { key: 'loading', className: 'iwb-search-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '搜索中…']) : null,
       error ? h('div', { key: 'err', className: 'iwb-validation' }, '搜索失败：' + error) : null,

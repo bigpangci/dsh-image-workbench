@@ -4,7 +4,7 @@ import { formatTime } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
 import { shotReviewScore } from '../shared/project-model.js'
 import { h } from '../shared/react.js'
-import { Icon, Img } from '../shared/ui.js'
+import { EmptyState, Icon, Img } from '../shared/ui.js'
 import { ResultActionMenu } from './ResultActionMenu.js'
 
 function ProjectFinalGallery(props) {
@@ -23,7 +23,7 @@ function ProjectFinalGallery(props) {
     h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', className: 'iwb-section-title' }, '定稿管理'),
-        h('div', { key: 'b', className: 'iwb-section-sub' }, '已定稿 ' + finalizedShots.length + ' 个镜头 · 待定稿 ' + (stageCounts.review || 0) + ' 个；取消定稿后镜头会回到「分镜制作 / 待审片」。'),
+        h('div', { key: 'b', className: 'iwb-section-sub', title: '取消定稿后镜头会回到「分镜制作 / 待审片」' }, '已定稿 ' + finalizedShots.length + ' · 待审片 ' + (stageCounts.review || 0)),
       ]),
       h('div', { key: 'head-acts', className: 'iwb-row iwb-project-final-head-acts' }, [
         h('button', {
@@ -95,11 +95,13 @@ function ProjectFinalGallery(props) {
           }, busy === 'shot:' + shot.id ? '处理中…' : '取消定稿'),
         ]),
       ])
-    })) : h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '22px 10px' } }, [
-      h(Icon, { key: 'i', name: 'image', size: 26 }),
-      h('div', { key: 'a' }, '还没有定稿镜头'),
-      h('div', { key: 'b', className: 'iwb-empty-sub' }, '在「分镜制作」里选择候选结果并点击「设为定稿」后，会集中出现在这里。'),
-    ]),
+    })) : h(EmptyState, {
+      key: 'empty',
+      className: 'iwb-project-final-empty',
+      icon: 'image',
+      title: '还没有定稿镜头',
+      desc: '在「分镜制作」里选择候选结果并点击「设为定稿」后，会集中出现在这里。',
+    }),
   ])
 }
 

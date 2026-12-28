@@ -73,7 +73,7 @@ function MatrixAxisSection(props) {
         'aria-label': props.title + '文字',
         onChange: function (e) { props.onText(e.target.value) },
       }),
-      h('div', { key: 'hint', className: 'iwb-foot-hint' }, '每行一个，' + (props.textHint || '保持简短')),
+      h('div', { key: 'hint', className: 'iwb-foot-hint', title: props.textHint || '' }, '每行一个'),
     ]) : null,
     mode === 'inherit' || mode === 'none' ? h('div', { key: 'none', className: 'iwb-foot-hint iwb-matrix-axis-hint' }, props.inheritHint || '不指定') : null,
   ])
@@ -322,21 +322,21 @@ function MatrixModal(props) {
         items: library.outfits, selected: outfitIds, onToggle: function (id) { setOutfitIds(toggleId(outfitIds, id)) },
         query: outfitQuery, onQuery: setOutfitQuery, text: outfitText, onText: setOutfitText,
         placeholder: '每行一套服装描述，例如：白色衬衫配牛仔裤', textHint: '每套不超过 500 字，走镜头服装字段',
-        loading: loadingLib, inheritHint: '沿用角色默认 / 项目服装设置',
+        loading: loadingLib, inheritHint: '沿用默认服装',
       }),
       h(MatrixAxisSection, {
         key: 'scenes', title: '场景', modes: refModes, mode: sceneMode, onMode: setSceneMode,
         items: library.scenes, selected: sceneIds, onToggle: function (id) { setSceneIds(toggleId(sceneIds, id)) },
         query: sceneQuery, onQuery: setSceneQuery, text: sceneText, onText: setSceneText,
         placeholder: '每行一个场景，例如：教室靠窗座位', textHint: '文字会追加到提示词，保持简短',
-        loading: loadingLib, inheritHint: '不指定场景参考或文字',
+        loading: loadingLib, inheritHint: '不指定场景',
       }),
       h(MatrixAxisSection, {
         key: 'poses', title: '姿势', modes: refModes, mode: poseMode, onMode: setPoseMode,
         items: library.poses, selected: poseIds, onToggle: function (id) { setPoseIds(toggleId(poseIds, id)) },
         query: poseQuery, onQuery: setPoseQuery, text: poseText, onText: setPoseText,
         placeholder: '每行一个姿势，例如：侧身回眸', textHint: '文字会追加到提示词，保持简短',
-        loading: loadingLib, inheritHint: '不指定姿势参考或文字',
+        loading: loadingLib, inheritHint: '不指定姿势',
       }),
       h('div', { key: 'combos', className: 'iwb-matrix-row' }, [
         h('label', { key: 'combo', className: 'iwb-field' }, [

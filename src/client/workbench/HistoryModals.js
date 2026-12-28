@@ -11,7 +11,7 @@ import { classifyWorkbenchIssue } from '../shared/issue.js'
 import { historyImagePath } from '../shared/paths.js'
 import { PromptExecutionList } from '../shared/prompt-display.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
-import { Field, Icon, useDialogA11y } from '../shared/ui.js'
+import { EmptyState, Field, Icon, useDialogA11y } from '../shared/ui.js'
 
 function SaveHistoryAssetModal(props) {
   const record = props.record
@@ -127,7 +127,7 @@ function HistoryToRoleRefModal(props) {
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭设为角色参考', onClick: onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body' }, roles.length === 0
-      ? h('div', { key: 'empty', className: 'iwb-empty' }, ['角色库还没有角色', h('div', { key: 's', className: 'iwb-empty-sub' }, '请先到「角色库」创建角色，再回来设为参考图')])
+      ? h(EmptyState, { key: 'empty', compact: true, icon: 'user', title: '角色库还没有角色', desc: '请先到「角色库」创建角色，再回来设为参考图' })
       : [
         h(Field, { key: 'role', label: '目标角色' },
           h('select', { className: 'iwb-input', value: roleId, onChange: function (e) { setRoleId(e.target.value) } },
@@ -362,7 +362,7 @@ function TaskCenterModal(props) {
   const body = props.loading && jobs.length === 0
     ? h('div', { key: 'loading', className: 'iwb-modal-loading' }, '读取任务中…')
     : jobs.length === 0
-      ? h('div', { key: 'empty', className: 'iwb-empty' }, ['还没有后台任务', h('div', { key: 's', className: 'iwb-empty-sub' }, '生成图片、角色参考图或一致性测试时会出现在这里')])
+      ? h(EmptyState, { key: 'empty', compact: true, icon: 'tasks', title: '还没有后台任务', desc: '生成图片、角色参考图或一致性测试时会出现在这里' })
       : h('div', { key: 'list', className: 'iwb-task-list' }, jobs.map(function (job) {
         const kindLabel = JOB_KIND_LABELS[job.kind] || job.kind || '后台任务'
         const isRole = job.kind === 'role-generate' || job.kind === 'role-consistency' || job.kind === 'role'

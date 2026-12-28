@@ -25,14 +25,14 @@ function actionButton(opts) {
 }
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, hasKey, onFillChat, onOpenHistory, onOpenSearch, onOpenUsage, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace } = v
+  const { activeTasks, hasKey, onOpenHistory, onOpenSearch, onOpenShortcuts, onOpenUsage, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace } = v
   const busyTask = visibleCreateTask || (activeTasks && activeTasks.role) || null
   return h('header', { key: 'top', className: 'iwb-topbar' }, [
     h('div', { key: 'brand', className: 'iwb-brand' }, [
       h('span', { key: 'logo', className: 'iwb-logo iwb-brand-mark' }, h(Icon, { name: 'aperture', size: 18 })),
       h('div', { key: 'tx', className: 'iwb-tx' }, [
+        h('span', { key: 'k', className: 'iwb-brand-kicker', 'aria-hidden': true }, 'Image Atelier'),
         h('div', { key: 't', className: 'iwb-title' }, '图片工作台'),
-        h('div', { key: 's', className: 'iwb-subtitle' }, 'PRECISION STUDIO'),
       ]),
     ]),
     h('nav', { key: 'ws', className: 'iwb-workspace-switch', role: 'navigation', 'aria-label': '工作区切换' }, WORKSPACES.map(function (item) {
@@ -52,6 +52,7 @@ function renderWorkbenchTopbar(v) {
     }, WORKSPACES.map(function (item) {
       return h('option', { key: item[0], value: item[0] }, item[1])
     })),
+    v.modeBar || null,
     onOpenSearch ? h('button', {
       key: 'search', type: 'button', className: 'iwb-top-search iwb-search-open',
       title: '自然语言搜索历史 / 素材 / 角色 / 版本 / 分镜 / 会话（Ctrl / Cmd + K）',
@@ -86,11 +87,11 @@ function renderWorkbenchTopbar(v) {
           title: '用量统计（按模型 / 日期统计成功生成与文本辅助调用）',
           onClick: onOpenUsage || onOpenBudget,
         }) : null,
-        onFillChat ? actionButton({
-          key: 'chat', icon: 'messageCircle', label: '带入对话', className: 'iwb-fill-chat-open',
-          title: '把当前创作意图与参考图带入对话输入框',
-          onClick: function () { onFillChat() },
-        }) : null,
+        onOpenShortcuts ? h('button', {
+          key: 'shortcuts', type: 'button', className: 'iwb-icon-btn iwb-top-icon-btn iwb-shortcuts-open',
+          title: '快捷键与帮助（?）', 'aria-label': '快捷键与帮助',
+          onClick: function () { onOpenShortcuts() },
+        }, h(Icon, { name: 'help', size: 16 })) : null,
         setShowConfig ? h('button', {
           key: 'settings', type: 'button', className: 'iwb-icon-btn iwb-top-icon-btn iwb-settings-open',
           title: '工作台设置（生成与模型 / 自动化与偏好 / 数据与存储）', 'aria-label': '工作台设置',
@@ -106,10 +107,9 @@ function renderWorkbenchTopbar(v) {
           onClick: function () { setShowConfig(true) },
         }, [
           h('span', { key: 'dot', className: cx('iwb-status-dot', hasKey ? 'ok' : 'bad') }),
-          h('span', { key: 'copy', className: 'iwb-conn-copy' }, [
-            h('b', { key: 'b' }, hasKey ? '已连接' : '未配置'),
-            h('span', { key: 's' }, String(providerLabel || '未选择模型').split(' · ').slice(-1)[0]),
-          ]),
+          h('span', { key: 'copy', className: 'iwb-conn-copy iwb-conn-single' }, hasKey
+            ? String(providerLabel || '未选择模型').split(' · ').slice(-1)[0]
+            : '未配置'),
         ]),
       ]),
     ]),

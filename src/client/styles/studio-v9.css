@@ -1,0 +1,1407 @@
+/* ---- Lumen Atelier 09：展厅与档案（项目 / 素材 / 角色 结构重排）----
+ * 创作区（studio-v8）已经不是三栏 SaaS；其余工作区各自有独立的展陈结构：
+ *   项目：项目胶片轨（编号卡）｜制片概览栏（编号区块）→ 中间主区改为
+ *         「刊头 + 胶囊分页 + 分镜画廊（两列分镜卡）」
+ *   素材：索引栏｜画廊墙（衬线刊头 + 悬浮胶囊工具条 + 大图墙）｜详情检查器；
+ *         顶部模式切换改为胶囊页签；作品页沿用同一套画廊语言
+ *   角色：演员表（竖排肖像卡）｜角色档案页（刊头 + 胶囊模块页签 + 双列创作卡）｜设定侧栏
+ * 仅在宽容器（≥1101px）生效，窄屏沿用原有抽屉与单列布局。
+ */
+
+@container (min-width: 1101px) {
+  /* ============ 1. 三区共用：漂浮面板 / 刊头导轨 / 检查器 ============ */
+  .iwb-main-root .iwb-project-workspace,
+  .iwb-main-root .iwb-library-layout.iwb-library-studio,
+  .iwb-main-root .iwb-works-layout,
+  .iwb-main-root .iwb-role-layout {
+    gap: 12px;
+    padding: 12px 14px 14px;
+    background: transparent;
+  }
+
+  .iwb-main-root .iwb-project-workspace > .iwb-canvas,
+  .iwb-main-root .iwb-library-layout > .iwb-lib-main,
+  .iwb-main-root .iwb-works-layout > .iwb-works-main,
+  .iwb-main-root .iwb-role-layout > .iwb-role-main {
+    /* ui-system 把 .iwb-role-panel 设为容器：宽屏下取消它，
+       让角色面板内部的规则继续按 .iwb-root-shell 宽度求值（窄屏仍保留面板容器与 720px 断点）。 */
+    container-type: normal;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 22px;
+    background:
+      radial-gradient(820px 380px at 50% 0%, color-mix(in srgb, var(--iwb-accent) 7%, transparent), transparent 72%),
+      linear-gradient(180deg, var(--iwb-panel), var(--iwb-bg) 62%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 34px 80px -48px rgba(0, 0, 0, .92);
+    overflow: hidden;
+  }
+
+  .iwb-main-root .iwb-project-workspace > .iwb-side,
+  .iwb-main-root .iwb-library-layout > .iwb-side,
+  .iwb-main-root .iwb-works-layout > .iwb-side,
+  .iwb-main-root .iwb-role-layout > .iwb-side {
+    border: 1px solid var(--iwb-line-2);
+    border-right: 1px solid var(--iwb-line-2);
+    border-radius: 22px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 8%, var(--iwb-panel)), var(--iwb-panel) 210px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 34px 80px -48px rgba(0, 0, 0, .92);
+    overflow: hidden;
+  }
+
+  .iwb-main-root .iwb-library-layout > .iwb-lib-detail,
+  .iwb-main-root .iwb-works-layout > .iwb-works-about,
+  .iwb-main-root .iwb-project-overview,
+  .iwb-main-root .iwb-role-layout > .iwb-role-aside {
+    border: 1px solid var(--iwb-line-2);
+    border-left: 1px solid var(--iwb-line-2);
+    border-radius: 22px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 7%, var(--iwb-panel)), var(--iwb-panel) 230px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 34px 80px -48px rgba(0, 0, 0, .92);
+    overflow: hidden;
+  }
+
+  /* 侧轨刊头：等宽大写引题 */
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title::before,
+  .iwb-main-root .iwb-works-layout > .iwb-side .iwb-works-side-list::before,
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-title::before,
+  .iwb-main-root .iwb-library-studio .iwb-lib-side .iwb-lib-nav::before {
+    display: block;
+    margin-bottom: 6px;
+    font: 600 9.5px/1 var(--iwb-font-mono);
+    letter-spacing: .3em;
+    text-transform: uppercase;
+    color: var(--iwb-accent);
+    opacity: .9;
+  }
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title::before { content: 'Projects'; }
+  .iwb-main-root .iwb-works-layout > .iwb-side .iwb-works-side-list::before { content: 'Final Works'; padding: 14px 3px 0; }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-title::before { content: 'Cast'; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-side .iwb-lib-nav::before { content: 'Collection'; padding: 0 8px; }
+
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    height: auto;
+    min-height: 0;
+    padding: 16px 16px 10px;
+    border-bottom: 0;
+  }
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-head > div:first-child { min-width: 0; flex: 0 0 auto; }
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title::before { margin-bottom: 10px; }
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title,
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-title { line-height: 1.25; }
+  .iwb-main-root .iwb-project-workspace .iwb-project-side-actions { flex-wrap: wrap; gap: 6px; }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    height: auto;
+    min-height: 0;
+    padding: 16px 16px 10px;
+    border-bottom: 0;
+  }
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title,
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-title {
+    font-family: var(--iwb-font-display);
+    font-size: 21px;
+    letter-spacing: .04em;
+  }
+  .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-sub,
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-sub {
+    margin-top: 3px;
+    font: 10px/1.4 var(--iwb-font-mono);
+    letter-spacing: .08em;
+    color: var(--iwb-faint);
+  }
+
+  /* ============ 2. 项目：分镜展板 + 制片概览 ============ */
+  .iwb-main-root .iwb-project-workspace {
+    grid-template-columns: minmax(204px, 224px) minmax(0, 1fr);
+  }
+  .iwb-main-root .iwb-project-workspace.iwb-project-workspace-3 {
+    grid-template-columns: minmax(204px, 224px) minmax(0, 1fr) minmax(232px, 264px);
+  }
+  .iwb-main-root .iwb-project-workspace > .iwb-canvas {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+
+  /* 项目胶片轨：编号卡片 */
+  .iwb-main-root .iwb-project-ws-list {
+    counter-reset: iwb-proj;
+    gap: 8px;
+    padding: 4px 12px 14px;
+  }
+  .iwb-main-root .iwb-project-ws-item {
+    position: relative;
+    counter-increment: iwb-proj;
+    gap: 4px;
+    padding: 11px 12px 11px 42px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--iwb-panel) 50%, transparent);
+    transition: transform .24s var(--iwb-ease-out), border-color .2s, background .2s, box-shadow .24s var(--iwb-ease-out);
+  }
+  .iwb-main-root .iwb-project-ws-item::before {
+    content: counter(iwb-proj, decimal-leading-zero);
+    position: absolute;
+    left: 13px;
+    top: 13px;
+    font: 600 10.5px/1 var(--iwb-font-mono);
+    letter-spacing: .06em;
+    color: var(--iwb-accent);
+    opacity: .9;
+  }
+  .iwb-main-root .iwb-project-ws-item-name {
+    font-family: var(--iwb-font-display);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .03em;
+  }
+  .iwb-main-root .iwb-project-ws-item-meta {
+    font-size: 10.5px;
+    line-height: 1.5;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .iwb-main-root .iwb-project-ws-item:hover {
+    transform: translateY(-2px);
+    border-color: var(--iwb-line-2);
+    background: color-mix(in srgb, var(--iwb-panel) 78%, transparent);
+  }
+  .iwb-main-root .iwb-project-ws-item.active {
+    border-color: var(--iwb-accent-line);
+    background: linear-gradient(100deg, color-mix(in srgb, var(--iwb-accent) 16%, transparent), transparent 88%), var(--iwb-panel-2);
+    box-shadow: inset 2px 0 0 var(--iwb-accent), 0 16px 34px -24px rgba(0, 0, 0, .8);
+  }
+
+  /* 刊头 */
+  .iwb-main-root .iwb-project-header {
+    align-items: flex-end;
+    padding: 22px 24px 14px;
+    background: radial-gradient(540px 210px at 12% 0%, color-mix(in srgb, var(--iwb-accent) 16%, transparent), transparent 72%);
+  }
+  .iwb-main-root .iwb-project-title {
+    font-family: var(--iwb-font-display);
+    font-size: 30px;
+    font-weight: 650;
+    letter-spacing: .03em;
+    line-height: 1.15;
+  }
+  .iwb-main-root .iwb-project-workspace .iwb-project-header-actions .iwb-btn,
+  .iwb-main-root .iwb-project-workspace .iwb-project-menu-summary,
+  .iwb-main-root .iwb-project-workspace .iwb-project-more-summary {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+  }
+
+  /* 分页：悬浮胶囊 */
+  .iwb-main-root .iwb-project-tabs {
+    align-self: flex-start;
+    height: auto;
+    margin: 0 22px 4px;
+    padding: 4px;
+    gap: 2px;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--iwb-panel) 84%, transparent);
+    box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  .iwb-main-root .iwb-project-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    letter-spacing: .04em;
+    transition: color .18s, background .2s, box-shadow .2s;
+  }
+  .iwb-main-root .iwb-project-tab:hover { background: transparent; color: var(--iwb-text); }
+  .iwb-main-root .iwb-project-tab.active {
+    color: var(--iwb-cta-fg);
+    background-image: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+    box-shadow: var(--iwb-cta-shadow);
+  }
+  .iwb-main-root .iwb-project-tab.active::after { content: none; }
+  .iwb-main-root .iwb-project-tab.active .iwb-pill {
+    color: var(--iwb-cta-fg);
+    border-color: rgba(0, 0, 0, .16);
+    background: rgba(255, 255, 255, .26);
+  }
+
+  /* 展板内容 */
+  .iwb-main-root .iwb-project-ws-editor {
+    padding: 16px 22px 20px;
+    gap: 16px;
+  }
+  .iwb-main-root .iwb-project-ws-card {
+    padding: 16px 18px;
+    gap: 12px;
+    border-color: var(--iwb-line-2);
+    border-radius: 18px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 4%, var(--iwb-panel)), var(--iwb-panel) 170px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+  .iwb-main-root .iwb-project-ws-card-head .iwb-section-title {
+    font-family: var(--iwb-font-display);
+    font-size: 16px;
+    letter-spacing: .04em;
+  }
+  .iwb-main-root .iwb-project-ws-card-head .iwb-section-sub { line-height: 1.6; }
+
+  /* 分镜画廊：两列分镜卡 */
+  .iwb-main-root .iwb-project-shot-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  .iwb-main-root .iwb-project-shot-card {
+    gap: 8px;
+    padding: 13px 15px;
+    border-color: var(--iwb-line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--iwb-panel) 74%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+    transition: transform .26s var(--iwb-ease-out), border-color .2s, box-shadow .26s;
+  }
+  .iwb-main-root .iwb-project-shot-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--iwb-accent-line);
+    box-shadow: 0 20px 42px -24px rgba(0, 0, 0, .82), inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+  .iwb-main-root .iwb-project-shot-index {
+    font: 600 11px/1 var(--iwb-font-mono);
+    letter-spacing: .06em;
+    color: var(--iwb-accent);
+  }
+  .iwb-main-root .iwb-project-shot-card-title {
+    font-family: var(--iwb-font-display);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .03em;
+  }
+  .iwb-main-root .iwb-project-shot-card-prompt {
+    font-size: 12px;
+    line-height: 1.65;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  /* 候选栅格按卡片宽度自适应 2–3 列：保证「设为定稿 + 对比」按钮不被挤断 */
+  .iwb-main-root .iwb-project-shot-card .iwb-shot-candidate-grid {
+    grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+    gap: 6px;
+  }
+  .iwb-main-root .iwb-project-shot-card .iwb-shot-candidate {
+    height: 92px;
+    border-radius: 11px;
+  }
+  .iwb-main-root .iwb-project-shot-card .iwb-shot-candidate-row { gap: 4px; }
+  .iwb-main-root .iwb-project-shot-card .iwb-shot-final-btn { height: 28px; padding: 0 6px; font-size: 10.5px; }
+  .iwb-main-root .iwb-project-shot-card .iwb-shot-compare-btn { flex-basis: 28px; height: 28px; }
+  .iwb-main-root .iwb-project-shot-filters { gap: 6px; }
+
+  /* 制片概览：编号区块 */
+  .iwb-main-root .iwb-project-overview-head,
+  .iwb-main-root .iwb-works-about-head,
+  .iwb-main-root .iwb-role-aside-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    height: auto;
+    min-height: 54px;
+    flex: 0 0 auto;
+    padding: 12px 18px;
+    border-bottom: 0;
+  }
+  .iwb-main-root .iwb-role-aside-head h2 { white-space: nowrap; }
+  .iwb-main-root .iwb-project-overview-head h2,
+  .iwb-main-root .iwb-works-about-head h2,
+  .iwb-main-root .iwb-role-aside-head h2 {
+    font-family: var(--iwb-font-display);
+    font-size: 17px;
+    letter-spacing: .04em;
+  }
+  .iwb-main-root .iwb-project-overview-head span,
+  .iwb-main-root .iwb-works-about-count,
+  .iwb-main-root .iwb-role-aside-head span {
+    font: 10px/1 var(--iwb-font-mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--iwb-accent);
+  }
+  .iwb-main-root .iwb-project-overview-body,
+  .iwb-main-root .iwb-works-about-body,
+  .iwb-main-root .iwb-role-aside-body {
+    counter-reset: iwb-ov;
+    gap: 18px;
+    padding: 6px 16px 18px;
+  }
+  .iwb-main-root .iwb-project-overview-body .iwb-overview-kicker,
+  .iwb-main-root .iwb-role-aside-body .iwb-overview-kicker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--iwb-line);
+    font: 600 9.5px/1 var(--iwb-font-mono);
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--iwb-faint);
+  }
+  .iwb-main-root .iwb-project-overview-body .iwb-overview-kicker::before,
+  .iwb-main-root .iwb-role-aside-body .iwb-overview-kicker::before {
+    counter-increment: iwb-ov;
+    content: '0' counter(iwb-ov);
+    color: var(--iwb-accent);
+    letter-spacing: .04em;
+  }
+  .iwb-main-root .iwb-project-overview-body .iwb-overview-next,
+  .iwb-main-root .iwb-role-aside-body .iwb-overview-next {
+    border-radius: 14px;
+    border-color: var(--iwb-line);
+    background: color-mix(in srgb, var(--iwb-panel) 62%, transparent);
+  }
+
+  /* 底部动作条 */
+  .iwb-main-root .iwb-project-footer {
+    flex: 0 0 auto;
+    padding: 12px 22px 14px;
+    border-top: 1px solid var(--iwb-line);
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--iwb-panel) 72%, transparent));
+  }
+  .iwb-main-root .iwb-project-footer .iwb-btn.primary {
+    height: 38px;
+    padding: 0 18px;
+    border-radius: 999px;
+    letter-spacing: .04em;
+  }
+
+  /* ============ 3. 素材：画廊墙 + 检查器 ============ */
+  .iwb-main-root .iwb-library-layout.iwb-library-studio {
+    grid-template-columns: minmax(196px, 216px) minmax(0, 1fr) minmax(300px, 336px);
+  }
+  .iwb-main-root .iwb-library-layout.iwb-library-studio.iwb-library-layout-no-detail {
+    grid-template-columns: minmax(196px, 216px) minmax(0, 1fr);
+  }
+
+  /* 模式切换：胶囊页签条 */
+  .iwb-main-root .iwb-asset-page > .iwb-asset-modebar {
+    height: auto;
+    padding: 12px 16px 0;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 0;
+    background: transparent;
+  }
+  .iwb-main-root .iwb-asset-page .iwb-asset-mode-tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--iwb-panel) 84%, transparent);
+    box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  .iwb-main-root .iwb-asset-page .iwb-asset-mode-btn {
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--iwb-muted);
+    font-size: 12.5px;
+    letter-spacing: .03em;
+    transition: color .18s, background .2s, box-shadow .2s;
+  }
+  .iwb-main-root .iwb-asset-page .iwb-asset-mode-btn:hover { color: var(--iwb-text); }
+  .iwb-main-root .iwb-asset-page .iwb-asset-mode-btn.active {
+    color: var(--iwb-cta-fg);
+    background: var(--iwb-cta-sheen);
+    box-shadow: var(--iwb-cta-shadow);
+  }
+  .iwb-main-root .iwb-asset-page .iwb-asset-top-actions { gap: 8px; }
+  .iwb-main-root .iwb-asset-page .iwb-asset-top-actions .iwb-btn {
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 999px;
+  }
+  .iwb-main-root .iwb-asset-page .iwb-works-search { width: clamp(220px, 26vw, 340px); }
+
+  /* 索引栏 */
+  .iwb-main-root .iwb-library-studio .iwb-lib-nav {
+    padding: 16px 12px 14px;
+    gap: 14px;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-nav-item {
+    min-height: 36px;
+    border-radius: 12px;
+    padding: 0 11px;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-nav-item.active {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--iwb-accent) 18%, transparent), transparent 92%), var(--iwb-accent-soft);
+    box-shadow: inset 2px 0 0 var(--iwb-accent);
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-nav-title {
+    font-family: var(--iwb-font-mono);
+    letter-spacing: .2em;
+  }
+
+  /* 画廊墙：刊头 + 悬浮工具胶囊 + 大图墙 */
+  .iwb-main-root .iwb-library-studio .iwb-lib-main { padding: 0; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-gallery-head {
+    align-items: flex-end;
+    gap: 12px;
+    padding: 20px 22px 8px;
+    background: radial-gradient(540px 200px at 10% 0%, color-mix(in srgb, var(--iwb-accent) 14%, transparent), transparent 72%);
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-gallery-head strong {
+    font-family: var(--iwb-font-display);
+    font-size: 30px;
+    font-weight: 650;
+    letter-spacing: .04em;
+    line-height: 1.15;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-gallery-head > span {
+    padding: 4px 10px;
+    border: 1px solid var(--iwb-line);
+    border-radius: 999px;
+    font: 600 10px/1.4 var(--iwb-font-mono);
+    letter-spacing: .08em;
+    color: var(--iwb-faint);
+    margin-bottom: 4px;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-toolbar {
+    margin: 4px 18px 12px;
+    padding: 5px 6px 5px 12px;
+    gap: 6px;
+    border: 1px solid var(--iwb-line-2);
+    /* 窄屏会换行，用圆角矩形而不是 999px 胶囊，换行后不出现包边断裂 */
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--iwb-panel) 84%, transparent);
+    box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-toolbar .iwb-input,
+  .iwb-main-root .iwb-library-studio .iwb-lib-toolbar .iwb-btn,
+  .iwb-main-root .iwb-library-studio .iwb-lib-toolbar .iwb-search-box { border-radius: 999px; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-batchbar {
+    margin: 0 18px 12px;
+    border-radius: 16px;
+    border-color: var(--iwb-accent-line);
+    background: color-mix(in srgb, var(--iwb-accent) 10%, var(--iwb-panel));
+  }
+  .iwb-main-root .iwb-library-studio .iwb-library-content { padding: 2px 18px 18px; }
+  .iwb-main-root .iwb-library-studio .iwb-library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-size, 176px)), 1fr));
+    gap: 16px 14px;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-card {
+    border-radius: 16px;
+    border-color: var(--iwb-line);
+    background: linear-gradient(180deg, var(--iwb-panel), color-mix(in srgb, var(--iwb-bg) 40%, var(--iwb-panel)));
+    transition: transform .26s var(--iwb-ease-out), border-color .2s, box-shadow .26s;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--iwb-accent-line);
+    box-shadow: 0 22px 44px -24px rgba(0, 0, 0, .85), 0 0 0 1px var(--iwb-accent-soft);
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-card .iwb-lib-cover { border-radius: 15px 15px 0 0; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-card-name { font-family: var(--iwb-font-display); font-size: 13.5px; letter-spacing: .02em; }
+
+  /* 详情检查器 */
+  .iwb-main-root .iwb-library-studio .iwb-lib-detail-head {
+    height: 54px;
+    padding: 0 16px;
+    border-bottom: 0;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-detail-head .iwb-section-title {
+    font-family: var(--iwb-font-display);
+    font-size: 17px;
+    letter-spacing: .03em;
+  }
+  .iwb-main-root .iwb-library-studio .iwb-lib-detail-body { padding: 4px 16px 14px; gap: 12px; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-detail-img { border-radius: 14px; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-detail-foot {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--iwb-line);
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--iwb-panel) 72%, transparent));
+  }
+
+  /* ============ 4. 项目定稿作品：画廊语言 ============ */
+  .iwb-main-root .iwb-works-layout {
+    grid-template-columns: minmax(196px, 216px) minmax(0, 1fr) minmax(280px, 320px);
+  }
+  .iwb-main-root .iwb-works-layout.iwb-works-layout-no-about {
+    grid-template-columns: minmax(196px, 216px) minmax(0, 1fr);
+  }
+  .iwb-main-root .iwb-works-layout > .iwb-works-main {
+    display: flex;
+    flex-direction: column;
+  }
+  .iwb-main-root .iwb-works-scroll {
+    padding: 16px 20px 22px;
+    gap: 14px;
+  }
+  .iwb-main-root .iwb-works-side-list { padding: 0 12px 14px 12px; gap: 6px; }
+  .iwb-main-root .iwb-works-nav-item { border-radius: 12px; padding: 10px 11px; }
+  .iwb-main-root .iwb-works-nav-item.active {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--iwb-accent) 16%, transparent), transparent 92%), var(--iwb-accent-soft);
+    border-color: var(--iwb-accent-line);
+  }
+  .iwb-main-root .iwb-works-series-head {
+    border: 0;
+    padding: 4px 2px 2px;
+    background: transparent;
+  }
+  .iwb-main-root .iwb-works-series-head .iwb-works-series-title {
+    font-family: var(--iwb-font-display);
+    font-size: 26px;
+    letter-spacing: .04em;
+    line-height: 1.15;
+  }
+  .iwb-main-root .iwb-works-series-grid {
+    grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+    gap: 14px;
+  }
+  .iwb-main-root .iwb-works-series-card {
+    gap: 8px;
+    padding: 12px;
+    border-color: var(--iwb-line);
+    border-radius: 18px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 4%, var(--iwb-panel)), var(--iwb-panel) 160px);
+    transition: transform .26s var(--iwb-ease-out), border-color .2s, box-shadow .26s;
+  }
+  .iwb-main-root .iwb-works-series-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--iwb-accent-line);
+    box-shadow: 0 22px 44px -24px rgba(0, 0, 0, .85);
+  }
+  .iwb-main-root .iwb-works-series-cover { border-radius: 12px; overflow: hidden; }
+  .iwb-main-root .iwb-works-series-card-title { font-family: var(--iwb-font-display); font-size: 15px; letter-spacing: .03em; }
+  .iwb-main-root .iwb-works-about-body { padding: 4px 16px 18px; }
+
+  /* ============ 5. 角色：演员表 + 档案页 + 设定侧栏 ============ */
+  .iwb-main-root .iwb-role-layout.iwb-role-simple {
+    grid-template-columns: minmax(204px, 224px) minmax(0, 1fr);
+  }
+  .iwb-main-root .iwb-role-layout.iwb-role-simple.iwb-role-with-aside {
+    grid-template-columns: minmax(204px, 224px) minmax(0, 1fr) minmax(248px, 280px);
+  }
+
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-search-row { padding: 0 14px 6px; }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-chip-row { padding: 0 14px 8px; }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-shelf-list {
+    gap: 10px;
+    padding: 2px 14px 14px;
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card {
+    gap: 7px;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--iwb-panel) 50%, transparent);
+    transition: transform .24s var(--iwb-ease-out), border-color .2s, background .2s, box-shadow .24s;
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card .iwb-asset-thumb {
+    aspect-ratio: 4 / 5;
+    border-radius: 12px;
+    border-color: var(--iwb-line);
+    transition: border-color .2s;
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--iwb-line-2);
+    background: color-mix(in srgb, var(--iwb-panel) 78%, transparent);
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card.active {
+    border-color: var(--iwb-accent-line);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 12%, transparent), transparent), var(--iwb-panel-2);
+    box-shadow: inset 0 0 0 1px var(--iwb-accent-soft), 0 16px 34px -24px rgba(0, 0, 0, .8);
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card.active .iwb-asset-thumb {
+    border-color: var(--iwb-accent-line-strong);
+    box-shadow: 0 0 0 2px var(--iwb-accent-soft);
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-asset-meta { padding: 0 3px 2px; }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-asset-name {
+    font-family: var(--iwb-font-display);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .03em;
+  }
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-asset-tag { font-size: 10.5px; line-height: 1.5; }
+  .iwb-main-root .iwb-role-side-foot { padding: 10px 16px 12px; }
+
+  /* 档案页刊头 */
+  .iwb-main-root .iwb-role-panel-head {
+    align-items: flex-end;
+    padding: 20px 24px 14px;
+    border-bottom: 0;
+    background: radial-gradient(540px 210px at 12% 0%, color-mix(in srgb, var(--iwb-accent) 15%, transparent), transparent 72%);
+  }
+  .iwb-main-root .iwb-role-panel-title {
+    font-family: var(--iwb-font-display);
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: .03em;
+    line-height: 1.2;
+  }
+  .iwb-main-root .iwb-role-panel-sub { margin-top: 4px; line-height: 1.6; }
+
+  /* 模块页签：悬浮胶囊 */
+  .iwb-main-root .iwb-role-module-tabs {
+    align-self: flex-start;
+    flex-wrap: nowrap;
+    max-width: calc(100% - 44px);
+    height: auto;
+    margin: 0 22px 4px;
+    padding: 4px;
+    gap: 2px;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--iwb-panel) 84%, transparent);
+    box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .06);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .iwb-main-root .iwb-role-module-tabs::-webkit-scrollbar { display: none; }
+  .iwb-main-root .iwb-role-module-tab {
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 0;
+    border-radius: 999px;
+    font-size: 12.5px;
+    letter-spacing: .04em;
+    transition: color .18s, background .2s, box-shadow .2s;
+  }
+  .iwb-main-root .iwb-role-module-tab:hover { color: var(--iwb-text); }
+  .iwb-main-root .iwb-role-module-tab.active {
+    color: var(--iwb-cta-fg);
+    border-bottom-color: transparent;
+    background-image: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+    box-shadow: var(--iwb-cta-shadow);
+  }
+  .iwb-main-root .iwb-role-module-tab.active .iwb-pill {
+    color: var(--iwb-cta-fg);
+    border-color: rgba(0, 0, 0, .16);
+    background: rgba(255, 255, 255, .26);
+  }
+
+  /* 档案内容 */
+  .iwb-main-root .iwb-role-panel-body { padding: 16px 22px 20px; gap: 16px; }
+  .iwb-main-root .iwb-role-create-body { padding-top: 16px; }
+  .iwb-main-root .iwb-role-create-grid { gap: 16px; }
+  .iwb-main-root .iwb-role-create-card {
+    gap: 12px;
+    padding: 16px 18px;
+    border-color: var(--iwb-line-2);
+    border-radius: 18px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 4%, var(--iwb-panel)), var(--iwb-panel) 170px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+  .iwb-main-root .iwb-role-create-card-title {
+    font-family: var(--iwb-font-display);
+    font-size: 16px;
+    letter-spacing: .04em;
+  }
+  .iwb-main-root .iwb-role-mode-choose-grid { gap: 14px; }
+  .iwb-main-root .iwb-role-mode-card {
+    padding: 20px;
+    border-radius: 18px;
+    border-color: var(--iwb-line-2);
+    background: color-mix(in srgb, var(--iwb-panel) 70%, transparent);
+    transition: transform .26s var(--iwb-ease-out), border-color .2s, box-shadow .26s;
+  }
+  .iwb-main-root .iwb-role-mode-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--iwb-accent-line);
+    box-shadow: 0 20px 42px -24px rgba(0, 0, 0, .82);
+  }
+  .iwb-main-root .iwb-role-mode-card strong { font-family: var(--iwb-font-display); font-size: 16px; letter-spacing: .03em; }
+
+  /* 底部动作条 */
+  .iwb-main-root .iwb-role-layout .iwb-prompt-footer {
+    flex: 0 0 auto;
+    padding: 12px 22px 14px;
+    border-top: 1px solid var(--iwb-line);
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--iwb-panel) 72%, transparent));
+  }
+  .iwb-main-root .iwb-role-layout .iwb-prompt-footer .iwb-btn.primary.big {
+    height: 42px;
+    padding: 0 20px;
+    border-radius: 999px;
+    letter-spacing: .05em;
+  }
+  .iwb-main-root .iwb-role-layout .iwb-prompt-footer .iwb-btn:not(.primary) {
+    height: 36px;
+    border-radius: 999px;
+  }
+}
+
+/* ============ 6. 中宽桌面收紧 ============ */
+@container (min-width: 1101px) and (max-width: 1400px) {
+  .iwb-main-root .iwb-project-workspace { grid-template-columns: minmax(188px, 204px) minmax(0, 1fr); }
+  .iwb-main-root .iwb-project-workspace.iwb-project-workspace-3 {
+    grid-template-columns: minmax(188px, 204px) minmax(0, 1fr) minmax(208px, 232px);
+  }
+  .iwb-main-root .iwb-library-layout.iwb-library-studio {
+    grid-template-columns: minmax(180px, 196px) minmax(0, 1fr) minmax(268px, 300px);
+  }
+  .iwb-main-root .iwb-library-layout.iwb-library-studio.iwb-library-layout-no-detail {
+    grid-template-columns: minmax(180px, 196px) minmax(0, 1fr);
+  }
+  .iwb-main-root .iwb-works-layout {
+    grid-template-columns: minmax(180px, 196px) minmax(0, 1fr) minmax(248px, 280px);
+  }
+  .iwb-main-root .iwb-works-layout.iwb-works-layout-no-about {
+    grid-template-columns: minmax(180px, 196px) minmax(0, 1fr);
+  }
+  .iwb-main-root .iwb-role-layout.iwb-role-simple { grid-template-columns: minmax(188px, 204px) minmax(0, 1fr); }
+  .iwb-main-root .iwb-role-layout.iwb-role-simple.iwb-role-with-aside {
+    grid-template-columns: minmax(188px, 204px) minmax(0, 1fr) minmax(224px, 248px);
+  }
+  .iwb-main-root .iwb-project-title,
+  .iwb-main-root .iwb-library-studio .iwb-lib-gallery-head strong,
+  .iwb-main-root .iwb-works-series-head .iwb-works-series-title { font-size: 25px; }
+  .iwb-main-root .iwb-role-panel-title { font-size: 22px; }
+  .iwb-main-root .iwb-project-ws-editor { padding: 12px 16px 16px; }
+  .iwb-main-root .iwb-library-studio .iwb-library-content { padding: 2px 14px 14px; }
+  .iwb-main-root .iwb-library-studio .iwb-lib-toolbar { margin: 4px 14px 10px; }
+  .iwb-main-root .iwb-role-panel-body { padding: 12px 16px 16px; }
+  .iwb-main-root .iwb-project-shot-board { grid-template-columns: repeat(auto-fill, minmax(276px, 1fr)); }
+}
+
+/* ============ 6.5 矮窗口（≤900px）：压缩刊头留白与卡片内边距，把高度让给内容 ============ */
+@media (max-height: 900px) {
+  @container (min-width: 1101px) {
+    .iwb-main-root .iwb-project-workspace,
+    .iwb-main-root .iwb-library-layout.iwb-library-studio,
+    .iwb-main-root .iwb-works-layout,
+    .iwb-main-root .iwb-role-layout { padding: 10px 12px 12px; gap: 10px; }
+
+    /* 项目 */
+    .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-head { padding: 12px 14px 8px; }
+    .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title { font-size: 19px; }
+    .iwb-main-root .iwb-project-workspace > .iwb-side .iwb-side-title::before { margin-bottom: 7px; }
+    .iwb-main-root .iwb-project-side-actions .iwb-btn { height: 26px; padding: 0 8px; font-size: 11px; }
+    .iwb-main-root .iwb-project-ws-list { padding: 2px 10px 10px; gap: 6px; }
+    .iwb-main-root .iwb-project-ws-item { padding: 9px 10px 9px 38px; }
+    .iwb-main-root .iwb-project-ws-item::before { left: 12px; top: 11px; }
+    .iwb-main-root .iwb-project-header { padding: 14px 20px 8px; }
+    .iwb-main-root .iwb-project-title { font-size: 23px; }
+    .iwb-main-root .iwb-project-tabs { margin: 0 16px 2px; padding: 3px; }
+    .iwb-main-root .iwb-project-tab { height: 30px; padding: 0 13px; font-size: 12px; }
+    .iwb-main-root .iwb-project-ws-editor { padding: 10px 16px 14px; gap: 12px; }
+    .iwb-main-root .iwb-project-ws-card { padding: 12px 14px; gap: 9px; }
+    .iwb-main-root .iwb-project-ws-card-head .iwb-section-title { font-size: 14.5px; }
+    .iwb-main-root .iwb-project-shot-card { padding: 10px 12px; gap: 6px; }
+    .iwb-main-root .iwb-project-shot-card-prompt { -webkit-line-clamp: 2; }
+    .iwb-main-root .iwb-project-shot-card .iwb-shot-candidate { height: 78px; }
+    .iwb-main-root .iwb-project-footer { padding: 8px 16px 10px; }
+    .iwb-main-root .iwb-project-footer .iwb-btn.primary { height: 34px; padding: 0 16px; }
+    .iwb-main-root .iwb-project-overview-head,
+    .iwb-main-root .iwb-works-about-head,
+    .iwb-main-root .iwb-role-aside-head { min-height: 46px; padding: 8px 16px; }
+    .iwb-main-root .iwb-project-overview-body,
+    .iwb-main-root .iwb-works-about-body,
+    .iwb-main-root .iwb-role-aside-body { padding: 2px 14px 14px; gap: 14px; }
+
+    /* 角色 */
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-head { padding: 12px 14px 8px; }
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-title { font-size: 19px; }
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-side-title::before { margin-bottom: 7px; }
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-search-row { padding: 0 12px 4px; }
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-chip-row { padding: 0 12px 6px; }
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-shelf-list { gap: 8px; padding: 2px 12px 10px; }
+    .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card .iwb-asset-thumb { aspect-ratio: 1 / 1; }
+    .iwb-main-root .iwb-role-panel-head { padding: 14px 20px 10px; }
+    .iwb-main-root .iwb-role-panel-title { font-size: 22px; }
+    .iwb-main-root .iwb-role-module-tabs { margin: 0 16px 2px; padding: 3px; }
+    .iwb-main-root .iwb-role-module-tab { height: 28px; padding: 0 12px; font-size: 12px; }
+    .iwb-main-root .iwb-role-panel-body { padding: 10px 16px 14px; gap: 12px; }
+    .iwb-main-root .iwb-role-create-card { padding: 12px 14px; gap: 10px; }
+    .iwb-main-root .iwb-role-create-card-title { font-size: 14.5px; }
+    .iwb-main-root .iwb-role-mode-card { padding: 14px; }
+    .iwb-main-root .iwb-role-layout .iwb-prompt-footer { padding: 8px 16px 10px; }
+    .iwb-main-root .iwb-role-layout .iwb-prompt-footer .iwb-btn.primary.big { height: 38px; padding: 0 18px; font-size: 13px; }
+    .iwb-main-root .iwb-role-layout .iwb-prompt-footer .iwb-btn:not(.primary) { height: 32px; }
+    .iwb-main-root .iwb-role-side-foot { padding: 8px 14px 10px; }
+
+    /* 素材 / 作品 */
+    .iwb-main-root .iwb-asset-page > .iwb-asset-modebar { padding: 8px 14px 0; }
+    .iwb-main-root .iwb-asset-page .iwb-asset-mode-btn { height: 28px; padding: 0 13px; font-size: 12px; }
+    .iwb-main-root .iwb-library-studio .iwb-lib-gallery-head { padding: 12px 18px 4px; gap: 8px; }
+    .iwb-main-root .iwb-library-studio .iwb-lib-gallery-head strong { font-size: 22px; }
+    .iwb-main-root .iwb-library-studio .iwb-lib-toolbar { margin: 2px 14px 8px; }
+    .iwb-main-root .iwb-library-studio .iwb-library-content { padding: 2px 14px 14px; }
+    .iwb-main-root .iwb-library-studio .iwb-library-grid { gap: 12px 12px; }
+    .iwb-main-root .iwb-works-scroll { padding: 10px 16px 16px; gap: 10px; }
+    .iwb-main-root .iwb-works-series-head .iwb-works-series-title { font-size: 21px; }
+    .iwb-main-root .iwb-works-series-grid { gap: 12px; }
+  }
+}
+
+/* ============ 6.6 项目角色表：设定页独立角色卡 + 顶部摘要条 + 概览首块 ============ */
+/* 顶部摘要条：任何标签页都能一眼看到项目关联了哪些角色 */
+.iwb-root .iwb-project-caststrip {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--iwb-line);
+}
+.iwb-root .iwb-project-caststrip-label {
+  font: 600 9.5px/1 var(--iwb-font-mono);
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--iwb-faint);
+  white-space: nowrap;
+}
+.iwb-root .iwb-project-caststrip-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.iwb-root .iwb-project-caststrip-chip {
+  max-width: 150px;
+  padding: 3px 9px;
+  border: 1px solid var(--iwb-accent-line);
+  border-radius: 999px;
+  background: var(--iwb-accent-soft);
+  color: var(--iwb-accent);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.iwb-root .iwb-project-caststrip-chip.is-missing { border-color: var(--iwb-warn); background: var(--iwb-warn-soft); color: var(--iwb-warn); }
+.iwb-root .iwb-project-caststrip-more { font: 600 10px/1 var(--iwb-font-mono); color: var(--iwb-faint); }
+.iwb-root .iwb-project-caststrip-empty { font-size: 11.5px; color: var(--iwb-warn); }
+.iwb-root .iwb-project-caststrip-btn {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--iwb-panel) 72%, transparent);
+  color: var(--iwb-text);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .2s;
+}
+.iwb-root .iwb-project-caststrip-btn:hover { border-color: var(--iwb-accent-line); color: var(--iwb-accent); }
+.iwb-root .iwb-project-caststrip.is-empty .iwb-project-caststrip-btn {
+  border-color: var(--iwb-accent-line);
+  color: var(--iwb-accent);
+  background: var(--iwb-accent-soft);
+}
+
+/* 设定页：独立「项目角色」卡片 */
+.iwb-root .iwb-project-ws-card.iwb-project-cast {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--iwb-line-2);
+  border-radius: 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 5%, var(--iwb-panel)), var(--iwb-panel) 170px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.iwb-root .iwb-project-cast-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.iwb-root .iwb-project-cast-title-wrap { min-width: 0; flex: 1 1 auto; }
+.iwb-root .iwb-project-cast-head .iwb-section-title {
+  font-family: var(--iwb-font-display);
+  font-size: 16px;
+  letter-spacing: .04em;
+}
+.iwb-root .iwb-project-cast-head .iwb-section-sub { margin-top: 3px; line-height: 1.55; font-size: 11.5px; }
+.iwb-root .iwb-project-cast-list { display: flex; flex-direction: column; gap: 8px; }
+.iwb-root .iwb-project-cast-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--iwb-panel) 70%, transparent);
+  font-size: 12.5px;
+}
+.iwb-root .iwb-project-cast-chip.is-missing { border-color: var(--iwb-warn); }
+.iwb-root .iwb-project-cast-avatar {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid var(--iwb-accent-line);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--iwb-accent) 22%, var(--iwb-panel)), var(--iwb-panel-2));
+  color: var(--iwb-accent);
+  font-family: var(--iwb-font-display);
+  font-size: 13px;
+  font-weight: 650;
+}
+.iwb-root .iwb-project-cast-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.iwb-root .iwb-project-cast-name {
+  max-width: none;
+  font-family: var(--iwb-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+.iwb-root .iwb-project-cast-sub { font-size: 10.5px; color: var(--iwb-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iwb-root .iwb-project-cast-remove { flex: 0 0 auto; width: 24px; height: 24px; }
+.iwb-root .iwb-project-cast-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px dashed var(--iwb-line-2);
+  border-radius: 12px;
+}
+.iwb-root .iwb-project-cast-empty-title { font-family: var(--iwb-font-display); font-size: 13.5px; letter-spacing: .03em; color: var(--iwb-text); }
+.iwb-root .iwb-project-cast-add { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+.iwb-root .iwb-project-cast-add-row { display: flex; gap: 6px; }
+.iwb-root .iwb-project-cast-add .iwb-input { flex: 1 1 auto; max-width: none; width: 100%; height: 34px; padding: 0 10px; }
+.iwb-root .iwb-project-cast-foot { font-size: 10.5px; line-height: 1.5; color: var(--iwb-faint); }
+
+/* 设定页宽屏两栏：Style Bible 主栏 + 右侧粘性角色卡；更窄时角色卡排在主栏之前 */
+@container (min-width: 1281px) {
+  .iwb-main-root .iwb-project-settings-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(272px, 320px);
+    grid-template-areas: "main cast";
+    gap: 14px;
+    align-items: start;
+  }
+  .iwb-main-root .iwb-project-settings-main { grid-area: main; min-width: 0; }
+  .iwb-main-root .iwb-project-settings-layout > .iwb-project-cast {
+    grid-area: cast;
+    align-self: start;
+    position: sticky;
+    top: 0;
+    min-width: 0;
+  }
+}
+
+/* 概览栏：项目角色成为首块 */
+.iwb-root .iwb-overview-cast-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.iwb-root .iwb-overview-cast-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--iwb-panel) 62%, transparent);
+  font-size: 11.5px;
+  color: var(--iwb-text);
+  white-space: nowrap;
+}
+.iwb-root .iwb-overview-cast-chip.is-missing { border-color: var(--iwb-warn); color: var(--iwb-warn); }
+.iwb-root .iwb-overview-cast-manage { margin-top: 2px; font-size: 11px; }
+
+/* 矮窗口下角色卡同样收紧 */
+@media (max-height: 900px) {
+  .iwb-root .iwb-project-ws-card.iwb-project-cast { padding: 12px 14px; gap: 9px; }
+  .iwb-root .iwb-project-cast-chip { padding: 6px 8px; gap: 8px; }
+  .iwb-root .iwb-project-cast-avatar { flex-basis: 24px; width: 24px; height: 24px; border-radius: 8px; font-size: 12px; }
+  .iwb-root .iwb-project-caststrip { padding-top: 6px; }
+  .iwb-root .iwb-project-caststrip-btn { height: 24px; padding: 0 9px; }
+  .iwb-root .iwb-project-cast-empty { padding: 9px 10px; }
+  .iwb-root .iwb-project-cast-add .iwb-input { height: 30px; }
+}
+
+/* ============ 6.7 角色模块：模块职责拆分后的信息层级 ============ */
+/* 身份栏的参考/资产/版本指标变成可点击的模块快捷入口 */
+.iwb-root .iwb-role-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
+.iwb-root .iwb-role-stat {
+  padding: 2px 8px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--iwb-muted);
+  font: 500 10.5px/1.5 var(--iwb-font-mono);
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .2s;
+}
+.iwb-root .iwb-role-stat:hover { border-color: var(--iwb-accent-line); color: var(--iwb-accent); background: var(--iwb-accent-soft); }
+
+/* 「下一步」引导常驻在模块页签下方（任何模块都能看到） */
+.iwb-main-root .iwb-role-panel > .iwb-role-next-banner {
+  flex: 0 0 auto;
+  margin: 10px 22px 0;
+}
+.iwb-main-root .iwb-role-panel > .iwb-role-next-banner .iwb-role-next-title {
+  font-family: var(--iwb-font-display);
+  font-size: 14px;
+  letter-spacing: .03em;
+}
+
+/* 角色设定模块（仅角色参数） */
+.iwb-root .iwb-role-settings { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* 参考与资产：左列输入（原始参考图），右列输出（角色资产）；窄屏自动堆叠 */
+.iwb-root .iwb-role-assets-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+.iwb-root .iwb-role-assets-refs,
+.iwb-root .iwb-role-assets-items { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@container (min-width: 1101px) {
+  .iwb-main-root .iwb-role-assets-layout {
+    grid-template-columns: minmax(248px, 300px) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+.iwb-root .iwb-role-assets-refs .iwb-section-head { flex-wrap: wrap; gap: 6px 8px; }
+.iwb-root .iwb-role-assets-refs .iwb-role-ref-grid {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.iwb-root .iwb-role-assets-refs .iwb-role-gallery-empty { padding: 18px 12px; gap: 8px; }
+
+@media (max-height: 900px) {
+  .iwb-main-root .iwb-role-panel > .iwb-role-next-banner { margin: 8px 16px 0; padding: 7px 10px; }
+  .iwb-root .iwb-role-assets-layout { gap: 12px; }
+  .iwb-root .iwb-role-assets-refs,
+  .iwb-root .iwb-role-assets-items { gap: 12px; }
+  .iwb-root .iwb-role-stats { gap: 4px; margin-top: 3px; }
+}
+
+/* ============ 7. 浅色修正与减动效 ============ */
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-project-workspace > .iwb-side,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-library-layout > .iwb-side,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-works-layout > .iwb-side,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-role-layout > .iwb-side {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 9%, var(--iwb-panel)), var(--iwb-panel) 210px);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-project-ws-item,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card {
+  background: color-mix(in srgb, var(--iwb-panel) 70%, transparent);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-project-tabs,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-library-studio .iwb-lib-toolbar,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-asset-page .iwb-asset-mode-tabs,
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-role-module-tabs {
+  background: color-mix(in srgb, var(--iwb-panel) 86%, transparent);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-library-studio .iwb-lib-card-meta {
+  background: none;
+  padding: 10px;
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-library-studio .iwb-lib-card-name { color: var(--iwb-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .iwb-main-root .iwb-project-ws-item,
+  .iwb-main-root .iwb-project-shot-card,
+  .iwb-main-root .iwb-library-studio .iwb-lib-card,
+  .iwb-main-root .iwb-works-series-card,
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card,
+  .iwb-main-root .iwb-role-mode-card { transition: none; }
+  .iwb-main-root .iwb-project-ws-item:hover,
+  .iwb-main-root .iwb-project-shot-card:hover,
+  .iwb-main-root .iwb-library-studio .iwb-lib-card:hover,
+  .iwb-main-root .iwb-works-series-card:hover,
+  .iwb-main-root .iwb-role-layout > .iwb-side .iwb-role-card:hover,
+  .iwb-main-root .iwb-role-mode-card:hover { transform: none; }
+}
+
+/* ============ 8. 全局搜索：命令面板式弹窗 ============ */
+/* 结构：搜索框 → 类别分段 → 范围胶囊 → 建议与快捷操作（或结果列表）；默认高度随内容收缩 */
+.iwb-root .iwb-modal.iwb-search-modal {
+  width: min(720px, 100%);
+  height: auto;
+  max-height: min(84vh, 780px);
+}
+.iwb-search-modal .iwb-modal-head {
+  padding: 20px 22px 12px;
+  border-bottom: 0;
+  align-items: center;
+}
+.iwb-search-modal .iwb-modal-sub { margin-top: 3px; font-size: 11.5px; color: var(--iwb-muted); }
+.iwb-search-modal .iwb-modal-body.iwb-search-body {
+  padding: 0 22px 16px;
+  gap: 12px;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* 搜索框 */
+.iwb-search-modal .iwb-search-input-wrap {
+  height: 46px;
+  padding: 0 10px 0 14px;
+  gap: 10px;
+  border-radius: 13px;
+  border: 1px solid var(--iwb-line-2);
+  background: var(--iwb-surface-2);
+  color: var(--iwb-muted);
+  flex-shrink: 0;
+  transition: border-color .16s, box-shadow .16s, background .16s;
+}
+.iwb-search-modal .iwb-search-input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--iwb-accent) 55%, var(--iwb-line-2));
+  background: var(--iwb-panel);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iwb-accent) 16%, transparent);
+}
+.iwb-search-modal .iwb-search-input-wrap > svg { flex: 0 0 auto; color: var(--iwb-muted); }
+.iwb-search-modal .iwb-search-global-input { height: 42px; font-size: 14px; color: var(--iwb-text); }
+.iwb-search-modal .iwb-search-global-input::placeholder { color: var(--iwb-faint); }
+.iwb-search-modal .iwb-search-kbd {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 6px;
+  font: 500 10px/1.6 var(--iwb-font-mono);
+  color: var(--iwb-faint);
+  background: color-mix(in srgb, var(--iwb-panel) 70%, transparent);
+}
+
+/* 工具条：类别分段 + 范围胶囊 */
+.iwb-search-modal .iwb-search-toolbar { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.iwb-search-modal .iwb-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--iwb-line);
+  background: color-mix(in srgb, var(--iwb-surface-2) 72%, transparent);
+}
+.iwb-search-modal .iwb-search-filter {
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--iwb-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background .14s, color .14s, box-shadow .14s;
+}
+.iwb-search-modal .iwb-search-filter:hover { color: var(--iwb-text); background: color-mix(in srgb, var(--iwb-panel) 62%, transparent); }
+.iwb-search-modal .iwb-search-filter.is-active {
+  color: var(--iwb-text);
+  font-weight: 600;
+  background: var(--iwb-panel);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), inset 0 0 0 1px color-mix(in srgb, var(--iwb-accent) 34%, var(--iwb-line));
+}
+.iwb-search-modal .iwb-search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 0 2px;
+}
+.iwb-search-modal .iwb-search-scope-group { display: inline-flex; align-items: center; gap: 3px; }
+.iwb-search-modal .iwb-search-scope-label { margin-right: 3px; font-size: 11px; color: var(--iwb-faint); }
+.iwb-search-modal .iwb-search-scope-div { width: 1px; height: 13px; background: var(--iwb-line); }
+.iwb-search-modal .iwb-search-scope-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--iwb-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.iwb-search-modal .iwb-search-scope-btn:hover:not(:disabled) { color: var(--iwb-text); background: var(--iwb-surface-2); }
+.iwb-search-modal .iwb-search-scope-btn.is-active {
+  color: var(--iwb-accent);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--iwb-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--iwb-accent) 26%, transparent);
+}
+.iwb-search-modal .iwb-search-scope-btn:disabled { opacity: .38; cursor: not-allowed; }
+.iwb-search-modal .iwb-search-scope-note { padding: 0 2px; font-size: 11px; line-height: 1.5; color: var(--iwb-faint); }
+
+/* 首屏：示例搜索 + 快捷操作（2 列网格，替代原先纵向堆叠的大卡片） */
+.iwb-search-modal .iwb-search-landing { display: flex; flex-direction: column; gap: 14px; padding-top: 2px; }
+.iwb-search-modal .iwb-search-section { display: flex; flex-direction: column; gap: 8px; }
+.iwb-search-modal .iwb-search-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.iwb-search-modal .iwb-search-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--iwb-muted);
+}
+.iwb-search-modal .iwb-search-section-meta { font-size: 10.5px; color: var(--iwb-faint); }
+.iwb-search-modal .iwb-search-examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.iwb-search-modal .iwb-search-example {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--iwb-surface-2) 55%, transparent);
+  color: var(--iwb-text);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.iwb-search-modal .iwb-search-example > svg { flex: 0 0 auto; color: var(--iwb-faint); }
+.iwb-search-modal .iwb-search-example-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iwb-search-modal .iwb-search-example:hover {
+  border-color: color-mix(in srgb, var(--iwb-accent) 42%, var(--iwb-line-2));
+  background: color-mix(in srgb, var(--iwb-accent) 7%, var(--iwb-surface-2));
+}
+.iwb-search-modal .iwb-search-example:hover > svg { color: var(--iwb-accent); }
+.iwb-search-modal .iwb-search-command-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.iwb-search-modal .iwb-search-command {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--iwb-surface-2) 55%, transparent);
+  color: var(--iwb-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .14s, background .14s, transform .12s;
+}
+.iwb-search-modal .iwb-search-command-icon {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--iwb-accent) 10%, var(--iwb-surface-2));
+  color: var(--iwb-accent);
+}
+.iwb-search-modal .iwb-search-command-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.iwb-search-modal .iwb-search-command-title { font-size: 12.5px; font-weight: 600; color: var(--iwb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iwb-search-modal .iwb-search-command-sub { font-size: 10.5px; color: var(--iwb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iwb-search-modal .iwb-search-command > svg { flex: 0 0 auto; color: var(--iwb-faint); transition: transform .14s, color .14s; }
+.iwb-search-modal .iwb-search-command:hover,
+.iwb-search-modal .iwb-search-command.is-active {
+  border-color: color-mix(in srgb, var(--iwb-accent) 46%, var(--iwb-line-2));
+  background: color-mix(in srgb, var(--iwb-accent) 8%, var(--iwb-surface-2));
+}
+.iwb-search-modal .iwb-search-command:hover > svg,
+.iwb-search-modal .iwb-search-command.is-active > svg { color: var(--iwb-accent); transform: translate(1px, -1px); }
+
+/* 结果列表：紧凑行 + 主题自适应表面 */
+.iwb-search-modal .iwb-search-groups { gap: 14px; overflow: visible; min-height: 0; padding-right: 0; }
+.iwb-search-modal .iwb-search-group { gap: 7px; }
+.iwb-search-modal .iwb-search-group-head { gap: 8px; }
+.iwb-search-modal .iwb-search-group-title { font-size: 11px; letter-spacing: .08em; color: var(--iwb-muted); }
+.iwb-search-modal .iwb-search-group-count {
+  padding: 1px 7px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 10.5px;
+  color: var(--iwb-faint);
+}
+.iwb-search-modal .iwb-search-group-list { gap: 5px; }
+.iwb-search-modal .iwb-search-result {
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--iwb-surface-2) 52%, transparent);
+  background-image: none;
+  transition: border-color .14s, background .14s, transform .12s;
+}
+.iwb-search-modal .iwb-search-result:hover {
+  border-color: color-mix(in srgb, var(--iwb-accent) 40%, var(--iwb-line-2));
+  background: color-mix(in srgb, var(--iwb-accent) 6%, var(--iwb-surface-2));
+  background-image: none;
+  transform: translateY(-1px);
+}
+.iwb-search-modal .iwb-search-result-cover {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--iwb-surface-2);
+}
+.iwb-search-modal .iwb-search-result-actions .iwb-btn.tiny { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 11px; }
+.iwb-search-modal .iwb-search-empty {
+  padding: 26px 14px;
+  border: 1px dashed var(--iwb-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--iwb-surface-2) 42%, transparent);
+}
+.iwb-search-modal .iwb-search-empty > div:first-of-type { font-size: 13px; font-weight: 600; color: var(--iwb-text); }
+.iwb-search-modal .iwb-search-loading { padding: 18px; }
+
+/* 底栏 */
+.iwb-search-modal .iwb-modal-foot {
+  padding: 12px 22px;
+  border-top: 1px solid var(--iwb-line);
+  background: transparent;
+}
+.iwb-search-modal .iwb-modal-foot > .iwb-foot-note { font-size: 11px; color: var(--iwb-faint); }
+.iwb-search-modal .iwb-modal-foot .iwb-btn { height: 30px; padding: 0 14px; border-radius: 9px; font-size: 12px; }
+
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-filter.is-active {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08), inset 0 0 0 1px color-mix(in srgb, var(--iwb-accent) 30%, var(--iwb-line));
+}
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-result,
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-example,
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-command {
+  background: color-mix(in srgb, var(--iwb-surface-2) 55%, #fff);
+}
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-result:hover,
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-example:hover,
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-command:hover,
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-command.is-active {
+  background: color-mix(in srgb, var(--iwb-accent) 7%, #fff);
+}
+body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-result-cover {
+  background: linear-gradient(145deg, #f1f5f8, #e4ebf0);
+}
+
+@media (max-width: 560px) {
+  .iwb-search-modal .iwb-search-examples,
+  .iwb-search-modal .iwb-search-command-grid { grid-template-columns: minmax(0, 1fr); }
+  .iwb-search-modal .iwb-search-scope-div { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iwb-search-modal .iwb-search-result:hover,
+  .iwb-search-modal .iwb-search-command:hover > svg { transform: none; }
+  .iwb-search-modal .iwb-search-input-wrap,
+  .iwb-search-modal .iwb-search-result,
+  .iwb-search-modal .iwb-search-example,
+  .iwb-search-modal .iwb-search-command { transition: none; }
+}

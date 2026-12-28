@@ -136,11 +136,13 @@ function HistoryCard(props) {
     const scoreText = overall !== null ? Math.round(overall) + ' 分' : ''
     const compactMeta = [r.aspect, r.resolution, actualSizeText, r.parentHistoryId ? '续改' : '', scoreText].filter(Boolean)
     const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
+    const compactRatio = ({ '16:9': 16 / 9, '3:2': 3 / 2, '4:3': 4 / 3, '1:1': 1, '3:4': 3 / 4, '2:3': 2 / 3, '9:16': 9 / 16 }[r.aspect] || 1)
     return h('article', {
       className: cx('iwb-result-compact', props.current && 'is-current', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
-      style: { '--iwb-result-width': compactWidth + 'px' },
+      style: { '--iwb-result-width': compactWidth + 'px', '--iwb-result-ratio': String(compactRatio) },
       'data-result-id': r.id,
     }, [
+      props.index ? h('span', { key: 'idx', className: 'iwb-result-compact-index', 'aria-hidden': true }, String(props.index).padStart(2, '0')) : null,
       h('button', {
         key: 'media', type: 'button', className: 'iwb-result-compact-media',
         title: props.filmstrip ? undefined : '点击查看大图',
@@ -509,7 +511,7 @@ function ResultsPanel(props) {
   }
   const isRunning = !!(job && (job.status === 'running' || job.status === 'submitting'))
   const countText = list.length
-    ? (compact ? list.length + ' 条可用' : '最近 ' + list.length + ' 条' + (total ? ' / 共 ' + total + ' 条' : ''))
+    ? (compact ? list.length + ' 条' : '最近 ' + list.length + ' 条' + (total ? ' / 共 ' + total + ' 条' : ''))
     : (loading ? '读取中…' : '暂无记录')
   const latestTime = list[0] ? formatTime(list[0].createdAt || list[0].updatedAt) : ''
   const toggleButton = collapsible ? h('button', {
@@ -525,7 +527,7 @@ function ResultsPanel(props) {
   return h('section', { className: cx('iwb-results', embedded && 'iwb-results-embedded', collapsible && 'iwb-results-collapsible', collapsed && 'is-collapsed') }, [
     h('div', { key: 'bar', className: 'iwb-results-bar' }, [
       h('div', { key: 'l', className: 'iwb-row iwb-results-title' }, [
-        h('span', { key: 't', className: 'iwb-section-title' }, embedded ? '全部生成结果' : '最近结果'),
+        h('span', { key: 't', className: 'iwb-section-title' }, embedded ? '全部生成结果' : (compact ? '结果印样' : '最近结果')),
         h('span', { key: 'c', className: 'iwb-section-sub' }, countText),
         collapsed && isRunning ? h('span', { key: 'run', className: 'iwb-results-running' }, [
           h('span', { key: 's', className: 'iwb-spinner' }),
@@ -543,7 +545,7 @@ function ResultsPanel(props) {
         : h('div', { key: 'tools', className: 'iwb-history-tools' }, [
           h(SearchInput, {
             key: 'q', className: 'iwb-history-search', value: query,
-            placeholder: compact ? '搜索提示词或标题' : (minimalTools ? '搜索提示词、标签、来源或错误' : '搜索历史提示词 / 标签 / 模型 / 错误'),
+            placeholder: compact ? '搜索提示词' : (minimalTools ? '搜索提示词、标签或错误' : '搜索历史提示词 / 标签 / 模型 / 错误'),
             onChange: function (e) { if (props.onQueryChange) props.onQueryChange(e.target.value) },
             onClear: function () { if (props.onQueryChange) props.onQueryChange('') },
           }),
@@ -603,9 +605,10 @@ function ResultsPanel(props) {
             ])
           })
           : list.length === 0
-            ? h('div', { className: 'iwb-empty' }, (query || favoriteOnly) ? '没有匹配的生成记录。' : '还没有生成记录，填写描述后生成第一张图吧。')
-            : list.map(function (r) {
+            ? h('div', { className: 'iwb-empty' }, (query || favoriteOnly) ? '没有匹配的记录。' : '还没有生成记录。')
+            : list.map(function (r, index) {
               return h(HistoryCardMemo, {
+                index: index + 1,
                 key: r.id, record: r, onReuse: onReuse, onOpenImage: onOpenImage,
                 onOpenGallery: onOpenGallery, galleryItems: gallery.items, galleryIndex: gallery.firstIndex.get(r.id),
                 onFavorite: onFavorite, onDelete: onDelete, onReuseParams: onReuseParams,

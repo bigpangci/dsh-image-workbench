@@ -42,12 +42,8 @@ function StudioCanvas({ stage, results, Panel, children }) {
   ])
 }
 
-function renderCreateWorkspace(v) {
-  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, mobilePane, onMobilePane, dropRef, aspect, aspectLabels, aspects, busy, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, job, libLoading, libLoadingMore, library, loadAll, loadMoreLibrary, loading, maxRefs, mode, modeDef, modes, options, presets, presetId, onSelectPreset, prompt, providerCap, providerLabel, refCount, requirement, resetRequirement, resolution, resolutions, resultsProps, rolePlansRef, roles, activeShotId, selectedProject, roleOverrides, onRoleOverridesChange, stableClearProjectContext, setAspect, setCount, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableApplyRoleSelection, stableApplyTemplate, stableOpenPreferences, stableCancel, stableDeleteTemplate, stableFillCurrentToChat, stableFillCurrentChatFull, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableSelectRoleForMode, stableSetPrimaryRole, stableSwitchEditKind, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
-  const assistantDock = options && options.assistantDock ? options.assistantDock : {}
-  const selectedShot = selectedProject && activeShotId && Array.isArray(selectedProject.shots)
-    ? (selectedProject.shots.find(function (s) { return s && s.id === activeShotId }) || null)
-    : null
+function renderCreateModeBar(v) {
+  const { mode, modes, switchMode, modeDef, mobilePane, onMobilePane } = v
   const modeIdOf = function (m) { return m && typeof m === 'object' ? (m.id || '') : String(m || '') }
   const createGroupIds = ['free', 'character', 'pose']
   const editGroupIds = ['edit', 'wardrobe', 'style']
@@ -59,51 +55,61 @@ function renderCreateWorkspace(v) {
   const extraModes = modes.filter(function (m) { return knownGroupIds.indexOf(modeIdOf(m)) < 0 })
   if (extraModes.length) modeGroups[0].modes = modeGroups[0].modes.concat(extraModes)
   const orderedModes = modeGroups.reduce(function (acc, group) { return acc.concat(group.modes) }, [])
+  return h('div', { key: 'modes', className: 'iwb-modebar' }, [
+    h('div', { key: 'tabs', className: 'iwb-mode-tabs', role: 'tablist', 'aria-label': '创作模式' }, modeGroups.reduce(function (nodes, group, groupIndex) {
+      if (!group.modes.length) return nodes
+      if (groupIndex > 0 || nodes.length > 0) nodes.push(h('span', { key: 'sep-' + group.key, className: 'iwb-mode-group-sep', 'aria-hidden': true }))
+      nodes.push(h('span', { key: 'label-' + group.key, className: 'iwb-mode-group-label' }, group.label))
+      group.modes.forEach(function (m) {
+        const mid = modeIdOf(m)
+        const active = mode === mid
+        const index = orderedModes.findIndex(function (x) { return modeIdOf(x) === mid })
+        nodes.push(h('button', {
+          key: mid, type: 'button', role: 'tab',
+          'aria-selected': active,
+          tabIndex: active ? 0 : -1,
+          className: cx('iwb-mode-tab', active && 'active'),
+          title: m.goal || m.label || '',
+          onClick: function () { switchMode(mid) },
+          onKeyDown: function (ev) {
+            if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return
+            ev.preventDefault()
+            const ids = orderedModes.map(modeIdOf)
+            const nextIndex = (index + (ev.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length
+            switchMode(ids[nextIndex])
+            const tablist = ev.currentTarget.closest('.iwb-mode-tabs')
+            const tabs = tablist ? tablist.querySelectorAll('[role="tab"]') : []
+            if (tabs[nextIndex] && typeof tabs[nextIndex].focus === 'function') tabs[nextIndex].focus()
+          },
+        }, h('span', { key: 't' }, m.label || mid)))
+      })
+      return nodes
+    }, [])),
+    h('div', { key: 'goal', className: 'iwb-mode-goal', title: modeDef.goal || '' }, modeDef.goal || ''),
+    h('div', { key: 'panes', className: 'iwb-pane-toggles' }, [
+      h('button', {
+        key: 'shelf', type: 'button', className: cx('iwb-btn small', mobilePane === 'shelf' && 'active'),
+        title: '素材架', 'aria-label': '素材架',
+        'aria-expanded': mobilePane === 'shelf',
+        onClick: function () { if (onMobilePane) onMobilePane(mobilePane === 'shelf' ? '' : 'shelf') },
+      }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), h('span', { key: 't', className: 'iwb-pane-toggle-label' }, '素材架')]),
+      h('button', {
+        key: 'inspector', type: 'button', className: cx('iwb-btn small', mobilePane === 'inspector' && 'active'),
+        title: '参数', 'aria-label': '参数',
+        'aria-expanded': mobilePane === 'inspector',
+        onClick: function () { if (onMobilePane) onMobilePane(mobilePane === 'inspector' ? '' : 'inspector') },
+      }, [h(Icon, { key: 'i', name: 'adjustments', size: 13 }), h('span', { key: 't', className: 'iwb-pane-toggle-label' }, '参数')]),
+    ]),
+  ])
+}
+
+function renderCreateWorkspace(v) {
+  const { MemoPromptPanel, MemoResultsPanel, MemoShelf, MemoSlotGrid, mobilePane, onMobilePane, dropRef, aspect, aspectLabels, aspects, busy, composeError, composeLoading, composition, config, count, editKind, effectiveMode, error, history, job, libLoading, libLoadingMore, library, loadAll, loadMoreLibrary, loading, maxRefs, mode, modeDef, modes, options, presets, presetId, onSelectPreset, prompt, providerCap, providerLabel, refCount, requirement, resetRequirement, resolution, resolutions, resultsProps, rolePlansRef, roles, activeShotId, selectedProject, roleOverrides, onRoleOverridesChange, stableClearProjectContext, setAspect, setCount, setPrompt, setResolution, setShelfCat, setShelfSearch, setStyle, setTargetSlot, setTransparent, shelfCat, shelfSearch, shelfVisible, showToast, simpleMode, slots, stableAnalyzeRef, stableAnalyzeRefs, stableApplyRoleSelection, stableApplyTemplate, stableOpenPreferences, stableCancel, stableDeleteTemplate, stableFillCurrentToChat, stableFillCurrentChatFull, stableGenerate, stableManageLibrary, stableOnOpenImage, stableOnShelfError, stableOpenProjectModal, stableOpenSaveTemplate, stablePickEntry, stablePickGallery, stablePickHistoryEntry, stableRemoveRef, stableRemoveRole, stableRestoreRolePlan, stableSelectRoleForMode, stableSetPrimaryRole, stableSwitchEditKind, stableToggleRoleRef, stableToggleTemplateFavorite, stableUploadFiles, state, style, switchMode, targetSlot, templates, transparent, updateRequirement, uploading } = v
+  const assistantDock = options && options.assistantDock ? options.assistantDock : {}
+  const selectedShot = selectedProject && activeShotId && Array.isArray(selectedProject.shots)
+    ? (selectedProject.shots.find(function (s) { return s && s.id === activeShotId }) || null)
+    : null
   return h(React.Fragment, { key: 'create-workspace' }, [
-        h('div', { key: 'modes', className: 'iwb-modebar' }, [
-          h('div', { key: 'tabs', className: 'iwb-mode-tabs', role: 'tablist', 'aria-label': '创作模式' }, modeGroups.reduce(function (nodes, group, groupIndex) {
-            if (!group.modes.length) return nodes
-            if (groupIndex > 0 || nodes.length > 0) nodes.push(h('span', { key: 'sep-' + group.key, className: 'iwb-mode-group-sep', 'aria-hidden': true }))
-            nodes.push(h('span', { key: 'label-' + group.key, className: 'iwb-mode-group-label' }, group.label))
-            group.modes.forEach(function (m) {
-              const mid = modeIdOf(m)
-              const active = mode === mid
-              const index = orderedModes.findIndex(function (x) { return modeIdOf(x) === mid })
-              nodes.push(h('button', {
-                key: mid, type: 'button', role: 'tab',
-                'aria-selected': active,
-                tabIndex: active ? 0 : -1,
-                className: cx('iwb-mode-tab', active && 'active'),
-                title: m.goal || m.label || '',
-                onClick: function () { switchMode(mid) },
-                onKeyDown: function (ev) {
-                  if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return
-                  ev.preventDefault()
-                  const ids = orderedModes.map(modeIdOf)
-                  const nextIndex = (index + (ev.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length
-                  switchMode(ids[nextIndex])
-                  const tablist = ev.currentTarget.closest('.iwb-mode-tabs')
-                  const tabs = tablist ? tablist.querySelectorAll('[role="tab"]') : []
-                  if (tabs[nextIndex] && typeof tabs[nextIndex].focus === 'function') tabs[nextIndex].focus()
-                },
-              }, h('span', { key: 't' }, m.label || mid)))
-            })
-            return nodes
-          }, [])),
-          h('div', { key: 'goal', className: 'iwb-mode-goal', title: modeDef.goal || '' }, modeDef.goal || ''),
-          h('div', { key: 'panes', className: 'iwb-pane-toggles' }, [
-            h('button', {
-              key: 'shelf', type: 'button', className: cx('iwb-btn small', mobilePane === 'shelf' && 'active'),
-              'aria-expanded': mobilePane === 'shelf',
-              onClick: function () { if (onMobilePane) onMobilePane(mobilePane === 'shelf' ? '' : 'shelf') },
-            }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), '素材架']),
-            h('button', {
-              key: 'inspector', type: 'button', className: cx('iwb-btn small', mobilePane === 'inspector' && 'active'),
-              'aria-expanded': mobilePane === 'inspector',
-              onClick: function () { if (onMobilePane) onMobilePane(mobilePane === 'inspector' ? '' : 'inspector') },
-            }, [h(Icon, { key: 'i', name: 'adjustments', size: 13 }), '参数']),
-          ]),
-        ]),
         error ? h('div', { key: 'error', className: 'iwb-error-banner-wrap' }, h(IssueNotice, {
           error: error, onRetry: loadAll, copyId: 'create-load-all',
         })) : null,
@@ -258,4 +264,4 @@ function renderCreateWorkspace(v) {
   ])
 }
 
-export { renderCreateWorkspace }
+export { renderCreateModeBar, renderCreateWorkspace }

@@ -10,8 +10,9 @@ import { ResultsRefsRow } from '../shared/ResultsRefsRow.js'
 import { promptContextItems, readCompareContext, reviewContextText } from '../shared/ai-assist.js'
 import { AiUndoBar, PromptAssistantPanel, usePromptAssistant } from '../shared/prompt-assistant.js'
 import { h, useCallback, useEffect, useRef, useState } from '../shared/react.js'
-import { Icon, Img, styleOptionNodes, useCopyFeedback, useDialogA11y, useGenerateConfirm, useInView } from '../shared/ui.js'
+import { EmptyState, Icon, Img, Skeleton, styleOptionNodes, useCopyFeedback, useDialogA11y, useGenerateConfirm, useInView } from '../shared/ui.js'
 import { HistoryToRoleRefModal, SaveHistoryAssetModal } from './HistoryModals.js'
+import { ShortcutHelpModal } from '../modals/ShortcutHelpModal.js'
 import { dataWarningsOf } from './useWorkbenchSettings.js'
 
 function ResourceImageInner(props) {
@@ -64,6 +65,7 @@ function RightbarWorkbench(props) {
   const [detail, setDetail] = useState(null)
   const [deleteArmedId, setDeleteArmedId] = useState('')
   const [assetTarget, setAssetTarget] = useState(null)
+  const [showShortcuts, setShowShortcuts] = useState(false)
   const [roleRefTarget, setRoleRefTarget] = useState(null)
   const [roleOptions, setRoleOptions] = useState([])
   const [reviewBusy, setReviewBusy] = useState('')
@@ -655,17 +657,20 @@ function RightbarWorkbench(props) {
   return h('div', { className: 'iwb-root iwb-rb-root' }, [
     h('header', { key: 'head', className: 'iwb-rb-head' }, [
       h('div', { key: 'title', className: 'iwb-rb-title' }, [
-        h(Icon, { key: 'i', name: 'image', size: 15 }),
+        h('span', { key: 'logo', className: 'iwb-logo iwb-brand-mark iwb-rb-logo' }, h(Icon, { key: 'i', name: 'aperture', size: 15 })),
         h('span', { key: 't', className: 'iwb-rb-title-text' }, '图片工作台'),
-        h('span', { key: 's', className: 'iwb-rb-session' }, sessionId ? '当前会话' : '未绑定会话'),
       ]),
       h('div', { key: 'actions', className: 'iwb-rb-head-actions' }, [
+        h('button', {
+          key: 'help', type: 'button', className: 'iwb-icon-btn tiny iwb-shortcuts-open', title: '快捷键与帮助（?）', 'aria-label': '快捷键与帮助',
+          onClick: function () { setShowShortcuts(true) },
+        }, h(Icon, { name: 'help', size: 14 })),
         h('button', {
           key: 'refresh', type: 'button', className: 'iwb-icon-btn tiny', title: '刷新数据', 'aria-label': '刷新数据',
           onClick: loadData,
         }, h(Icon, { name: 'refresh', size: 14 })),
         h('button', {
-          key: 'full', type: 'button', className: 'iwb-btn tiny', title: '打开完整工作台',
+          key: 'full', type: 'button', className: 'iwb-btn tiny', title: '打开完整工作台（换装、局部修改、角色出演）',
           onClick: function () { openFullWorkbench(null, '') },
         }, [h(Icon, { key: 'i', name: 'expand', size: 13 }), '完整']),
       ]),
@@ -683,6 +688,7 @@ function RightbarWorkbench(props) {
         ]),
         assistantNode || h('textarea', {
           key: 'p', className: 'iwb-input iwb-rb-prompt', rows: 3, value: prompt,
+          title: 'Ctrl + Enter 生成',
           placeholder: '描述你想生成的画面，例如：雨夜霓虹街道上的银发少女…',
           'aria-label': '快速创作画面描述',
           onChange: function (e) { ai.clearUndo(); setPrompt(e.target.value) },
@@ -690,6 +696,9 @@ function RightbarWorkbench(props) {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); quickGenerate() }
           },
         }),
+        assistantNode ? null : h('div', { key: 'prompt-meta', className: 'iwb-rb-prompt-meta' }, [
+          h('span', { key: 'c', className: 'iwb-rb-hint' }, String(prompt || '').length + ' 字'),
+        ]),
         assistantNode ? null : h('div', { key: 'tools', className: 'iwb-rb-prompt-tools' }, [
           h('button', {
             key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-rb-ai',
@@ -742,18 +751,19 @@ function RightbarWorkbench(props) {
           ]) : h('span', { key: 'spacer', className: 'iwb-rb-spacer' }),
           h('button', {
             key: 'go', type: 'button', className: 'iwb-btn primary iwb-rb-gen',
+            title: '生成（Ctrl + Enter）',
             disabled: busy || !prompt.trim() || noKey,
             onClick: function () { quickGenerate() },
           }, [
             busy ? h('span', { key: 's', className: 'iwb-spinner' }) : h(Icon, { key: 'i', name: 'sparkles', size: 13 }),
-            busy ? '生成中…' : '生成',
+            h('span', { key: 't' }, busy ? '生成中…' : '生成'),
           ]),
         ]),
-        sessionRefCount > 0 ? h('div', { key: 'refwarn', className: 'iwb-rb-refwarn' }, [
+        sessionRefCount > 0 ? h('div', { key: 'refwarn', className: 'iwb-rb-refwarn', title: '需要沿用参考图请打开完整工作台' }, [
           h(Icon, { key: 'i', name: 'layers', size: 11 }),
-          '快速创作不使用参考图；当前会话已有 ' + sessionRefCount + ' 张参考图，需要沿用请打开完整工作台。',
+          '快速创作不发送参考图（当前会话有 ' + sessionRefCount + ' 张）',
         ]) : null,
-        h('div', { key: 'foot', className: 'iwb-rb-note' }, noKey ? '请先在完整工作台配置生图模型' : '快速创作使用自由创作模式；换装、局部修改、角色出演请打开完整工作台'),
+        noKey ? h('div', { key: 'foot', className: 'iwb-rb-note' }, '请先在完整工作台配置生图模型') : null,
       ]),
       job ? h('section', { key: 'job', className: 'iwb-rb-card iwb-rb-job' }, [
         h('div', { key: 'head', className: 'iwb-rb-job-head' }, [
@@ -773,20 +783,22 @@ function RightbarWorkbench(props) {
           h('div', { key: 't', className: 'iwb-rb-card-title' }, [h(Icon, { key: 'i', name: 'image', size: 13 }), '最近生成']),
           history.length ? h('span', { key: 's', className: 'iwb-rb-hint' }, history.length + ' 条') : null,
         ]),
-        loading && !history.length ? h('div', { key: 'load', className: 'iwb-rb-empty' }, [
-          h('span', { key: 's', className: 'iwb-spinner' }), '读取中…',
-        ]) : history.length ? h('div', { key: 'grid', className: 'iwb-rb-grid' }, history.map(function (record) {
+        loading && !history.length ? h(Skeleton, { key: 'load', kind: 'card', count: 4, className: 'iwb-rb-skeleton', label: '读取最近生成' }) : history.length ? h('div', { key: 'grid', className: 'iwb-rb-grid' }, history.map(function (record, index) {
           return h('div', { key: record.id, className: 'iwb-rb-item' }, [
             h('button', {
               key: 'img', type: 'button', className: 'iwb-rb-thumb', title: record.prompt || '查看详情与操作',
               onClick: function () { setDetail(record) },
-            }, h(ResourceImage, {
-              useResource: useResourceHook,
-              address: historyResourceAddress(record.id, 0),
-              fallbackPath: historyImagePath(record.id, 0),
-              alt: record.prompt || '生成结果',
-              className: 'iwb-rb-img',
-            })),
+            }, [
+              h(ResourceImage, {
+                key: 'im',
+                useResource: useResourceHook,
+                address: historyResourceAddress(record.id, 0),
+                fallbackPath: historyImagePath(record.id, 0),
+                alt: record.prompt || '生成结果',
+                className: 'iwb-rb-img',
+              }),
+              h('span', { key: 'no', className: 'iwb-rb-frame' }, String(index + 1).padStart(2, '0')),
+            ]),
             h('div', { key: 'act', className: 'iwb-rb-item-actions' }, [
               h('button', {
                 key: 'detail', type: 'button', className: 'iwb-btn tiny',
@@ -800,14 +812,19 @@ function RightbarWorkbench(props) {
               }, [h(Icon, { key: 'i', name: 'send', size: 11 }), '带入对话']),
             ]),
           ])
-        })) : h('div', { key: 'empty', className: 'iwb-rb-empty' }, [
-          h(Icon, { key: 'i', name: 'image', size: 22 }),
-          h('span', { key: 't' }, '还没有生成结果'),
-          h('button', { key: 'b', type: 'button', className: 'iwb-btn tiny', onClick: function () { openFullWorkbench(null, '') } }, '打开完整工作台'),
-        ]),
+        })) : h(EmptyState, {
+          key: 'empty',
+          compact: true,
+          className: 'iwb-rb-empty',
+          icon: 'image',
+          title: '还没有生成结果',
+          desc: '写一句描述，生成后会显示在这里。',
+          actions: [h('button', { key: 'b', type: 'button', className: 'iwb-btn tiny', onClick: function () { openFullWorkbench(null, '') } }, '打开完整工作台')],
+        }),
       ]),
     ]),
     detailNode,
+    showShortcuts ? h(ShortcutHelpModal, { key: 'shortcuts', open: true, onClose: function () { setShowShortcuts(false) } }) : null,
     h(GenerateConfirmModal, {
       key: 'confirm',
       request: genConfirm.request,

@@ -336,7 +336,7 @@ function RoleWorkspace(props) {
   }
 
   function goToModule(module) {
-    setRoleModule(module === 'consistency' || module === 'versions' || module === 'manage' ? module : 'dossier')
+    setRoleModule(module === 'assets' || module === 'consistency' || module === 'versions' || module === 'manage' ? module : 'dossier')
   }
 
   function openWordcard(fieldKey) {

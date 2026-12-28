@@ -1,7 +1,7 @@
 // 分镜镜头列表区：标头工具按钮、相邻差异提示、状态筛选与镜头卡片列表。
 import { cx } from '../shared/api.js'
 import { h } from '../shared/react.js'
-import { Icon } from '../shared/ui.js'
+import { EmptyState, Icon } from '../shared/ui.js'
 
 /** 按镜头进度显示制作操作，辅助检查收进镜头工具。 */
 function shotToolbar(props, hasShots) {
@@ -71,7 +71,7 @@ function ProjectShotBoard(props) {
     h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', className: 'iwb-section-title' }, '分镜镜头（' + activeShots.length + '）'),
-        h('div', { key: 'b', className: 'iwb-section-sub' }, '仅显示未定稿镜头；定稿后的结果在「定稿管理」查看。点候选图预览，下方按钮设为定稿。'),
+        h('div', { key: 'b', className: 'iwb-section-sub', title: '仅显示未定稿镜头；定稿后的结果在「定稿管理」查看。点候选图预览，下方按钮设为定稿' }, '隐藏已定稿镜头'),
       ]),
       shotToolbar(props, shots.length > 0),
     ]),
@@ -105,12 +105,12 @@ function ProjectShotBoard(props) {
         ? h('div', { key: 'list', className: 'iwb-project-shot-board' }, filteredShots.map(function (shot) {
           return renderShot(shot, shots.findIndex(function (item) { return item.id === shot.id }))
         }))
-        : h('div', { key: 'filtered-empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, '当前筛选条件下没有镜头'))
-      : h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '18px 10px' } }, batchFilter !== 'all'
-        ? [h('div', { key: 'a' }, '当前批次没有可显示的镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '切换为「全部镜头」查看其它批次，或继续添加新镜头。')]
+        : h(EmptyState, { key: 'filtered-empty', compact: true, icon: 'search', title: '当前筛选条件下没有镜头', desc: '切换筛选条件或批次查看其他镜头。' }))
+      : h(EmptyState, batchFilter !== 'all'
+        ? { key: 'empty', compact: true, icon: 'layers', title: '当前批次没有可显示的镜头', desc: '切换为「全部镜头」查看其它批次，或继续添加新镜头。' }
         : (shots.length
-          ? [h('div', { key: 'a' }, '所有镜头都已定稿'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '可在「定稿管理」查看或取消定稿；也可以继续添加新镜头。')]
-          : [h('div', { key: 'a' }, '还没有镜头'), h('div', { key: 'b', className: 'iwb-empty-sub' }, '用「起草分镜」根据项目目标生成草案，或点「添加镜头」逐镜填写。')])),
+          ? { key: 'empty', compact: true, icon: 'check', title: '所有镜头都已定稿', desc: '可在「定稿管理」查看或取消定稿；也可以继续添加新镜头。' }
+          : { key: 'empty', compact: true, icon: 'image', title: '还没有镜头', desc: '用「起草分镜」根据项目目标生成草案，或点「添加镜头」逐镜填写。' })),
   ])
 }
 

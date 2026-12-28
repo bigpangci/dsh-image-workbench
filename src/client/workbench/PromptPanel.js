@@ -41,7 +41,6 @@ function PromptPanel(props) {
   const aspects = Array.isArray(props.aspects) && props.aspects.length ? props.aspects : ASPECTS
   const aspectLabels = props.aspectLabels || ASPECT_LABELS
   const providerLabel = props.providerLabel || '生图模型'
-  const providerShortLabel = String(providerLabel).split(' · ').slice(-1)[0]
   const STYLE_UI_LABELS = { '': '自动', film: '电影感', photo: '写实摄影', studio: '时尚大片', anime: '叙事插画', '3d': '3D 渲染' }
   const ASPECT_UI_HINTS = { '1:1': '方图', '3:4': '竖幅', '4:3': '横幅', '2:3': '长竖幅', '3:2': '长横幅', '9:16': '手机竖屏', '16:9': '宽银幕' }
   function styleLabelOf(s) {
@@ -59,6 +58,7 @@ function PromptPanel(props) {
   const styleSamples = Array.isArray(props.styleSamples) ? props.styleSamples : []
   const [tplDelete, setTplDelete] = useState('')
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [moreSettingsOpen, setMoreSettingsOpen] = useState(false)
   const [showAllStyles, setShowAllStyles] = useState(false)
   const assistInfo = props.promptAssist || { available: false, model: '' }
   const promptFieldRef = useRef(null)
@@ -104,10 +104,7 @@ function PromptPanel(props) {
   const styleControl = modeDef.showStyles ? h('div', { key: 'style', className: 'iwb-field' }, [
         h('div', { key: 'head', className: 'iwb-field-head' }, [
           h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
-          h('div', { key: 'h', className: 'iwb-style-head-right' }, [
-            h('span', { key: 't', className: 'iwb-field-hint', title: currentStylePreset.prompt || '' }, styleLabelOf(currentStylePreset)),
-      ]),
-    ]),
+        ]),
     h('div', { key: 's', className: 'iwb-chip-row iwb-style-chips', role: 'group', 'aria-label': '画风预设' }, visibleStyles.map(function (s) {
       const active = String(style || '') === String(s.value || '')
       return h('button', {
@@ -123,50 +120,46 @@ function PromptPanel(props) {
       h('span', { key: 'cap', className: 'iwb-style-selected-cap' }, '当前画风样张 · ' + (currentStylePreset.label || '')),
     ]) : null,
   ]) : null
-  const optionsNode = h(React.Fragment, { key: 'options' }, [
-    h('div', { key: 'opts', className: 'iwb-gen-options' }, [
-      h('div', { key: 'res', className: 'iwb-field' }, [
-        h('span', { key: 'l', className: 'iwb-field-label' }, '分辨率'),
-        h('div', { key: 'b', className: 'iwb-seg' }, resolutions.map(function (r) {
-          return h('button', {
-            key: r, type: 'button', className: cx('iwb-seg-btn', resolution === r && 'active'),
-            'aria-pressed': resolution === r, onClick: function () { setResolution(r) },
-          }, r)
-        })),
-      ]),
-      h('div', { key: 'cnt', className: 'iwb-field' }, [
-        h('span', { key: 'l', className: 'iwb-field-label' }, '张数'),
-        h('div', { key: 'b', className: 'iwb-count-stepper', role: 'group', 'aria-label': '生成张数' }, [
-          h('button', {
-            key: 'minus', type: 'button', className: 'iwb-icon-btn tiny',
-            disabled: count <= 1, 'aria-label': '减少张数',
-            onClick: function () { setCount(Math.max(1, Number(count) - 1)) },
-          }, h(Icon, { name: 'minus', size: 14 })),
-          h('span', { key: 'v', className: 'iwb-count-value' }, String(count)),
-          h('button', {
-            key: 'plus', type: 'button', className: 'iwb-icon-btn tiny',
-            disabled: count >= 4, 'aria-label': '增加张数',
-            onClick: function () { setCount(Math.min(4, Number(count) + 1)) },
-          }, h(Icon, { name: 'plus', size: 14 })),
-        ]),
-      ]),
-    ]),
-    (providerCap.supportsTransparent !== false) ? h('div', {
-      key: 'trans', className: 'iwb-toggle-line',
-    }, [
-      h('div', { key: 'copy', className: 'iwb-toggle-copy' }, [
-        h('span', { key: 't', className: 'iwb-toggle-title' }, '透明背景 PNG'),
-        h('span', { key: 'h', className: 'iwb-hint' }, '仅部分模型与题材适用'),
-      ]),
-      h('button', {
-        key: 'sw', type: 'button', role: 'switch',
-        className: cx('iwb-switch', transparent && 'is-on'),
-        'aria-checked': transparent, 'aria-label': '透明背景 PNG',
-        onClick: function () { setTransparent(function (v) { return !v }) },
-      }, h('span')),
-    ]) : null,
-    count > perRequest && perRequest === 1 ? h('div', { key: 'note', className: 'iwb-note' }, providerLabel + ' 单次 1 张，将分 ' + count + ' 次独立请求') : null,
+  const resolutionField = h('div', { key: 'res', className: 'iwb-field' }, [
+    h('span', { key: 'l', className: 'iwb-field-label' }, '分辨率'),
+    h('div', { key: 'b', className: 'iwb-seg' }, resolutions.map(function (r) {
+      return h('button', {
+        key: r, type: 'button', className: cx('iwb-seg-btn', resolution === r && 'active'),
+        'aria-pressed': resolution === r, onClick: function () { setResolution(r) },
+      }, r)
+    })),
   ])
+  const countField = h('div', { key: 'cnt', className: 'iwb-field' }, [
+    h('span', { key: 'l', className: 'iwb-field-label' }, '张数'),
+    h('div', { key: 'b', className: 'iwb-count-stepper', role: 'group', 'aria-label': '生成张数' }, [
+      h('button', {
+        key: 'minus', type: 'button', className: 'iwb-icon-btn tiny',
+        disabled: count <= 1, 'aria-label': '减少张数',
+        onClick: function () { setCount(Math.max(1, Number(count) - 1)) },
+      }, h(Icon, { name: 'minus', size: 14 })),
+      h('span', { key: 'v', className: 'iwb-count-value' }, String(count)),
+      h('button', {
+        key: 'plus', type: 'button', className: 'iwb-icon-btn tiny',
+        disabled: count >= 4, 'aria-label': '增加张数',
+        onClick: function () { setCount(Math.min(4, Number(count) + 1)) },
+      }, h(Icon, { name: 'plus', size: 14 })),
+    ]),
+  ])
+  const transparentNode = (providerCap.supportsTransparent !== false) ? h('div', {
+    key: 'trans', className: 'iwb-toggle-line',
+  }, [
+    h('div', { key: 'copy', className: 'iwb-toggle-copy' }, [
+      h('span', { key: 't', className: 'iwb-toggle-title' }, '透明背景 PNG'),
+      h('span', { key: 'h', className: 'iwb-hint' }, '仅部分模型与题材适用'),
+    ]),
+    h('button', {
+      key: 'sw', type: 'button', role: 'switch',
+      className: cx('iwb-switch', transparent && 'is-on'),
+      'aria-checked': transparent, 'aria-label': '透明背景 PNG',
+      onClick: function () { setTransparent(function (v) { return !v }) },
+    }, h('span')),
+  ]) : null
+  const splitNote = count > perRequest && perRequest === 1 ? h('div', { key: 'note', className: 'iwb-note' }, providerLabel + ' 单次 1 张，将分 ' + count + ' 次独立请求') : null
   const editKindControl = (modeId === 'edit' || modeId === 'style') ? h('div', { key: 'edit-kind', className: 'iwb-edit-kind' }, [
     h('button', {
       key: 'e', type: 'button',
@@ -283,7 +276,6 @@ function PromptPanel(props) {
     h('aside', { key: 'right', className: 'iwb-right' }, [
     h('div', { key: 'head', className: 'iwb-section-head' }, [
     h('span', { key: 't', className: 'iwb-section-title' }, '生成设置'),
-    h('span', { key: 's', className: 'iwb-section-sub' }, providerShortLabel),
     ]),
     h('div', { key: 'form', className: 'iwb-prompt-form' }, [
       editKindControl,
@@ -319,6 +311,7 @@ function PromptPanel(props) {
         h('textarea', {
           key: 'ta', ref: promptFieldRef, id: 'iwb-prompt-textarea', className: 'iwb-textarea', rows: simple ? 4 : 7,
           value: prompt,
+          title: 'Ctrl + Enter 生成预览',
           placeholder: simple ? '描述想改动的部分或画面要求…' : '描述主体、环境、光线、镜头与气质',
           onChange: function (e) { setPrompt(e.target.value) },
           onKeyDown: function (ev) {
@@ -330,7 +323,6 @@ function PromptPanel(props) {
         }),
         h('div', { key: 'foot', className: 'iwb-field-foot' }, [
           h('span', { key: 'c', className: 'iwb-hint' }, String(prompt || '').length + ' 字'),
-          h('span', { key: 'h', className: 'iwb-hint' }, 'Ctrl + Enter 生成预览'),
         ]),
       ]),
       h('details', {
@@ -372,7 +364,7 @@ function PromptPanel(props) {
             onChange: function (e) { if (props.setRequirement) props.setRequirement(e.target.value) },
           }),
           h('div', { key: 'row', className: 'iwb-req-row' }, [
-            h('span', { key: 'h', className: 'iwb-foot-hint' }, '会作为「要求」拼进完整提示词；过长时自动压缩。'),
+            h('span', { key: 'h', className: 'iwb-foot-hint', title: '会作为「要求」拼进完整提示词；过长时自动压缩' }, '拼入完整提示词，过长自动压缩'),
             h('button', {
               key: 'reset', type: 'button', className: 'iwb-link-btn',
               disabled: requirement === defaultRequirement,
@@ -389,16 +381,14 @@ function PromptPanel(props) {
       ]),
       h('section', { key: 'settings', className: 'iwb-prompt-section iwb-prompt-settings' }, [
       h('div', { key: 'head', className: 'iwb-prompt-section-head' }, [
-        h('span', { key: 't', className: 'iwb-prompt-section-title' }, '生成设置'),
-        h('span', { key: 's', className: 'iwb-prompt-section-hint' }, simple
-          ? resolution + ' · ' + count + ' 张' + (transparent ? ' · 透明背景' : '')
-          : '画风 / 画幅 / 分辨率 / 张数'),
+        h('span', { key: 't', className: 'iwb-prompt-section-title' }, '画面'),
+        simple ? h('span', { key: 's', className: 'iwb-prompt-section-hint' },
+          resolution + ' · ' + count + ' 张' + (transparent ? ' · 透明背景' : '')) : null,
       ]),
       styleControl,
       h('div', { key: 'aspect', className: 'iwb-field' }, [
         h('div', { key: 'head', className: 'iwb-field-head' }, [
           h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
-          h('span', { key: 'h', className: 'iwb-field-hint' }, (ASPECT_UI_HINTS[aspect] || aspectLabels[aspect] || aspect) + ' / ' + resolution),
         ]),
         h('div', { key: 'g', className: cx('iwb-aspect-grid', simple && 'compact') }, aspects.map(function (a) {
           const box = aspectBox(a)
@@ -415,8 +405,23 @@ function PromptPanel(props) {
           ])
         })),
       ]),
-      optionsNode,
-      previewNode,
+      h('div', { key: 'options', className: 'iwb-gen-options is-single' }, [countField]),
+      h('button', {
+        key: 'more-toggle', type: 'button', className: 'iwb-settings-more-toggle',
+        'aria-expanded': moreSettingsOpen,
+        title: '展开输出分辨率 / 透明背景 / 实际发送预览',
+        onClick: function () { setMoreSettingsOpen(function (v) { return !v }) },
+      }, [
+        h(Icon, { key: 'i', name: moreSettingsOpen ? 'chevronLeft' : 'chevronRight', size: 13 }),
+        h('span', { key: 't' }, moreSettingsOpen ? '收起输出与预览' : '输出与预览'),
+        h('span', { key: 's', className: 'iwb-settings-more-summary' }, resolution + ' · ' + (transparent ? '透明背景' : '不透明背景')),
+      ]),
+      moreSettingsOpen ? h('div', { key: 'more-panel', className: 'iwb-settings-more-panel' }, [
+        h('div', { key: 'res', className: 'iwb-gen-options is-single' }, [resolutionField]),
+        transparentNode,
+        splitNote,
+        previewNode,
+      ]) : null,
       ]),
       projectRow,
       modelRow,
@@ -436,18 +441,18 @@ function PromptPanel(props) {
       qualityWarnings.length ? h(PromptWarnings, { key: 'warnings', warnings: qualityWarnings, limit: 4 }) : null,
       h('div', { key: 'summary', className: 'iwb-gen-summary' }, [
         h('span', { key: 's' }, count + ' 张 / ' + resolution + ' / ' + aspect + (transparent ? ' / 透明' : '')),
-        h('span', { key: 'h', className: 'iwb-hint' }, '先看提示词，再确认提交'),
       ]),
       errors.length > 0 && !busy ? h('div', { key: 'err', className: 'iwb-validation' }, errors.map(function (e, i) { return h('div', { key: i }, '· ' + e) })) : null,
       composeError ? h(IssueNotice, { key: 'cerr', error: composeError, compact: true, copyId: 'compose-error' }) : null,
       h('div', { key: 'actions', className: 'iwb-gen-actions' }, [
         h('button', {
-          key: 'fill', type: 'button', className: 'iwb-btn', disabled: busy,
+          key: 'fill', type: 'button', className: 'iwb-btn iwb-fill-chat', disabled: busy,
           title: '把简版创作意图与参考图带入对话输入框（会切换到对话面板）；完整提示词可在上方预览中带入',
           onClick: onFillChat,
         }, [h(Icon, { key: 'i', name: 'messageCircle', size: 14 }), '带入对话']),
         h('button', {
           key: 'go', type: 'button', className: 'iwb-btn primary big', disabled: busy || !ok,
+          title: (modeId === 'free' ? '生成预览' : (modeDef.button || '开始生成')) + '（Ctrl + Enter）',
           onClick: onGenerate,
         }, busy ? [h('span', { key: 's', className: 'iwb-spinner' }), (job ? taskStatusInfo(job).label : '生成中') + '…'] : [h(Icon, { key: 'start', name: 'sparkles', size: 14 }), modeId === 'free' ? '生成预览' : (modeDef.button || '开始生成'), h(Icon, { key: 'end', name: 'arrowUpRight', size: 14, className: 'iwb-btn-end' })]),
         busy && job && job.id ? h('button', { key: 'cancel', type: 'button', className: 'iwb-btn danger', title: '取消当前生成任务', onClick: onCancel }, '取消') : null,

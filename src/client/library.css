@@ -83,7 +83,7 @@
 .iwb-pair .iwb-btn.active { color: var(--iwb-accent); background: var(--iwb-accent-soft); }
 .iwb-pair small { margin-left: auto; color: var(--iwb-faint); }
 .iwb-pair-box { display: flex; position: relative; gap: 4px; height: clamp(220px,49vh,720px); border-radius: 10px; overflow: hidden; }
-.iwb-pair-pane { position: relative; flex: 1; min-width: 0; overflow: hidden; background: #101317; touch-action: none; cursor: grab; }
+.iwb-pair-pane { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--iwb-media-bg); touch-action: none; cursor: grab; }
 .iwb-pair-pane:active { cursor: grabbing; }
 .iwb-pair-pane > div, .iwb-pair-pane .iwb-img { width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
 .iwb-pair-pane > span { position: absolute; left: 10px; top: 10px; font-size: 12px; padding: 4px 9px; border-radius: 6px; color: white; background: #0009; }

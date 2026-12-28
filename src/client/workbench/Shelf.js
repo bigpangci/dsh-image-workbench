@@ -197,17 +197,15 @@ function Shelf(props) {
     }
   }
 
-  const roleCount = (props.roles || []).length
-  const historyCount = (props.history || []).reduce(function (n, r) { return n + ((r && Array.isArray(r.files)) ? r.files.length : 0) }, 0)
   const libraryRoot = props.libraryRoot || '~/.dsh/image-studio/library/'
   const emptyTitle = tab === 'roles' ? '角色库还没有角色' : tab === 'history' ? '还没有生成结果' : ((category === 'all' && !search) ? '本地素材为空' : '没有匹配的素材')
   const emptySub = tab === 'roles'
     ? '去「角色库」新建角色'
     : tab === 'history'
       ? '在「图片创作」生成后会出现在这里'
-      : (category === 'all' && !search && (roleCount || historyCount))
-        ? (roleCount ? '角色库有 ' + roleCount + ' 个角色' : '') + (roleCount && historyCount ? '，' : '') + (historyCount ? '生成结果有 ' + historyCount + ' 张' : '') + '，可在上方标签查看；本地素材放到 ' + libraryRoot
-        : '可以直接上传参考图；或把素材放到 ' + libraryRoot
+      : (String(search || '').trim() || (category && category !== 'all'))
+        ? '清空搜索或切换分类后再看'
+        : '上传参考图，或把素材放到 ' + libraryRoot
   const emptyActionButtons = []
   if (String(search || '').trim()) {
     emptyActionButtons.push(h('button', { key: 'clear-search', type: 'button', className: 'iwb-btn small', onClick: function () { if (typeof setSearch === 'function') setSearch('') } }, '清空搜索'))
@@ -477,8 +475,8 @@ function Shelf(props) {
         onClick: function () { if (fileInputRef.current) fileInputRef.current.click() },
       }, uploading ? h('span', { key: 's', className: 'iwb-spinner' }) : h(Icon, { key: 'i', name: 'upload', size: 14 })),
       h('input', { key: 'f', ref: fileInputRef, type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' }, onChange: onFiles }),
-      h('button', {
-        key: 'm', type: 'button', className: 'iwb-link-btn',
+      h('button', { key: 'm', type: 'button', className: 'iwb-link-btn',
+        title: '打开素材库管理（' + libraryRoot + '）',
         onClick: function () { if (onManageLibrary) onManageLibrary() },
       }, ['管理素材库', h(Icon, { key: 'i', name: 'chevronRight', size: 12 })]),
     ]),

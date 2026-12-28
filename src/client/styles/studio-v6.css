@@ -1,0 +1,1427 @@
+/* ---- Lumen Atelier 06：光栅工坊 · 墨蓝 / 鸢尾 / 编辑排版 ----
+ * 最终视觉层（追加在 studio-v5 之后加载）。
+ * 语言：冷墨底 + 鸢尾蓝紫强调 + 薄荷/丁香只做气氛光晕；展陈式灯台、接触印样胶片条、
+ * 编号式设置分区；动效只服务层级与反馈（入场、按压、扫光、悬浮、状态呼吸）。
+ */
+
+/* ============ 1. Tokens ============ */
+.iwb-root, .iwb-toolcard, .iwb-global-toast, .iwb-settings-page {
+  --iwb-bg: #0a0c12;
+  --iwb-panel: #10131b;
+  --iwb-panel-2: #161a24;
+  --iwb-surface: #12161f;
+  --iwb-surface-2: #191e2a;
+  --iwb-well: #07090e;
+  --iwb-raised: #242b3a;
+  --iwb-glass: rgba(12, 15, 23, .86);
+  --iwb-line: rgba(226, 232, 246, .09);
+  --iwb-line-2: rgba(226, 232, 246, .17);
+  --iwb-line-strong: rgba(226, 232, 246, .28);
+  --iwb-overlay-soft: rgba(9, 11, 17, .62);
+  --iwb-text: #eef1f8;
+  --iwb-muted: #a5afc2;
+  --iwb-faint: #7c879c;
+  --iwb-accent: #93a4ff;
+  --iwb-accent-soft: rgba(147, 164, 255, .12);
+  --iwb-accent-2: #bac6ff;
+  --iwb-accent-line: rgba(147, 164, 255, .42);
+  --iwb-accent-line-strong: rgba(147, 164, 255, .68);
+  --iwb-primary: #eef1f8;
+  --iwb-primary-hover: #ffffff;
+  --iwb-cta-bg: #8f9fff;
+  --iwb-cta-fg: #0a0d18;
+  --iwb-ok: #7adbb6;
+  --iwb-ok-soft: rgba(122, 219, 182, .12);
+  --iwb-bad: #ff8fa3;
+  --iwb-bad-soft: rgba(255, 143, 163, .12);
+  --iwb-warn: #f3cc86;
+  --iwb-warn-soft: rgba(243, 204, 134, .12);
+  --iwb-dot: rgba(226, 232, 246, .03);
+  --iwb-media-bg: #05070b;
+  --iwb-media-bg-2: #121622;
+  --iwb-overlay: rgba(4, 6, 11, .78);
+  --iwb-card-overlay: linear-gradient(180deg, rgba(5, 7, 12, 0) 24%, rgba(5, 7, 12, .94) 100%);
+  --iwb-shadow: 0 22px 64px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3);
+  --iwb-shadow-sm: 0 8px 22px rgba(0, 0, 0, .26);
+  --iwb-shadow-hover: 0 16px 38px rgba(0, 0, 0, .42);
+  --iwb-shadow-modal: 0 44px 120px -20px rgba(0, 0, 0, .84);
+  --iwb-focus-ring: rgba(147, 164, 255, .42);
+  --iwb-radius-xs: 5px;
+  --iwb-radius-sm: 8px;
+  --iwb-radius-md: 10px;
+  --iwb-radius-lg: 14px;
+  --iwb-radius-xl: 16px;
+  --iwb-radius-2xl: 20px;
+  --iwb-accent-2nd: #66d9cf;
+  --iwb-accent-3rd: #c7b6ff;
+  --iwb-aurora-1: rgba(147, 164, 255, .16);
+  --iwb-aurora-2: rgba(102, 217, 207, .10);
+  --iwb-aurora-3: rgba(199, 182, 255, .09);
+  --iwb-cta-from: #a9b6ff;
+  --iwb-cta-to: #7c8cff;
+  --iwb-cta-sheen: linear-gradient(135deg, #a9b6ff 0%, #7c8cff 100%);
+  --iwb-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 2px 4px rgba(0, 0, 0, .32), 0 10px 28px -6px rgba(124, 140, 255, .5);
+  --iwb-cta-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .56), 0 3px 8px rgba(0, 0, 0, .34), 0 16px 38px -8px rgba(124, 140, 255, .66);
+  --iwb-btn-sheen: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, 0) 55%);
+  --iwb-btn-edge: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -1px 0 rgba(0, 0, 0, .34), 0 1px 2px rgba(0, 0, 0, .24);
+  --iwb-top-light: inset 0 1px 0 rgba(255, 255, 255, .045);
+  --iwb-print-shadow: 0 34px 80px -20px rgba(0, 0, 0, .82), 0 10px 24px -8px rgba(0, 0, 0, .55);
+  --iwb-tile-shadow: 0 14px 30px -14px rgba(0, 0, 0, .7);
+  --iwb-font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --iwb-font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --iwb-font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  --iwb-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --iwb-ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --iwb-ease: cubic-bezier(.22, .8, .24, 1);
+}
+body:not([data-ds-dark-theme]) .iwb-root,
+body:not([data-ds-dark-theme]) .iwb-toolcard,
+body:not([data-ds-dark-theme]) .iwb-global-toast,
+body:not([data-ds-dark-theme]) .iwb-settings-page {
+  --iwb-bg: #f3f5fa;
+  --iwb-panel: #ffffff;
+  --iwb-panel-2: #eef1f7;
+  --iwb-surface: #fafbfe;
+  --iwb-surface-2: #f1f4fa;
+  --iwb-well: #e8ecf5;
+  --iwb-raised: #e1e6f0;
+  --iwb-glass: rgba(255, 255, 255, .88);
+  --iwb-line: rgba(18, 28, 51, .10);
+  --iwb-line-2: rgba(18, 28, 51, .18);
+  --iwb-line-strong: rgba(18, 28, 51, .30);
+  --iwb-overlay-soft: rgba(255, 255, 255, .68);
+  --iwb-text: #141a28;
+  --iwb-muted: #4d5973;
+  --iwb-faint: #6b7791;
+  --iwb-accent: #4f5fd8;
+  --iwb-accent-soft: rgba(79, 95, 216, .10);
+  --iwb-accent-2: #3947b0;
+  --iwb-accent-line: rgba(79, 95, 216, .40);
+  --iwb-accent-line-strong: rgba(79, 95, 216, .62);
+  --iwb-primary: #141a28;
+  --iwb-primary-hover: #000000;
+  --iwb-cta-bg: #4f5fd8;
+  --iwb-cta-fg: #ffffff;
+  --iwb-ok: #1f8a6b;
+  --iwb-ok-soft: rgba(31, 138, 107, .10);
+  --iwb-bad: #c2455a;
+  --iwb-bad-soft: rgba(194, 69, 90, .10);
+  --iwb-warn: #946714;
+  --iwb-warn-soft: rgba(148, 103, 20, .11);
+  --iwb-dot: rgba(18, 28, 51, .08);
+  --iwb-media-bg: #e8ecf5;
+  --iwb-media-bg-2: #f4f6fb;
+  --iwb-overlay: rgba(15, 23, 42, .45);
+  --iwb-card-overlay: linear-gradient(180deg, rgba(15, 23, 42, 0) 24%, rgba(15, 23, 42, .80) 100%);
+  --iwb-shadow: 0 22px 54px rgba(18, 28, 51, .12), 0 2px 8px rgba(18, 28, 51, .07);
+  --iwb-shadow-sm: 0 8px 20px rgba(18, 28, 51, .09);
+  --iwb-shadow-hover: 0 16px 36px rgba(18, 28, 51, .14);
+  --iwb-shadow-modal: 0 40px 100px -20px rgba(15, 23, 42, .30);
+  --iwb-focus-ring: rgba(79, 95, 216, .36);
+  --iwb-accent-2nd: #2aa79d;
+  --iwb-accent-3rd: #7b69e6;
+  --iwb-aurora-1: rgba(124, 140, 255, .18);
+  --iwb-aurora-2: rgba(102, 217, 207, .12);
+  --iwb-aurora-3: rgba(167, 148, 255, .12);
+  --iwb-cta-from: #5665e0;
+  --iwb-cta-to: #3f4dc2;
+  --iwb-cta-sheen: linear-gradient(135deg, #5665e0 0%, #3f4dc2 100%);
+  --iwb-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 2px 4px rgba(18, 28, 51, .22), 0 10px 24px -8px rgba(79, 95, 216, .42);
+  --iwb-cta-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .42), 0 3px 8px rgba(18, 28, 51, .24), 0 14px 32px -8px rgba(79, 95, 216, .55);
+  --iwb-btn-sheen: linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 58%);
+  --iwb-btn-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(18, 28, 51, .07), 0 1px 2px rgba(18, 28, 51, .09);
+  --iwb-top-light: inset 0 1px 0 rgba(255, 255, 255, .85);
+  --iwb-print-shadow: 0 28px 60px -20px rgba(18, 28, 51, .28), 0 8px 20px -8px rgba(18, 28, 51, .16);
+  --iwb-tile-shadow: 0 12px 26px -14px rgba(18, 28, 51, .24);
+}
+.iwb-root {
+  background-color: var(--iwb-bg);
+  background-image:
+    radial-gradient(1100px 520px at 8% -10%, var(--iwb-aurora-1), transparent 64%),
+    radial-gradient(900px 460px at 96% 110%, var(--iwb-aurora-2), transparent 66%),
+    radial-gradient(700px 380px at 82% -14%, var(--iwb-aurora-3), transparent 70%);
+  font-family: var(--iwb-font-sans);
+  letter-spacing: .004em;
+}
+.iwb-root ::selection, .iwb-toolcard ::selection, .iwb-settings-page ::selection, .iwb-global-toast ::selection {
+  background: color-mix(in srgb, var(--iwb-accent) 38%, transparent);
+  color: var(--iwb-text);
+}
+
+/* ============ 2. Keyframes ============ */
+@keyframes iwb-atelier-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes iwb-atelier-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes iwb-atelier-orbit { to { transform: rotate(360deg); } }
+@keyframes iwb-atelier-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes iwb-atelier-ok-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--iwb-ok-soft); }
+  50% { box-shadow: 0 0 0 6px transparent; }
+}
+@keyframes iwb-atelier-accent-pulse {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 16px -6px color-mix(in srgb, var(--iwb-accent) 50%, transparent); }
+  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 26px -4px color-mix(in srgb, var(--iwb-accent) 85%, transparent); }
+}
+@keyframes iwb-atelier-toast {
+  from { opacity: 0; transform: translate(-50%, 12px) scale(.94); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes iwb-atelier-pill {
+  from { opacity: .5; transform: scale(.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes iwb-atelier-print {
+  from { opacity: 0; filter: blur(10px); transform: scale(.97) translateY(8px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+@keyframes iwb-atelier-sheet {
+  from { opacity: 0; transform: translateY(-6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes iwb-atelier-modal {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes iwb-atelier-ring {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: .85; }
+  50% { transform: translate(-50%, -50%) scale(1.06); opacity: .45; }
+}
+@keyframes iwb-atelier-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ============ 3. Topbar 命令栏 ============ */
+.iwb-main-root .iwb-topbar {
+  background: color-mix(in srgb, var(--iwb-panel) 78%, transparent);
+  backdrop-filter: blur(24px) saturate(1.35);
+  border-bottom: 1px solid var(--iwb-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035), 0 14px 40px -28px rgba(0, 0, 0, .85);
+}
+.iwb-main-root .iwb-topbar .iwb-brand { gap: 10px; }
+.iwb-main-root .iwb-topbar .iwb-brand-mark {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--iwb-accent) 30%, var(--iwb-panel)), var(--iwb-panel-2));
+  color: var(--iwb-accent);
+  border: 1px solid var(--iwb-accent-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 18px -6px color-mix(in srgb, var(--iwb-accent) 70%, transparent);
+}
+.iwb-main-root .iwb-topbar .iwb-brand-mark svg { width: 17px; height: 17px; }
+.iwb-main-root .iwb-topbar .iwb-brand .iwb-tx {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.15;
+}
+.iwb-main-root .iwb-topbar .iwb-brand-kicker {
+  font-family: var(--iwb-font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  color: var(--iwb-accent);
+  opacity: .82;
+  white-space: nowrap;
+}
+.iwb-main-root .iwb-topbar .iwb-brand .iwb-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  color: var(--iwb-text);
+}
+
+/* 工作区切换：悬浮玻璃胶囊 */
+.iwb-main-root .iwb-topbar .iwb-workspace-switch {
+  height: 36px;
+  align-self: center;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 3px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--iwb-surface) 72%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 6px 16px -10px rgba(0, 0, 0, .6);
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn {
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--iwb-faint);
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: .05em;
+  transition: color .2s var(--iwb-ease-out), background .25s var(--iwb-ease-out), box-shadow .25s var(--iwb-ease-out), transform .15s var(--iwb-ease-out);
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn:hover { color: var(--iwb-text); background: transparent; }
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn:active { transform: scale(.95); }
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active {
+  color: var(--iwb-cta-fg);
+  background: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  border-color: transparent;
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 6px 16px -6px color-mix(in srgb, var(--iwb-accent) 60%, transparent);
+  animation: iwb-atelier-pill .26s var(--iwb-ease-spring) backwards;
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active::after { content: none; }
+
+/* 模式切换：药丸标签 */
+.iwb-main-root .iwb-topbar .iwb-modebar { border-left-color: var(--iwb-line); }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-group-label {
+  padding: 0 6px 0 8px;
+  font-family: var(--iwb-font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  color: var(--iwb-faint);
+  opacity: .75;
+  white-space: nowrap;
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--iwb-faint);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: .03em;
+  transition: color .18s var(--iwb-ease-out), background .22s var(--iwb-ease-out), box-shadow .22s var(--iwb-ease-out), transform .12s var(--iwb-ease-out);
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab:hover { color: var(--iwb-text); background: var(--iwb-panel-2); }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab:active { transform: scale(.96); }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab.active {
+  color: var(--iwb-accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 16%, transparent), color-mix(in srgb, var(--iwb-accent) 4%, transparent)), var(--iwb-panel-2);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--iwb-accent-line), 0 4px 12px -8px color-mix(in srgb, var(--iwb-accent) 80%, transparent);
+  animation: iwb-atelier-pill .22s var(--iwb-ease-spring) backwards;
+}
+
+/* 搜索 / 工具 / 状态 */
+.iwb-main-root .iwb-topbar .iwb-top-search {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--iwb-bg) 76%, transparent);
+  border-color: var(--iwb-line);
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.iwb-main-root .iwb-topbar .iwb-top-search:hover {
+  border-color: var(--iwb-accent-line);
+  background: var(--iwb-bg);
+  box-shadow: 0 0 0 3px var(--iwb-accent-soft);
+}
+.iwb-main-root .iwb-topbar .iwb-top-search kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--iwb-line-2);
+  border-radius: 5px;
+  background: var(--iwb-panel-2);
+  color: var(--iwb-faint);
+  font-family: var(--iwb-font-mono);
+  font-size: 9px;
+  letter-spacing: .04em;
+}
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-btn.iwb-top-action,
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-icon-btn {
+  border-radius: 999px;
+  transition: color .18s, background .2s, transform .12s, box-shadow .2s;
+}
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-btn.iwb-top-action:hover:not(:disabled),
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-icon-btn:hover:not(:disabled) {
+  color: var(--iwb-accent);
+  background: var(--iwb-accent-soft);
+  transform: translateY(-1px);
+}
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-icon-btn:active:not(:disabled) { transform: scale(.92); }
+.iwb-main-root .iwb-topbar .iwb-task-count {
+  background: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  color: var(--iwb-cta-fg);
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--iwb-accent) 70%, transparent);
+}
+.iwb-main-root .iwb-topbar .iwb-conn-chip {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--iwb-surface) 70%, transparent);
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.iwb-main-root .iwb-topbar .iwb-conn-chip:hover {
+  border-color: var(--iwb-accent-line);
+  background: var(--iwb-surface);
+  box-shadow: 0 0 0 3px var(--iwb-accent-soft);
+}
+.iwb-main-root .iwb-topbar .iwb-status-dot.ok { animation: iwb-atelier-ok-pulse 3.2s ease-in-out infinite; }
+
+/* ============ 4. 工作区入场与面板基座 ============ */
+.iwb-main-root .iwb-workspace,
+.iwb-main-root .iwb-library-layout,
+.iwb-main-root .iwb-role-layout,
+.iwb-main-root .iwb-project-workspace {
+  animation: iwb-atelier-fade .28s var(--iwb-ease-out) backwards;
+}
+.iwb-main-root .iwb-workspace > .iwb-side { animation: iwb-atelier-rise .46s var(--iwb-ease-out) backwards; }
+.iwb-main-root .iwb-workspace > .iwb-canvas,
+.iwb-main-root .iwb-workspace > .iwb-studio { animation: iwb-atelier-rise .52s var(--iwb-ease-out) .03s backwards; }
+.iwb-main-root .iwb-workspace > .iwb-right { animation: iwb-atelier-rise .56s var(--iwb-ease-out) .07s backwards; }
+
+/* ============ 5. 左侧素材架 ============ */
+.iwb-main-root .iwb-workspace > .iwb-side {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 5%, var(--iwb-panel)), var(--iwb-panel) 160px);
+  border-right: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-heading strong { letter-spacing: .03em; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-heading span {
+  font-family: var(--iwb-font-mono);
+  font-size: 9.5px;
+  letter-spacing: .08em;
+  color: var(--iwb-accent);
+  opacity: .82;
+}
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card {
+  border-radius: 12px;
+  border-color: var(--iwb-line);
+  background: color-mix(in srgb, var(--iwb-surface) 82%, transparent);
+  transition: transform .28s var(--iwb-ease-out), border-color .2s, background .2s, box-shadow .28s;
+}
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--iwb-accent-line);
+  background: var(--iwb-panel-2);
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, .7), 0 0 0 1px var(--iwb-accent-soft);
+}
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card-thumb .iwb-img {
+  transition: transform .5s var(--iwb-ease-out);
+}
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card:hover .iwb-shelf-card-thumb .iwb-img { transform: scale(1.06); }
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card-add {
+  background: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  color: var(--iwb-cta-fg);
+  opacity: .92;
+  transition: transform .2s var(--iwb-ease-spring), opacity .2s;
+}
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card:hover .iwb-shelf-card-add {
+  opacity: 1;
+  transform: scale(1.08) rotate(90deg);
+}
+.iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card.is-used .iwb-shelf-card-thumb {
+  outline-color: var(--iwb-accent);
+}
+
+/* ============ 6. 灯台画布 / 展陈式舞台 ============ */
+.iwb-main-root .iwb-workspace > .iwb-studio {
+  background:
+    radial-gradient(820px 360px at 50% 22%, color-mix(in srgb, var(--iwb-accent) 6%, transparent), transparent 72%),
+    var(--iwb-bg);
+}
+.iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-title h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--iwb-font-display);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .06em;
+}
+.iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-title h2::before {
+  content: '';
+  width: 14px;
+  height: 1px;
+  background: var(--iwb-accent);
+  box-shadow: 0 0 8px var(--iwb-accent);
+}
+.iwb-main-root .iwb-studio .iwb-stage-tabs {
+  height: 30px;
+  padding: 2px;
+  border-radius: 999px;
+  border-color: var(--iwb-line);
+  background: color-mix(in srgb, var(--iwb-surface) 80%, transparent);
+}
+.iwb-main-root .iwb-studio .iwb-stage-tab {
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: .04em;
+  transition: color .18s, background .22s var(--iwb-ease-out), box-shadow .22s;
+}
+.iwb-main-root .iwb-studio .iwb-stage-tab.active {
+  color: var(--iwb-cta-fg);
+  background: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--iwb-accent) 70%, transparent);
+  animation: iwb-atelier-pill .22s var(--iwb-ease-spring) backwards;
+}
+
+/* 灯台：暖光晕 + 裁切角标 + 内暗角 */
+.iwb-main-root .iwb-studio .iwb-stage-scroll {
+  position: relative;
+  border-radius: 18px;
+  border-color: var(--iwb-line);
+  background:
+    radial-gradient(720px 340px at 50% 24%, color-mix(in srgb, var(--iwb-accent) 11%, transparent), transparent 70%),
+    radial-gradient(520px 280px at 88% 94%, color-mix(in srgb, var(--iwb-accent-2nd) 7%, transparent), transparent 72%),
+    var(--iwb-well);
+  box-shadow: var(--iwb-top-light), inset 0 0 70px rgba(0, 0, 0, .3);
+}
+.iwb-main-root .iwb-studio .iwb-stage-scroll::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 10px;
+  background:
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) left top / 14px 1px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) left top / 1px 14px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) right top / 14px 1px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) right top / 1px 14px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) left bottom / 14px 1px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) left bottom / 1px 14px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) right bottom / 14px 1px no-repeat,
+    linear-gradient(var(--iwb-accent), var(--iwb-accent)) right bottom / 1px 14px no-repeat;
+  opacity: .5;
+}
+.iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .11);
+  box-shadow: var(--iwb-print-shadow), 0 0 0 1px rgba(0, 0, 0, .45);
+  animation: iwb-atelier-print .55s var(--iwb-ease-out) backwards;
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img {
+  border-color: rgba(18, 28, 51, .14);
+  box-shadow: var(--iwb-print-shadow), 0 0 0 1px rgba(255, 255, 255, .6);
+}
+
+/* 空态：轨道光晕 + 衬线主标题 + 悬浮图标 */
+.iwb-main-root .iwb-studio .iwb-stage-empty {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 24px 22px;
+  border: 1px solid color-mix(in srgb, var(--iwb-accent) 24%, var(--iwb-line-2));
+  border-radius: 16px;
+  background:
+    radial-gradient(360px 200px at 50% 0%, color-mix(in srgb, var(--iwb-accent) 12%, transparent), transparent 72%),
+    color-mix(in srgb, var(--iwb-panel) 74%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 26px 60px -34px rgba(0, 0, 0, .85);
+  animation: iwb-atelier-rise .5s var(--iwb-ease-out) backwards;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty::before {
+  content: '';
+  position: absolute;
+  inset: -55%;
+  z-index: -1;
+  pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 34%, color-mix(in srgb, var(--iwb-accent) 18%, transparent) 50%, transparent 66% 100%);
+  animation: iwb-atelier-orbit 24s linear infinite;
+  opacity: .75;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 300px;
+  height: 300px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--iwb-accent) 20%, transparent);
+  box-shadow: 0 0 0 32px color-mix(in srgb, var(--iwb-accent) 5%, transparent), 0 0 0 72px color-mix(in srgb, var(--iwb-accent) 3%, transparent);
+  animation: iwb-atelier-ring 6.5s ease-in-out infinite;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty-icon {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 2px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--iwb-accent) 28%, var(--iwb-panel)), var(--iwb-panel-2));
+  color: var(--iwb-accent);
+  border: 1px solid var(--iwb-accent-line);
+  box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--iwb-accent) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, .2);
+  animation: iwb-atelier-float 4.8s ease-in-out infinite;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty-icon svg { width: 24px; height: 24px; }
+.iwb-main-root .iwb-studio .iwb-stage-empty-kicker {
+  font-family: var(--iwb-font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--iwb-accent);
+  opacity: .85;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty b {
+  font-family: var(--iwb-font-display);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: .04em;
+  color: var(--iwb-text);
+  text-wrap: balance;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty p {
+  max-width: 34ch;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--iwb-muted);
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty-actions .iwb-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border-color: var(--iwb-line-2);
+  background: color-mix(in srgb, var(--iwb-panel-2) 85%, transparent);
+  color: var(--iwb-text);
+  font-size: 12px;
+  letter-spacing: .03em;
+  transition: transform .18s var(--iwb-ease-out), border-color .18s, background .2s, box-shadow .2s;
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty-actions .iwb-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--iwb-accent-line);
+  background: var(--iwb-raised);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .6);
+}
+
+/* 舞台说明条：玻璃胶囊 + 鸢尾指示点 */
+.iwb-main-root .iwb-studio .iwb-stage-caption {
+  border-radius: 12px;
+  border-color: var(--iwb-line);
+  background: color-mix(in srgb, var(--iwb-panel) 82%, transparent);
+  backdrop-filter: blur(12px);
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy b {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 620;
+  letter-spacing: .01em;
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy b::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--iwb-accent);
+  box-shadow: 0 0 8px var(--iwb-accent);
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy span {
+  font-family: var(--iwb-font-mono);
+  font-size: 10px;
+  letter-spacing: .02em;
+  color: var(--iwb-faint);
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-actions .iwb-btn {
+  border-radius: 999px;
+  transition: color .18s, background .2s, border-color .2s, transform .15s;
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-actions .iwb-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  color: var(--iwb-accent);
+  border-color: var(--iwb-accent-line);
+  background: var(--iwb-accent-soft);
+}
+
+/* 参考槽位条：轻量胶片框 */
+.iwb-main-root .iwb-studio .iwb-slots-wrap {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-panel) 96%, var(--iwb-accent) 4%), var(--iwb-panel));
+}
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot {
+  border-radius: 10px;
+  transition: border-color .18s, background .2s, transform .22s var(--iwb-ease-out), box-shadow .22s;
+}
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot:hover {
+  transform: translateY(-2px);
+  border-color: var(--iwb-accent-line);
+  box-shadow: 0 10px 22px -14px rgba(0, 0, 0, .7);
+}
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot.active {
+  border-color: var(--iwb-accent-line-strong);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 14%, transparent), transparent), var(--iwb-panel);
+  box-shadow: inset 0 0 0 1px var(--iwb-accent-soft), 0 0 18px -10px color-mix(in srgb, var(--iwb-accent) 80%, transparent);
+}
+.iwb-root .iwb-slot.drop-target { animation: iwb-atelier-accent-pulse 1.3s ease-in-out infinite; }
+
+/* ============ 7. 结果 dock：接触印样 ============ */
+.iwb-main-root .iwb-studio .iwb-results-dock {
+  background: var(--iwb-panel);
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-bar {
+  background: linear-gradient(180deg, var(--iwb-panel), color-mix(in srgb, var(--iwb-panel) 88%, var(--iwb-accent) 12%));
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-title .iwb-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--iwb-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-title .iwb-section-title::before {
+  content: '';
+  width: 12px;
+  height: 1px;
+  background: var(--iwb-accent);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact {
+  border-radius: 10px;
+  border-color: var(--iwb-line-2);
+  transition: transform .28s var(--iwb-ease-out), border-color .2s, box-shadow .3s, outline-color .2s;
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .16) 48%, transparent 62%);
+  transform: translateX(-130%);
+  transition: transform .75s var(--iwb-ease-out);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover::after { transform: translateX(130%); }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover {
+  transform: translateY(-2px);
+  border-color: var(--iwb-accent-line);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .7), 0 0 0 1px var(--iwb-accent-soft);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:active { transform: translateY(0) scale(.98); }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.is-current {
+  outline: 1px solid var(--iwb-accent);
+  outline-offset: 2px;
+  border-color: var(--iwb-accent-line-strong);
+  box-shadow: 0 0 22px -10px color-mix(in srgb, var(--iwb-accent) 80%, transparent);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-media .iwb-img {
+  transition: transform .5s var(--iwb-ease-out);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover .iwb-result-compact-media .iwb-img {
+  transform: scale(1.05);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-index {
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(8, 6, 10, .55);
+  font-family: var(--iwb-font-mono);
+}
+
+/* ============ 8. 右侧检查器：编号式分区 ============ */
+.iwb-main-root .iwb-studio + .iwb-right {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 4%, var(--iwb-panel)), var(--iwb-panel) 180px);
+  border-left: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-section-head {
+  height: 44px;
+  background: transparent;
+  border-bottom: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-section-title {
+  font-family: var(--iwb-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--iwb-muted);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-form { padding: 14px 16px 12px; gap: 14px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-content > .iwb-prompt-field > .iwb-field-head .iwb-field-label::before {
+  content: '01';
+  display: inline-block;
+  margin-right: 8px;
+  font-family: var(--iwb-font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--iwb-accent);
+  opacity: .85;
+  vertical-align: 1px;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-settings {
+  padding-top: 12px;
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-settings > .iwb-prompt-section-head .iwb-prompt-section-title {
+  font-family: var(--iwb-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--iwb-muted);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-settings > .iwb-prompt-section-head .iwb-prompt-section-title::before {
+  content: '02';
+  display: inline-block;
+  margin-right: 8px;
+  font-family: var(--iwb-font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--iwb-accent);
+  opacity: .85;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-textarea {
+  border-radius: 12px;
+  border-color: var(--iwb-line-2);
+  background: color-mix(in srgb, var(--iwb-well) 78%, transparent);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3);
+  transition: border-color .2s, box-shadow .25s, background .2s;
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio + .iwb-right .iwb-textarea {
+  box-shadow: inset 0 1px 2px rgba(18, 28, 51, .06);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-textarea:focus {
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-well);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3), 0 0 0 3px var(--iwb-accent-soft), 0 0 26px -10px color-mix(in srgb, var(--iwb-accent) 70%, transparent);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio + .iwb-right .iwb-textarea:focus {
+  box-shadow: inset 0 1px 2px rgba(18, 28, 51, .06), 0 0 0 3px var(--iwb-accent-soft), 0 0 22px -10px color-mix(in srgb, var(--iwb-accent) 50%, transparent);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn {
+  border-radius: 10px;
+  transition: color .18s, border-color .18s, background .2s, transform .18s var(--iwb-ease-out), box-shadow .22s;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--iwb-accent-line);
+  color: var(--iwb-text);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn.active {
+  color: var(--iwb-accent);
+  border-color: var(--iwb-accent-line-strong);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 16%, transparent), color-mix(in srgb, var(--iwb-accent) 4%, transparent)), var(--iwb-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 18px -10px color-mix(in srgb, var(--iwb-accent) 80%, transparent);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-style-chip-btn {
+  border-radius: 999px;
+  transition: color .18s, border-color .18s, background .2s, transform .16s var(--iwb-ease-out), box-shadow .2s;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-style-chip-btn:hover { transform: translateY(-1px); border-color: var(--iwb-accent-line); color: var(--iwb-text); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-style-chip-btn.active {
+  color: var(--iwb-accent);
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-accent-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-footer {
+  background: color-mix(in srgb, var(--iwb-panel) 88%, var(--iwb-bg));
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-summary {
+  font-family: var(--iwb-font-mono);
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: var(--iwb-faint);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big,
+.iwb-root .iwb-gen-actions > .iwb-btn.primary.big:not(.danger),
+.iwb-root .iwb-role-create-footer .iwb-gen-actions > .iwb-btn.primary.big:not(.danger) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--iwb-cta-bg);
+  background-image: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  color: var(--iwb-cta-fg);
+  box-shadow: var(--iwb-cta-shadow);
+  transition: transform .18s var(--iwb-ease-out), box-shadow .25s, filter .2s;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big::before,
+.iwb-root .iwb-gen-actions > .iwb-btn.primary.big:not(.danger)::before,
+.iwb-root .iwb-role-create-footer .iwb-gen-actions > .iwb-btn.primary.big:not(.danger)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 22%, rgba(255, 255, 255, .48) 42%, transparent 62%);
+  transform: translateX(-130%);
+  transition: transform .75s var(--iwb-ease-out);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big:hover:not(:disabled)::before,
+.iwb-root .iwb-gen-actions > .iwb-btn.primary.big:not(.danger):hover:not(:disabled)::before,
+.iwb-root .iwb-role-create-footer .iwb-gen-actions > .iwb-btn.primary.big:not(.danger):hover:not(:disabled)::before {
+  transform: translateX(130%);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big:hover:not(:disabled),
+.iwb-root .iwb-gen-actions > .iwb-btn.primary.big:not(.danger):hover:not(:disabled),
+.iwb-root .iwb-role-create-footer .iwb-gen-actions > .iwb-btn.primary.big:not(.danger):hover:not(:disabled) {
+  background-color: var(--iwb-cta-bg);
+  background-image: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  color: var(--iwb-cta-fg);
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: var(--iwb-cta-shadow-hover);
+}
+
+/* ============ 9. 全站控件材质 ============ */
+.iwb-root .iwb-btn {
+  border-radius: 10px;
+  border-color: var(--iwb-line);
+  transition: background-color .18s var(--iwb-ease-out), border-color .18s var(--iwb-ease-out), color .18s var(--iwb-ease-out), box-shadow .22s var(--iwb-ease-out), transform .14s var(--iwb-ease-out), filter .18s;
+}
+.iwb-root .iwb-btn:not(.primary):not(.danger):hover:not(:disabled) {
+  border-color: var(--iwb-accent-line);
+  background-color: var(--iwb-panel-2);
+  color: var(--iwb-text);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .55);
+}
+.iwb-root .iwb-btn:not(.primary):not(.danger):active:not(:disabled) { transform: translateY(0) scale(.975); }
+.iwb-root .iwb-btn.primary:not(.danger) {
+  border-color: transparent;
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  box-shadow: var(--iwb-cta-shadow);
+}
+.iwb-root .iwb-btn.primary:not(.danger):hover:not(:disabled) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: var(--iwb-cta-shadow-hover);
+}
+.iwb-root .iwb-icon-btn {
+  border-radius: 10px;
+  color: var(--iwb-muted);
+  transition: color .18s, background .2s, transform .14s var(--iwb-ease-out), box-shadow .2s;
+}
+.iwb-root .iwb-icon-btn:hover:not(:disabled) {
+  color: var(--iwb-accent);
+  background: var(--iwb-accent-soft);
+}
+.iwb-root .iwb-icon-btn:active:not(:disabled) { transform: scale(.92); }
+.iwb-root .iwb-input, .iwb-root .iwb-textarea, .iwb-root .iwb-seg, .iwb-root .iwb-toggle, .iwb-root .iwb-edit-kind {
+  border-radius: 10px;
+  border-color: var(--iwb-line);
+  transition: border-color .18s, box-shadow .22s, background-color .2s, color .18s;
+}
+.iwb-root .iwb-input:hover, .iwb-root .iwb-textarea:hover { border-color: var(--iwb-line-2); }
+.iwb-root .iwb-input:focus-visible,
+.iwb-root .iwb-textarea:focus-visible,
+.iwb-root .iwb-input:focus,
+.iwb-root .iwb-textarea:focus {
+  border-color: var(--iwb-accent-line-strong);
+  box-shadow: 0 0 0 3px var(--iwb-accent-soft);
+}
+.iwb-root .iwb-seg { border-radius: 999px; }
+.iwb-root .iwb-seg-btn { border-radius: 999px; }
+.iwb-root .iwb-seg-btn.active {
+  background: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  color: var(--iwb-cta-fg);
+  box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--iwb-accent) 70%, transparent);
+}
+.iwb-root .iwb-chip { border-radius: 999px; }
+.iwb-root .iwb-chip:hover { border-color: var(--iwb-accent-line); color: var(--iwb-text); }
+.iwb-root .iwb-chip.active {
+  color: var(--iwb-accent);
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-accent-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.iwb-root .iwb-switch.is-on,
+.iwb-root .iwb-switch[aria-checked="true"] { background: var(--iwb-accent-soft); border-color: var(--iwb-accent-line-strong); }
+.iwb-root .iwb-switch.is-on span,
+.iwb-root .iwb-switch[aria-checked="true"] span { background: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to)); }
+
+/* 键盘焦点 */
+.iwb-root :is(button, [role="button"], a, summary):focus-visible,
+.iwb-toolcard :is(button, [role="button"], a, summary):focus-visible {
+  outline: 2px solid var(--iwb-accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* 滚动条：细而暖 */
+.iwb-root ::-webkit-scrollbar { width: 6px; height: 6px; }
+.iwb-root ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--iwb-accent) 26%, var(--iwb-line-2));
+  border-radius: 99px;
+}
+.iwb-root ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--iwb-accent) 46%, var(--iwb-line-2));
+}
+
+/* ============ 10. 弹窗 / 浮层 / Toast ============ */
+.iwb-modal-overlay, .iwb-lightbox {
+  background:
+    radial-gradient(900px 500px at 50% 26%, color-mix(in srgb, var(--iwb-accent) 7%, transparent), transparent 70%),
+    color-mix(in srgb, var(--iwb-overlay) 94%, transparent);
+  backdrop-filter: blur(18px) saturate(1.12);
+  animation: iwb-atelier-fade .2s var(--iwb-ease-out) backwards;
+}
+.iwb-modal {
+  border-radius: 20px;
+  border: 1px solid var(--iwb-line-2);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 5%, var(--iwb-surface)), var(--iwb-surface) 140px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .06),
+    0 0 0 1px rgba(255, 255, 255, .03),
+    0 44px 120px -24px rgba(0, 0, 0, .82),
+    0 0 70px -34px color-mix(in srgb, var(--iwb-accent) 45%, transparent);
+  animation: iwb-atelier-modal .32s var(--iwb-ease-spring) backwards;
+}
+body:not([data-ds-dark-theme]) .iwb-modal {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 0 0 1px rgba(18, 28, 51, .05),
+    0 40px 100px -24px rgba(15, 23, 42, .34);
+}
+.iwb-modal-head { padding: 20px 24px 14px; }
+.iwb-modal-title {
+  font-family: var(--iwb-font-display);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  color: var(--iwb-text);
+}
+.iwb-modal-sub { font-size: 12px; line-height: 1.6; }
+.iwb-modal-body { padding: 16px 24px; }
+.iwb-modal-foot {
+  padding: 14px 24px;
+  background: color-mix(in srgb, var(--iwb-panel) 72%, transparent);
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-modal-head .iwb-icon-btn:hover:not(:disabled) { transform: rotate(90deg); }
+.iwb-lightbox .iwb-lb-shell {
+  border-radius: 18px;
+  border-color: var(--iwb-line-2);
+  box-shadow: 0 44px 120px -24px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .03);
+}
+.iwb-root .iwb-rb-detail { border-radius: 18px 0 0 18px; }
+
+.iwb-toast, .iwb-global-toast {
+  border-radius: 999px;
+  padding: 9px 16px 9px 12px;
+  background: color-mix(in srgb, var(--iwb-text) 94%, transparent);
+  color: var(--iwb-bg);
+  box-shadow: 0 20px 44px -14px rgba(0, 0, 0, .65), 0 0 0 1px var(--iwb-line-2);
+  animation: iwb-atelier-toast .34s var(--iwb-ease-spring) backwards;
+}
+.iwb-toast.error, .iwb-global-toast.error {
+  background: color-mix(in srgb, var(--iwb-bad) 92%, #000);
+  color: #fff;
+  box-shadow: 0 20px 44px -14px rgba(0, 0, 0, .65), 0 0 0 1px color-mix(in srgb, var(--iwb-bad) 60%, transparent);
+}
+.iwb-toast-icon {
+  width: 19px;
+  height: 19px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* ============ 11. 素材库 / 项目 / 角色 卡片通用质感 ============ */
+.iwb-root .iwb-lib-card,
+.iwb-root .iwb-role-card,
+.iwb-root .iwb-project-shot-card,
+.iwb-root .iwb-project-final-card,
+.iwb-root .iwb-project-type-card,
+.iwb-root .iwb-project-template-card,
+.iwb-root .iwb-task-row,
+.iwb-root .iwb-version-row {
+  border-radius: 14px;
+  transition: transform .28s var(--iwb-ease-out), border-color .2s, background .22s, box-shadow .3s;
+}
+@media (hover: hover) {
+  .iwb-root .iwb-lib-card:hover,
+  .iwb-root .iwb-role-card:hover,
+  .iwb-root .iwb-project-shot-card:hover,
+  .iwb-root .iwb-project-final-card:hover,
+  .iwb-root .iwb-project-type-card:hover,
+  .iwb-root .iwb-project-template-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--iwb-accent-line);
+    box-shadow: 0 18px 38px -20px rgba(0, 0, 0, .68), 0 0 0 1px var(--iwb-accent-soft);
+  }
+  .iwb-root .iwb-lib-card:active,
+  .iwb-root .iwb-project-shot-card:active,
+  .iwb-root .iwb-project-type-card:active { transform: translateY(0) scale(.985); }
+  .iwb-root .iwb-lib-card:hover .iwb-lib-cover .iwb-img { transform: scale(1.06); }
+  .iwb-root .iwb-project-shot-card:hover .iwb-img,
+  .iwb-root .iwb-project-final-card:hover .iwb-img { transform: scale(1.04); }
+}
+.iwb-root .iwb-lib-cover .iwb-img,
+.iwb-root .iwb-project-shot-card .iwb-img,
+.iwb-root .iwb-project-final-card .iwb-img {
+  transition: transform .5s var(--iwb-ease-out);
+}
+.iwb-root .iwb-lib-card.active,
+.iwb-root .iwb-lib-card.checked {
+  border-color: var(--iwb-accent);
+  box-shadow: 0 0 0 2px var(--iwb-accent-soft), 0 0 24px -12px color-mix(in srgb, var(--iwb-accent) 80%, transparent);
+}
+.iwb-root .iwb-lib-cover .iwb-img-ph { background: var(--iwb-media-bg); }
+.iwb-root .iwb-lib-card-meta { background: var(--iwb-card-overlay); }
+.iwb-root .iwb-lib-card-name { letter-spacing: .015em; }
+
+.iwb-main-root .iwb-library-layout,
+.iwb-main-root .iwb-role-layout,
+.iwb-main-root .iwb-project-workspace { background: transparent; }
+.iwb-main-root .iwb-role-main {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 4%, var(--iwb-panel)), var(--iwb-panel) 180px);
+  border: 1px solid var(--iwb-line);
+  border-radius: 16px;
+  box-shadow: var(--iwb-top-light), 0 24px 60px -40px rgba(0, 0, 0, .85);
+}
+.iwb-root .iwb-role-card.active {
+  border-color: var(--iwb-accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 12%, transparent), transparent), var(--iwb-accent-soft);
+  box-shadow: 0 0 0 1px var(--iwb-accent-line), 0 0 24px -12px color-mix(in srgb, var(--iwb-accent) 80%, transparent);
+}
+.iwb-root .iwb-role-avatar { border-radius: 14px; border-color: var(--iwb-line-2); }
+.iwb-root .iwb-role-initial {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--iwb-accent) 22%, var(--iwb-panel)), var(--iwb-panel-2));
+  color: var(--iwb-accent);
+}
+.iwb-root .iwb-role-panel-head { border-bottom: 1px solid var(--iwb-line); }
+
+.iwb-main-root .iwb-project-workspace > .iwb-side { border-right: 1px solid var(--iwb-line); }
+.iwb-root .iwb-project-ws-item { border-radius: 12px; transition: background .2s, border-color .2s, transform .22s var(--iwb-ease-out); }
+.iwb-root .iwb-project-ws-item:hover { transform: translateX(2px); border-color: var(--iwb-accent-line); }
+.iwb-root .iwb-project-ws-item.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--iwb-accent) 16%, transparent), transparent 85%), var(--iwb-panel-2);
+  border-color: var(--iwb-accent-line);
+  box-shadow: inset 2px 0 0 var(--iwb-accent);
+}
+.iwb-root .iwb-project-shot-card-head { border-bottom-color: var(--iwb-line); }
+.iwb-root .iwb-project-ws-card { border-radius: 16px; border-color: var(--iwb-line); }
+
+/* 通用空态：鸢尾图标块 + 衬线标题 */
+.iwb-root .iwb-empty-state { gap: 10px; }
+.iwb-root .iwb-empty-state:not(.is-compact) .iwb-empty-state-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--iwb-accent) 24%, var(--iwb-panel)), var(--iwb-panel-2));
+  color: var(--iwb-accent);
+  border: 1px solid var(--iwb-accent-line);
+  box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--iwb-accent) 60%, transparent), inset 0 1px 0 rgba(255, 255, 255, .15);
+}
+.iwb-root .iwb-empty-state:not(.is-compact) .iwb-empty-state-title {
+  font-family: var(--iwb-font-display);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  color: var(--iwb-text);
+}
+.iwb-root .iwb-empty-state-desc { line-height: 1.7; }
+
+/* 骨架屏：暖色微光 */
+.iwb-root .iwb-skeleton-block,
+.iwb-root .iwb-skeleton-line {
+  background: linear-gradient(90deg, var(--iwb-surface-2) 0%, color-mix(in srgb, var(--iwb-accent) 10%, var(--iwb-surface-2)) 50%, var(--iwb-surface-2) 100%);
+  background-size: 200% 100%;
+  animation: iwb-atelier-shimmer 1.6s linear infinite;
+}
+
+/* 任务进度与运行态 */
+.iwb-root .iwb-spinner {
+  border-color: color-mix(in srgb, var(--iwb-accent) 20%, transparent);
+  border-top-color: var(--iwb-accent);
+}
+.iwb-root .iwb-job-line {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--iwb-accent) 7%, transparent);
+  border: 1px solid var(--iwb-accent-soft);
+}
+.iwb-root .iwb-result-compact.is-new,
+.iwb-root .iwb-result-card.is-new { animation: iwb-atelier-print .5s var(--iwb-ease-out) backwards; }
+
+
+/* ============ 11.5 项目 / 素材 / 角色：同一套编辑排版 ============ */
+.iwb-main-root .iwb-project-workspace > .iwb-side {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 5%, var(--iwb-panel)), var(--iwb-panel) 160px);
+  border: 1px solid var(--iwb-line);
+  border-radius: 16px;
+}
+.iwb-root .iwb-project-title {
+  font-family: var(--iwb-font-display);
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: .03em;
+}
+.iwb-root .iwb-project-tabs { gap: 4px; }
+.iwb-root .iwb-project-tab {
+  border-radius: 10px 10px 0 0;
+  transition: color .18s, background .2s;
+}
+.iwb-root .iwb-project-tab:hover { background: var(--iwb-accent-soft); }
+.iwb-root .iwb-project-tab.active::after { box-shadow: 0 0 10px var(--iwb-accent); animation: iwb-atelier-pill .22s var(--iwb-ease-spring) backwards; }
+.iwb-root .iwb-project-ws-card {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 3%, var(--iwb-panel)), var(--iwb-panel) 150px);
+  border-color: var(--iwb-line);
+  box-shadow: var(--iwb-top-light);
+}
+.iwb-root .iwb-project-overview {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 4%, var(--iwb-panel)), var(--iwb-panel) 170px);
+}
+.iwb-root .iwb-project-overview-head h2 { letter-spacing: .04em; }
+.iwb-root .iwb-overview-row b { color: var(--iwb-text); }
+.iwb-root .iwb-project-shot-index {
+  font-family: var(--iwb-font-mono);
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--iwb-accent);
+  opacity: .85;
+}
+.iwb-root .iwb-project-shot-card-title { letter-spacing: .02em; }
+
+.iwb-root .iwb-library-studio .iwb-lib-gallery-head strong {
+  font-family: var(--iwb-font-display);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: .04em;
+}
+.iwb-root .iwb-library-studio .iwb-lib-gallery-head span {
+  font-family: var(--iwb-font-mono);
+  font-size: 10px;
+  letter-spacing: .06em;
+  color: var(--iwb-faint);
+}
+.iwb-root .iwb-library-studio .iwb-lib-toolbar,
+.iwb-root .iwb-library-studio .iwb-lib-batchbar {
+  border-radius: 14px;
+  border-color: var(--iwb-line);
+  background: color-mix(in srgb, var(--iwb-panel) 82%, transparent);
+  box-shadow: var(--iwb-top-light);
+}
+.iwb-root .iwb-library-studio .iwb-lib-nav-item {
+  position: relative;
+  border-radius: 10px;
+  transition: background .2s, color .18s, transform .2s var(--iwb-ease-out);
+}
+.iwb-root .iwb-library-studio .iwb-lib-nav-item:hover { transform: translateX(2px); }
+.iwb-root .iwb-library-studio .iwb-lib-nav-item.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--iwb-accent) 16%, transparent), transparent 90%), var(--iwb-accent-soft);
+  color: var(--iwb-accent);
+  box-shadow: inset 2px 0 0 var(--iwb-accent);
+}
+.iwb-root .iwb-lib-nav-title {
+  font-family: var(--iwb-font-mono);
+  letter-spacing: .18em;
+}
+.iwb-root .iwb-lib-toolbar .iwb-input,
+.iwb-root .iwb-lib-gallery-head input { accent-color: var(--iwb-accent); }
+
+.iwb-root .iwb-role-panel-head-identity { border-bottom: 1px solid var(--iwb-line); }
+.iwb-root .iwb-role-name-input {
+  font-family: var(--iwb-font-display);
+  letter-spacing: .03em;
+}
+.iwb-root .iwb-role-section .iwb-section-title,
+.iwb-root .iwb-role-create-head .iwb-section-title { letter-spacing: .04em; }
+
+/* 顶部提示条：暖色玻璃 */
+.iwb-root .iwb-agent-draft-banner,
+.iwb-root .iwb-return-banner {
+  border-radius: 12px;
+  border-color: var(--iwb-accent-line);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--iwb-accent) 14%, transparent), transparent 85%), var(--iwb-accent-soft);
+  box-shadow: var(--iwb-top-light);
+  animation: iwb-atelier-rise .32s var(--iwb-ease-out) backwards;
+}
+.iwb-root .iwb-error-banner {
+  border-radius: 12px;
+  background: var(--iwb-bad-soft);
+}
+
+/* ============ 12. 右侧栏 / 设置页 / 工具卡 ============ */
+.iwb-rb-root { background: var(--iwb-bg); }
+.iwb-rb-root .iwb-rb-head {
+  background: color-mix(in srgb, var(--iwb-panel) 82%, transparent);
+  backdrop-filter: blur(18px);
+  border-bottom-color: var(--iwb-line);
+}
+.iwb-rb-root .iwb-rb-title-text {
+  font-family: var(--iwb-font-display);
+  letter-spacing: .04em;
+}
+.iwb-rb-root .iwb-rb-card {
+  border-radius: 16px;
+  border-color: var(--iwb-line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 3%, var(--iwb-panel)), var(--iwb-panel) 150px);
+  box-shadow: var(--iwb-top-light);
+  transition: border-color .2s, box-shadow .25s, transform .25s var(--iwb-ease-out);
+}
+.iwb-rb-root .iwb-rb-card:hover {
+  border-color: var(--iwb-accent-line);
+  box-shadow: var(--iwb-top-light), 0 14px 34px -20px rgba(0, 0, 0, .6);
+}
+.iwb-rb-root .iwb-rb-thumb { border-radius: 10px; overflow: hidden; }
+.iwb-rb-root .iwb-rb-thumb .iwb-img { transition: transform .45s var(--iwb-ease-out); }
+.iwb-rb-root .iwb-rb-thumb:hover .iwb-img { transform: scale(1.06); }
+.iwb-rb-root .iwb-rb-generate-row .iwb-rb-gen {
+  border-radius: 12px;
+  background-image: linear-gradient(135deg, var(--iwb-cta-from), var(--iwb-cta-to));
+  color: var(--iwb-cta-fg);
+  box-shadow: var(--iwb-cta-shadow);
+  transition: transform .18s var(--iwb-ease-out), box-shadow .25s, filter .2s;
+}
+.iwb-rb-root .iwb-rb-generate-row .iwb-rb-gen:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--iwb-cta-shadow-hover);
+  filter: brightness(1.04);
+}
+
+.iwb-settings-page .iwb-settings-section,
+.iwb-settings-page .iwb-config-section,
+.iwb-settings-page .iwb-storage-stats {
+  border-radius: 16px;
+  border-color: var(--iwb-line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 3%, var(--iwb-panel)), var(--iwb-panel) 140px);
+}
+.iwb-toolcard {
+  border-radius: 16px;
+  border-color: var(--iwb-line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 3%, var(--iwb-panel)), var(--iwb-panel) 120px);
+}
+
+/* 折叠面板展开：轻弹入场 */
+.iwb-root details[open] > .iwb-settings-more-panel,
+.iwb-root .iwb-templates-pop,
+.iwb-root .iwb-rb-more-menu,
+.iwb-root .iwb-popover {
+  animation: iwb-atelier-sheet .2s var(--iwb-ease-out) backwards;
+  transform-origin: top;
+}
+
+
+/* ============ 12.5 光感与层次补丁 ============ */
+/* 列表错峰入场：只给首屏少数元素，不拖慢长列表 */
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list > * {
+  animation: iwb-atelier-rise .42s var(--iwb-ease-out) backwards;
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list > :nth-child(2) { animation-delay: .04s; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list > :nth-child(3) { animation-delay: .08s; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list > :nth-child(4) { animation-delay: .12s; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list > :nth-child(n+5) { animation-delay: .15s; }
+.iwb-main-root .iwb-library-grid > .iwb-lib-card {
+  animation: iwb-atelier-rise .44s var(--iwb-ease-out) backwards;
+}
+.iwb-main-root .iwb-library-grid > .iwb-lib-card:nth-child(2) { animation-delay: .03s; }
+.iwb-main-root .iwb-library-grid > .iwb-lib-card:nth-child(3) { animation-delay: .06s; }
+.iwb-main-root .iwb-library-grid > .iwb-lib-card:nth-child(4) { animation-delay: .09s; }
+.iwb-main-root .iwb-library-grid > .iwb-lib-card:nth-child(n+5) { animation-delay: .12s; }
+
+/* 光箱与灯箱里的图片显影 */
+.iwb-root .iwb-lb-canvas .iwb-zoom-img { animation: iwb-atelier-print .45s var(--iwb-ease-out) backwards; }
+
+/* 主按钮尾标随指针轻推 */
+.iwb-root .iwb-btn-end { transition: transform .26s var(--iwb-ease-spring); }
+.iwb-root .iwb-btn:hover .iwb-btn-end { transform: translate(2px, -2px); }
+.iwb-root .iwb-results-toggle svg,
+.iwb-root .iwb-templates summary > svg,
+.iwb-root .iwb-settings-more-toggle > svg { transition: transform .24s var(--iwb-ease-out); }
+
+/* 光主题阴影与灯台降重 */
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-topbar {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 14px 36px -30px rgba(18, 28, 51, .38);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-scroll {
+  box-shadow: var(--iwb-top-light), inset 0 0 54px rgba(18, 28, 51, .07);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-empty {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 24px 54px -34px rgba(18, 28, 51, .28);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover {
+  box-shadow: 0 14px 30px -16px rgba(18, 28, 51, .28), 0 0 0 1px var(--iwb-accent-soft);
+}
+body:not([data-ds-dark-theme]) .iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card:hover,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-lib-card:hover,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-role-card:hover,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-project-shot-card:hover,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-project-final-card:hover,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-project-type-card:hover,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-project-template-card:hover {
+  box-shadow: 0 16px 34px -20px rgba(18, 28, 51, .30), 0 0 0 1px var(--iwb-accent-soft);
+}
+body:not([data-ds-dark-theme]) .iwb-root .iwb-btn:not(.primary):not(.danger):hover:not(:disabled) {
+  box-shadow: 0 6px 14px -10px rgba(18, 28, 51, .30);
+}
+body:not([data-ds-dark-theme]) .iwb-root .iwb-modal-overlay,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-lightbox {
+  background:
+    radial-gradient(900px 500px at 50% 26%, rgba(124, 140, 255, .16), transparent 70%),
+    color-mix(in srgb, var(--iwb-overlay) 90%, transparent);
+}
+body:not([data-ds-dark-theme]) .iwb-root .iwb-toast,
+body:not([data-ds-dark-theme]) .iwb-root .iwb-global-toast {
+  box-shadow: 0 20px 44px -16px rgba(18, 28, 51, .30), 0 0 0 1px var(--iwb-line-2);
+}
+
+/* ============ 13. 响应式与减动效 ============ */
+@media (max-height: 760px) {
+  .iwb-main-root .iwb-studio .iwb-stage-empty { padding: 12px 16px; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty b { font-size: 17px; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty-icon { width: 38px; height: 38px; border-radius: 12px; animation: none; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty-icon svg { width: 18px; height: 18px; }
+}
+@media (hover: none) {
+  .iwb-root .iwb-lib-card:hover,
+  .iwb-root .iwb-project-shot-card:hover,
+  .iwb-root .iwb-project-final-card:hover,
+  .iwb-root .iwb-project-type-card:hover,
+  .iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iwb-main-root .iwb-workspace,
+  .iwb-main-root .iwb-library-layout,
+  .iwb-main-root .iwb-role-layout,
+  .iwb-main-root .iwb-project-workspace,
+  .iwb-main-root .iwb-workspace > .iwb-side,
+  .iwb-main-root .iwb-workspace > .iwb-canvas,
+  .iwb-main-root .iwb-workspace > .iwb-studio,
+  .iwb-main-root .iwb-workspace > .iwb-right,
+  .iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list > *,
+  .iwb-main-root .iwb-library-grid > .iwb-lib-card,
+  .iwb-root .iwb-lb-canvas .iwb-zoom-img,
+  .iwb-root .iwb-result-card.is-new,
+  .iwb-root .iwb-result-compact.is-new,
+  .iwb-root details[open] > .iwb-settings-more-panel,
+  .iwb-root .iwb-templates-pop,
+  .iwb-root .iwb-rb-more-menu,
+  .iwb-root .iwb-popover,
+  .iwb-root .iwb-project-tab.active::after,
+  .iwb-root .iwb-agent-draft-banner,
+  .iwb-root .iwb-return-banner,
+  .iwb-main-root .iwb-studio .iwb-stage-empty,
+  .iwb-main-root .iwb-studio .iwb-stage-empty::before,
+  .iwb-main-root .iwb-studio .iwb-stage-empty::after,
+  .iwb-main-root .iwb-studio .iwb-stage-empty-icon,
+  .iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img,
+  .iwb-main-root .iwb-topbar .iwb-brand-mark,
+  .iwb-main-root .iwb-topbar .iwb-status-dot.ok,
+  .iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active,
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab.active,
+  .iwb-main-root .iwb-studio .iwb-stage-tab.active,
+  .iwb-modal,
+  .iwb-modal-overlay,
+  .iwb-lightbox,
+  .iwb-toast,
+  .iwb-global-toast {
+    animation: none !important;
+  }
+  .iwb-root .iwb-btn.primary::before,
+  .iwb-root .iwb-btn.primary:hover::before { transition: none !important; transform: none !important; }
+  .iwb-root .iwb-btn:hover,
+  .iwb-root .iwb-lib-card:hover,
+  .iwb-root .iwb-project-shot-card:hover,
+  .iwb-root .iwb-project-final-card:hover,
+  .iwb-root .iwb-project-type-card:hover,
+  .iwb-root .iwb-workspace > .iwb-side .iwb-shelf-card:hover,
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover { transform: none !important; }
+  .iwb-root .iwb-skeleton-block,
+  .iwb-root .iwb-skeleton-line { animation: none !important; }
+}

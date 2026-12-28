@@ -1,0 +1,1091 @@
+/* ---- Precision Studio 05：暗房灯台 · 接触印样 ----
+ * 最终视觉层，追加在 library.css 之后加载。
+ * 目标：统一材质与字阶，把主舞台还给图片，结果区收成接触印样。
+ */
+
+/* 1. Tokens：更中性的暗房灰、三档圆角、两档阴影、表面顶光 */
+.iwb-root, .iwb-toolcard, .iwb-global-toast, .iwb-settings-page {
+  --iwb-bg: #0e1215;
+  --iwb-panel: #14191d;
+  --iwb-panel-2: #1a2025;
+  --iwb-surface: #14191d;
+  --iwb-surface-2: #1a2025;
+  --iwb-well: #0c1013;
+  --iwb-raised: #222a30;
+  --iwb-glass: rgba(14, 18, 21, .94);
+  --iwb-line: rgba(212, 224, 234, .08);
+  --iwb-line-2: rgba(212, 224, 234, .15);
+  --iwb-line-strong: rgba(212, 224, 234, .24);
+  --iwb-text: #eef2f6;
+  --iwb-muted: #a8b4c0;
+  --iwb-faint: #8896a3;
+  --iwb-shadow: 0 18px 48px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .26);
+  --iwb-shadow-sm: 0 8px 20px rgba(0, 0, 0, .22);
+  --iwb-shadow-hover: 0 14px 34px rgba(0, 0, 0, .34);
+  --iwb-radius-md: 8px;
+  --iwb-radius-lg: 12px;
+  --iwb-radius-xl: 12px;
+  --iwb-radius-2xl: 12px;
+  --iwb-top-light: inset 0 1px 0 rgba(255, 255, 255, .04);
+  --iwb-print-shadow: 0 22px 54px rgba(0, 0, 0, .52), 0 2px 6px rgba(0, 0, 0, .32);
+}
+body:not([data-ds-dark-theme]) .iwb-root,
+body:not([data-ds-dark-theme]) .iwb-toolcard,
+body:not([data-ds-dark-theme]) .iwb-global-toast,
+body:not([data-ds-dark-theme]) .iwb-settings-page {
+  --iwb-top-light: inset 0 1px 0 rgba(255, 255, 255, .85);
+  --iwb-print-shadow: 0 18px 44px rgba(15, 35, 50, .18), 0 2px 6px rgba(15, 35, 50, .08);
+}
+.iwb-root ::-webkit-scrollbar { width: 6px; height: 6px; }
+
+/* 2. 字阶：一套无衬线，等宽只留给键帽 / 模型 ID */
+.iwb-root { font-size: 13px; }
+.iwb-main-root :is(.iwb-side-sub, .iwb-section-sub, .iwb-pane-sub, .iwb-mode-goal, .iwb-stage-caption-copy span),
+.iwb-root .iwb-rb-hint,
+.iwb-root .iwb-rb-note,
+.iwb-root .iwb-rb-frame {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.iwb-main-root .iwb-side-sub { font-size: 11px; }
+.iwb-main-root .iwb-section-sub { font-size: 11px; }
+
+/* 3. 命令栏：品牌 / 工作区 / 模式 / 搜索 / 工具 / 状态收进一条 52px */
+.iwb-main-root .iwb-topbar {
+  height: 52px;
+  min-height: 52px;
+  padding: 0 16px;
+  gap: 10px;
+  background: var(--iwb-panel);
+  border-bottom: 1px solid var(--iwb-line);
+  backdrop-filter: none;
+}
+.iwb-main-root .iwb-topbar .iwb-brand { flex: 0 0 auto; gap: 9px; }
+.iwb-main-root .iwb-topbar .iwb-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--iwb-accent-soft);
+  color: var(--iwb-accent);
+  border: 1px solid var(--iwb-accent-line);
+  box-shadow: none;
+}
+.iwb-main-root .iwb-topbar .iwb-brand-mark svg { width: 16px; height: 16px; }
+.iwb-main-root .iwb-topbar .iwb-brand .iwb-title {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: var(--iwb-text);
+}
+.iwb-main-root .iwb-topbar .iwb-brand .iwb-subtitle { display: none; }
+.iwb-main-root .iwb-topbar .iwb-workspace-switch {
+  height: 100%;
+  align-items: stretch;
+  gap: 0;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn {
+  position: relative;
+  height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--iwb-faint);
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: none;
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn:hover { color: var(--iwb-text); background: transparent; }
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active {
+  color: var(--iwb-text);
+  background: transparent;
+  border-color: transparent;
+  font-weight: 600;
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--iwb-accent);
+}
+
+/* 模式切换并入命令栏 */
+.iwb-main-root .iwb-topbar .iwb-modebar {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 12px;
+  gap: 0;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tabs {
+  height: 32px;
+  min-width: 0;
+  padding: 0;
+  gap: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tabs::-webkit-scrollbar { display: none; }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-group-sep { display: none; }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab {
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--iwb-faint);
+  font-size: 12px;
+  font-weight: 550;
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab:hover { color: var(--iwb-text); background: var(--iwb-panel-2); }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab.active {
+  color: var(--iwb-accent);
+  background: var(--iwb-accent-soft);
+  border: 0;
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-goal { display: none; }
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-pane-toggles { display: none; }
+
+.iwb-main-root .iwb-topbar .iwb-top-search {
+  flex: 0 1 clamp(140px, 15cqw, 220px);
+  width: auto;
+  height: 32px;
+  margin-left: 4px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+  color: var(--iwb-faint);
+  font-size: 12px;
+}
+.iwb-main-root .iwb-topbar .iwb-top-search:hover { border-color: var(--iwb-line-2); background: var(--iwb-bg); color: var(--iwb-muted); }
+.iwb-main-root .iwb-topbar .iwb-top-search kbd { display: none; }
+.iwb-main-root .iwb-topbar .iwb-top-tools {
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-btn.iwb-top-action,
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-icon-btn {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--iwb-faint);
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow: none;
+}
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-btn.iwb-top-action:hover:not(:disabled),
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-icon-btn:hover:not(:disabled) {
+  color: var(--iwb-text);
+  background: var(--iwb-panel-2);
+  border: 0;
+}
+.iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-action.active { color: var(--iwb-accent); background: var(--iwb-accent-soft); }
+.iwb-main-root .iwb-topbar .iwb-task-count { background: var(--iwb-accent); color: var(--iwb-cta-fg); }
+.iwb-main-root .iwb-topbar .iwb-conn-chip {
+  height: 32px;
+  padding: 0 10px;
+  gap: 7px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+.iwb-main-root .iwb-topbar .iwb-conn-chip:hover { border-color: var(--iwb-line-2); background: var(--iwb-panel-2); }
+.iwb-main-root .iwb-topbar .iwb-conn-single {
+  display: inline-flex;
+  align-items: center;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--iwb-muted);
+}
+.iwb-main-root .iwb-topbar .iwb-status-dot { width: 6px; height: 6px; }
+
+@container (max-width: 1320px) {
+  .iwb-main-root .iwb-topbar { gap: 8px; padding: 0 12px; }
+  .iwb-main-root .iwb-topbar .iwb-top-tools .iwb-top-label { display: none; }
+  .iwb-main-root .iwb-topbar .iwb-top-tools .iwb-btn.iwb-top-action { width: 32px; padding: 0; justify-content: center; }
+  .iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn { padding: 0 10px; }
+  .iwb-main-root .iwb-topbar .iwb-modebar { padding-left: 8px; }
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab { padding: 0 7px; }
+}
+@container (max-width: 1180px) {
+  .iwb-main-root .iwb-topbar .iwb-top-search { flex: 0 0 32px; width: 32px; padding: 0; justify-content: center; }
+  .iwb-main-root .iwb-topbar .iwb-top-search span { display: none; }
+  .iwb-main-root .iwb-topbar .iwb-top-search kbd { display: none; }
+}
+@container (max-width: 1080px) {
+  .iwb-main-root .iwb-topbar .iwb-brand .iwb-title { display: none; }
+  .iwb-main-root .iwb-topbar .iwb-conn-single { max-width: 92px; }
+  .iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn { padding: 0 8px; font-size: 12.5px; }
+}
+@media (max-width: 1100px) {
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-pane-toggles { display: flex; margin-left: auto; gap: 4px; }
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tabs { flex: 1 1 auto; }
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-pane-toggles .iwb-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+    border: 1px solid var(--iwb-line);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--iwb-muted);
+  }
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-pane-toggles .iwb-btn.active {
+    color: var(--iwb-accent);
+    border-color: var(--iwb-accent-line);
+    background: var(--iwb-accent-soft);
+  }
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-pane-toggles .iwb-pane-toggle-label { display: none; }
+}
+@container (max-width: 1100px) {
+  .iwb-main-root .iwb-topbar .iwb-brand .iwb-title { display: none; }
+}
+@container (max-width: 760px) {
+  .iwb-main-root .iwb-topbar { height: auto; min-height: 52px; flex-wrap: wrap; padding: 6px 10px; gap: 6px; }
+  .iwb-main-root .iwb-topbar .iwb-brand { order: 1; }
+  .iwb-main-root .iwb-topbar .iwb-workspace-select { order: 2; display: block; }
+  .iwb-main-root .iwb-topbar .iwb-top-search { order: 3; }
+  .iwb-main-root .iwb-topbar .iwb-top-spacer { order: 4; }
+  .iwb-main-root .iwb-topbar .iwb-top-actions { order: 5; }
+  .iwb-main-root .iwb-topbar .iwb-modebar {
+    order: 6;
+    flex: 1 1 100%;
+    padding: 4px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--iwb-line);
+  }
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-pane-toggles { display: flex; margin-left: auto; }
+  .iwb-main-root .iwb-topbar .iwb-workspace-switch { display: none; }
+}
+
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active {
+  color: var(--iwb-text);
+  background: transparent;
+  border-color: transparent;
+}
+
+/* 4. 创作工作区：画布留给印片，两侧安静 */
+.iwb-main-root .iwb-workspace {
+  grid-template-columns: 220px minmax(0, 1fr) 320px;
+  gap: 0;
+  padding: 0;
+  background: var(--iwb-bg);
+  background-image: none;
+}
+.iwb-main-root .iwb-workspace.iwb-workspace-no-shelf { grid-template-columns: minmax(0, 1fr) 320px; }
+.iwb-main-root .iwb-workspace > .iwb-side {
+  background: var(--iwb-panel);
+  border: 0;
+  border-right: 1px solid var(--iwb-line);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.iwb-main-root .iwb-workspace > .iwb-canvas,
+.iwb-main-root .iwb-workspace > .iwb-canvas.iwb-studio {
+  background: var(--iwb-bg);
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.iwb-main-root .iwb-workspace > .iwb-right {
+  background: var(--iwb-panel);
+  border: 0;
+  border-left: 1px solid var(--iwb-line);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.iwb-main-root .iwb-workspace > .iwb-right .iwb-section-head {
+  height: 44px;
+  padding: 0 16px;
+  background: var(--iwb-panel);
+  border-bottom: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-workspace > .iwb-right .iwb-section-title { font-size: 12.5px; font-weight: 650; }
+.iwb-main-root .iwb-workspace > .iwb-right .iwb-section-sub {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  color: var(--iwb-faint);
+}
+
+@container (max-width: 1280px) {
+  .iwb-main-root .iwb-workspace { grid-template-columns: 204px minmax(0, 1fr) 304px; }
+  .iwb-main-root .iwb-workspace.iwb-workspace-no-shelf { grid-template-columns: minmax(0, 1fr) 304px; }
+}
+@container (max-width: 1080px) {
+  .iwb-main-root .iwb-workspace { grid-template-columns: minmax(180px, 200px) minmax(0, 1fr) minmax(270px, 296px); }
+  .iwb-main-root .iwb-workspace.iwb-workspace-no-shelf { grid-template-columns: minmax(0, 1fr) minmax(270px, 296px); }
+}
+/* ≤1100px 由 studio-v2-details.css 统一切到抽屉布局（!important 单列 + 侧栏抽屉），此处不再覆盖列数。 */
+
+/* 5. 左侧素材架：平面化的胶片架 */
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-head {
+  height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-title { font-size: 12.5px; font-weight: 650; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tabs {
+  height: 34px;
+  margin: 6px 14px 0;
+  padding: 0;
+  gap: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--iwb-line);
+  border-radius: 0;
+  background: transparent;
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tab {
+  position: relative;
+  height: 34px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--iwb-faint);
+  font-size: 12px;
+  font-weight: 550;
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tab:hover { color: var(--iwb-muted); background: transparent; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tab.active {
+  color: var(--iwb-text);
+  background: transparent;
+  box-shadow: none;
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--iwb-accent);
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-name { font-size: 11.5px; font-weight: 500; color: var(--iwb-muted); }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-add {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  box-shadow: none var(--iwb-top-light);
+}
+
+/* 6. 灯台画布：印片 + 标签栏 + 轻量槽位 */
+.iwb-main-root .iwb-workspace > .iwb-studio {
+  --studio-pad: clamp(12px, 1.1vw, 20px);
+  --studio-film: clamp(78px, 9.6vh, 104px);
+  --studio-ref: clamp(54px, 6.8vh, 76px);
+}
+.iwb-main-root .iwb-studio .iwb-stage {
+  min-height: 280px;
+  margin: 8px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.iwb-main-root .iwb-studio .iwb-stage-head {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 var(--studio-pad);
+  background: transparent;
+  border-bottom: 0;
+}
+.iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-title h2 { font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: var(--iwb-text); }
+.iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-sub { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio .iwb-stage-tabs {
+  height: 28px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 7px;
+  background: var(--iwb-panel);
+}
+.iwb-main-root .iwb-studio .iwb-stage-tab { height: 22px; padding: 0 8px; border-radius: 5px; font-size: 11px; }
+.iwb-main-root .iwb-studio .iwb-stage-tab.active { color: var(--iwb-text); background: var(--iwb-panel-2); border-color: var(--iwb-line); }
+
+/* 印片外框：画布即灯台，图下有标签栏 */
+.iwb-main-root .iwb-studio .iwb-stage-scroll {
+  padding: 0;
+  gap: 0;
+  margin: 0 var(--studio-pad);
+  border: 1px solid var(--iwb-line);
+  border-radius: 12px;
+  background: radial-gradient(680px 320px at 50% 34%, color-mix(in srgb, var(--iwb-accent) 8%, transparent), transparent 72%), var(--iwb-well);
+  box-shadow: var(--iwb-top-light);
+  overflow: hidden;
+}
+.iwb-main-root .iwb-studio .iwb-stage-area {
+  flex: 1 1 0;
+  min-height: 190px;
+  padding: 18px var(--studio-pad) 16px;
+  max-height: none;
+}
+.iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img {
+  max-height: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 224, 234, .16);
+  box-shadow: var(--iwb-print-shadow);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img {
+  border-color: rgba(17, 38, 52, .12);
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption {
+  min-height: 46px;
+  margin: 0;
+  padding: 8px var(--studio-pad) 10px;
+  gap: 10px;
+  background: var(--iwb-panel);
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy b { font-size: 12.5px; font-weight: 600; color: var(--iwb-text); }
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy span { margin-top: 2px; font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio .iwb-stage-caption-actions .iwb-btn {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--iwb-muted);
+  font-size: 11.5px;
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-actions .iwb-btn:hover:not(:disabled) {
+  color: var(--iwb-text);
+  border-color: var(--iwb-line-2);
+  background: var(--iwb-panel-2);
+}
+.iwb-main-root .iwb-studio .iwb-stage-empty {
+  min-height: 200px;
+  background: radial-gradient(420px 200px at 50% 18%, color-mix(in srgb, var(--iwb-accent) 6%, transparent), transparent 72%), transparent;
+}
+
+/* 参考槽位：轻量条带，不与舞台争注意力 */
+.iwb-main-root .iwb-studio .iwb-slots-wrap {
+  padding: 8px var(--studio-pad) 8px;
+  background: var(--iwb-panel);
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-head { padding: 0 0 7px; }
+.iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-title { font-size: 12px; font-weight: 600; color: var(--iwb-muted); }
+.iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-sub { font-size: 11px; }
+.iwb-main-root .iwb-studio .iwb-slot-head-hint { display: none; }
+.iwb-main-root .iwb-studio .iwb-slot-grid { grid-auto-columns: minmax(68px, 1fr); gap: 8px; padding-bottom: 0; }
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot {
+  height: var(--studio-ref);
+  min-height: 0;
+  border: 1px dashed var(--iwb-line-2);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+  box-shadow: none;
+}
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot:hover { border-color: var(--iwb-line-strong); background: var(--iwb-panel-2); }
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot:is(.is-filled, .active, .drop-target) { border-style: solid; border-color: var(--iwb-line-2); }
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot.active {
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-accent-soft);
+  box-shadow: none;
+}
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot .iwb-slot-top .iwb-slot-name { font-size: 11px; font-weight: 550; }
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot .iwb-slot-x { top: 4px; right: 4px; bottom: auto; width: 20px; height: 20px; }
+
+/* 7. 结果 dock：接触印样 */
+.iwb-main-root .iwb-studio .iwb-results-dock {
+  background: var(--iwb-panel);
+  border-top: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-bar {
+  padding: 6px var(--studio-pad);
+  background: var(--iwb-panel);
+  border-bottom: 1px solid var(--iwb-line);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-title .iwb-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--iwb-muted);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-title .iwb-section-sub { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-history-tools { gap: 6px; }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-history-tools .iwb-history-search {
+  width: 168px;
+  max-width: 168px;
+  height: 28px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 7px;
+  background: var(--iwb-bg);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-results:not(.is-collapsed) { height: calc(var(--studio-film) + 58px); }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-history-row { padding: 6px var(--studio-pad) 8px; gap: 8px; }
+@container studio (max-width: 760px) {
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-bar { flex-wrap: nowrap; overflow-x: auto; }
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-bar > * { flex: none; }
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-history-tools .iwb-history-search { width: 124px; max-width: 124px; }
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact {
+  width: clamp(44px, calc(var(--studio-film) * var(--iwb-result-ratio, 1)), 164px);
+  height: var(--studio-film);
+  border: 1px solid var(--iwb-line);
+  border-radius: 6px;
+  background: var(--iwb-media-bg);
+  overflow: hidden;
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover { border-color: var(--iwb-line-2); }
+.iwb-main-root .iwb-studio .iwb-result-compact.favorite::after {
+  content: '★';
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  z-index: 3;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--iwb-warn);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+  pointer-events: none;
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.favorite .iwb-result-compact-foot { opacity: 0; }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.favorite:hover .iwb-result-compact-foot,
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.favorite:focus-within .iwb-result-compact-foot { opacity: 1; }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.is-current {
+  outline: 1px solid var(--iwb-accent);
+  outline-offset: 1px;
+  border-color: var(--iwb-accent-line-strong);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.compare-selected { border-color: var(--iwb-accent-line-strong); }
+.iwb-main-root .iwb-studio .iwb-result-compact-index {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  z-index: 3;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(8, 12, 16, .55);
+  color: #fff;
+  font: 600 10px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
+  letter-spacing: .02em;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-info { padding-left: 28px; }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact.favorite .iwb-result-compact-info { padding-right: 20px; }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-foot { padding: 3px 4px; }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-foot button {
+  height: 22px;
+  min-width: 22px;
+  border-radius: 4px;
+  background: rgba(8, 12, 16, .42);
+}
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-foot button:hover { background: rgba(8, 12, 16, .72); }
+
+/* 8. 右侧设置：描述 / 画面 / 输出三段 */
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-form { padding: 14px 16px; gap: 14px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-section { gap: 12px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-field { gap: 6px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-field-label { font-size: 12px; font-weight: 600; color: var(--iwb-muted); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-field-hint { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-section-head { padding-bottom: 2px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-section-title { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-section-hint { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-textarea {
+  height: clamp(96px, 14vh, 180px);
+  min-height: 88px;
+  padding: 10px 11px;
+  border: 1px solid var(--iwb-line-2);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+  font-size: 13px;
+  line-height: 1.65;
+  resize: vertical;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-textarea:focus {
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-bg);
+  box-shadow: 0 0 0 3px var(--iwb-accent-soft);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-field-foot .iwb-hint { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-assist-trigger {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-style-chips { gap: 6px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-style-chip-btn {
+  height: 28px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-style-chip-btn.active {
+  color: var(--iwb-accent);
+  background: var(--iwb-accent-soft);
+  border-color: var(--iwb-accent-line);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-grid { gap: 5px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn {
+  height: 46px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 7px;
+  background: var(--iwb-bg);
+  color: var(--iwb-faint);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn:hover { border-color: var(--iwb-line-2); color: var(--iwb-muted); background: var(--iwb-bg); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn.active {
+  color: var(--iwb-accent);
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-accent-soft);
+  box-shadow: none;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-shape-wrap { height: 20px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-label { font-size: 11px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-count-stepper {
+  height: 34px;
+  padding: 3px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-count-stepper .iwb-icon-btn { width: 28px; height: 28px; border-radius: 6px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-settings-more-toggle {
+  min-height: 34px;
+  padding: 0;
+  margin-top: 2px;
+  border: 0;
+  border-top: 1px solid var(--iwb-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--iwb-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-settings-more-toggle:hover { color: var(--iwb-text); border-color: var(--iwb-line-2); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-settings-more-summary { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-settings-more-panel {
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+  box-shadow: var(--iwb-top-light);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-req-summary { min-height: 32px; font-size: 11.5px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-req-details,
+.iwb-main-root .iwb-studio + .iwb-right .iwb-templates { border: 1px solid var(--iwb-line); border-radius: 8px; background: transparent; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-summary { font-size: 11px; color: var(--iwb-faint); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-footer {
+  padding: 12px 16px 14px;
+  gap: 10px;
+  background: var(--iwb-panel);
+  border-top: 1px solid var(--iwb-line);
+  box-shadow: var(--iwb-top-light);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions { gap: 8px; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn {
+  height: 40px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.iwb-fill-chat {
+  flex: 0 0 auto;
+  padding: 0 11px;
+  border: 1px solid var(--iwb-line);
+  background: transparent;
+  color: var(--iwb-muted);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.iwb-fill-chat:hover:not(:disabled) {
+  color: var(--iwb-text);
+  border-color: var(--iwb-line-2);
+  background: var(--iwb-panel-2);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  font-size: 13px;
+  font-weight: 650;
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  box-shadow: var(--iwb-cta-shadow);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big:hover:not(:disabled) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: var(--iwb-cta-shadow-hover);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.primary.big:active:not(:disabled) {
+  transform: translateY(0) scale(.994);
+  filter: brightness(.96);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .22);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-actions > .iwb-btn.danger {
+  flex: 0 0 auto;
+  border: 1px solid var(--iwb-line);
+  background: transparent;
+  color: var(--iwb-bad);
+}
+
+/* 9. 右侧栏快速面板：与完整工作台同一套暗房语言 */
+.iwb-rb-root .iwb-rb-head {
+  height: 48px;
+  padding: 0 14px;
+  background: var(--iwb-panel);
+  border-bottom: 1px solid var(--iwb-line);
+}
+.iwb-rb-root .iwb-rb-title-text { font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.iwb-rb-root .iwb-rb-head-actions { gap: 4px; }
+.iwb-rb-root .iwb-rb-scroll { padding: 12px; gap: 10px; }
+.iwb-rb-root .iwb-rb-card {
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 12px;
+  background: var(--iwb-panel);
+  box-shadow: var(--iwb-top-light);
+}
+.iwb-rb-root .iwb-rb-card-head { padding-bottom: 2px; }
+.iwb-rb-root .iwb-rb-card-title { font-size: 12px; font-weight: 650; color: var(--iwb-muted); }
+.iwb-rb-root .iwb-rb-prompt {
+  min-height: 84px;
+  padding: 10px 11px;
+  border: 1px solid var(--iwb-line-2);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.iwb-rb-root .iwb-rb-prompt:focus { border-color: var(--iwb-accent-line-strong); box-shadow: 0 0 0 3px var(--iwb-accent-soft); }
+.iwb-rb-root .iwb-rb-opts { gap: 8px; }
+.iwb-rb-root .iwb-rb-opt > span { font-size: 11px; color: var(--iwb-faint); }
+.iwb-rb-root .iwb-rb-opt .iwb-input { height: 30px; border-radius: 7px; border-color: var(--iwb-line); background: var(--iwb-bg); }
+.iwb-rb-root .iwb-rb-generate-row { flex-wrap: wrap; gap: 8px; }
+.iwb-rb-root .iwb-rb-generate-row .iwb-rb-gen { order: 2; flex: 1 1 100%; width: 100%; height: 38px; border-radius: 8px; font-size: 13px; }
+.iwb-rb-root .iwb-rb-generate-row .iwb-rb-check,
+.iwb-rb-root .iwb-rb-generate-row .iwb-rb-spacer { order: 1; }
+.iwb-rb-root .iwb-rb-results-card .iwb-rb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.iwb-rb-root .iwb-rb-thumb {
+  border: 1px solid var(--iwb-line);
+  border-radius: 6px;
+  background: var(--iwb-well);
+  aspect-ratio: 3 / 4;
+}
+.iwb-rb-root .iwb-rb-thumb:hover { border-color: var(--iwb-line-2); }
+.iwb-rb-root .iwb-rb-frame {
+  left: 5px;
+  top: 5px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.iwb-rb-root .iwb-rb-thumb:hover .iwb-rb-frame,
+.iwb-rb-root .iwb-rb-thumb:focus-visible .iwb-rb-frame { opacity: 1; }
+.iwb-rb-root .iwb-rb-item-actions {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.iwb-rb-root .iwb-rb-item:hover .iwb-rb-item-actions,
+.iwb-rb-root .iwb-rb-item:focus-within .iwb-rb-item-actions { opacity: 1; }
+.iwb-rb-root .iwb-rb-item-actions .iwb-btn.tiny { height: 26px; padding: 0 7px; border-radius: 6px; font-size: 11px; }
+@media (hover: none) {
+  .iwb-rb-root .iwb-rb-frame,
+  .iwb-rb-root .iwb-rb-item-actions { opacity: 1; }
+}
+.iwb-rb-root .iwb-rb-foot-note,
+.iwb-rb-root .iwb-rb-note { font-size: 11px; color: var(--iwb-faint); }
+.iwb-rb-root .iwb-rb-prompt-tools { gap: 6px; }
+.iwb-rb-root .iwb-rb-prompt-tools .iwb-btn.tiny { height: 26px; border-radius: 6px; font-size: 11px; }
+
+/* 10. 焦点与动效 */
+.iwb-main-root .iwb-workspace :is(button, input, select, textarea, [tabindex]):focus-visible,
+.iwb-rb-root :is(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--iwb-focus-ring);
+  outline-offset: 2px;
+}
+.iwb-main-root .iwb-topbar button:focus-visible,
+.iwb-main-root .iwb-topbar .iwb-mode-tab:focus-visible {
+  outline: 2px solid var(--iwb-focus-ring);
+  outline-offset: -2px;
+}
+.iwb-main-root .iwb-studio .iwb-stage-caption-actions .iwb-btn:focus-visible,
+.iwb-main-root .iwb-workspace > .iwb-right :is(button, input, select, textarea):focus-visible { outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .iwb-main-root *, .iwb-rb-root * { transition-duration: .001ms !important; animation-duration: .001ms !important; }
+  .iwb-main-root .iwb-spinner, .iwb-rb-root .iwb-spinner { animation-duration: .8s !important; }
+}
+
+/* 11. 低矮窗口的紧凑档 */
+@media (max-height: 760px) {
+  .iwb-main-root .iwb-studio .iwb-stage { min-height: 200px; }
+  .iwb-main-root .iwb-studio .iwb-stage-area { min-height: 120px; padding: 10px var(--studio-pad) 8px; }
+  .iwb-main-root .iwb-studio + .iwb-right .iwb-textarea { height: 64px; min-height: 64px; }
+  .iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-btn { height: 42px; gap: 3px; }
+  .iwb-main-root .iwb-studio + .iwb-right .iwb-aspect-shape-wrap { height: 16px; }
+  .iwb-main-root .iwb-workspace > .iwb-studio { --studio-ref: 50px; --studio-film: 64px; }
+}
+
+/* ---- 12. 字体 / 按钮材质 / 动效 ----
+ * 字体：Display 与 Text 光学字号分开；正文保持 13px / 1.6，标题紧字距。
+ * 材质：按钮像阳极氧化金属面板——顶部一道高光、底部一道暗边、按下有 1px 行程。
+ * 动效：只在“新内容出现”和“按下/切换”时发生，不做全页入场与卡片悬浮雨。
+ */
+.iwb-root {
+  --iwb-font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --iwb-font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  --iwb-btn-sheen: linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, 0) 52%);
+  --iwb-btn-edge: inset 0 1px 0 rgba(255, 255, 255, .075), inset 0 -1px 0 rgba(0, 0, 0, .32), 0 1px 2px rgba(0, 0, 0, .22);
+  --iwb-cta-sheen: linear-gradient(180deg, rgba(255, 255, 255, .32), rgba(255, 255, 255, 0) 58%);
+  --iwb-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(0, 0, 0, .18), 0 1px 2px rgba(0, 0, 0, .28), 0 6px 18px color-mix(in srgb, var(--iwb-accent) 13%, transparent);
+  --iwb-cta-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(0, 0, 0, .16), 0 2px 4px rgba(0, 0, 0, .3), 0 10px 26px color-mix(in srgb, var(--iwb-accent) 20%, transparent);
+  --iwb-tile-shadow: 0 6px 16px rgba(0, 0, 0, .36);
+  --iwb-ease: cubic-bezier(.22, .8, .24, 1);
+  line-height: 1.6;
+  font-optical-sizing: auto;
+}
+body:not([data-ds-dark-theme]) .iwb-root {
+  --iwb-btn-sheen: linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 58%);
+  --iwb-btn-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(15, 35, 50, .06), 0 1px 2px rgba(15, 35, 50, .08);
+  --iwb-cta-sheen: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 58%);
+  --iwb-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 1px 2px rgba(15, 35, 50, .12), 0 6px 18px color-mix(in srgb, var(--iwb-accent) 18%, transparent);
+  --iwb-cta-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 2px 4px rgba(15, 35, 50, .14), 0 10px 26px color-mix(in srgb, var(--iwb-accent) 26%, transparent);
+  --iwb-tile-shadow: 0 6px 14px rgba(15, 35, 50, .12);
+}
+.iwb-main-root :is(.iwb-title, .iwb-pane-title h2, .iwb-side-title, .iwb-section-title, .iwb-stage-caption-copy b, .iwb-stage-empty b),
+.iwb-root :is(.iwb-rb-title-text, .iwb-rb-card-title, .iwb-rb-detail-title, .iwb-modal-title) {
+  font-family: var(--iwb-font-display);
+  letter-spacing: -.008em;
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab { font-size: 12.5px; font-weight: 550; letter-spacing: .002em; }
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn { font-size: 13px; font-weight: 560; letter-spacing: .006em; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tab { font-size: 12.5px; font-weight: 550; }
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy b { font-size: 13px; font-weight: 620; line-height: 1.35; }
+.iwb-main-root .iwb-studio .iwb-stage-caption-copy span { line-height: 1.4; }
+.iwb-main-root .iwb-studio .iwb-stage-empty b { font-size: 15px; font-weight: 650; letter-spacing: -.012em; text-wrap: balance; }
+.iwb-main-root .iwb-studio .iwb-stage-empty p { text-wrap: pretty; }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-textarea { font-size: 13px; line-height: 1.7; caret-color: var(--iwb-accent); }
+.iwb-main-root .iwb-studio + .iwb-right .iwb-field-foot .iwb-hint,
+.iwb-main-root .iwb-studio + .iwb-right .iwb-gen-summary,
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-section-sub { font-size: 11px; line-height: 1.5; }
+.iwb-root :is(.iwb-rb-prompt-meta, .iwb-rb-hint, .iwb-rb-note) { font-size: 11px; line-height: 1.5; }
+
+/* 按钮材质：通用次级按钮一道顶光 + 暗边，主按钮像一盏亮起的灯 */
+.iwb-root .iwb-btn {
+  background-image: var(--iwb-btn-sheen);
+  box-shadow: var(--iwb-btn-edge);
+  font-weight: 550;
+  letter-spacing: .002em;
+  transition: background-color var(--iwb-duration-fast) var(--iwb-ease), border-color var(--iwb-duration-fast) var(--iwb-ease), color var(--iwb-duration-fast) var(--iwb-ease), box-shadow var(--iwb-duration-base) var(--iwb-ease), transform 90ms var(--iwb-ease), filter var(--iwb-duration-fast) var(--iwb-ease);
+}
+.iwb-root .iwb-btn.primary:not(.danger) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  font-weight: 650;
+  box-shadow: var(--iwb-cta-shadow);
+}
+.iwb-root .iwb-btn.primary:not(.danger):hover:not(:disabled) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: var(--iwb-cta-shadow-hover);
+}
+.iwb-root .iwb-btn.primary:not(.danger):active:not(:disabled) {
+  transform: translateY(0) scale(.994);
+  filter: brightness(.96);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .22);
+}
+body:not([data-ds-dark-theme]) .iwb-root .iwb-btn.primary:not(.danger):hover:not(:disabled) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  filter: brightness(1.04);
+  box-shadow: var(--iwb-cta-shadow-hover);
+}
+.iwb-root .iwb-gen-actions > .iwb-btn.primary.big:not(.danger),
+.iwb-root .iwb-role-create-footer .iwb-gen-actions > .iwb-btn.primary.big:not(.danger) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  box-shadow: var(--iwb-cta-shadow);
+}
+.iwb-root .iwb-gen-actions > .iwb-btn.primary.big:not(.danger):hover:not(:disabled),
+.iwb-root .iwb-role-create-footer .iwb-gen-actions > .iwb-btn.primary.big:not(.danger):hover:not(:disabled) {
+  background-color: var(--iwb-cta-bg);
+  background-image: var(--iwb-cta-sheen);
+  color: var(--iwb-cta-fg);
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: var(--iwb-cta-shadow-hover);
+}
+.iwb-root .iwb-btn.danger { background-image: none; box-shadow: none; }
+.iwb-root .iwb-btn.active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+.iwb-root .iwb-btn:disabled { background-image: none; box-shadow: none; }
+.iwb-root .iwb-btn:active:not(:disabled) { transform: translateY(1px); }
+.iwb-root .iwb-btn.primary:not(.danger):active:not(:disabled) { transform: translateY(0) scale(.994); }
+
+/* 磁性小控件：chips / 画幅 / 模式 / 缩略图的按压反馈 */
+.iwb-main-root .iwb-studio + .iwb-right :is(.iwb-style-chip-btn, .iwb-aspect-btn),
+.iwb-main-root .iwb-studio .iwb-stage-tab,
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab,
+.iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot {
+  transition: color 120ms var(--iwb-ease), background-color 120ms var(--iwb-ease), border-color 120ms var(--iwb-ease), box-shadow 120ms var(--iwb-ease), transform 80ms var(--iwb-ease);
+}
+.iwb-main-root .iwb-studio + .iwb-right :is(.iwb-style-chip-btn, .iwb-aspect-btn):active,
+.iwb-main-root .iwb-studio .iwb-stage-tab:active,
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab:active { transform: scale(.975); }
+.iwb-main-root .iwb-studio + .iwb-right :is(.iwb-style-chip-btn, .iwb-aspect-btn).active {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 0 0 1px var(--iwb-accent-line);
+}
+.iwb-main-root .iwb-studio + .iwb-right .iwb-count-stepper { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28); }
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio + .iwb-right .iwb-count-stepper {
+  box-shadow: inset 0 1px 2px rgba(15, 35, 50, .06);
+}
+
+/* 动效：下划线生长 / 标签切换 / 印片显影 / 折叠面板展开 */
+@keyframes iwb-underline-in {
+  from { transform: scaleX(.15); opacity: .25; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+.iwb-main-root .iwb-topbar .iwb-workspace-switch .iwb-ws-btn.active::after,
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-side-tab.active::after {
+  transform-origin: 50% 50%;
+  animation: iwb-underline-in .24s var(--iwb-ease) both;
+}
+@keyframes iwb-tab-in {
+  from { opacity: .5; transform: translateY(1px); }
+  to { opacity: 1; transform: none; }
+}
+.iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab.active { animation: iwb-tab-in .18s var(--iwb-ease) both; }
+.iwb-main-root .iwb-studio .iwb-stage-tab.active { animation: iwb-tab-in .16s var(--iwb-ease) both; }
+@keyframes iwb-print-in {
+  from { opacity: 0; transform: translateY(6px) scale(.994); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img { animation: iwb-print-in .38s var(--iwb-ease) both; }
+.iwb-main-root .iwb-studio .iwb-stage-empty { animation: iwb-print-in .32s var(--iwb-ease) both; }
+@keyframes iwb-sheet-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.iwb-main-root .iwb-studio + .iwb-right :is(.iwb-settings-more-panel, .iwb-templates-pop) { animation: iwb-sheet-in .18s var(--iwb-ease) both; transform-origin: top; }
+
+/* 印样与右侧栏缩略图：只给指针反馈，不做全页卡片动画 */
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact { transition: border-color 120ms var(--iwb-ease), transform 120ms var(--iwb-ease), box-shadow 120ms var(--iwb-ease); }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-info { padding-left: 28px; transition: opacity 140ms var(--iwb-ease); }
+.iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact-foot { transition: opacity 140ms var(--iwb-ease); }
+.iwb-rb-root .iwb-rb-item-actions { transform: translateY(2px); transition: opacity 120ms var(--iwb-ease), transform 140ms var(--iwb-ease); }
+.iwb-rb-root .iwb-rb-item:hover .iwb-rb-item-actions,
+.iwb-rb-root .iwb-rb-item:focus-within .iwb-rb-item-actions { transform: none; }
+.iwb-rb-root .iwb-rb-thumb { transition: border-color 120ms var(--iwb-ease), box-shadow 140ms var(--iwb-ease); }
+@media (hover: hover) {
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:hover { transform: translateY(-1px); box-shadow: var(--iwb-tile-shadow); }
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-result-compact:active { transform: translateY(0) scale(.985); }
+  .iwb-rb-root .iwb-rb-thumb:hover { box-shadow: var(--iwb-tile-shadow); }
+  .iwb-root .iwb-btn:not(.primary):not(.danger):not(.iwb-top-action):not(:disabled):hover { border-color: var(--iwb-line-2); }
+}
+.iwb-main-root .iwb-studio .iwb-canvas-tools { transition: opacity 160ms var(--iwb-ease), transform 160ms var(--iwb-ease); }
+.iwb-main-root .iwb-studio .iwb-canvas-image:not(:hover, :focus-within, .zoomed) .iwb-canvas-tools { transform: translateX(-50%) translateY(4px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img,
+  .iwb-main-root .iwb-studio .iwb-stage-empty,
+  .iwb-main-root .iwb-topbar .iwb-modebar .iwb-mode-tab.active,
+  .iwb-main-root .iwb-studio .iwb-stage-tab.active,
+  .iwb-main-root .iwb-studio + .iwb-right :is(.iwb-settings-more-panel, .iwb-templates-pop) { animation: none !important; }
+  .iwb-root .iwb-btn.primary:hover:not(:disabled) { transform: none; }
+}
+
+/* 13. 角色“创建后生成”选择卡：双行内容不再被固定 34px 高度裁切 */
+.iwb-root .iwb-role-kind-grid { gap: 8px; }
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  height: auto;
+  min-height: 56px;
+  padding: 10px 12px;
+  gap: 3px;
+  border: 1px solid var(--iwb-line);
+  border-radius: 8px;
+  background: var(--iwb-bg);
+  color: var(--iwb-text);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  overflow: hidden;
+}
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-btn:hover:not(:disabled) {
+  border-color: var(--iwb-line-2);
+  background: var(--iwb-panel-2);
+  color: var(--iwb-text);
+}
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-btn.active {
+  border-color: var(--iwb-accent-line-strong);
+  background: var(--iwb-accent-soft);
+  color: var(--iwb-text);
+  box-shadow: none;
+}
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-label {
+  max-width: 100%;
+  padding-right: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--iwb-text);
+}
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-btn.active .iwb-role-kind-label { color: var(--iwb-accent); }
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-desc {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--iwb-faint);
+}
+.iwb-root .iwb-role-kind-grid .iwb-role-kind-btn.active .iwb-role-kind-desc { color: var(--iwb-muted); }
+body:not([data-ds-dark-theme]) .iwb-root .iwb-role-kind-grid .iwb-role-kind-btn { background: var(--iwb-surface); }
+body:not([data-ds-dark-theme]) .iwb-root .iwb-role-kind-grid .iwb-role-kind-btn:hover:not(:disabled) { background: var(--iwb-panel-2); }

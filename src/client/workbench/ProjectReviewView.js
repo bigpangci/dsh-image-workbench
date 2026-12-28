@@ -1,7 +1,7 @@
 // 连续审片弹窗：当前镜头居中，前后已定稿镜头作为上下文；支持仅未定稿/仅异常筛选与「定稿并下一镜」。
 import { historyImagePath } from '../shared/paths.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
-import { Icon, Img, useDialogA11y } from '../shared/ui.js'
+import { EmptyState, Icon, Img, useDialogA11y } from '../shared/ui.js'
 import { buildReviewSequence, filterReviewSequence, nextReviewItem, REVIEW_FILTERS } from './project-workspace-model.js'
 
 function ProjectReviewView(props) {
@@ -74,7 +74,7 @@ function ProjectReviewView(props) {
       h('button', { key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭连续审片', disabled: !!busyId, onClick: props.onClose, title: '关闭' }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-review-continuous-body' }, !sequence.length
-      ? h('div', { key: 'empty', className: 'iwb-empty' }, '项目还没有镜头')
+      ? h(EmptyState, { key: 'empty', compact: true, icon: 'image', title: '项目还没有镜头', desc: '先在分镜制作里添加镜头，再回来连续审片。' })
       : [
         h('div', { key: 'toolbar', className: 'iwb-row iwb-review-continuous-bar' }, [
           ...REVIEW_FILTERS.map(function (row) {
@@ -85,7 +85,7 @@ function ProjectReviewView(props) {
           }),
           h('span', { key: 'pos', className: 'iwb-foot-hint' }, visible.length ? ((index >= 0 ? index + 1 : '—') + ' / ' + visible.length) : '当前筛选下没有镜头'),
         ]),
-        (!visible.length || !current) ? h('div', { key: 'none', className: 'iwb-empty' }, '当前筛选下没有需要处理的镜头')
+        (!visible.length || !current) ? h(EmptyState, { key: 'none', compact: true, icon: 'check', title: '当前筛选下没有需要处理的镜头', desc: '切换筛选条件查看其他镜头。' })
           : h(React.Fragment, { key: 'stage' }, [
             h('div', { key: 'contexts', className: 'iwb-review-continuous-grid' }, [
               contextCard('prev', current.prevFinalized, '上一已定稿'),
@@ -128,7 +128,7 @@ function ProjectReviewView(props) {
                     key: 'mark', type: 'button', className: 'iwb-btn tiny', onClick: function () { if (typeof props.onMarkIntent === 'function') props.onMarkIntent(hint) },
                   }, '标记为有意变化'),
                 ])
-              }) : [h('span', { key: 'hint', className: 'iwb-foot-hint' }, '点击图片查看大图；只在有记录依据时提示相邻镜头差异')]),
+              }) : [h('span', { key: 'hint', className: 'iwb-foot-hint', title: '点击图片查看大图；只在有记录依据时提示相邻镜头差异' }, '点图看大图')]),
               h('div', { key: 'acts', className: 'iwb-row iwb-review-continuous-actions' }, [
                 h('button', { key: 'prev', type: 'button', className: 'iwb-btn small', disabled: !!busyId || index <= 0, onClick: function () { move(-1) } }, '上一镜'),
                 h('button', { key: 'next', type: 'button', className: 'iwb-btn small', disabled: !!busyId || index >= visible.length - 1, onClick: function () { move(1) } }, '下一镜'),

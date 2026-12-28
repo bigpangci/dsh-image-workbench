@@ -3,7 +3,7 @@ import { ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, normalizeLocksClient } from '../
 import { cx } from '../shared/api.js'
 import { React, h } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
-import { roleTip } from './role-help.js'
+import { roleAssistNotice, roleTip } from './role-help.js'
 
 function renderPromptExtraField(v) {
   const { rolePromptExtra, setRolePromptExtra } = v
@@ -27,33 +27,21 @@ function renderRoleAssistBar(v, opts) {
   const { assistInfo, creating, roleAssistBusy, roleAssistNote, roleAssistScope, roleAssistFeedback, roleAssistUndo, setRoleAssistFeedback, undoRoleAssist, runRoleAssist, selectedRole } = v
 
   const options = opts || {}
-  const info = assistInfo
+  const info = assistInfo || {}
   const busy = !!roleAssistBusy
-  const locked = !creating && selectedRole && selectedRole.status === '已锁定'
+  const locked = !creating && !!selectedRole && selectedRole.status === '已锁定'
   const hasRefs = !!options.hasRefs
   const promptOnly = options.mode === 'prompt' || options.hideExtract === true
-  const extractTitle = locked ? '角色已锁定，解锁后才能使用 AI 修改设定'
-    : !info.available ? 'DSH 当前没有可用的对话模型'
-    : !info.visionAvailable ? (info.visionReason || '当前对话模型不支持图片输入，请在 DSH 切换到支持视觉的模型')
-    : !hasRefs ? (creating ? '先上传一张参考图，AI 才能识别' : '这个角色还没有图片，先上传原始参考图或生成角色资产')
-    : '用 ' + (info.model || 'DSH 对话模型') + ' 从图片提取角色元素（最多 2 张参考图，基准图优先）'
-  const refineTitle = locked ? '角色已锁定，解锁后才能使用 AI 修改设定'
-    : !info.available ? 'DSH 当前没有可用的对话模型'
-    : promptOnly
-      ? '只依据已填文字补全空白元素并润色；不读取参考图'
-      : '用 ' + (info.model || 'DSH 对话模型') + ' 整理外观描述、补全视觉元素'
   const scopedNote = roleAssistScope === 'consistency' ? '' : roleAssistNote
-  const hint = scopedNote || (!info.available
-    ? 'DSH 当前没有可用的对话模型，请先在 DSH 中选择或配置模型。'
-    : promptOnly
-      ? '仅依据已填文字补全，不读取图片；AI 结果只改草稿，保存后才生效。'
-      : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 润色。') : 'AI 识别角色元素会读取最多 2 张参考图并填入草稿，保存后才生效。'))
+  const notice = roleAssistNotice(info, {
+    busy: busy, locked: locked, promptOnly: promptOnly, hasRefs: hasRefs, note: scopedNote, infoHint: true,
+    noRefsTitle: creating ? '先上传一张参考图，AI 才能识别' : '这个角色还没有图片，先上传原始参考图或生成角色资产',
+  })
+  const extractTitle = notice.extractTitle
+  const refineTitle = notice.refineTitle
+  const hint = notice.hint
   // 禁用原因写在可见文本里，不能只放在 title。
-  const disabledReasons = []
-  if (locked) disabledReasons.push('角色已锁定：解锁后才能使用 AI 识别角色元素 / AI 润色')
-  else if (!info.available) disabledReasons.push('DSH 当前没有可用的对话模型：AI 识别角色元素与 AI 润色都不可用')
-  else if (!promptOnly && !info.visionAvailable) disabledReasons.push((info.visionReason || '当前对话模型不支持图片输入') + '：AI 识别角色元素不可用，AI 润色仍可用')
-  else if (!promptOnly && !hasRefs) disabledReasons.push('还没有参考图：AI 识别角色元素不可用（先上传一张参考图），AI 润色仍可用')
+  const disabledReasons = notice.disabledReasons
   return h('div', { key: 'role-assist', className: 'iwb-role-assist' }, [
     h('div', { key: 'head', className: 'iwb-role-assist-head' }, [
       h('span', { key: 't', className: 'iwb-role-assist-title' }, 'AI 辅助'),
@@ -62,13 +50,13 @@ function renderRoleAssistBar(v, opts) {
     h('div', { key: 'acts', className: 'iwb-role-assist-actions' }, [
       promptOnly ? null : h('button', {
         key: 'extract', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
-        disabled: busy || locked || !info.available || !info.visionAvailable || !hasRefs,
+        disabled: notice.extractDisabled,
         title: extractTitle,
         onClick: function () { runRoleAssist('extract') },
       }, roleAssistBusy === 'extract' ? '识别中…' : 'AI 识别角色元素'),
       h('button', {
         key: 'refine', type: 'button', className: 'iwb-btn tiny',
-        disabled: busy || locked || !info.available,
+        disabled: notice.refineDisabled,
         title: refineTitle,
         onClick: function () { runRoleAssist('refine') },
       }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 润色'),
@@ -175,7 +163,6 @@ function renderAppearanceCard(v) {
   return h('div', { key: 'appearance', className: 'iwb-role-element iwb-role-element-wide' }, [
     h('div', { key: 'head', className: 'iwb-role-element-head' }, [
       h('span', { key: 'l', className: 'iwb-role-element-label' }, '外观描述 / 整体印象'),
-      h('span', { key: 'tag', className: 'iwb-foot-hint' }, '汇总描述，影响所有生成'),
     ]),
     h('textarea', {
       key: 'ta', className: 'iwb-textarea iwb-role-create-appearance', rows: 3, value: draft.appearance || '',
@@ -184,7 +171,7 @@ function renderAppearanceCard(v) {
       onChange: function (e) { updateDraft('appearance', e.target.value) },
     }),
     h('div', { key: 'foot', className: 'iwb-role-element-foot' }, [
-      h('span', { key: 'h', className: 'iwb-foot-hint' }, '只写人物本体；服装交给默认服饰，性别/年龄不确定可留空'),
+      h('span', { key: 'h', className: 'iwb-foot-hint', title: '只写人物本体；服装交给默认服饰，性别/年龄不确定可留空' }, '只写人物本体'),
       h('button', {
         key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
         disabled: busy || !!fieldAssistBusy || !assistInfo.available || lockedRole,
@@ -209,7 +196,7 @@ function renderElementSettingsBlock(v) {
       return renderElementCard(v, field)
     })),
     aiReason ? h('div', { key: 'ai-note', className: 'iwb-foot-hint' }, aiReason) : null,
-    h('div', { key: 'note', className: 'iwb-foot-hint' }, '这些字段保存进角色设定，会影响后续所有生成、一致性测试与角色出演；固定只强调“必须保持”，不改变字段内容，也不等于角色状态锁定。'),
+    h('div', { key: 'note', className: 'iwb-foot-hint', title: '这些字段保存进角色设定，会影响后续所有生成、一致性测试与角色出演；固定只强调“必须保持”，不改变字段内容，也不等于角色状态锁定' }, '保存后影响后续所有生成'),
   ])
 }
 
@@ -227,9 +214,11 @@ function renderChangeChipsEditor(v) {
       ? 'DSH 当前没有可用的对话模型：「AI 润色」不可用'
       : ''
   return h('div', { key: 'change-chips', className: 'iwb-role-change-chips' }, [
-    h('div', { key: 'hint', className: 'iwb-foot-hint' }, count || activeFields.length
-      ? '点选要修改的元素并填写；未选中的元素继续沿用参考图与角色设定。'
-      : '本次保持不变。需要改某个元素时，点下面的元素标签再填写。'),
+    h('div', { key: 'hint', className: 'iwb-foot-hint', title: count || activeFields.length
+      ? '点选要修改的元素并填写；未选中的元素继续沿用参考图与角色设定'
+      : '本次保持不变。需要改某个元素时，点下面的元素标签再填写' }, count || activeFields.length
+      ? '点选元素并填写；未选的沿用设定'
+      : '点下方元素标签开始修改'),
     aiReason ? h('div', { key: 'ai-note', className: 'iwb-foot-hint' }, aiReason) : null,
     h('div', { key: 'chips', className: 'iwb-role-change-chip-row' }, ROLE_ELEMENT_FIELDS.map(function (field) {
       const active = !!(elementEdits && elementEdits[field.key] && elementEdits[field.key].enabled === true)
@@ -264,7 +253,7 @@ function renderChangeChipsEditor(v) {
       ])
     })) : null,
     count ? h('div', { key: 'actions', className: 'iwb-role-change-actions' }, [
-      h('span', { key: 's', className: 'iwb-foot-hint' }, '已选 ' + count + ' 个元素，仅作用于本次生成，不保存进角色设定'),
+      h('span', { key: 's', className: 'iwb-foot-hint', title: '已选 ' + count + ' 个元素，仅作用于本次生成，不保存进角色设定' }, '已选 ' + count + ' 个元素 · 仅本次生效'),
       h('button', { key: 'clear', type: 'button', className: 'iwb-btn tiny', disabled: !!actionBusy || saving, onClick: clearElementEdits }, '清除本次修改'),
       h('button', {
         key: 'apply', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
@@ -328,8 +317,8 @@ function renderPromptGuide(v, opts) {
           onClick: function () { setPromptStep(Math.min(steps.length - 1, stepIndex + 1)) },
         }, '下一项')
         : h('span', { key: 'done', className: 'iwb-foot-hint' }, options.creating
-          ? '元素填写完成；可在下方选择生成类型（可随时修改后再保存）。'
-          : '元素填写完成；可在上方「下一步」卡片选择生成类型，修改后请保存。'),
+          ? '元素填写完成，可在下方选择生成类型'
+          : '元素填写完成，可在上方选择生成类型'),
     ]),
   ])
 }
@@ -403,7 +392,7 @@ function renderRolePreviewNode(v) {
                 return h('div', { key: i }, '· ' + w)
               })) : null,
             ])
-            : h('div', { key: 'idle', className: 'iwb-foot-hint' }, '展开后根据当前表单自动生成。'),
+            : h('div', { key: 'idle', className: 'iwb-foot-hint' }, '展开后自动生成'),
     ]),
   ])
 }

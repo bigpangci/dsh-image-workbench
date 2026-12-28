@@ -1,0 +1,488 @@
+/* ---- Lumen Atelier 08：控制台式工作台（结构重排）----
+ * 不再沿用「左素材 / 中画布 / 右表单」三栏 SaaS 布局，改为：
+ *   ┌────────┬──────────────────────────────────────────────┐
+ *   │ 素材    │  灯台舞台（整块铺满，槽位托盘悬浮在舞台底部）       │
+ *   │ 胶片轨  ├──────────────────────────────────────────────┤
+ *   │ (2 行)  │  结果印样（贴底横向胶片条）                       │
+ *   │        ├──────────────────────────────────────────────┤
+ *   │        │  提示词控制台（横排：描述 | 参数 | 生成动作）        │
+ *   └────────┴──────────────────────────────────────────────┘
+ * 宽容器（≥1101px）生效；更窄时保留原有抽屉/单列断点。
+ */
+
+/* 画幅图标：aspectBox 按长边 22px 生成矩形，放进更紧凑的按钮时需要等比缩放，
+ * 否则图标会溢出 13px 高的图标槽、盖住按钮边框与文字。 */
+.iwb-main-root .iwb-aspect-shape-wrap { height: 22px; overflow: hidden; }
+.iwb-main-root .iwb-aspect-shape { transform: scale(var(--iwb-aspect-scale, .82)); transform-origin: center; }
+.iwb-main-root .iwb-aspect-label { line-height: 1.1; }
+
+@container (min-width: 1101px) {
+  /* ============ 1. 两行工作台 ============ */
+  .iwb-main-root .iwb-workspace {
+    grid-template-columns: minmax(212px, 244px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "shelf stage"
+      "shelf deck";
+    gap: 14px;
+    padding: 14px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-side { grid-area: shelf; min-height: 0; }
+  .iwb-main-root .iwb-workspace > .iwb-canvas,
+  .iwb-main-root .iwb-workspace > .iwb-canvas.iwb-studio {
+    grid-area: stage;
+    min-height: 0;
+    height: 100%;
+    /* studio.css 把 .iwb-studio 设为命名容器（studio）；宽屏下取消它，
+       让内部舞台规则继续以 .iwb-root-shell 为容器求值，窄屏仍保留命名容器。 */
+    container-type: normal;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right { grid-area: deck; }
+
+  /* ============ 2. 舞台：整块灯台 + 悬浮槽位托盘 ============ */
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    /* 托盘浮在灯台底部：底部留白 = 托盘高度(引用块 + 标题 + 内边距) + 底距 + 间距，避免压住说明条 */
+    padding: 0 10px calc(var(--studio-ref, 76px) + 54px);
+    display: flex;
+    flex-direction: column;
+  }
+  /* 标题与切换标签悬浮在灯台之上，不再单占一行 */
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-head {
+    position: absolute;
+    top: 12px;
+    left: 26px;
+    right: 26px;
+    z-index: 6;
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0;
+    border-bottom: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-head > * { pointer-events: auto; }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-head .iwb-pane-title h2 {
+    text-shadow: 0 2px 14px rgba(0, 0, 0, .7);
+  }
+  body:not([data-ds-dark-theme]) .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-head .iwb-pane-title h2 {
+    text-shadow: 0 2px 14px rgba(255, 255, 255, .9);
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-area {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-top: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-stage-caption { flex: 0 0 auto; }
+
+  /* 槽位托盘：漂浮在灯台底部的一层玻璃 */
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner > .iwb-slots-wrap {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 12px;
+    z-index: 4;
+    padding: 5px 12px 8px;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 18px;
+    /* 托盘压在灯台上方，下面的追光/聚光在动：不用 backdrop-filter，避免每帧重算模糊 */
+    background: color-mix(in srgb, var(--iwb-panel) 90%, transparent);
+    box-shadow: 0 22px 50px -22px rgba(0, 0, 0, .85), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner > .iwb-slots-wrap .iwb-section-head {
+    padding: 0 4px 4px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner > .iwb-slots-wrap .iwb-section-title { font-size: 12px; }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner > .iwb-slots-wrap .iwb-slot-grid {
+    padding-bottom: 0;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner > .iwb-slots-wrap .iwb-slot-more {
+    margin-top: 6px;
+    padding: 5px 8px;
+  }
+
+  /* ============ 3. 提示词控制台（底部横排）============ */
+  .iwb-main-root .iwb-workspace > .iwb-right {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    position: relative;
+    z-index: 7;
+    overflow: visible;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 22px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 8%, var(--iwb-panel)), var(--iwb-panel) 150px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 30px 70px -44px rgba(0, 0, 0, .92);
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right > .iwb-section-head { display: none; }
+
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    /* 参数区要放 3 列画风 + 4 列画幅，给它略多一点的宽度，避免窄桌面下中文标签被挤成竖排 */
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.2fr);
+    align-items: stretch;
+    gap: 14px;
+    padding: 10px 14px;
+    overflow: visible;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form > .iwb-project-row,
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form > .iwb-project-context-row {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-top: 8px;
+    border-top: 1px dashed var(--iwb-line);
+  }
+  /* 局部修改 / 风格重绘的模式切换也是表单直接子项：独占一行，避免挤掉左右两栏 */
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form > .iwb-edit-kind {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  /* 左：画面描述 */
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    min-height: 0;
+    flex-shrink: 0;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-content .iwb-prompt-field {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 5px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-textarea {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 62px;
+    max-height: 112px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    line-height: 1.62;
+    resize: none;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-field .iwb-field-foot { margin-top: -2px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-req-details { flex: 0 0 auto; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-req-summary { min-height: 26px; padding: 0 10px; font-size: 11px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-req-body { max-height: 180px; overflow-y: auto; }
+
+  /* 中：参数区（风格 3 列 × 2 行 + 画幅 4 列 + 张数 + 更多） */
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings {
+    position: relative;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 6px 12px;
+    align-content: start;
+    padding: 0 0 0 14px;
+    border-top: 0;
+    border-left: 1px solid var(--iwb-line);
+    overflow: visible;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings > .iwb-prompt-section-head {
+    grid-column: 1 / -1;
+    display: flex;
+    padding-bottom: 0;
+    margin-bottom: -2px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings > .iwb-field { gap: 4px; min-width: 0; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings > .iwb-gen-options {
+    grid-column: 1;
+    gap: 6px;
+    align-self: end;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings > .iwb-settings-more-toggle {
+    grid-column: 2;
+    align-self: end;
+    min-height: 30px;
+    margin-top: 0;
+    padding: 0 9px;
+    border: 1px solid var(--iwb-line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--iwb-bg) 55%, transparent);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-settings-more-toggle > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-settings-more-summary { font-size: 10px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-style-chips { gap: 5px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-style-chip-btn {
+    height: 24px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* 原布局是 7 列画幅；放进底部控制台后固定 4 列（4 + 3 两行），每个比例都看得清、点得准 */
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-grid {
+    --iwb-aspect-scale: .68;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-btn {
+    height: 38px;
+    padding: 3px 2px;
+    gap: 2px;
+    border-radius: 9px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-shape-wrap { height: 18px; overflow: hidden; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-shape { border-width: 1.5px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-label {
+    font-size: 10px;
+    line-height: 1.1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-count-stepper { height: 28px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-field-label { font-size: 10.5px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-count-stepper .iwb-icon-btn { width: 24px; height: 24px; }
+
+  /* 右：生成动作栏 */
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-footer {
+    flex: 0 0 clamp(212px, 17vw, 256px);
+    width: clamp(212px, 17vw, 256px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 0;
+    border-left: 1px solid var(--iwb-line);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--iwb-accent) 10%, transparent), transparent 72%);
+    overflow-y: auto;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-footer .iwb-gen-summary { order: -1; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.primary.big {
+    height: 44px;
+    font-size: 13.5px;
+    border-radius: 14px;
+    letter-spacing: .06em;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.iwb-fill-chat {
+    height: 44px;
+    padding: 0 10px;
+    border-radius: 12px;
+    font-size: 11px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.danger {
+    grid-column: 1 / -1;
+    height: 30px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-job-line { padding: 6px 8px; font-size: 11px; }
+
+  /* 弹出层：模板与「输出与预览」浮到控制台上方，不再撑高布局 */
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-templates-pop {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 12px);
+    z-index: 40;
+    width: min(520px, 44vw);
+    max-height: min(400px, 45vh);
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--iwb-panel) 96%, transparent);
+    box-shadow: var(--iwb-shadow-modal);
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-settings-more-panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 12px);
+    z-index: 40;
+    width: min(560px, 46vw);
+    max-height: min(420px, 46vh);
+    overflow-y: auto;
+    padding: 14px;
+    border: 1px solid var(--iwb-line-2);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--iwb-panel) 96%, transparent);
+    box-shadow: var(--iwb-shadow-modal);
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-model-preset-row { padding-top: 6px; }
+}
+
+/* ============ 4. 素材胶片轨：印样角标 + 方幅缩略图 ============ */
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-list { counter-reset: iwb-frame; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card {
+  counter-increment: iwb-frame;
+  padding: 5px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card::before {
+  content: counter(iwb-frame, decimal-leading-zero);
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  z-index: 2;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font: 650 9px/1.45 var(--iwb-font-mono);
+  letter-spacing: .04em;
+  color: var(--iwb-accent);
+  background: rgba(8, 6, 10, .72);
+  border: 1px solid color-mix(in srgb, var(--iwb-accent) 34%, transparent);
+  pointer-events: none;
+}
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-thumb { aspect-ratio: 1 / 1; border-radius: 9px; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-meta { padding: 6px 1px 1px; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-name { font-size: 11.5px; font-weight: 550; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-sub { font-size: 10px; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-add { top: 8px; right: 8px; }
+.iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card-used { top: 8px; left: 32px; }
+
+/* 窄容器（1101–1400）收紧控制台 */
+@container (min-width: 1101px) and (max-width: 1400px) {
+  .iwb-main-root .iwb-workspace {
+    grid-template-columns: minmax(196px, 212px) minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings { padding-left: 10px; gap: 4px 8px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings > .iwb-prompt-section-head { display: none; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-settings-more-summary { display: none; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-footer {
+    flex-basis: 190px;
+    width: 190px;
+    padding: 8px 12px;
+  }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-style-chip-btn { height: 24px; padding: 0 2px; font-size: 10px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-grid { --iwb-aspect-scale: .62; gap: 4px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-btn { height: 34px; padding: 2px; gap: 1px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-shape-wrap { height: 16px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-label { font-size: 9.5px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.primary.big { height: 44px; font-size: 12.5px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.iwb-fill-chat { height: 44px; padding: 0 9px; font-size: 11px; }
+}
+
+/* 矮窗口：压缩印样条、控制台与空态，把高度让给舞台 */
+@media (max-height: 1080px) {
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form { padding: 8px 12px; gap: 10px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings { gap: 4px 8px; padding-left: 10px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-footer { padding: 8px 12px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-textarea { min-height: 54px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-style-chip-btn { height: 22px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-grid { --iwb-aspect-scale: .62; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-btn { height: 32px; padding: 2px; gap: 1px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-shape-wrap { height: 15px; }
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-req-summary { min-height: 24px; }
+  .iwb-main-root .iwb-studio { --studio-film: clamp(64px, 7.4vh, 86px); }
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-results:not(.is-collapsed) {
+    height: calc(var(--studio-film) + 46px);
+  }
+  .iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-bar { height: 36px; flex-basis: 36px; }
+  .iwb-main-root .iwb-studio .iwb-stage-head { top: 8px; height: 36px; min-height: 36px; }
+  .iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-title h2 { font-size: 16px; }
+  .iwb-main-root .iwb-studio .iwb-stage-area { padding-top: 40px; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty { padding: 16px 18px; width: min(420px, 100%); }
+  .iwb-main-root .iwb-studio .iwb-stage-empty-icon { width: 46px; height: 46px; border-radius: 14px; animation: none; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty-icon svg { width: 22px; height: 22px; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty b { font-size: 21px; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty p { font-size: 11.5px; line-height: 1.6; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty-actions { margin-top: 2px; }
+  .iwb-main-root .iwb-studio .iwb-stage-empty-actions .iwb-btn { height: 30px; padding: 0 13px; font-size: 11px; }
+}
+@media (max-height: 920px) and (min-width: 1101px) {
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-settings > .iwb-prompt-section-head { display: none; }
+}
+
+/* 矮窗口（≤900px，如 1366×768 / 1440×900 笔记本）：再压一档顶栏、印样与控制台，把高度让给灯台 */
+@media (max-height: 900px) {
+  @container (min-width: 1101px) {
+    .iwb-main-root .iwb-topbar {
+      height: 52px;
+      min-height: 52px;
+      margin: 8px 14px 0;
+      padding: 0 14px;
+    }
+    .iwb-main-root .iwb-topbar .iwb-brand-mark { width: 32px; height: 32px; border-radius: 10px; }
+    .iwb-main-root .iwb-topbar .iwb-title { font-size: 14px; }
+    .iwb-main-root .iwb-topbar .iwb-top-search { height: 34px; }
+    .iwb-main-root .iwb-workspace { padding: 10px 12px 12px; gap: 10px; }
+    .iwb-main-root .iwb-workspace > .iwb-studio { --studio-ref: 46px; --studio-film: 52px; }
+    .iwb-main-root .iwb-studio .iwb-stage { padding-bottom: calc(var(--studio-ref) + 42px); }
+    .iwb-main-root .iwb-studio .iwb-stage-head { top: 6px; height: 32px; min-height: 32px; }
+    .iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-title h2 { font-size: 15px; }
+    .iwb-main-root .iwb-studio .iwb-stage-tabs { height: 28px; padding: 2px; }
+    .iwb-main-root .iwb-studio .iwb-stage-tab { height: 22px; padding: 0 11px; font-size: 11px; }
+    .iwb-main-root .iwb-studio .iwb-stage-area { padding-top: 32px; }
+    .iwb-main-root .iwb-studio .iwb-stage-caption { min-height: 34px; padding: 2px 0; }
+    .iwb-main-root .iwb-studio .iwb-stage-caption-copy b { font-size: 12px; }
+    .iwb-main-root .iwb-studio .iwb-stage-caption-copy span { font-size: 10.5px; }
+    .iwb-main-root .iwb-studio .iwb-stage-caption-actions .iwb-btn { height: 28px; padding: 0 10px; font-size: 11px; }
+    .iwb-main-root .iwb-studio .iwb-canvas-inner > .iwb-slots-wrap { left: 12px; right: 12px; bottom: 8px; padding: 4px 10px 6px; }
+    .iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-head { padding: 0 2px 2px; }
+    .iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-title { font-size: 11px; }
+    .iwb-main-root .iwb-studio .iwb-results-dock .iwb-results:not(.is-collapsed) { height: calc(var(--studio-film) + 40px); }
+    .iwb-main-root .iwb-studio .iwb-results-dock .iwb-results-bar { height: 30px; flex-basis: 30px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-form { padding: 6px 12px; gap: 8px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-textarea { min-height: 44px; max-height: 72px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-grid { --iwb-aspect-scale: .55; gap: 4px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-btn { height: 30px; padding: 1px 2px; gap: 0; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-shape-wrap { height: 13px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-aspect-label { font-size: 9.5px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-prompt-footer { padding: 6px 12px; gap: 6px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.primary.big,
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.iwb-fill-chat { height: 38px; }
+    .iwb-main-root .iwb-workspace > .iwb-right .iwb-gen-actions > .iwb-btn.primary.big { font-size: 12.5px; }
+  }
+}
+
+/* 浅色：悬浮托盘与胶片角标的对比度修正 */
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-workspace > .iwb-canvas .iwb-canvas-inner > .iwb-slots-wrap {
+  background: color-mix(in srgb, #ffffff 92%, transparent);
+  box-shadow: 0 22px 46px -24px rgba(18, 28, 51, .26), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-workspace > .iwb-side .iwb-shelf-card::before {
+  background: rgba(10, 13, 22, .78);
+  color: #e4e9ff;
+}
+
+/* 减动效 */
+@media (prefers-reduced-motion: reduce) {
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-templates-pop,
+  .iwb-main-root .iwb-workspace > .iwb-right .iwb-settings-more-panel { animation: none !important; }
+}

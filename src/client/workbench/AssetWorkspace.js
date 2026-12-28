@@ -531,7 +531,7 @@ function AssetWorkspace(props) {
       h('div', { key: 'hd', className: 'iwb-section-head' }, [
         h('div', { key: 'l' }, [
           h('span', { key: 'a', className: 'iwb-section-title' }, '区域选择'),
-          h('span', { key: 'b', className: 'iwb-section-sub' }, boxes.length ? '已框选 ' + boxes.length + ' 个区域（提取时合并裁切）' : (source ? '可选：在图上按住拖拽框选要提取的范围' : '载入源图后可框选要提取的范围')),
+          h('span', { key: 'b', className: 'iwb-section-sub', title: source ? '在图上按住拖拽框选要提取的范围；提取时合并裁切' : '' }, boxes.length ? '已框选 ' + boxes.length + ' 个区域' : (source ? '拖拽框选要提取的范围' : '载入源图后可框选')),
         ]),
         h('div', { key: 'r', className: 'iwb-row' }, [
           source ? h('button', { key: 'auto', type: 'button', className: 'iwb-btn tiny', disabled: detectBusy, onClick: autoDetectBox }, detectBusy ? '检测中…' : '自动框选主体') : null,
@@ -564,7 +564,7 @@ function AssetWorkspace(props) {
         : h('div', { key: 'empty', className: 'iwb-empty iwb-asset-empty' }, [
           h(Icon, { key: 'i', name: 'image', size: 30 }),
           h('div', { key: 'a' }, '从左侧上传图片，或选择一张生成结果'),
-          h('div', { key: 'b', className: 'iwb-empty-sub' }, '载入后可整图 AI 提取，或拖拽框选要提取的服装、发型、姿势、场景或道具'),
+          h('div', { key: 'b', className: 'iwb-empty-sub', title: '载入后可整图 AI 提取，或拖拽框选要提取的服装、发型、姿势、场景或道具' }, '载入后可整图提取或拖拽框选'),
         ])),
     ]),
     h('aside', { key: 'form', className: 'iwb-right' }, [
@@ -609,7 +609,7 @@ function AssetWorkspace(props) {
         source ? h('div', { key: 'role-asset', className: 'iwb-role-asset' }, [
           h('div', { key: 'tx', className: 'iwb-role-asset-tx' }, [
             h('div', { key: 't', className: 'iwb-role-asset-title' }, '也可以保存为角色'),
-            h('div', { key: 'h', className: 'iwb-field-hint' }, '用当前源图创建角色草稿，后续可生成头像 / 全身图 / 转面板 / 表情'),
+            h('div', { key: 'h', className: 'iwb-field-hint', title: '用当前源图创建角色草稿，后续可生成头像 / 全身图 / 转面板 / 表情' }, '用当前源图创建角色草稿'),
           ]),
           h('button', {
             key: 'b', type: 'button', className: 'iwb-btn small',
@@ -628,7 +628,7 @@ function AssetWorkspace(props) {
             h('input', { key: 'i', type: 'checkbox', checked: transparentBg, onChange: function (e) { setTransparentBg(e.target.checked) } }),
             h('span', { key: 't' }, '透明背景 PNG（生成抠图素材）'),
           ]),
-          h('span', { key: 'h', className: 'iwb-field-hint' }, '勾选后向模型请求透明背景 PNG，适合直接当素材参考；取消则生成纯色背景。'),
+          h('span', { key: 'h', className: 'iwb-field-hint', title: '勾选后向模型请求透明背景 PNG，适合直接当素材参考；取消则生成纯色背景' }, '向模型请求透明背景 PNG'),
         ]),
         h('details', { key: 'more', className: 'iwb-asset-more' }, [
           h('summary', { key: 's' }, '更多素材信息（标签、描述）'),
@@ -653,11 +653,15 @@ function AssetWorkspace(props) {
             onClick: saveExtracted,
           }, saving ? (savingStage || 'AI 提取中…') : ('AI 提取素材' + (boxes.length ? '（合并 ' + boxes.length + ' 框）' : ''))),
         ]),
-        h('div', { key: 'hint', className: 'iwb-foot-hint' }, source && source.dataUrl
+        h('div', { key: 'hint', className: 'iwb-foot-hint', title: source && source.dataUrl
           ? (effectiveMethod === 'layer'
             ? '图层拆分最多生成 ' + layerMaxImages + ' 张图层（含底图），按实际返回图层计费并写入 library/' + typeDef.category + '/；「保存原图」不调用模型'
             : 'AI 提取素材会调用生图模型（消耗额度）并写入 library/' + typeDef.category + '/；「保存原图」不调用模型')
-          : '先上传或选择源图，才能「保存原图」或「AI 提取素材」'),
+          : '先上传或选择源图，才能「保存原图」或「AI 提取素材」' }, source && source.dataUrl
+          ? (effectiveMethod === 'layer'
+            ? '图层拆分最多 ' + layerMaxImages + ' 张，按实际返回计费；「保存原图」不调用模型'
+            : 'AI 提取会调用生图模型并写入素材库；「保存原图」不调用模型')
+          : '先上传或选择源图'),
       ]),
     ]),
     ]),

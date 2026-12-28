@@ -1,6 +1,5 @@
 // 主工作台面板。
 import { BudgetModal } from '../modals/BudgetModal.js'
-import { ChatFillDrawer } from '../modals/ChatFillDrawer.js'
 import { UsageModal } from '../modals/UsageModal.js'
 import { ConfigModal } from '../modals/ConfigModal.js'
 import { ContinueEditModal } from '../modals/ContinueEditModal.js'
@@ -9,6 +8,7 @@ import { GlobalSearchModal } from '../modals/GlobalSearchModal.js'
 import { MaintenanceModal } from '../modals/MaintenanceModal.js'
 import { PreferencesModal } from '../modals/PreferencesModal.js'
 import { RetryPresetModal } from '../modals/RetryPresetModal.js'
+import { ShortcutHelpModal } from '../modals/ShortcutHelpModal.js'
 import { SpecialRefConfirmModal } from '../modals/SpecialRefConfirmModal.js'
 import { readStoredRolePlans, roleSummaryOf, shouldConfirmRoleLeave, slotsHaveRoleRefs } from '../roles/role-model.js'
 import { mainWorkbenchIntent, openRightbarWorkbenchFromMain, sessionContextStore, sessionJobKey, syncWorkbenchContext, useActiveSessionId } from '../session.js'
@@ -42,7 +42,7 @@ import { slotsFromContextRefs } from './AgentDraftRefs.js'
 import { useWorkbenchHistory } from './useWorkbenchHistory.js'
 import { useWorkbenchLibrary } from './useWorkbenchLibrary.js'
 import { renderWorkbenchTopbar } from './WorkbenchPanelChrome.js'
-import { renderCreateWorkspace } from './WorkbenchPanelCreateView.js'
+import { renderCreateModeBar, renderCreateWorkspace } from './WorkbenchPanelCreateView.js'
 import { renderWorkbenchModals } from './WorkbenchPanelModalsView.js'
 import { dataWarningsOf } from './useWorkbenchSettings.js'
 
@@ -157,8 +157,8 @@ function WorkbenchPanel(props) {
   const [showBudget, setShowBudget] = useState(false)
   const [showUsage, setShowUsage] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
   const [historyReturn, setHistoryReturn] = useState(null)
-  const [showChatDrawer, setShowChatDrawer] = useState(false)
   const [createPane, setCreatePane] = useState('')
   const [budgetInfo, setBudgetInfo] = useState(null)
   useEffect(function () {
@@ -166,6 +166,14 @@ function WorkbenchPanel(props) {
       if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 'k') {
         ev.preventDefault()
         setShowSearch(true)
+        return
+      }
+      if (ev.key === '?' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        const target = ev.target
+        const tag = target && target.tagName ? String(target.tagName).toLowerCase() : ''
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || (target && target.isContentEditable)) return
+        ev.preventDefault()
+        setShowShortcuts(function (v) { return !v })
       }
     }
     document.addEventListener('keydown', onKey)
@@ -1198,10 +1206,10 @@ function WorkbenchPanel(props) {
   const stableOpenPreferences = useStableCallback(function () { setShowPreferences(true) })
   const stableOpenMaintenance = useStableCallback(function () { setShowMaintenance(true) })
   const stableOpenSearch = useStableCallback(function () { setShowSearch(true) })
+  const stableOpenShortcuts = useStableCallback(function () { setShowShortcuts(true) })
   const stableOpenBudget = useStableCallback(function () { setShowBudget(true) })
   const stableOpenUsage = useStableCallback(function () { setShowUsage(true) })
   const stableOpenHistory = useStableCallback(function () { setShowHistory(true) })
-  const stableOpenChatDrawer = useStableCallback(function () { setShowChatDrawer(true) })
   const stableSetCreatePane = useStableCallback(function (pane) { setCreatePane(pane === 'shelf' || pane === 'inspector' ? pane : '') })
   const stableClearFinishedJobs = useStableCallback(async function () {
     try {
@@ -1479,7 +1487,7 @@ function WorkbenchPanel(props) {
 
   return h('div', { className: 'iwb-root iwb-main-root' }, [
     h('div', { key: 'shell', className: 'iwb-root-shell' }, [
-    renderWorkbenchTopbar({ activeTasks, hasKey, onFillChat: stableOpenChatDrawer, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks: function () { setTaskFocusId(''); setShowTasks(true) }, setWorkspace, visibleCreateTask, workspace }),
+    renderWorkbenchTopbar({ activeTasks, hasKey, modeBar: workspace === 'create' ? renderCreateModeBar({ mode, modeDef, modes, switchMode, mobilePane: createPane, onMobilePane: stableSetCreatePane }) : null, onOpenHistory: stableOpenHistory, onOpenSearch: stableOpenSearch, onOpenShortcuts: stableOpenShortcuts, onOpenUsage: stableOpenUsage, providerCfg, providerLabel, runningJobCount, setShowConfig, setShowTasks: function () { setTaskFocusId(''); setShowTasks(true) }, setWorkspace, visibleCreateTask, workspace }),
     dataWarnings.length ? h('div', { key: 'data-warnings', className: 'iwb-error-banner' }, dataWarnings.join('；')) : null,
     draftChange ? h('div', { key: 'agent-draft-banner', className: 'iwb-agent-draft-banner' }, [
       h(Icon, { key: 'i', name: 'sparkles', size: 14 }),
@@ -1636,25 +1644,10 @@ function WorkbenchPanel(props) {
       open: true,
       onClose: function () { setShowUsage(false) },
     }) : null,
-    showChatDrawer ? h(ChatFillDrawer, {
-      key: 'chat-drawer',
+    showShortcuts ? h(ShortcutHelpModal, {
+      key: 'shortcuts',
       open: true,
-      modeLabel: modeLabel,
-      prompt: prompt,
-      requirement: requirement,
-      styleLabel: (function () {
-        const presetsStyles = Array.isArray(options.styles) && options.styles.length ? options.styles : STYLE_PRESETS
-        const found = presetsStyles.find(function (s) { return s && String(s.value || '') === String(style || '') })
-        return found ? found.label : (style || '')
-      })(),
-      aspect: aspect,
-      resolution: resolution,
-      count: count,
-      refs: activeRefs,
-      latest: (historyView || history || []).find(function (r) { return r && r.status === 'done' && Array.isArray(r.files) && r.files.length > 0 }) || null,
-      onFill: function () { setShowChatDrawer(false); stableFillCurrentToChat() },
-      onFillFull: function () { setShowChatDrawer(false); stableFillCurrentChatFull() },
-      onClose: function () { setShowChatDrawer(false) },
+      onClose: function () { setShowShortcuts(false) },
     }) : null,
     specialRefPending ? h(SpecialRefConfirmModal, {
       key: 'special-ref-confirm',

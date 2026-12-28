@@ -211,7 +211,7 @@ function RoleWordcardModal(props) {
         ],
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
-      h('span', { key: 'hint', className: 'iwb-foot-hint' }, '只写入字段文本；保存角色设定后才会生效'),
+      h('span', { key: 'hint', className: 'iwb-foot-hint', title: '只写入字段文本；保存角色设定后才会生效' }, '保存角色设定后生效'),
       h('button', { key: 'ok', type: 'button', className: 'iwb-btn small primary', disabled: saving, onClick: onClose }, '完成'),
     ]),
   ]))

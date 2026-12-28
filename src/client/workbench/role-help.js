@@ -165,4 +165,45 @@ function roleCardTitle(text, helpKey) {
   ])
 }
 
-export { ROLE_HELP, roleHelpProps, roleTip, roleSectionTitle, roleCardTitle }
+// 统一 AI 辅助按钮的禁用原因与可见说明：不可用时只输出一条合并提示，避免 disabledReasons 与 hint 重复。
+function roleAssistNotice(info, opts) {
+  const o = opts || {}
+  const data = info || {}
+  const available = !!data.available
+  const promptOnly = !!o.promptOnly
+  const refinePromptOnly = o.refinePromptOnly !== undefined ? !!o.refinePromptOnly : promptOnly
+  const hasRefs = !!o.hasRefs
+  const locked = !!o.locked
+  const model = data.model || 'DSH 对话模型'
+  const lockedText = '角色已锁定，解锁后才能使用 AI 修改设定'
+  const extractTitle = locked ? lockedText
+    : !available ? 'DSH 当前没有可用的对话模型'
+      : (!promptOnly && !data.visionAvailable) ? (data.visionReason || '当前对话模型不支持图片输入，请在 DSH 切换到支持视觉的模型')
+        : (!promptOnly && !hasRefs) ? (o.noRefsTitle || '还没有参考图，先上传原始参考图或生成角色资产')
+          : '用 ' + model + ' 从图片提取角色元素（最多 2 张参考图，基准图优先）'
+  const refineTitle = locked ? lockedText
+    : !available ? 'DSH 当前没有可用的对话模型'
+      : refinePromptOnly ? '只依据已填文字补全空白元素并润色；不读取参考图'
+        : '用 ' + model + ' 整理外观描述、补全视觉元素'
+  const disabledReasons = []
+  if (locked) disabledReasons.push('角色已锁定：解锁后才能使用 AI 识别角色元素 / AI 润色')
+  else if (available) {
+    if (!promptOnly && !data.visionAvailable) disabledReasons.push((data.visionReason || '当前对话模型不支持图片输入') + '：AI 识别角色元素不可用，AI 润色仍可用')
+    else if (!promptOnly && !hasRefs) disabledReasons.push(o.noRefsReason || '还没有参考图：AI 识别角色元素不可用（先上传一张参考图），AI 润色仍可用')
+  }
+  let hint = ''
+  if (o.note) hint = o.note
+  else if (!available) hint = 'DSH 当前没有可用的对话模型：AI 识别角色元素与 AI 润色都不可用，请先在 DSH 中选择或配置模型。'
+  else if (!promptOnly && !data.visionAvailable) hint = data.visionReason || '当前对话模型不支持图片识别，可使用 AI 润色。'
+  else if (o.infoHint) hint = promptOnly ? '仅依据已填文字补全，不读取图片；AI 结果只改草稿，保存后才生效。' : 'AI 识别角色元素会读取最多 2 张参考图并填入草稿，保存后才生效。'
+  return {
+    extractDisabled: !!o.busy || locked || !available || (!promptOnly && !data.visionAvailable) || (!promptOnly && !hasRefs),
+    refineDisabled: !!o.busy || locked || !available,
+    extractTitle: extractTitle,
+    refineTitle: refineTitle,
+    disabledReasons: disabledReasons,
+    hint: hint,
+  }
+}
+
+export { ROLE_HELP, roleHelpProps, roleTip, roleSectionTitle, roleCardTitle, roleAssistNotice }

@@ -183,8 +183,10 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
         import { MatrixModal } from './workbench/MatrixModal.js'
         import { RoleWordcardModal } from './roles/RoleWordcardModal.js'
         import { createWorkbenchHistoryActions } from './workbench/WorkbenchHistoryActions.js'
+        import { ShortcutHelpModal } from './modals/ShortcutHelpModal.js'
+        import { Skeleton } from './shared/ui.js'
         export function apply() {}
-        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectStoryViewer, ProjectWorkspace, MatrixModal, RoleWordcardModal, ContinueEditModal, createWorkbenchHistoryActions }
+        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectStoryViewer, ProjectWorkspace, MatrixModal, RoleWordcardModal, ContinueEditModal, createWorkbenchHistoryActions, ShortcutHelpModal, Skeleton }
       `,
     },
     write: false, bundle: true, format: 'cjs', external: ['react'],
@@ -196,6 +198,10 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   const b = { ...a, id: 'h2', aspect: '4:3' }
   ui.AssetLibraryWorkspace({ selectionContext: { slots: {}, modeDef: { slots: ['scene'] }, maxRefs: 3 } })
   assert.match(JSON.stringify(ui.CompareModal({ a, b })), /滑动对比/)
+  assert.match(JSON.stringify(ui.ShortcutHelpModal({ open: true, onClose() {} })), /Ctrl \/ Cmd \+ K/)
+  const skeletonTree = JSON.stringify(ui.Skeleton({ count: 3, kind: 'row', label: '读取素材库' }))
+  assert.match(skeletonTree, /iwb-skeleton is-row/)
+  assert.equal((skeletonTree.match(/iwb-skeleton-item/g) || []).length, 3)
   assert.match(JSON.stringify(ui.ImageReviewModal({ state: { record: a, result: { suggestions: ['调整光线'] } } })), /调整光线/)
   const jobs = [{ id: 'j', kind: 'generate', status: 'failed', failed: 1, count: 1, items: [{ status: 'failed', historyId: 'h3' }] }]
   assert.match(JSON.stringify(ui.TaskCenterModal({ jobs, open: true, onRetry() {} })), /预览重试第 1 张/)
@@ -505,7 +511,7 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   const candidateText = JSON.stringify(candidateTree)
   assert.match(candidateText, /AI 评图 90 分/)
   assert.match(candidateText, /已定稿/)
-  assert.match(candidateText, /候选结果 · 点图预览大图/)
+  assert.match(candidateText, /候选结果（2）/)
   const candidateButtons = []
   function collectCandidate(node) {
     if (Array.isArray(node)) return node.forEach(collectCandidate)
@@ -796,4 +802,114 @@ test('已构建 bundle 的入口组件在渲染期不抛错', () => {
     }
   }
   assert.deepEqual(failures, [], '渲染期抛错：\n' + failures.join('\n'))
+})
+
+test('角色已保存状态收成单行状态条，空态卡片带主操作', async () => {
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: path.join(ROOT, 'src/client'),
+      contents: `
+        import { renderRoleWorkspace } from './workbench/RoleWorkspaceMainView.js'
+        export function apply() {}
+        export const __test = { renderRoleWorkspace }
+      `,
+    },
+    write: false, bundle: true, format: 'cjs', external: ['react'],
+    banner: { js: 'window.__ModuleLoader__.load({ factory(require) { const module = { exports: {} }' },
+    footer: { js: 'return module.exports } })' },
+  })
+  const { test: ui } = loadBundle(outputFiles[0].text)
+  const fn = function () {}
+  const role = { id: 'r1', name: '角色甲', status: '可用', appearance: '简洁服装', face: '', hair: '', persona: '', tags: [], refs: [], versions: [] }
+  const view = function (overrides) {
+    return Object.assign({
+      roles: [role], visibleRoles: [role], roleTotal: 1, selectedId: 'r1', selectedRole: role,
+      creating: false, roleDirty: false, createDirty: false, saving: false, detailBusy: false,
+      filter: 'all', search: '', roleMode: '', draft: Object.assign({}, role), draftRefs: [],
+      refBusy: false, createRefBusy: false, uploadRefRole: '参考图', refFileRef: { current: null },
+      wordcardField: '', roleModule: 'dossier', assetFilter: 'all', adjustOpen: false,
+      elementChanges: {}, rolePromptExtra: '', actionBusy: '', roleJob: null, deleteArmed: false,
+      trashOpen: false, trashItems: [], trashLoading: false, trashBusy: '',
+      versionSelected: '', versionDetail: null, versionDetailBusy: false, versionDetailError: '',
+      compare: null, compareDialogRef: { current: null }, trashDialogRef: { current: null },
+      genConfirm: { request: null, busy: false, error: '', open: fn, cancel: fn, confirm: fn },
+      consistencyDrafts: {}, consistencyNote: '', consistencyScenes: '', consistencyScore: '',
+      roleListBusy: false, roleMoreBusy: false, roleAssistBusy: '', assistInfo: {},
+      presets: [], activePresetId: '', modelPresetId: '', providerLabel: 'Seedream',
+      rolePrompts: {}, previewOpen: false, previewBusy: false, rolePreview: null,
+      elementsOpen: false, fieldAssistBusy: '', genKind: '', createNameError: false,
+      createGen: 'portrait', createGenTouched: false, createKind: 'portrait', createKindLabel: '头像',
+      roleAssistNote: '', roleAssistScope: '', roleAssistFeedback: '', roleAssistUndo: null,
+      setRoleModule: fn, setAssetFilter: fn, setAdjustOpen: fn, setVersionSelected: fn, setVersionDetail: fn,
+      setVersionDetailBusy: fn, setVersionDetailError: fn, setPreviewOpen: fn, setRolePreview: fn, setPreviewBusy: fn,
+      setCompare: fn, setTrashOpen: fn, setTrashItems: fn, setTrashLoading: fn, setTrashBusy: fn, setDeleteArmed: fn,
+      setCreating: fn, setSelectedId: fn, setDraft: fn, setNote: fn, setSearch: fn, setFilter: fn, setSaving: fn,
+      setRefBusy: fn, setUploadRefRole: fn, setDraftRefs: fn, setCreateRefBusy: fn, setCreateGen: fn, setCreateGenTouched: fn,
+      setActionBusy: fn, setRoleJob: fn, setRolePromptExtra: fn, setRoleMode: fn, setPromptStep: fn, setElementEdits: fn,
+      setFieldAssistBusy: fn, setElementsOpen: fn, setWordcardField: fn, setGenKind: fn, setModelPresetId: fn, setCreateNameError: fn,
+      setConsistencyScore: fn, setConsistencyNote: fn, setConsistencyScenes: fn, setConsistencyDrafts: fn,
+      setRoleAssistBusy: fn, setRoleAssistNote: fn, setRoleAssistScope: fn, setRoleAssistFeedback: fn, setRoleAssistUndo: fn,
+      selectRole: fn, loadRoleList: fn, loadRolePreview: fn, refreshRoleData: fn, updateDraft: fn, toggleRoleLock: fn,
+      saveRole: fn, setRoleStatus: fn, openTrash: fn, closeTrash: fn, restoreTrash: fn, purgeTrash: fn,
+      generatePortrait: fn, generateFullBody: fn, generateThreeView: fn, generateExpression: fn,
+      cancelRoleJob: fn, addReferenceFile: fn, setReferenceType: fn, removeReference: fn, setPrimaryReference: fn,
+      toggleFavorite: fn, runRoleAssist: fn, runFieldAssist: fn, applyRoleAssistFields: fn,
+      undoRoleAssist: fn, applyElementChangesToRole: fn, startCreate: fn, openCompare: fn, closeCompare: fn,
+      openWordcard: fn, closeWordcard: fn, handleSelectVersion: fn, openRoleTrash: fn, openRoleCompare: fn,
+      toggleRoleTrash: fn, applyConsistency: fn, toggleConsistency: fn, saveConsistency: fn,
+    }, overrides || {})
+  }
+  const collect = function (node, out, pred) {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) { node.forEach(function (n) { collect(n, out, pred) }); return out }
+    if (node.props) {
+      if (pred(node)) out.push(node)
+      if (node.props.children !== undefined) collect(node.props.children, out, pred)
+    }
+    return out
+  }
+  const byClass = function (tree, re) {
+    return collect(tree, [], function (n) { return re.test(String((n.props && n.props.className) || '')) })
+  }
+  const savedTree = ui.renderRoleWorkspace(view())
+  const savedFooters = byClass(savedTree, /iwb-prompt-footer/)
+  assert.equal(savedFooters.length, 1)
+  assert.match(String(savedFooters[0].props.className), /iwb-role-saved-bar/)
+  assert.match(JSON.stringify(savedFooters[0]), /已保存/)
+  assert.doesNotMatch(JSON.stringify(savedFooters[0]), /保存角色设定/)
+
+  const dirtyTree = ui.renderRoleWorkspace(view({ roleDirty: true }))
+  const dirtyFooters = byClass(dirtyTree, /iwb-prompt-footer/)
+  assert.equal(dirtyFooters.length, 1)
+  assert.doesNotMatch(String(dirtyFooters[0].props.className), /iwb-role-saved-bar/)
+  assert.match(JSON.stringify(dirtyFooters[0]), /保存角色设定/)
+
+  // 角色设定（默认模块）只承载角色参数；参考图与资产拆到「参考与资产」模块。
+  assert.equal(byClass(savedTree, /^iwb-role-module-tab(\s|$)/).length, 5)
+  assert.equal(byClass(savedTree, /iwb-role-gallery-empty/).length, 0)
+  const assetsTree = ui.renderRoleWorkspace(view({ roleModule: 'assets' }))
+  const galleryEmpties = byClass(assetsTree, /iwb-role-gallery-empty/)
+  assert.equal(galleryEmpties.length, 2)
+  const uploadsEmpty = JSON.stringify(galleryEmpties[0])
+  assert.match(uploadsEmpty, /还没有原始参考图/)
+  assert.match(uploadsEmpty, /上传参考图/)
+  const assetsEmpty = JSON.stringify(galleryEmpties[1])
+  assert.match(assetsEmpty, /还没有角色资产/)
+  assert.match(assetsEmpty, /生成头像/)
+  assert.match(assetsEmpty, /生成全身图/)
+  assert.match(assetsEmpty, /生成转面板/)
+  assert.match(assetsEmpty, /生成表情/)
+  assert.equal(byClass(assetsTree, /iwb-role-asset-gen-row/).length, 0)
+  // 「下一步」引导常驻模块页签下方：切换模块后仍然可见。
+  assert.equal(
+    byClass(assetsTree, /iwb-role-next-banner/).length,
+    byClass(savedTree, /iwb-role-next-banner/).length,
+  )
+  const unavailableHint = byClass(savedTree, /iwb-foot-hint/).filter(function (n) {
+    return JSON.stringify(n.props.children || '').indexOf('DSH 当前没有可用的对话模型') >= 0
+  })
+  assert.equal(unavailableHint.length, 0, 'AI 不可用时不应同时输出禁用原因与提示两行')
+  const assistHints = byClass(savedTree, /iwb-role-assist-hint/)
+  assert.equal(assistHints.length, 1)
+  assert.match(JSON.stringify(assistHints[0]), /DSH 当前没有可用的对话模型/)
 })

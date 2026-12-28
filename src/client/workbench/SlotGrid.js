@@ -259,13 +259,12 @@ function SlotGrid(props) {
     ])
   }
 
-  return h('div', { className: 'iwb-slots-wrap' }, [
+  return h('div', { className: 'iwb-slots-wrap', title: '点击槽位设为当前目标，也可把素材拖到槽位上' }, [
     h('div', { key: 'head', className: 'iwb-section-head' }, [
       h('div', { key: 'l', className: 'iwb-section-heading' }, [
         h('span', { key: 'a', className: 'iwb-section-title' }, simple ? (requiredAny.length ? '主体参考' : '上传参考图') : '参考槽位'),
-        h('span', { key: 'b', className: 'iwb-section-sub' }, refCount + ' / ' + maxRefs + ' 张' + (refCount >= maxRefs ? ' · 已满，需先移除一张' : (remaining <= 2 ? ' · 还可添加 ' + remaining + ' 张' : ''))),
+        h('span', { key: 'b', className: 'iwb-section-sub' }, refCount + ' / ' + maxRefs + ' 张' + (refCount >= maxRefs ? ' · 已满' : '')),
       ]),
-      h('span', { key: 'hint', className: 'iwb-slot-head-hint' }, '点击槽位设为当前目标，也可把素材拖到槽位上'),
     ]),
     props.undo && props.undo.label ? h('div', { key: 'slot-undo', className: 'iwb-slot-undo', role: 'status' }, [
       h('span', { key: 't' }, props.undo.label),
@@ -279,7 +278,7 @@ function SlotGrid(props) {
     roleGroups.length ? h('section', { key: 'role-overrides', className: 'iwb-role-overrides', 'aria-label': '角色本次设置' }, [
       h('div', { key: 'hd', className: 'iwb-role-overrides-head' }, [
         h('span', { key: 't', className: 'iwb-field-label' }, '角色本次设置'),
-        h('span', { key: 'h', className: 'iwb-foot-hint' }, '仅影响本次生成，不写入角色档案'),
+        h('span', { key: 'h', className: 'iwb-foot-hint', title: '仅影响本次生成，不写入角色档案' }, '仅本次生效'),
       ]),
       ...roleGroups.map(function (group) {
         const role = roleList.find(function (r) { return r && r.id === group.roleId })

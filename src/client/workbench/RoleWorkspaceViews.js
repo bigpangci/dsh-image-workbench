@@ -77,7 +77,7 @@ function renderConsistencyNode(v) {
               disabled: locked,
               onChange: function (e) { setConsistencyScenes(e.target.value) },
             }),
-            h('div', { key: 'note', className: 'iwb-foot-hint' }, '会为每个场景生成一张测试图，并自动附加角色固定设定与一致性约束；留空使用默认场景。'),
+            h('div', { key: 'note', className: 'iwb-foot-hint', title: '会为每个场景生成一张测试图，并自动附加角色固定设定与一致性约束；留空使用默认场景' }, '每个场景生成一张测试图；留空用默认场景'),
           ]),
         ]),
         c.results && c.results.length ? h('div', { key: 'res', className: 'iwb-consistency-grid' }, c.results.map(function (r, i) {
@@ -279,7 +279,7 @@ function renderVersionsNode(v) {
                     onClick: function () { rollback(activeVersion, { impact: diffRows.map(function (r) { return r.label }), added: compareSummary ? compareSummary.added : [], removed: compareSummary ? compareSummary.removed : [] }) },
                   }, '回滚到此版本') : null,
                   isCurrent ? h('span', { key: 'cur', className: 'iwb-foot-hint' }, '当前正在使用这个版本') : null,
-                  locked ? h('span', { key: 'locked-hint', className: 'iwb-foot-hint iwb-version-locked-hint' }, '角色已锁定：解锁后才能回滚；旧版本仍可查看与对比。') : null,
+                  locked ? h('span', { key: 'locked-hint', className: 'iwb-foot-hint iwb-version-locked-hint', title: '角色已锁定：解锁后才能回滚；旧版本仍可查看与对比' }, '角色已锁定，解锁后可回滚') : null,
                 ]),
               ]
               : h('div', { key: 'idle', className: 'iwb-foot-hint' }, '选择左侧版本查看快照'),
@@ -296,7 +296,7 @@ function renderDangerNode(v) {
         onClick: removeSelectedRole,
       }, deleteArmed ? '确认删除' : '删除角色'),
       deleteArmed ? h('button', { key: 'cancel', type: 'button', className: 'iwb-btn small', disabled: saving, onClick: function () { setDeleteArmed(false) } }, '取消') : null,
-      h('span', { key: 'hint', className: 'iwb-foot-hint' }, '删除后会移入回收站，可在左侧「回收站」恢复'),
+      h('span', { key: 'hint', className: 'iwb-foot-hint', title: '删除后会移入回收站，可在左侧「回收站」恢复' }, '移入回收站，可恢复'),
     ]) : null
 }
 

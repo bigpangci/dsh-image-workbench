@@ -87,6 +87,42 @@ function Icon(props) {
   }, h('g', { dangerouslySetInnerHTML: { __html: inner } }))
 }
 
+function EmptyState(props) {
+  const actions = props && Array.isArray(props.actions) ? props.actions.filter(Boolean) : []
+  const icon = props && props.icon ? props.icon : ''
+  return h('div', { className: cx('iwb-empty-state', props && props.compact && 'is-compact', props && props.className) }, [
+    icon ? h('span', { key: 'i', className: 'iwb-empty-state-icon' }, h(Icon, { name: icon, size: props && props.iconSize ? props.iconSize : 22 })) : null,
+    props && props.title ? h('div', { key: 't', className: 'iwb-empty-state-title' }, props.title) : null,
+    props && props.desc ? h('div', { key: 'd', className: 'iwb-empty-state-desc' }, props.desc) : null,
+    actions.length ? h('div', { key: 'a', className: 'iwb-empty-state-actions' }, actions) : null,
+  ])
+}
+
+function Skeleton(props) {
+  const count = Math.max(1, Math.min(12, Number(props && props.count) || 1))
+  const kind = props && props.kind === 'row' ? 'row' : 'card'
+  const items = []
+  for (let i = 0; i < count; i++) {
+    items.push(h('div', { key: i, className: 'iwb-skeleton-item' }, kind === 'row'
+      ? [
+        h('span', { key: 'a', className: 'iwb-skeleton-block iwb-skeleton-avatar' }),
+        h('span', { key: 'b', className: 'iwb-skeleton-lines' }, [
+          h('span', { key: 'l1', className: 'iwb-skeleton-line' }),
+          h('span', { key: 'l2', className: 'iwb-skeleton-line short' }),
+        ]),
+      ]
+      : [
+        h('span', { key: 'm', className: 'iwb-skeleton-block iwb-skeleton-media' }),
+        h('span', { key: 'l1', className: 'iwb-skeleton-line' }),
+        h('span', { key: 'l2', className: 'iwb-skeleton-line short' }),
+      ]))
+  }
+  return h('div', {
+    className: cx('iwb-skeleton', 'is-' + kind, props && props.className),
+    role: 'status', 'aria-busy': 'true', 'aria-label': (props && props.label) || '加载中',
+  }, items)
+}
+
 function useInView(rootMargin) {
   const ref = useRef(null)
   const [near, setNear] = useState(false)
@@ -415,4 +451,4 @@ function HelpTip(props) {
   ])
 }
 
-export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, HelpTip, useInView, useStableCallback, useCopyFeedback, useDialogA11y, useGenerateConfirm }
+export { styleOptionNodes, ICONS, Icon, Img, Field, SearchInput, HelpTip, EmptyState, Skeleton, useInView, useStableCallback, useCopyFeedback, useDialogA11y, useGenerateConfirm }

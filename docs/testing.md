@@ -1,6 +1,6 @@
 # 测试与验证
 
-> 当前基线：**380 项**（52 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
+> 当前基线：**381 项**（52 个测试文件）。功能概览见 [README](../README.md)，变更记录见 [changelog](./changelog.md)。
 
 
 ```powershell
@@ -15,7 +15,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 
 `test:browser` 不纳入默认 `npm test`：它在本机 Edge/Chrome 中真实加载 `lib/client.js`，验证模块装载、导出形状、`apply(ctx)` 注册、样式/监听/定时器清理、1200px/700px 响应式导航契约；另含交互级 DOM 冒烟：内置零依赖最小 React 运行时挂载确认弹窗 / 历史弹窗 / 紧凑结果卡 / 槽位网格 / 项目工作台，模拟点击预算确认、展开/收起版本链、重新生成与重试下载回调、Escape 关闭、槽位切换，以及项目切换不白屏、批次筛选下只保留一个按批次生效的批量生成入口、打开矩阵弹窗；找不到浏览器时输出 SKIP 并退出 0，可用 `BROWSER_BIN` 指定浏览器路径。
 
-单元和集成测试共 380 项，覆盖以下场景
+单元和集成测试共 381 项，覆盖以下场景
 
 - 205 条候选跨批读取与去重、切换项目停止后续请求、批量评图跳过已有评分并继续处理下一批
 - 素材与历史刷新乱序返回、组件卸载取消请求及迟到响应隔离
@@ -42,7 +42,7 @@ npm run check             # node --check lib/client.js + 校验产物与 src/cli
 - Agent 生成冷启动凭据：`role_manage` / `asset_manage` / `image_batch_generate` / `director_manage` 与 `image_generate` / `workbench_context` 共用凭据刷新，DSH 重启后首轮角色生成预览不再误报「请先填写 API Key」
 - 角色链路修复：角色资产提示词去重 appearance / 分项字段与 signature / defaultOutfit 重复、使用独立档案照 requirement；有参考图且存在结构化字段时不拼接 appearance；上传基准原图与生成头像参考说明区分；`role_manage` 默认精简返回与 `includeDetails` 详情返回，Agent 视图摘要使用 `promptDisplayTruncated` / `promptDisplayLimit` / `promptNote` 区分展示截断与真实截断；角色技能与 guidance 评图规则一致；生成类工具原生审批 `allowed-once` 返回 `confirmation: native-allowed-once`，回退令牌返回 `confirm-token`（含 role_manage）
 - 跨分类选材和顺序保留、重复与超限拦截、A/B 视口缩放锚点和复位、任务计数与费用缺失处理
-- 素材库、评图、对比、任务中心和预算确认的组件渲染，失败项与可重试历史记录的关联
+- 素材库、评图、对比、任务中心和预算确认的组件渲染，失败项与可重试历史记录的关联；角色页已保存状态收成单行状态条、未保存时恢复保存按钮，空态卡片带主操作
 - 跨入口任务状态（排队/生成/保存/完成/部分完成/失败/取消）、评图建议组合与撤销、双图按住查看和 A/B 切换
 - 导演弹窗逐镜改词并写入当前项目、返回原结果时聚焦并滚到来源卡片（Edge 交互烟测）
 

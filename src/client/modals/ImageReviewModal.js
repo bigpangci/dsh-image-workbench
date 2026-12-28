@@ -85,7 +85,7 @@ function ImageReviewModal(props) {
                 ]) : null,
                 result.suggestions && result.suggestions.length ? h('div', { key: 'sugs', className: 'iwb-review-block' }, [
                   h('div', { key: 't', className: 'iwb-review-block-title' }, '修改建议'),
-                  h('div', { key: 'hint', className: 'iwb-foot-hint' }, '勾选后仅将所选建议追加到原描述。清空选择可恢复完整建议。'),
+                  h('div', { key: 'hint', className: 'iwb-foot-hint', title: '勾选后仅将所选建议追加到原描述；清空选择可恢复完整建议' }, '只追加所选建议到原描述'),
                   ...result.suggestions.map((x, i) => h('label', { key: i, className: 'iwb-review-choice' }, [
                     h('input', { key: 'check', type: 'checkbox', checked: picked.includes(i), disabled: edit !== null,
                       onChange: () => setPicked(p => p.includes(i) ? p.filter(n => n !== i) : [...p, i]) }),

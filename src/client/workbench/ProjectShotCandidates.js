@@ -16,10 +16,10 @@ function ProjectShotCandidates(props) {
   const compareB = props.compareB || null
   const title = shot.title || '未命名镜头'
   if (!candidates.length) {
-    return h('div', { className: 'iwb-foot-hint iwb-shot-empty' }, '还没有生成结果；点「生成」或「载入工作台」后会自动回填到这里。')
+    return h('div', { className: 'iwb-foot-hint iwb-shot-empty' }, '还没有生成结果')
   }
   return h('div', { className: 'iwb-shot-candidates' }, [
-    h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, candidates.length > 1 ? '候选结果 · 点图预览大图 · 下方「设为定稿」· 右侧「比」选 A/B' : '候选结果 · 点图预览大图 · 下方「设为定稿」'),
+    h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, '候选结果（' + candidates.length + '）'),
     h('div', { key: 'grid', className: 'iwb-shot-candidate-grid' }, candidates.map(function (hid) {
       const isFinal = shot.finalHistoryId === hid
       const rec = records[hid] || null

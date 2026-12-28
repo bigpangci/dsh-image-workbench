@@ -8,7 +8,7 @@ import { historyImagePath, libraryFilePath, libraryKey, libraryPath } from '../s
 import { shotReviewScore, shotStageOf } from '../shared/project-model.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { IssueNotice } from '../shared/IssueNotice.js'
-import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
+import { EmptyState, Icon, Img, SearchInput, Skeleton, useDialogA11y } from '../shared/ui.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { AssetWorkspace } from './AssetWorkspace.js'
 import { AddMaterialModal, AssetEditModal } from './HistoryModals.js'
@@ -51,6 +51,7 @@ function AssetLibraryWorkspace(props) {
   const [counts, setCounts] = useState({})
   const [favoriteCount, setFavoriteCount] = useState(0)
   const [tagFacets, setTagFacets] = useState([])
+  const [tagsExpanded, setTagsExpanded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
@@ -747,37 +748,12 @@ function AssetLibraryWorkspace(props) {
     const roleNames = projectRoleNames(entry.project)
     const refs = rec && Array.isArray(rec.requestRefs) ? rec.requestRefs : (rec && Array.isArray(rec.refs) ? rec.refs : [])
     const refText = refs.length ? '参考 ' + refs.length + ' 张' : (roleNames.length ? '角色：' + roleNames.join('、') : '无参考记录')
-    const favBusy = workBusy === 'fav:' + entry.historyId
-    const unfinalBusy = workBusy === 'unfinal:' + entry.shot.id
     const hid = entry.historyId
     return h('section', { key: 'relation', className: 'iwb-works-card iwb-work-relation' }, [
       h('div', { key: 'head', className: 'iwb-work-relation-head' }, [
         h('div', { key: 't', className: 'iwb-work-relation-title-wrap' }, [
           h('div', { key: 'a', className: 'iwb-work-relation-title' }, '项目定稿作品关系'),
           h('div', { key: 'b', className: 'iwb-work-relation-sub' }, [no, title, score !== null ? '评图 ' + score : ''].filter(Boolean).join(' · ')),
-        ]),
-        h('div', { key: 'acts', className: 'iwb-work-relation-actions' }, [
-          h('button', {
-            key: 'preview', type: 'button', className: 'iwb-btn small', disabled: (!props.onOpenGallery && !props.onOpenImage) || !hid,
-            onClick: function () { openWorkGallery(entry) },
-          }, '预览'),
-          h('button', {
-            key: 'download', type: 'button', className: 'iwb-btn small', disabled: !rec || !props.onDownloadHistory,
-            onClick: function () { if (props.onDownloadHistory && rec) props.onDownloadHistory(rec) },
-          }, '下载'),
-          h('button', {
-            key: 'fav', type: 'button', className: 'iwb-btn small', disabled: !rec || !!favBusy,
-            onClick: function () { toggleWorkFavorite(entry) },
-          }, rec && rec.favorite ? '取消收藏' : '收藏'),
-          h('button', {
-            key: 'asset', type: 'button', className: 'iwb-btn small', disabled: !rec || !props.onSaveAsset,
-            title: '保存为可复用素材（会记录来源）',
-            onClick: function () { if (props.onSaveAsset) props.onSaveAsset(rec) },
-          }, '存为素材'),
-          h('button', {
-            key: 'unfinal', type: 'button', className: 'iwb-btn small danger', disabled: !!unfinalBusy || !hid,
-            onClick: function () { unfinalizeWork(entry) },
-          }, unfinalBusy ? '处理中…' : '取消定稿'),
         ]),
       ]),
       h('div', { key: 'chain', className: 'iwb-work-relation-chain' }, [
@@ -792,6 +768,68 @@ function AssetLibraryWorkspace(props) {
         relationNode('asset', '存为素材', '可复用副本 + 来源'),
       ]),
       h('div', { key: 'note', className: 'iwb-work-relation-note' }, '项目定稿作品只是对已定稿结果的引用：取消定稿只移除引用，不删除历史图片；「存为素材」会复制一份到素材库并记录来源'),
+    ])
+  }
+
+  // 右栏：当前选中定稿的详情与操作（取代静态「关于定稿」说明，避免与主区关系面板重复按钮）。
+  function workAside(entry) {
+    if (!entry) return null
+    const rec = workRecords[entry.historyId] || null
+    const score = shotReviewScore(rec)
+    const no = String(entry.shotIndex + 1).padStart(2, '0')
+    const title = entry.shot.title || '未命名镜头'
+    const favBusy = workBusy === 'fav:' + entry.historyId
+    const unfinalBusy = workBusy === 'unfinal:' + entry.shot.id
+    const hid = entry.historyId
+    return h('aside', { key: 'about', className: 'iwb-works-about iwb-works-work-aside', 'aria-label': '当前定稿' }, [
+      h('div', { key: 'head', className: 'iwb-works-about-head' }, [
+        h('h2', {
+          key: 't',
+          title: '项目定稿是镜头里选定的结果引用：可带入对话或复制到素材库，但不会自动变成可复用素材；取消定稿只移除引用，不删除历史。',
+        }, '当前定稿'),
+        h('span', { key: 's', className: 'iwb-works-about-count' }, '镜头 ' + no),
+      ]),
+      h('div', { key: 'body', className: 'iwb-works-about-body iwb-work-detail-body' }, [
+        h('button', {
+          key: 'thumb', type: 'button', className: 'iwb-work-detail-thumb', title: '预览大图', 'aria-label': '预览 ' + title,
+          disabled: (!props.onOpenGallery && !props.onOpenImage) || !hid,
+          onClick: function () { openWorkGallery(entry) },
+        }, h(Img, { key: 'im', path: historyImagePath(hid, 0), alt: title })),
+        h('div', { key: 'title', className: 'iwb-work-detail-title' }, title),
+        h('div', { key: 'meta', className: 'iwb-work-detail-meta' }, [
+          entry.project.name || '未命名项目',
+          '镜头 ' + no,
+          score !== null ? '评图 ' + score + ' 分' : '未评图',
+        ].filter(Boolean).join(' · ')),
+        entry.shot.updatedAt ? h('div', { key: 'time', className: 'iwb-work-detail-sub' }, formatTime(entry.shot.updatedAt) + ' 定稿') : null,
+        h('div', { key: 'acts', className: 'iwb-work-detail-actions' }, [
+          h('button', {
+            key: 'preview', type: 'button', className: 'iwb-btn small', disabled: (!props.onOpenGallery && !props.onOpenImage) || !hid,
+            onClick: function () { openWorkGallery(entry) },
+          }, [h(Icon, { key: 'i', name: 'expand', size: 13 }), '预览']),
+          h('button', {
+            key: 'download', type: 'button', className: 'iwb-btn small', disabled: !rec || !props.onDownloadHistory,
+            onClick: function () { if (props.onDownloadHistory && rec) props.onDownloadHistory(rec) },
+          }, [h(Icon, { key: 'i', name: 'download', size: 13 }), '下载']),
+          h('button', {
+            key: 'fav', type: 'button', className: 'iwb-btn small', disabled: !rec || !!favBusy,
+            onClick: function () { toggleWorkFavorite(entry) },
+          }, [h(Icon, { key: 'i', name: 'star', size: 13 }), rec && rec.favorite ? '取消收藏' : '收藏']),
+          h('button', {
+            key: 'asset', type: 'button', className: 'iwb-btn small', disabled: !rec || !props.onSaveAsset,
+            title: '保存为可复用素材（会记录来源）',
+            onClick: function () { if (props.onSaveAsset) props.onSaveAsset(rec) },
+          }, [h(Icon, { key: 'i', name: 'folderOpen', size: 13 }), '存为素材']),
+          props.onOpenProject ? h('button', {
+            key: 'project', type: 'button', className: 'iwb-btn small',
+            onClick: function () { props.onOpenProject(entry.project) },
+          }, [h(Icon, { key: 'i', name: 'arrowUpRight', size: 13 }), '打开项目']) : null,
+          h('button', {
+            key: 'unfinal', type: 'button', className: 'iwb-btn small danger', disabled: !!unfinalBusy || !hid,
+            onClick: function () { unfinalizeWork(entry) },
+          }, [h(Icon, { key: 'i', name: 'trash', size: 13 }), unfinalBusy ? '处理中…' : '取消定稿']),
+        ]),
+      ]),
     ])
   }
 
@@ -879,6 +917,7 @@ function AssetLibraryWorkspace(props) {
   }
 
   const worksMainChildren = []
+  let worksEmpty = false
   if (selectedSeriesId === '__favorites__') {
     worksMainChildren.push(h('section', { key: 'fav-head', className: 'iwb-works-card iwb-works-series-head' }, [
       h('div', { key: 'main', className: 'iwb-works-series-main' }, [
@@ -893,12 +932,15 @@ function AssetLibraryWorkspace(props) {
       })))
       if (selectedWork) worksMainChildren.push(relationPanel(selectedWork))
     } else {
-      worksMainChildren.push(h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '26px 12px' } }, [
-        h(Icon, { key: 'i', name: 'star', size: 26 }),
-        h('div', { key: 'a' }, workFiltering ? '当前筛选条件下没有收藏的定稿作品' : '还没有收藏的项目定稿作品'),
-        h('div', { key: 'b', className: 'iwb-empty-sub' }, workFiltering ? '清空搜索或角色筛选后查看全部收藏。' : '在定稿作品关系面板点击「收藏」，即可把喜欢的定稿集中到这里。'),
-        workFiltering ? h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: clearWorkFilters }, '清空筛选') : null,
-      ]))
+      worksEmpty = true
+      worksMainChildren.push(h(EmptyState, {
+        key: 'empty',
+        className: 'iwb-works-empty',
+        icon: 'star',
+        title: workFiltering ? '当前筛选条件下没有收藏的定稿作品' : '还没有收藏的项目定稿作品',
+        desc: workFiltering ? '清空搜索或筛选后查看全部收藏。' : '在定稿作品详情里点「收藏」。',
+        actions: workFiltering ? [h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: clearWorkFilters }, '清空筛选')] : null,
+      }))
     }
   } else if (activeSeries) {
     worksMainChildren.push(seriesHeadNode(activeSeries))
@@ -908,40 +950,49 @@ function AssetLibraryWorkspace(props) {
       })))
       if (selectedWork) worksMainChildren.push(relationPanel(selectedWork))
     } else {
-      worksMainChildren.push(h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '26px 12px' } }, [
-        h(Icon, { key: 'i', name: 'image', size: 26 }),
-        h('div', { key: 'a' }, activeSeries.finalizedCount ? '当前筛选条件下没有定稿作品' : '该系列还没有定稿作品'),
-        h('div', { key: 'b', className: 'iwb-empty-sub' }, activeSeries.finalizedCount ? '清空搜索或角色筛选后查看全部定稿。' : '打开项目工作区，把候选结果设为定稿后会出现在这里。'),
-        activeSeries.finalizedCount ? (workFiltering ? h('button', {
-          key: 'clear', type: 'button', className: 'iwb-btn small', onClick: clearWorkFilters,
-        }, '清空筛选') : null) : h('button', {
-          key: 'open', type: 'button', className: 'iwb-btn small primary',
-          disabled: !props.onOpenProject,
-          onClick: function () { if (props.onOpenProject) props.onOpenProject(activeSeries.project) },
-        }, '打开项目'),
-      ]))
+      worksEmpty = true
+      worksMainChildren.push(h(EmptyState, {
+        key: 'empty',
+        className: 'iwb-works-empty',
+        icon: 'image',
+        title: activeSeries.finalizedCount ? '当前筛选条件下没有定稿作品' : '该系列还没有定稿作品',
+        desc: activeSeries.finalizedCount ? '清空搜索或筛选后查看全部定稿。' : '把候选结果设为定稿后会出现在这里。',
+        actions: activeSeries.finalizedCount
+          ? (workFiltering ? [h('button', {
+            key: 'clear', type: 'button', className: 'iwb-btn small', onClick: clearWorkFilters,
+          }, '清空筛选')] : null)
+          : [h('button', {
+            key: 'open', type: 'button', className: 'iwb-btn small primary',
+            disabled: !props.onOpenProject,
+            onClick: function () { if (props.onOpenProject) props.onOpenProject(activeSeries.project) },
+          }, '打开项目')],
+      }))
     }
   } else {
     worksMainChildren.push(h('section', { key: 'all-head', className: 'iwb-works-card iwb-works-series-head' }, [
       h('div', { key: 'main', className: 'iwb-works-series-main' }, [
         h('div', { key: 'title', className: 'iwb-works-series-title' }, '全部系列'),
-        h('div', { key: 'sub', className: 'iwb-works-series-sub' }, '项目定稿作品按项目系列与镜头顺序归档；它们引用项目里已定稿的生成结果，不是素材库里的可复用素材'),
+        h('div', { key: 'sub', className: 'iwb-works-series-sub', title: '项目定稿作品按项目系列与镜头顺序归档；它们引用项目里已定稿的生成结果，不是素材库里的可复用素材' }, '项目定稿作品（非素材库素材）'),
       ]),
       h('div', { key: 'prog', className: 'iwb-works-progress' }, filteredSeriesList.length + ' 个系列 · ' + totalWorksCount + ' 张定稿'),
     ]))
     if (filteredSeriesList.length) {
       worksMainChildren.push(h('div', { key: 'series-grid', className: 'iwb-works-series-grid' }, filteredSeriesList.map(seriesOverviewCard)))
     } else {
-      worksMainChildren.push(h('div', { key: 'empty', className: 'iwb-empty', style: { padding: '26px 12px' } }, [
-        h(Icon, { key: 'i', name: 'layers', size: 26 }),
-        h('div', { key: 'a' }, projects.length ? '没有匹配的系列' : '还没有项目系列'),
-        h('div', { key: 'b', className: 'iwb-empty-sub' }, projects.length ? '清空搜索或角色筛选后重试。' : '在项目工作区创建项目并把候选设为定稿后，项目定稿作品会显示在这里。'),
-        projects.length && workFiltering ? h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: clearWorkFilters }, '清空筛选') : null,
-      ]))
+      worksEmpty = true
+      worksMainChildren.push(h(EmptyState, {
+        key: 'empty',
+        className: 'iwb-works-empty',
+        icon: 'layers',
+        title: projects.length ? '没有匹配的系列' : '还没有项目系列',
+        desc: projects.length ? '清空搜索或筛选后重试。' : '在项目里把候选设为定稿后会显示在这里。',
+        actions: projects.length && workFiltering ? [h('button', { key: 'clear', type: 'button', className: 'iwb-btn small', onClick: clearWorkFilters }, '清空筛选')] : null,
+      }))
     }
   }
 
-  const worksView = h('div', { key: 'works', className: 'iwb-works-layout' }, [
+  const showWorkAside = !worksEmpty && !!selectedWork
+  const worksView = h('div', { key: 'works', className: cx('iwb-works-layout', !showWorkAside && 'iwb-works-layout-no-about') }, [
     h('aside', { key: 'side', className: 'iwb-side iwb-works-side' }, [
       h('div', { key: 'list', className: 'iwb-works-side-list' }, [
         h('button', {
@@ -952,7 +1003,7 @@ function AssetLibraryWorkspace(props) {
             h('span', { key: 'n', className: 'iwb-works-nav-name' }, '全部系列'),
             h('span', { key: 'm', className: 'iwb-works-nav-meta' }, totalWorksCount + ' 张定稿'),
           ]),
-          h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(filteredSeriesList.length)),
+          filteredSeriesList.length ? h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(filteredSeriesList.length)) : null,
         ]),
       ].concat(filteredSeriesList.map(function (series) {
         return h('button', {
@@ -964,7 +1015,7 @@ function AssetLibraryWorkspace(props) {
             h('span', { key: 'n', className: 'iwb-works-nav-name', title: series.project.name || '' }, series.project.name || '未命名项目'),
             h('span', { key: 'm', className: 'iwb-works-nav-meta' }, '已定稿 ' + series.finalizedCount + ' / 镜头 ' + series.totalShots),
           ]),
-          h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(series.finalizedCount)),
+          series.finalizedCount ? h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(series.finalizedCount)) : null,
         ])
       })).concat([
         h('button', {
@@ -975,7 +1026,7 @@ function AssetLibraryWorkspace(props) {
             h('span', { key: 'n', className: 'iwb-works-nav-name' }, '收藏'),
             h('span', { key: 'm', className: 'iwb-works-nav-meta' }, '已收藏的定稿'),
           ]),
-          h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(favoriteWorks.length)),
+          favoriteWorks.length ? h('span', { key: 'c', className: 'iwb-works-nav-count' }, String(favoriteWorks.length)) : null,
         ]),
         workRoleOptions.length ? h('div', { key: 'roles', className: 'iwb-works-side-roles' }, [
           h('div', { key: 't', className: 'iwb-works-side-roles-title' }, '关联角色'),
@@ -995,17 +1046,7 @@ function AssetLibraryWorkspace(props) {
     ]),
     h('main', { key: 'main', className: 'iwb-canvas iwb-works-main' },
       h('div', { key: 'scroll', className: 'iwb-works-scroll' }, worksMainChildren)),
-    h('aside', { key: 'about', className: 'iwb-works-about', 'aria-label': '关于定稿' }, [
-      h('div', { key: 'head', className: 'iwb-works-about-head' }, h('h2', { key: 't' }, '关于定稿')),
-      h('div', { key: 'body', className: 'iwb-works-about-body' }, [
-        h('p', { key: 'p1' }, '项目定稿是镜头里选定的结果引用。它可以被带入对话或复制到素材库，但不会自动变成可复用素材。'),
-        h('p', { key: 'p2' }, '「存为素材」会复制一份图片到素材库，并记录来源；取消定稿只移除引用，不会删除历史。'),
-        h('button', {
-          key: 'back', type: 'button', className: 'iwb-btn',
-          onClick: function () { setActiveTab('assets') },
-        }, [h(Icon, { key: 'i', name: 'folderOpen', size: 14 }), '回到素材库']),
-      ]),
-    ]),
+    showWorkAside ? workAside(selectedWork) : null,
   ])
 
   const modeBar = h('div', { key: 'modebar', className: 'iwb-asset-modebar' }, [
@@ -1042,6 +1083,11 @@ function AssetLibraryWorkspace(props) {
   const totalAll = CATS.reduce(function (n, c) { return n + (Number(counts[c]) || 0) }, 0)
   const detailImages = (detail && detail.images) || []
   const activeDetailFile = detail ? (detailFile || detail.cover || (detailImages[0] && detailImages[0].file) || '') : ''
+  const visibleTagFacets = tagsExpanded ? tagFacets : tagFacets.slice(0, 8)
+  if (tag) {
+    const activeFacet = tagFacets.find(function (t) { return String(t.name).toLowerCase() === String(tag).toLowerCase() })
+    if (activeFacet && visibleTagFacets.indexOf(activeFacet) < 0) visibleTagFacets.push(activeFacet)
+  }
 
   function openDetailGallery(entry, file) {
     if (!entry) return
@@ -1071,7 +1117,6 @@ function AssetLibraryWorkspace(props) {
       ? h('div', { className: 'iwb-empty iwb-asset-empty', style: { margin: 'auto' } }, [
         h(Icon, { key: 'i', name: 'image', size: 30 }),
         h('div', { key: 'a' }, '选择一个素材查看详情'),
-        h('div', { key: 'b', className: 'iwb-empty-sub' }, '支持编辑名称、标签、描述、封面、部件，移动分类或批量管理'),
       ])
       : h(React.Fragment, null, [
         h('div', { key: 'head', className: 'iwb-section-head iwb-lib-detail-head' }, [
@@ -1140,7 +1185,6 @@ function AssetLibraryWorkspace(props) {
             h('select', { key: 'cat', className: 'iwb-input small', value: detailMoveCat, title: '移动到分类', onChange: function (e) { setDetailMoveCat(e.target.value) } },
               CATS.map(function (c) { return h('option', { key: c, value: c }, '移动到 ' + (CAT_LABELS[c] || c)) })),
             h('button', { key: 'move', type: 'button', className: 'iwb-btn small', disabled: detailMoveCat === detail.category, onClick: moveDetail }, [h(Icon, { key: 'i', name: 'folder', size: 13 }), '移动']),
-            detailMoveCat === detail.category ? h('span', { key: 'move-hint', className: 'iwb-foot-hint' }, '当前素材已在该分类，无需移动') : null,
             h('button', { key: 'del', type: 'button', className: cx('iwb-btn small danger', detailArmed && 'confirm'), onClick: deleteDetail }, [h(Icon, { key: 'i', name: 'trash', size: 13 }), detailArmed ? '确认删除' : '删除']),
           ]),
         ]),
@@ -1175,10 +1219,14 @@ function AssetLibraryWorkspace(props) {
         h('div', { key: 'tags', className: 'iwb-lib-nav-section' }, [
           h('div', { key: 't', className: 'iwb-lib-nav-title' }, '标签'),
           tagFacets.length === 0 ? h('div', { key: 'none', className: 'iwb-empty-sub', style: { padding: '2px 4px' } }, '暂无标签') : null,
-          h('div', { key: 'chips', className: 'iwb-lib-tag-list' }, tagFacets.map(function (t) {
+          h('div', { key: 'chips', className: 'iwb-lib-tag-list' }, visibleTagFacets.map(function (t) {
             const active = tag && tag.toLowerCase() === t.name.toLowerCase()
             return h('button', { key: t.name, type: 'button', className: cx('iwb-chip', active && 'active'), onClick: function () { setTag(active ? '' : t.name) } }, t.name + ' ' + t.count)
           }).concat(tag ? [h('button', { key: 'clear', type: 'button', className: 'iwb-chip', onClick: function () { setTag('') } }, '清除标签')] : [])),
+          tagFacets.length > 8 ? h('button', {
+            key: 'more', type: 'button', className: 'iwb-link-btn iwb-lib-tag-toggle', 'aria-expanded': tagsExpanded,
+            onClick: function () { setTagsExpanded(function (v) { return !v }) },
+          }, tagsExpanded ? '收起标签' : '展开全部 ' + tagFacets.length + ' 个') : null,
         ]),
       ]),
     ]),
@@ -1233,17 +1281,20 @@ function AssetLibraryWorkspace(props) {
         error ? h('div', { key: 'err', className: 'iwb-empty-online-error' }, h(IssueNotice, {
           error: error, onRetry: function () { loadPage(0, false) }, copyId: 'asset-load',
         }))
-          : loading && !items.length ? h('div', { key: 'loading', className: 'iwb-empty' }, [h('span', { key: 's', className: 'iwb-spinner' }), ' 读取素材库…'])
-            : items.length === 0 ? h('div', { key: 'empty', className: 'iwb-empty iwb-asset-empty iwb-library-empty' }, [
-              h(Icon, { key: 'i', name: 'folder', size: 48, className: 'iwb-library-empty-icon' }),
-              h('div', { key: 'a', className: 'iwb-library-empty-title' }, assetFiltering ? '没有匹配的素材' : '素材库还是空的'),
-              h('div', { key: 'b', className: 'iwb-empty-sub iwb-library-empty-sub' }, assetFiltering ? '清空筛选条件后重新查看，或换个关键词。' : '导入图片，或用 AI 提取素材从参考图中提取干净素材'),
-              h('div', { key: 'acts', className: 'iwb-row iwb-library-empty-acts' }, [
+          : loading && !items.length ? h(Skeleton, { key: 'loading', count: 6, kind: 'card', className: 'iwb-library-skeleton', label: '读取素材库' })
+            : items.length === 0 ? h(EmptyState, {
+              key: 'empty',
+              className: 'iwb-library-empty',
+              icon: 'folder',
+              iconSize: 30,
+              title: assetFiltering ? '没有匹配的素材' : '素材库还是空的',
+              desc: assetFiltering ? '清空筛选或换个关键词。' : '导入图片，或用 AI 提取素材',
+              actions: [
                 assetFiltering ? h('button', { key: 'reset', type: 'button', className: 'iwb-btn small', onClick: clearAssetFilters }, '清空筛选') : null,
                 h('button', { key: 'add', type: 'button', className: 'iwb-btn small', onClick: function () { openAdd([]) } }, '添加素材'),
                 h('button', { key: 'ext', type: 'button', className: 'iwb-btn small primary', onClick: function () { setExtractOpen(true) } }, 'AI 提取素材'),
-              ]),
-            ])
+              ],
+            })
               : h(React.Fragment, { key: 'grid-wrap' }, [
                 h('div', { key: 'grid', className: 'iwb-library-grid' }, items.map(function (item) {
                 const key = libraryKey(item)
@@ -1279,7 +1330,9 @@ function AssetLibraryWorkspace(props) {
                     h('div', { key: 'tags', className: 'iwb-lib-card-tags' }, [
                       h('span', { key: 'cat', className: 'iwb-pill' }, catLabel),
                       typeLabel ? h('span', { key: 'type', className: 'iwb-pill' }, typeLabel) : null,
-                    ].concat((item.tags || []).slice(0, 2).map(function (t, i) { return h('span', { key: 't' + i, className: 'iwb-lib-card-tag' }, t) }))),
+                    ].concat((item.tags || []).slice(0, 2).map(function (t, i) { return h('span', { key: 't' + i, className: 'iwb-lib-card-tag' }, t) })).concat((item.tags || []).length > 2 ? [h('span', {
+                      key: 'more', className: 'iwb-lib-card-tag iwb-lib-card-tag-more', title: (item.tags || []).join('、'),
+                    }, '+' + ((item.tags || []).length - 2))] : [])),
                     item.source ? h('div', { key: 'source', className: 'iwb-lib-card-source', title: sourceText(item.source) }, '来源：' + sourceText(item.source)) : null,
                   ]),
                 ])

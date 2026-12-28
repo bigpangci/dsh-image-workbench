@@ -53,6 +53,7 @@ function CanvasImage({ path, caption, onOpen }) {
   return h('div', { className: cx('iwb-canvas-image', zoom > 1 && 'zoomed') }, [
     h('button', {
       key: 'img', type: 'button', className: 'iwb-stage-image-btn',
+      title: '查看大图',
       'aria-label': '查看大图：' + caption,
       onDragStart: e => e.preventDefault(),
       onPointerDown: e => {
@@ -101,13 +102,10 @@ function CreateStage(props) {
   const latestScore = latest && latest.review && Number.isFinite(Number(latest.review.overall)) ? 'AI 评图 ' + Math.round(Number(latest.review.overall)) + ' 分' : ''
   const sub = showResult
     ? [latest.aspect || '', latest.resolution || '', latestScore, latest.createdAt ? formatTime(latest.createdAt) : ''].filter(Boolean).join(' / ')
-    : (ref ? [slotDef.label + '参考', list.length > 1 ? '共 ' + list.length + ' 张' : '', props.aspect || '', refSubLabel(ref), '点击图片查看大图'].filter(Boolean).join(' / ') : '')
+    : (ref ? [slotDef.label + '参考', props.aspect || '', refSubLabel(ref)].filter(Boolean).join(' / ') : '')
   const capTitle = activePath ? caption : '暂无参考图'
   const shortTitle = showResult ? (latest.prompt || caption).slice(0, 48) : capTitle
-  const capSub = activePath ? sub : ('为「' + slotDef.label + '」槽位选择或上传一张参考图')
-  const paneSub = showResult
-    ? (props.selected ? '已选作品' : '最新结果') + (latest.createdAt ? ' · ' + formatTime(latest.createdAt) : '')
-    : slotDef.label + '槽位'
+  const capSub = activePath ? sub : ('为「' + slotDef.label + '」槽位选择参考图')
   const compareLatest = !!(latest && (props.compareAId === latest.id || props.compareBId === latest.id))
   function focusShelf() {
     const el = document.querySelector('.iwb-workspace > .iwb-side .iwb-search-box .iwb-search-input')
@@ -163,7 +161,6 @@ function CreateStage(props) {
     h('div', { key: 'head', className: 'iwb-pane-head iwb-stage-head' }, [
       h('div', { key: 'title', className: 'iwb-pane-title' }, [
         h('h2', { key: 't' }, '创作画布'),
-        h('span', { key: 's', className: 'iwb-pane-sub', title: paneSub }, paneSub),
       ]),
       h('div', { key: 'tabs', className: 'iwb-stage-tabs', role: 'tablist', 'aria-label': '舞台显示内容' }, [
         h('button', {
@@ -190,11 +187,12 @@ function CreateStage(props) {
             onOpen: () => props.onOpenImage?.(activePath, caption),
           })
           : h('div', { key: 'empty', className: 'iwb-stage-empty', 'data-drop-slot': targetSlot }, [
-            h('span', { key: 'i', className: 'iwb-stage-empty-icon' }, h(Icon, { name: 'photo', size: 22 })),
-            h('b', { key: 't' }, '从这里开始'),
+            h('span', { key: 'i', className: 'iwb-stage-empty-icon' }, h(Icon, { name: 'aperture', size: 24 })),
+            h('span', { key: 'k', className: 'iwb-stage-empty-kicker', 'aria-hidden': true }, 'First Light'),
+            h('b', { key: 't' }, '开始第一张图'),
             h('p', { key: 'p' }, (modeDef.required && modeDef.required.indexOf(targetSlot) >= 0)
-              ? '写描述，或放一张「' + slotDef.label + '」参考图；当前模式需要参考图，写描述和放图都可以。'
-              : '写一句画面描述，或从素材架放一张参考图；之后可随时补充。'),
+              ? '写一句描述，或放一张「' + slotDef.label + '」参考图。'
+              : '写一句画面描述，或从素材架放一张参考图。'),
             h('div', { key: 'a', className: 'iwb-stage-empty-actions' }, [
               h('button', { key: 'write', type: 'button', className: 'iwb-btn iwb-btn-secondary small primary', onClick: focusPrompt }, [h(Icon, { key: 'i', name: 'edit', size: 13 }), '写描述']),
               h('button', { key: 'pick', type: 'button', className: 'iwb-btn iwb-btn-secondary small', onClick: focusShelf, title: '从素材架选择或上传参考图' }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), '放参考图']),
