@@ -7,7 +7,6 @@
     .iwb-brand { flex: 0 0 auto; gap: 9px; padding: 0; min-width: 0; }
     .iwb-logo, .iwb-brand-mark { width: 28px; height: 28px; border-radius: 9px; background: var(--iwb-accent-soft); color: var(--iwb-accent); border: 1px solid var(--iwb-accent-line); box-shadow: none; }
     .iwb-title { font-size: 13px; line-height: 1.15; font-weight: 650; letter-spacing: .01em; }
-    .iwb-subtitle { display: block; margin-top: 2px; font: 500 10px/1.25 "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; letter-spacing: .02em; color: var(--iwb-faint); }
     .iwb-workspace-switch { gap: 2px; margin-left: 8px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; flex: 0 0 auto; }
     .iwb-ws-btn { height: 32px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--iwb-faint); font-size: 12.5px; font-weight: 550; }
     .iwb-ws-btn:hover { color: var(--iwb-muted); background: var(--iwb-panel-2); }
@@ -231,7 +230,6 @@
     @container (max-width: 1200px) {
       .iwb-top-search { width: 38px; flex-basis: 38px; padding: 0; justify-content: center; }
       .iwb-top-search span, .iwb-top-search kbd { display: none; }
-      .iwb-brand .iwb-subtitle { display: none; }
       .iwb-conn-copy span { display: none; }
     }
     @container (max-width: 1180px) {

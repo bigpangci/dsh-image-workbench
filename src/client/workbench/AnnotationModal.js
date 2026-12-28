@@ -1,5 +1,5 @@
 // 局部修改标注弹窗：在原图上拖拽框选需要修改的区域，合成带标注的 PNG 作为原图参考。
-import { h, React, useEffect, useRef, useState } from '../shared/react.js'
+import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { useDialogA11y } from '../shared/ui.js'
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)) }

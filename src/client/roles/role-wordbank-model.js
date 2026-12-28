@@ -28,18 +28,12 @@ const WORDCARD_GROUP_LABELS = {
   outfit: '默认服装',
 }
 
-const WORDCARD_GROUP_KEYS = ['hair', 'eyes', 'face', 'body', 'accessories', 'outfit']
-
 function cleanWord(word) {
   return typeof word === 'string' ? word.trim() : ''
 }
 
 export function wordcardGroupForField(fieldKey) {
   return WORDCARD_FIELD_TO_GROUP[fieldKey] || ''
-}
-
-export function wordcardGroupLabel(groupKey) {
-  return WORDCARD_GROUP_LABELS[groupKey] || ''
 }
 
 export function fieldMaxLenOf(fieldKey) {
@@ -72,5 +66,4 @@ export {
   ROLE_FIELD_LIMITS,
   WORDCARD_FIELD_TO_GROUP,
   WORDCARD_GROUP_LABELS,
-  WORDCARD_GROUP_KEYS,
 }

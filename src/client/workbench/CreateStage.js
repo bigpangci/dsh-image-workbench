@@ -3,7 +3,7 @@ import { apiPost, cx } from '../shared/api.js'
 import { SLOT_DEFS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
-import { h, useRef, useState } from '../shared/react.js'
+import { h, useEffect, useRef, useState } from '../shared/react.js'
 import { Icon, Img } from '../shared/ui.js'
 import { AnnotationModal } from './AnnotationModal.js'
 
@@ -92,6 +92,89 @@ function CreateStage(props) {
   const [annotBusy, setAnnotBusy] = useState(false)
   const [annotError, setAnnotError] = useState('')
   const uploadInputRef = useRef(null)
+  const scrollRef = useRef(null)
+  const lightRef = useRef(null)
+  // 灯台追光：监听只挂在灯台自身，矩形在指针进入/布局变化时缓存，直接写光斑 transform；
+  // 指针不在灯台上时完全不调度 rAF，避免全局 pointermove 驱动整页样式重算。
+  useEffect(function () {
+    const scroll = scrollRef.current
+    const light = lightRef.current
+    if (!scroll || !light || typeof scroll.addEventListener !== 'function') return undefined
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+      if (window.matchMedia('(hover: none)').matches) return undefined
+    }
+    let frame = 0
+    let rect = null
+    let pointerX = 0
+    let pointerY = 0
+    let lastX = -1
+    let lastY = -1
+    let lit = false
+    function measure() { rect = scroll.getBoundingClientRect() }
+    function invalidate() { rect = null }
+    function apply() {
+      frame = 0
+      if (!rect) measure()
+      if (!rect) return
+      const x = pointerX - rect.left
+      const y = pointerY - rect.top
+      const inside = pointerX >= 0 && pointerY >= 0 && x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+      if (inside) {
+        const px = Math.round(x)
+        const py = Math.round(y)
+        if (px !== lastX || py !== lastY) {
+          lastX = px
+          lastY = py
+          light.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0)'
+        }
+      }
+      if (inside !== lit) {
+        lit = inside
+        light.style.opacity = inside ? '1' : '0'
+      }
+    }
+    function schedule() {
+      if (!frame && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(apply)
+    }
+    function onMove(ev) {
+      if (ev.pointerType === 'touch') return
+      pointerX = ev.clientX
+      pointerY = ev.clientY
+      schedule()
+    }
+    function onLeave() {
+      pointerX = -1
+      pointerY = -1
+      schedule()
+    }
+    function onResize() { rect = null }
+    scroll.addEventListener('pointerenter', onResize, { passive: true })
+    scroll.addEventListener('wheel', onResize, { passive: true })
+    scroll.addEventListener('pointermove', onMove, { passive: true })
+    scroll.addEventListener('pointerleave', onLeave, { passive: true })
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', onResize, { passive: true })
+    }
+    let observer = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(onResize)
+      observer.observe(scroll)
+    }
+    return function () {
+      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+      if (typeof scroll.removeEventListener === 'function') {
+        scroll.removeEventListener('pointerenter', onResize)
+        scroll.removeEventListener('wheel', onResize)
+        scroll.removeEventListener('pointermove', onMove)
+        scroll.removeEventListener('pointerleave', onLeave)
+      }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('resize', onResize)
+      }
+      if (observer) observer.disconnect()
+    }
+  }, [])
   const modeDef = props.modeDef || {}
   const slotDef = SLOT_DEFS[targetSlot] || { label: targetSlot, hint: '' }
   const showResult = !!resultPath && (tab === 'result' || (tab === 'auto' && !ref))
@@ -179,7 +262,8 @@ function CreateStage(props) {
         }, props.selected && showResult ? '返回最新' : '最新结果'),
       ]),
     ]),
-    h('div', { key: 'scroll', className: 'iwb-stage-scroll' }, [
+    h('div', { key: 'scroll', ref: scrollRef, className: 'iwb-stage-scroll' }, [
+      h('span', { key: 'light', ref: lightRef, className: 'iwb-stage-light', 'aria-hidden': true }),
       h('div', { key: 'area', className: cx('iwb-stage-area', showResult && 'is-result') }, [
         activePath
           ? h(CanvasImage, {

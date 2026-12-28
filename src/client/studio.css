@@ -94,7 +94,7 @@
   .iwb-studio .iwb-results-dock .iwb-results-bar { overflow-x: auto; flex-wrap: nowrap; }
   .iwb-studio .iwb-results-bar > * { flex: none; }
   .iwb-studio .iwb-results-dock .iwb-history-tools .iwb-history-search { width: 114px; }
-  .iwb-studio .iwb-slot-head-hint, .iwb-studio .iwb-results-title .iwb-section-sub { display: none; }
+  .iwb-studio .iwb-results-title .iwb-section-sub { display: none; }
   .iwb-studio .iwb-stage-caption { flex-wrap: wrap; }
 }
 
@@ -142,7 +142,6 @@
   .iwb-main-root .iwb-brand-mark { width: 34px; height: 34px; }
   .iwb-main-root .iwb-brand-mark svg { width: 22px; height: 22px; }
   .iwb-main-root .iwb-brand .iwb-title { font-size: 15px; }
-  .iwb-main-root .iwb-brand .iwb-subtitle { font-size: 10.5px; margin-top: 3px; letter-spacing: .02em; }
   .iwb-main-root .iwb-topbar .iwb-ws-btn { font-size: 14px; height: 36px; padding-inline: 14px; }
   .iwb-main-root .iwb-topbar .iwb-top-search {
     height: 36px; flex: 0 1 clamp(200px, 21cqw, 380px); margin-inline: auto;

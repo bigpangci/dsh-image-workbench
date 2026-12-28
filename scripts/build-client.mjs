@@ -51,6 +51,7 @@ const options = {
   format: 'cjs',
   platform: 'browser',
   target: 'es2022',
+  minify: true,
   external: ['react'],
   loader: { '.css': 'text' },
   sourcemap: 'external',

@@ -506,4 +506,4 @@ function GlobalSearchModal(props) {
   ]))
 }
 
-export { GlobalSearchModal, itemCoverPath }
+export { GlobalSearchModal }

@@ -154,14 +154,9 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes iwb-atelier-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes iwb-atelier-orbit { to { transform: rotate(360deg); } }
 @keyframes iwb-atelier-float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-5px); }
-}
-@keyframes iwb-atelier-ok-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px var(--iwb-ok-soft); }
-  50% { box-shadow: 0 0 0 6px transparent; }
 }
 @keyframes iwb-atelier-accent-pulse {
   0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 16px -6px color-mix(in srgb, var(--iwb-accent) 50%, transparent); }
@@ -187,10 +182,6 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   from { opacity: 0; transform: translateY(14px) scale(.96); }
   to { opacity: 1; transform: none; }
 }
-@keyframes iwb-atelier-ring {
-  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: .85; }
-  50% { transform: translate(-50%, -50%) scale(1.06); opacity: .45; }
-}
 @keyframes iwb-atelier-shimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
@@ -198,8 +189,7 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
 
 /* ============ 3. Topbar 命令栏 ============ */
 .iwb-main-root .iwb-topbar {
-  background: color-mix(in srgb, var(--iwb-panel) 78%, transparent);
-  backdrop-filter: blur(24px) saturate(1.35);
+  background: color-mix(in srgb, var(--iwb-panel) 92%, transparent);
   border-bottom: 1px solid var(--iwb-line);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035), 0 14px 40px -28px rgba(0, 0, 0, .85);
 }
@@ -358,7 +348,7 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   background: var(--iwb-surface);
   box-shadow: 0 0 0 3px var(--iwb-accent-soft);
 }
-.iwb-main-root .iwb-topbar .iwb-status-dot.ok { animation: iwb-atelier-ok-pulse 3.2s ease-in-out infinite; }
+.iwb-main-root .iwb-topbar .iwb-status-dot.ok { box-shadow: 0 0 0 2px var(--iwb-ok-soft); }
 
 /* ============ 4. 工作区入场与面板基座 ============ */
 .iwb-main-root .iwb-workspace,
@@ -520,7 +510,6 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
   z-index: -1;
   pointer-events: none;
   background: conic-gradient(from 0deg, transparent 0 34%, color-mix(in srgb, var(--iwb-accent) 18%, transparent) 50%, transparent 66% 100%);
-  animation: iwb-atelier-orbit 24s linear infinite;
   opacity: .75;
 }
 .iwb-main-root .iwb-studio .iwb-stage-empty::after {
@@ -535,7 +524,6 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--iwb-accent) 20%, transparent);
   box-shadow: 0 0 0 32px color-mix(in srgb, var(--iwb-accent) 5%, transparent), 0 0 0 72px color-mix(in srgb, var(--iwb-accent) 3%, transparent);
-  animation: iwb-atelier-ring 6.5s ease-in-out infinite;
 }
 .iwb-main-root .iwb-studio .iwb-stage-empty-icon {
   width: 52px;
@@ -595,8 +583,7 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
 .iwb-main-root .iwb-studio .iwb-stage-caption {
   border-radius: 12px;
   border-color: var(--iwb-line);
-  background: color-mix(in srgb, var(--iwb-panel) 82%, transparent);
-  backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--iwb-panel) 94%, transparent);
 }
 .iwb-main-root .iwb-studio .iwb-stage-caption-copy b {
   display: inline-flex;
@@ -903,7 +890,7 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio + .iwb-right .iwb-text
   background: var(--iwb-accent-soft);
 }
 .iwb-root .iwb-icon-btn:active:not(:disabled) { transform: scale(.92); }
-.iwb-root .iwb-input, .iwb-root .iwb-textarea, .iwb-root .iwb-seg, .iwb-root .iwb-toggle, .iwb-root .iwb-edit-kind {
+.iwb-root .iwb-input, .iwb-root .iwb-textarea, .iwb-root .iwb-seg, .iwb-root .iwb-edit-kind {
   border-radius: 10px;
   border-color: var(--iwb-line);
   transition: border-color .18s, box-shadow .22s, background-color .2s, color .18s;
@@ -958,8 +945,7 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio + .iwb-right .iwb-text
 .iwb-modal-overlay, .iwb-lightbox {
   background:
     radial-gradient(900px 500px at 50% 26%, color-mix(in srgb, var(--iwb-accent) 7%, transparent), transparent 70%),
-    color-mix(in srgb, var(--iwb-overlay) 94%, transparent);
-  backdrop-filter: blur(18px) saturate(1.12);
+    color-mix(in srgb, var(--iwb-overlay) 96%, transparent);
   animation: iwb-atelier-fade .2s var(--iwb-ease-out) backwards;
 }
 .iwb-modal {
@@ -1240,8 +1226,7 @@ body:not([data-ds-dark-theme]) .iwb-modal {
 /* ============ 12. 右侧栏 / 设置页 / 工具卡 ============ */
 .iwb-rb-root { background: var(--iwb-bg); }
 .iwb-rb-root .iwb-rb-head {
-  background: color-mix(in srgb, var(--iwb-panel) 82%, transparent);
-  backdrop-filter: blur(18px);
+  background: var(--iwb-panel);
   border-bottom-color: var(--iwb-line);
 }
 .iwb-rb-root .iwb-rb-title-text {
@@ -1275,7 +1260,6 @@ body:not([data-ds-dark-theme]) .iwb-modal {
   filter: brightness(1.04);
 }
 
-.iwb-settings-page .iwb-settings-section,
 .iwb-settings-page .iwb-config-section,
 .iwb-settings-page .iwb-storage-stats {
   border-radius: 16px;
@@ -1291,8 +1275,7 @@ body:not([data-ds-dark-theme]) .iwb-modal {
 /* 折叠面板展开：轻弹入场 */
 .iwb-root details[open] > .iwb-settings-more-panel,
 .iwb-root .iwb-templates-pop,
-.iwb-root .iwb-rb-more-menu,
-.iwb-root .iwb-popover {
+.iwb-root .iwb-rb-more-menu {
   animation: iwb-atelier-sheet .2s var(--iwb-ease-out) backwards;
   transform-origin: top;
 }
@@ -1392,7 +1375,6 @@ body:not([data-ds-dark-theme]) .iwb-root .iwb-global-toast {
   .iwb-root details[open] > .iwb-settings-more-panel,
   .iwb-root .iwb-templates-pop,
   .iwb-root .iwb-rb-more-menu,
-  .iwb-root .iwb-popover,
   .iwb-root .iwb-project-tab.active::after,
   .iwb-root .iwb-agent-draft-banner,
   .iwb-root .iwb-return-banner,

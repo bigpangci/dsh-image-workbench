@@ -8,7 +8,7 @@ import { historyImagePath, libraryFilePath, libraryKey, libraryPath } from '../s
 import { shotReviewScore, shotStageOf } from '../shared/project-model.js'
 import { React, h, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { IssueNotice } from '../shared/IssueNotice.js'
-import { EmptyState, Icon, Img, SearchInput, Skeleton, useDialogA11y } from '../shared/ui.js'
+import { EmptyState, Icon, Img, SearchInput, Skeleton, useDialogA11y, useStableCallback } from '../shared/ui.js'
 import { ReferenceAnalyzeModal } from '../modals/ReferenceAnalyzeModal.js'
 import { AssetWorkspace } from './AssetWorkspace.js'
 import { AddMaterialModal, AssetEditModal } from './HistoryModals.js'
@@ -31,6 +31,60 @@ function shortHistoryId(id) {
   const s = String(id || '')
   return s.length > 12 ? s.slice(0, 12) : s
 }
+
+// 素材卡片复用：勾选 / 选中 / 加入选材只重渲染变化的卡片，长列表不再整网格重建 DOM。
+const LibraryCard = React.memo(function LibraryCard(props) {
+  const item = props.item
+  const key = props.itemKey
+  const order = props.order
+  const catLabel = CAT_LABELS[item.category] || item.category
+  const rawTypeLabel = LIB_ASSET_TYPES[item.assetType] || ''
+  const typeLabel = rawTypeLabel && rawTypeLabel !== catLabel ? rawTypeLabel : ''
+  const tags = Array.isArray(item.tags) ? item.tags : []
+  return h('div', {
+    role: 'button', tabIndex: 0,
+    className: cx('iwb-lib-card', props.selected && 'active', props.checked && 'checked', order >= 0 && 'in-tray'),
+    onClick: function () { props.onSelect(item) },
+    onKeyDown: function (ev) {
+      if (ev.target !== ev.currentTarget) return
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); props.onSelect(item) }
+    },
+  }, [
+    h('input', {
+      key: 'ck', type: 'checkbox', className: 'iwb-lib-check', checked: props.checked,
+      'aria-label': '选择 ' + item.name, onClick: function (e) { e.stopPropagation() },
+      onChange: function () { props.onToggleChecked(key) },
+    }),
+    h('button', {
+      key: 'fav', type: 'button', className: cx('iwb-lib-fav', item.favorite && 'on'),
+      title: item.favorite ? '取消收藏' : '收藏素材', 'aria-label': item.favorite ? '取消收藏' : '收藏素材',
+      onClick: function (e) { e.stopPropagation(); props.onToggleFavorite(item) },
+    }, h(Icon, { name: 'star', size: 14 })),
+    h('div', { key: 'cover', className: 'iwb-lib-cover' }, [
+      h(Img, { key: 'im', path: libraryPath(item), alt: item.name }),
+      item.imageCount > 1 ? h('span', { key: 'n', className: 'iwb-lib-img-count' }, item.imageCount + ' 张') : null,
+    ]),
+    props.canTray ? h('button', {
+      key: 'pick', type: 'button', className: 'iwb-tray-pick', 'aria-pressed': order >= 0,
+      title: order >= 0 ? '从选材移除' : '加入选材', 'aria-label': (order >= 0 ? '移除选材 ' : '加入选材 ') + item.name,
+      onClick: function (e) { e.stopPropagation(); props.onToggleTray(item) },
+    }, order >= 0 ? order + 1 : h(Icon, { name: 'plus', size: 15 })) : null,
+    h('button', {
+      key: 'preview', type: 'button', className: 'iwb-lib-quick', title: '查看封面', 'aria-label': '查看封面 ' + item.name,
+      onClick: function (e) { e.stopPropagation(); props.onOpenPreview(item, item.cover) },
+    }, h(Icon, { name: 'expand', size: 15 })),
+    h('div', { key: 'meta', className: 'iwb-lib-card-meta' }, [
+      h('div', { key: 'name', className: 'iwb-lib-card-name', title: item.name }, item.name),
+      h('div', { key: 'tags', className: 'iwb-lib-card-tags' }, [
+        h('span', { key: 'cat', className: 'iwb-pill' }, catLabel),
+        typeLabel ? h('span', { key: 'type', className: 'iwb-pill' }, typeLabel) : null,
+      ].concat(tags.slice(0, 2).map(function (t, i) { return h('span', { key: 't' + i, className: 'iwb-lib-card-tag' }, t) })).concat(tags.length > 2 ? [h('span', {
+        key: 'more', className: 'iwb-lib-card-tag iwb-lib-card-tag-more', title: tags.join('、'),
+      }, '+' + (tags.length - 2))] : [])),
+      item.source ? h('div', { key: 'source', className: 'iwb-lib-card-source', title: sourceText(item.source) }, '来源：' + sourceText(item.source)) : null,
+    ]),
+  ])
+})
 
 function AssetLibraryWorkspace(props) {
   const toast = props.toast
@@ -72,6 +126,11 @@ function AssetLibraryWorkspace(props) {
   const context = props.selectionContext
   const plan = context && planLibrarySelection(tray, context.slots, context.modeDef, context.maxRefs, target)
   const selectionVersion = useRef(0)
+  const stableSelectEntry = useStableCallback(selectEntry)
+  const stableToggleChecked = useStableCallback(toggleChecked)
+  const stableToggleFavorite = useStableCallback(toggleFavorite)
+  const stableToggleTray = useStableCallback(toggleTray)
+  const stableOpenDetailGallery = useStableCallback(openDetailGallery)
   useEffect(() => {
     if (!tray.length) setTarget('')
   }, [tray.length])
@@ -650,29 +709,37 @@ function AssetLibraryWorkspace(props) {
   function matchesWorkQuery(entry) {
     return !workQueryText || workHay(entry).indexOf(workQueryText) >= 0
   }
-  const filteredSeriesList = seriesList.filter(function (series) {
-    if (!matchesWorkRole(series.project)) return false
-    if (!workQueryText) return true
-    const projectHay = [series.project.name, series.project.styleKeywords].concat(projectRoleNames(series.project)).join(' ').toLowerCase()
-    if (projectHay.indexOf(workQueryText) >= 0) return true
-    return series.works.some(matchesWorkQuery)
-  })
-  const favoriteWorks = []
-  seriesList.forEach(function (series) {
-    series.works.forEach(function (entry) {
-      const rec = workRecords[entry.historyId]
-      if (rec && rec.favorite === true) favoriteWorks.push(entry)
+  const filteredSeriesList = useMemo(function () {
+    return seriesList.filter(function (series) {
+      if (!matchesWorkRole(series.project)) return false
+      if (!workQueryText) return true
+      const projectHay = [series.project.name, series.project.styleKeywords].concat(projectRoleNames(series.project)).join(' ').toLowerCase()
+      if (projectHay.indexOf(workQueryText) >= 0) return true
+      return series.works.some(matchesWorkQuery)
     })
-  })
-  const filteredFavoriteWorks = favoriteWorks.filter(function (entry) {
-    return matchesWorkRole(entry.project) && matchesWorkQuery(entry)
-  })
+  }, [seriesList, workRoleFilter, workQueryText, roles])
+  const favoriteWorks = useMemo(function () {
+    const out = []
+    seriesList.forEach(function (series) {
+      series.works.forEach(function (entry) {
+        const rec = workRecords[entry.historyId]
+        if (rec && rec.favorite === true) out.push(entry)
+      })
+    })
+    return out
+  }, [seriesList, workRecords])
+  const filteredFavoriteWorks = useMemo(function () {
+    return favoriteWorks.filter(function (entry) {
+      return matchesWorkRole(entry.project) && matchesWorkQuery(entry)
+    })
+  }, [favoriteWorks, workRoleFilter, workQueryText, roles])
   const activeSeries = selectedSeriesId && selectedSeriesId !== '__favorites__'
     ? seriesList.find(function (series) { return series.project.id === selectedSeriesId }) || null
     : null
-  const currentWorks = selectedSeriesId === '__favorites__'
-    ? filteredFavoriteWorks
-    : (activeSeries ? activeSeries.works.filter(matchesWorkQuery) : [])
+  const currentWorks = useMemo(function () {
+    if (selectedSeriesId === '__favorites__') return filteredFavoriteWorks
+    return activeSeries ? activeSeries.works.filter(matchesWorkQuery) : []
+  }, [selectedSeriesId, filteredFavoriteWorks, activeSeries, workQueryText])
   const selectedWork = currentWorks.find(function (entry) { return entry.key === selectedWorkKey }) || currentWorks[0] || null
   const totalWorksCount = seriesList.reduce(function (n, series) { return n + series.finalizedCount }, 0)
 
@@ -1298,44 +1365,19 @@ function AssetLibraryWorkspace(props) {
               : h(React.Fragment, { key: 'grid-wrap' }, [
                 h('div', { key: 'grid', className: 'iwb-library-grid' }, items.map(function (item) {
                 const key = libraryKey(item)
-                const selected = selectedKey === key
-                const isChecked = !!checked[key]
                 const order = tray.findIndex(e => libraryKey(e) === key)
-                const catLabel = CAT_LABELS[item.category] || item.category
-                const rawTypeLabel = LIB_ASSET_TYPES[item.assetType] || ''
-                const typeLabel = rawTypeLabel && rawTypeLabel !== catLabel ? rawTypeLabel : ''
-                return h('div', {
-                  key: key, role: 'button', tabIndex: 0,
-                  className: cx('iwb-lib-card', selected && 'active', isChecked && 'checked', order >= 0 && 'in-tray'),
-                  onClick: function () { selectEntry(item) },
-                  onKeyDown: function (ev) { if (ev.target !== ev.currentTarget) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectEntry(item) } },
-                }, [
-                  h('input', { key: 'ck', type: 'checkbox', className: 'iwb-lib-check', checked: isChecked, 'aria-label': '选择 ' + item.name, onClick: function (e) { e.stopPropagation() }, onChange: function () { toggleChecked(key) } }),
-                  h('button', { key: 'fav', type: 'button', className: cx('iwb-lib-fav', item.favorite && 'on'), title: item.favorite ? '取消收藏' : '收藏素材', 'aria-label': item.favorite ? '取消收藏' : '收藏素材', onClick: function (e) { e.stopPropagation(); toggleFavorite(item) } }, h(Icon, { name: 'star', size: 14 })),
-                  h('div', { key: 'cover', className: 'iwb-lib-cover' }, [
-                    h(Img, { key: 'im', path: libraryPath(item), alt: item.name }),
-                    item.imageCount > 1 ? h('span', { key: 'n', className: 'iwb-lib-img-count' }, item.imageCount + ' 张') : null,
-                  ]),
-                  plan && h('button', {
-                    key: 'pick', type: 'button', className: 'iwb-tray-pick', 'aria-pressed': order >= 0,
-                    title: order >= 0 ? '从选材移除' : '加入选材', 'aria-label': (order >= 0 ? '移除选材 ' : '加入选材 ') + item.name,
-                    onClick: e => { e.stopPropagation(); toggleTray(item) },
-                  }, order >= 0 ? order + 1 : h(Icon, { name: 'plus', size: 15 })),
-                  h('button', {
-                    key: 'preview', type: 'button', className: 'iwb-lib-quick', title: '查看封面', 'aria-label': '查看封面 ' + item.name,
-                    onClick: e => { e.stopPropagation(); openDetailGallery(item, item.cover) },
-                  }, h(Icon, { name: 'expand', size: 15 })),
-                  h('div', { key: 'meta', className: 'iwb-lib-card-meta' }, [
-                    h('div', { key: 'name', className: 'iwb-lib-card-name', title: item.name }, item.name),
-                    h('div', { key: 'tags', className: 'iwb-lib-card-tags' }, [
-                      h('span', { key: 'cat', className: 'iwb-pill' }, catLabel),
-                      typeLabel ? h('span', { key: 'type', className: 'iwb-pill' }, typeLabel) : null,
-                    ].concat((item.tags || []).slice(0, 2).map(function (t, i) { return h('span', { key: 't' + i, className: 'iwb-lib-card-tag' }, t) })).concat((item.tags || []).length > 2 ? [h('span', {
-                      key: 'more', className: 'iwb-lib-card-tag iwb-lib-card-tag-more', title: (item.tags || []).join('、'),
-                    }, '+' + ((item.tags || []).length - 2))] : [])),
-                    item.source ? h('div', { key: 'source', className: 'iwb-lib-card-source', title: sourceText(item.source) }, '来源：' + sourceText(item.source)) : null,
-                  ]),
-                ])
+                return h(LibraryCard, {
+                  key: key, itemKey: key, item: item,
+                  selected: selectedKey === key,
+                  checked: !!checked[key],
+                  order: order,
+                  canTray: !!plan,
+                  onSelect: stableSelectEntry,
+                  onToggleChecked: stableToggleChecked,
+                  onToggleFavorite: stableToggleFavorite,
+                  onToggleTray: stableToggleTray,
+                  onOpenPreview: stableOpenDetailGallery,
+                })
                 })),
               ]),
       ]),

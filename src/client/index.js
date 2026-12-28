@@ -29,9 +29,11 @@ const client = {
     ctx.effect(function () {
       if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return undefined
       const modalSelector = '.iwb-modal-overlay, .iwb-lightbox, .iwb-rb-detail-backdrop'
+      const motionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null
       const observer = new MutationObserver(function (mutations) {
-        if (typeof window === 'undefined' || !window.matchMedia) return
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        if (motionQuery && motionQuery.matches) return
         for (let i = 0; i < mutations.length; i++) {
           const mutation = mutations[i]
           const removed = mutation.removedNodes || []
@@ -80,10 +82,20 @@ const client = {
       }
     }, 'dsh-image-workbench: dismiss floating menus')
 
+    // 只有存在待填入的对话请求时才启动轮询，空闲时不常驻定时器。
     ctx.effect(function () {
-      const timer = setInterval(function () {
+      let alive = true
+      let timer = null
+      function schedule(delay) {
+        if (!alive || timer) return
+        timer = setTimeout(tick, delay)
+      }
+      function tick() {
+        timer = null
+        if (!alive) return
         const pending = composerState.pending
-        if (!pending || composerState.busy) return
+        if (!pending) return
+        if (composerState.busy) { schedule(180); return }
         if (Date.now() - pending.at > 9000) {
           composerState.pending = null
           globalToast('没有找到对话输入框：请先打开或新建一个会话', 'error')
@@ -91,15 +103,23 @@ const client = {
         }
         composerState.busy = true
         performPendingFill(pending).then(function (result) {
-          composerState.pending = null
+          if (composerState.pending === pending) composerState.pending = null
           if (result && result.formal) globalToast('已通过 DSH 原生草案接口带入对话，检查后发送', 'success')
           else globalToast('已带入对话框，检查后发送', 'success')
         }).catch(function (e) {
-          composerState.pending = null
+          if (composerState.pending === pending) composerState.pending = null
           globalToast('填入失败：' + String((e && e.message) || e), 'error')
-        }).finally(function () { composerState.busy = false })
-      }, 180)
-      return function () { clearInterval(timer) }
+        }).finally(function () {
+          composerState.busy = false
+          if (alive && composerState.pending) schedule(180)
+        })
+      }
+      composerState.startFillPoll = function () { schedule(180) }
+      return function () {
+        alive = false
+        if (composerState.startFillPoll) composerState.startFillPoll = null
+        clearTimeout(timer)
+      }
     }, 'dsh-image-workbench: composer fill')
 
     ctx.effect(function () {

@@ -29,26 +29,9 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
 }
 
 /* ============ 2. Keyframes ============ */
-@keyframes iwb-atelier-drift {
-  0% { transform: translate3d(-2.5%, -1.5%, 0) scale(1); }
-  100% { transform: translate3d(2.5%, 2%, 0) scale(1.08); }
-}
-@keyframes iwb-atelier-line {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
-}
-@keyframes iwb-atelier-cta {
-  0% { transform: translateX(-140%); }
-  22% { transform: translateX(140%); }
-  100% { transform: translateX(140%); }
-}
 @keyframes iwb-atelier-blink {
   0%, 100% { opacity: .5; transform: scale(.82); }
   50% { opacity: 1; transform: scale(1.12); }
-}
-@keyframes iwb-atelier-pill-glow {
-  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), 0 6px 18px -6px color-mix(in srgb, var(--iwb-accent) 55%, transparent); }
-  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .46), 0 10px 30px -6px color-mix(in srgb, var(--iwb-accent) 82%, transparent); }
 }
 
 /* ============ 3. 漂浮命令栏 ============ */
@@ -60,8 +43,7 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
     padding: 0 18px;
     border: 1px solid var(--iwb-line-2);
     border-radius: 22px;
-    background: color-mix(in srgb, var(--iwb-panel) 74%, transparent);
-    backdrop-filter: blur(28px) saturate(1.4);
+    background: color-mix(in srgb, var(--iwb-panel) 94%, transparent);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 26px 60px -32px rgba(0, 0, 0, .9), 0 0 0 1px rgba(0, 0, 0, .18);
   }
   .iwb-main-root .iwb-topbar .iwb-brand-mark { width: 36px; height: 36px; border-radius: 12px; }
@@ -224,8 +206,6 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
     background:
       radial-gradient(520px 320px at 14% 4%, color-mix(in srgb, var(--iwb-accent) 14%, transparent), transparent 70%),
       radial-gradient(560px 340px at 88% 96%, color-mix(in srgb, var(--iwb-accent-2nd) 10%, transparent), transparent 72%);
-    animation: iwb-atelier-drift 22s ease-in-out infinite alternate;
-    will-change: transform;
   }
 }
 
@@ -262,9 +242,6 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
 .iwb-main-root .iwb-studio .iwb-stage-tab { height: 24px; padding: 0 14px; font-size: 12px; }
 
 .iwb-main-root .iwb-studio .iwb-stage-scroll {
-  --iwb-light-x: 0px;
-  --iwb-light-y: 0px;
-  --iwb-light-a: 0;
   border-radius: 22px;
   border-color: var(--iwb-line-2);
   background:
@@ -275,9 +252,8 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   box-shadow: var(--iwb-top-light), inset 0 0 100px rgba(0, 0, 0, .42);
 }
 .iwb-main-root .iwb-studio .iwb-stage-scroll::before { inset: 14px; opacity: .66; }
-/* 光标追光：由 pointermove 写入局部坐标 */
-.iwb-main-root .iwb-studio .iwb-stage-scroll::after {
-  content: '';
+/* 光标追光：由 CreateStage 在灯台内按需移动，只改这一层的 transform / opacity */
+.iwb-main-root .iwb-studio .iwb-stage-light {
   position: absolute;
   left: 0;
   top: 0;
@@ -286,13 +262,10 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   margin: calc(clamp(320px, 40vw, 680px) / -2) 0 0 calc(clamp(320px, 40vw, 680px) / -2);
   z-index: 3;
   pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--iwb-accent) 19%, transparent), transparent 70%);
-  /* 固定尺寸圆形光斑用 transform 移动：只走合成层，不重绘整个灯台 */
-  transform: translate3d(var(--iwb-light-x), var(--iwb-light-y), 0);
-  opacity: var(--iwb-light-a);
-  transition: opacity .4s var(--iwb-ease-out);
-  mix-blend-mode: screen;
-  will-change: transform, opacity;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--iwb-accent) 17%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity .3s var(--iwb-ease-out);
+  will-change: transform;
 }
 .iwb-main-root .iwb-studio .iwb-stage-area { position: relative; }
 /* 角落的大号展签水印 */
@@ -313,16 +286,14 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   -webkit-text-stroke: 1px color-mix(in srgb, var(--iwb-accent) 28%, transparent);
   opacity: .5;
 }
-/* 缓慢移动的聚光 */
+/* 静置聚光：保留层次，不做常驻动画 */
 .iwb-main-root .iwb-studio .iwb-stage-area::after {
   content: '';
   position: absolute;
   inset: -18%;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--iwb-accent) 10%, transparent), transparent 70%);
-  animation: iwb-atelier-drift 18s ease-in-out infinite alternate;
-  will-change: transform;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--iwb-accent) 9%, transparent), transparent 70%);
 }
 .iwb-main-root .iwb-studio .iwb-stage-area > * { position: relative; z-index: 1; }
 
@@ -601,8 +572,7 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
   background:
     radial-gradient(1000px 560px at 50% 18%, color-mix(in srgb, var(--iwb-accent) 12%, transparent), transparent 66%),
     radial-gradient(1200px 800px at 50% 50%, transparent 42%, rgba(0, 0, 0, .32) 100%),
-    color-mix(in srgb, var(--iwb-overlay) 95%, transparent);
-  backdrop-filter: blur(22px) saturate(1.15);
+    color-mix(in srgb, var(--iwb-overlay) 97%, transparent);
 }
 .iwb-modal {
   position: relative;
@@ -624,8 +594,6 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
   height: 2px;
   border-radius: 0 0 3px 3px;
   background: linear-gradient(90deg, transparent, var(--iwb-accent) 25%, var(--iwb-accent-2nd) 55%, var(--iwb-accent) 78%, transparent);
-  background-size: 220% 100%;
-  animation: iwb-atelier-line 5s linear infinite;
   opacity: .85;
   pointer-events: none;
 }
@@ -711,8 +679,7 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-project-overview {
 body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-scroll {
   box-shadow: var(--iwb-top-light), inset 0 0 70px rgba(18, 28, 51, .08);
 }
-body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-scroll::after {
-  mix-blend-mode: normal;
+body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-light {
   background: radial-gradient(closest-side, rgba(124, 140, 255, .24), transparent 70%);
 }
 body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-empty {
@@ -766,12 +733,10 @@ body:not([data-ds-dark-theme]) .iwb-root .iwb-workspace > .iwb-side .iwb-shelf-c
   .iwb-main-root .iwb-studio + .iwb-right .iwb-prompt-form { padding: 10px 14px 8px; gap: 10px; }
 }
 @media (hover: none) {
-  .iwb-main-root .iwb-studio .iwb-stage-scroll::after { opacity: 0 !important; }
+  .iwb-main-root .iwb-studio .iwb-stage-light { opacity: 0 !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .iwb-main-root .iwb-workspace > .iwb-studio::before,
-  .iwb-main-root .iwb-studio .iwb-stage-area::after,
-  .iwb-main-root .iwb-studio .iwb-stage-scroll::after,
+  .iwb-main-root .iwb-studio .iwb-stage-light,
   .iwb-main-root .iwb-studio .iwb-stage-image-btn .iwb-img,
   .iwb-main-root .iwb-studio .iwb-stage-empty-icon,
   .iwb-main-root .iwb-topbar .iwb-brand-mark::after,
@@ -781,6 +746,6 @@ body:not([data-ds-dark-theme]) .iwb-root .iwb-workspace > .iwb-side .iwb-shelf-c
   .iwb-modal::before {
     animation: none !important;
   }
-  .iwb-main-root .iwb-studio .iwb-stage-scroll::after { opacity: 0 !important; }
+  .iwb-main-root .iwb-studio .iwb-stage-light { opacity: 0 !important; }
   .iwb-root .iwb-btn.primary::before { animation: none !important; }
 }

@@ -40,7 +40,7 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
 
 /* 2. 字阶：一套无衬线，等宽只留给键帽 / 模型 ID */
 .iwb-root { font-size: 13px; }
-.iwb-main-root :is(.iwb-side-sub, .iwb-section-sub, .iwb-pane-sub, .iwb-mode-goal, .iwb-stage-caption-copy span),
+.iwb-main-root :is(.iwb-side-sub, .iwb-section-sub, .iwb-mode-goal, .iwb-stage-caption-copy span),
 .iwb-root .iwb-rb-hint,
 .iwb-root .iwb-rb-note,
 .iwb-root .iwb-rb-frame {
@@ -78,7 +78,6 @@ body:not([data-ds-dark-theme]) .iwb-settings-page {
   letter-spacing: -.01em;
   color: var(--iwb-text);
 }
-.iwb-main-root .iwb-topbar .iwb-brand .iwb-subtitle { display: none; }
 .iwb-main-root .iwb-topbar .iwb-workspace-switch {
   height: 100%;
   align-items: stretch;
@@ -423,7 +422,6 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-topbar .iwb-workspace-switch 
   border-bottom: 0;
 }
 .iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-title h2 { font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: var(--iwb-text); }
-.iwb-main-root .iwb-studio .iwb-stage-head .iwb-pane-sub { font-size: 11px; color: var(--iwb-faint); }
 .iwb-main-root .iwb-studio .iwb-stage-tabs {
   height: 28px;
   padding: 2px;
@@ -499,7 +497,6 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
 .iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-head { padding: 0 0 7px; }
 .iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-title { font-size: 12px; font-weight: 600; color: var(--iwb-muted); }
 .iwb-main-root .iwb-studio .iwb-slots-wrap .iwb-section-sub { font-size: 11px; }
-.iwb-main-root .iwb-studio .iwb-slot-head-hint { display: none; }
 .iwb-main-root .iwb-studio .iwb-slot-grid { grid-auto-columns: minmax(68px, 1fr); gap: 8px; padding-bottom: 0; }
 .iwb-main-root .iwb-studio .iwb-slot-grid .iwb-slot {
   height: var(--studio-ref);
@@ -825,7 +822,6 @@ body:not([data-ds-dark-theme]) .iwb-main-root .iwb-studio .iwb-stage-image-btn .
   .iwb-rb-root .iwb-rb-frame,
   .iwb-rb-root .iwb-rb-item-actions { opacity: 1; }
 }
-.iwb-rb-root .iwb-rb-foot-note,
 .iwb-rb-root .iwb-rb-note { font-size: 11px; color: var(--iwb-faint); }
 .iwb-rb-root .iwb-rb-prompt-tools { gap: 6px; }
 .iwb-rb-root .iwb-rb-prompt-tools .iwb-btn.tiny { height: 26px; border-radius: 6px; font-size: 11px; }

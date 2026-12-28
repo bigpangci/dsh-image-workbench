@@ -17,10 +17,14 @@ function StudioCanvas({ stage, results, Panel, children }) {
   const activeRef = stage.slots?.[stage.targetSlot]?.[0]
   const [tab, setTab] = React.useState('auto')
   const showingResult = tab === 'result' || (tab === 'auto' && !activeRef)
-  function switchTab(next) {
+  const switchTab = React.useCallback(function (next) {
     setTab(next)
     if (next === 'result') select('')
-  }
+  }, [])
+  const onSelectResult = React.useCallback(function (id) {
+    select(id)
+    setTab('result')
+  }, [])
   React.useEffect(() => {
     setTab('auto')
     select('')
@@ -34,10 +38,7 @@ function StudioCanvas({ stage, results, Panel, children }) {
       h(Panel, {
         ...results, collapsible: true, compact: true, filmstrip: true,
         activeId: showingResult ? (selected || newest)?.id : '',
-        onSelectResult: id => {
-          select(id)
-          setTab('result')
-        },
+        onSelectResult: onSelectResult,
       })) : null,
   ])
 }
@@ -235,7 +236,7 @@ function renderCreateWorkspace(v) {
           presets: presets,
           presetId: presetId,
           onSelectPreset: onSelectPreset,
-          providerCapabilities: Object.assign({}, providerCap, {
+          providerCapabilities: options.promptCapabilities || Object.assign({}, providerCap, {
             supportsTransparent: options.supportsTransparent,
             maxImagesPerRequest: options.maxImagesPerRequest || providerCap.maxImagesPerRequest,
           }),

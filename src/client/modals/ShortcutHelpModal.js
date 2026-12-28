@@ -43,4 +43,4 @@ function ShortcutHelpModal(props) {
   ]))
 }
 
-export { ShortcutHelpModal, SHORTCUTS }
+export { ShortcutHelpModal }

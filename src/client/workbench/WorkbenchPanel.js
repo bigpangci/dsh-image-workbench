@@ -197,6 +197,7 @@ function WorkbenchPanel(props) {
   const [taskJobsBusy, setTaskJobsBusy] = useState(false)
   const [taskCancelBusy, setTaskCancelBusy] = useState('')
   const knownTaskStatusRef = useRef(new Map())
+  const taskJobsSigRef = useRef('')
   const initRef = useRef(false)
   const toastTimer = useRef(null)
   const lightboxRef = useRef(null)
@@ -309,24 +310,35 @@ function WorkbenchPanel(props) {
   const providerId = (selectedPreset && selectedPreset.providerId) || (state && state.providerId) || 'ark-seedream'
   const providerCfg = selectedPreset || {}
   const defaults = (config && config.defaults) || {}
-  const providerInfo = (state && state.providers && state.providers.find(function (p) { return p.id === providerId })) || {}
-  const providerCap = effectiveCapabilities((providerInfo && providerInfo.capabilities) || {}, selectedPreset && selectedPreset.capabilities)
-  const rawOptions = (state && state.options) || {}
-  const options = Object.assign({}, rawOptions, {
-    resolutions: Array.isArray(providerCap.resolutions) && providerCap.resolutions.length ? providerCap.resolutions : rawOptions.resolutions,
-    aspects: Array.isArray(providerCap.aspects) && providerCap.aspects.length ? providerCap.aspects : rawOptions.aspects,
-    outputFormats: Array.isArray(providerCap.outputFormats) && providerCap.outputFormats.length ? providerCap.outputFormats : rawOptions.outputFormats,
-    backgrounds: Array.isArray(providerCap.backgrounds) && providerCap.backgrounds.length ? providerCap.backgrounds : rawOptions.backgrounds,
-    supportsTransparent: providerCap.supportsTransparent !== undefined ? providerCap.supportsTransparent !== false : rawOptions.supportsTransparent,
-    maxRefs: Number(providerCap.maxRefs) || rawOptions.maxRefs,
-    maxImagesPerRequest: Number(providerCap.maxImagesPerRequest) || rawOptions.maxImagesPerRequest,
-    assistantDock: {
-      target: assistantTarget,
-      openNonce: assistantOpenNonce,
-      reveal: assistantReveal,
-      onOpen: requestOpenAssistant,
-    },
-  })
+  const providerInfo = useMemo(function () {
+    return (state && state.providers && state.providers.find(function (p) { return p.id === providerId })) || {}
+  }, [state, providerId])
+  const providerCap = useMemo(function () {
+    return effectiveCapabilities((providerInfo && providerInfo.capabilities) || {}, selectedPreset && selectedPreset.capabilities)
+  }, [providerInfo, selectedPreset])
+  const rawOptions = useMemo(function () { return (state && state.options) || {} }, [state])
+  const options = useMemo(function () {
+    const merged = Object.assign({}, rawOptions, {
+      resolutions: Array.isArray(providerCap.resolutions) && providerCap.resolutions.length ? providerCap.resolutions : rawOptions.resolutions,
+      aspects: Array.isArray(providerCap.aspects) && providerCap.aspects.length ? providerCap.aspects : rawOptions.aspects,
+      outputFormats: Array.isArray(providerCap.outputFormats) && providerCap.outputFormats.length ? providerCap.outputFormats : rawOptions.outputFormats,
+      backgrounds: Array.isArray(providerCap.backgrounds) && providerCap.backgrounds.length ? providerCap.backgrounds : rawOptions.backgrounds,
+      supportsTransparent: providerCap.supportsTransparent !== undefined ? providerCap.supportsTransparent !== false : rawOptions.supportsTransparent,
+      maxRefs: Number(providerCap.maxRefs) || rawOptions.maxRefs,
+      maxImagesPerRequest: Number(providerCap.maxImagesPerRequest) || rawOptions.maxImagesPerRequest,
+      assistantDock: {
+        target: assistantTarget,
+        openNonce: assistantOpenNonce,
+        reveal: assistantReveal,
+        onOpen: requestOpenAssistant,
+      },
+    })
+    merged.promptCapabilities = Object.assign({}, providerCap, {
+      supportsTransparent: merged.supportsTransparent,
+      maxImagesPerRequest: merged.maxImagesPerRequest || providerCap.maxImagesPerRequest,
+    })
+    return merged
+  }, [rawOptions, providerCap, assistantTarget, assistantOpenNonce, assistantReveal, requestOpenAssistant])
   const selectedProject = useMemo(function () { return (projects || []).find(function (p) { return p.id === projectId }) || null }, [projects, projectId])
   const maxRefs = Math.max(1, Math.round(Number(options.maxRefs || providerCap.maxRefs) || MAX_REFS))
   const providerLabel = (selectedPreset && selectedPreset.name) || providerInfo.label || '当前 Provider'
@@ -345,23 +357,43 @@ function WorkbenchPanel(props) {
     const url = '/jobs?limit=40' + (compact === false ? '' : '&compact=1')
     return apiGet(url).then(function (r) {
       const jobs = (r && Array.isArray(r.jobs)) ? r.jobs : []
-      setTaskJobs(jobs)
+      const sig = JSON.stringify(jobs)
+      if (sig !== taskJobsSigRef.current) {
+        taskJobsSigRef.current = sig
+        setTaskJobs(jobs)
+      }
       return jobs
     }).catch(function () { return [] })
   }, [])
 
+  // 后台任务轮询：有运行中任务时 4 秒一刷，空闲时退到 10 秒；数据没变时不触发重渲染。
   useEffect(function () {
     if (showTasks) return undefined
-    refreshJobs(true)
-    const timer = setInterval(function () { if (pageVisible()) refreshJobs(true) }, 4000)
-    return function () { clearInterval(timer) }
+    let alive = true
+    let timer = null
+    function schedule(delay) {
+      if (!alive) return
+      timer = setTimeout(run, delay)
+    }
+    function run() {
+      timer = null
+      if (!alive) return
+      if (!pageVisible()) { schedule(4000); return }
+      refreshJobs(true).then(function (jobs) {
+        if (!alive) return
+        const running = jobs.some(function (j) { return j && (j.status === 'running' || j.status === 'submitting') })
+        schedule(running ? 4000 : 10000)
+      })
+    }
+    run()
+    return function () { alive = false; clearTimeout(timer) }
   }, [refreshJobs, showTasks])
 
   useEffect(function () {
     if (!showTasks) return undefined
     setTaskJobsBusy(true)
     refreshJobs(false).finally(function () { setTaskJobsBusy(false) })
-    const timer = setInterval(function () { refreshJobs(false) }, 1500)
+    const timer = setInterval(function () { if (pageVisible()) refreshJobs(false) }, 1500)
     return function () { clearInterval(timer) }
   }, [showTasks, refreshJobs])
 
@@ -618,8 +650,9 @@ function WorkbenchPanel(props) {
   }, [style, effectiveMode, activeSessionId, contextReady, updateStyleDrafts])
 
   // Agent 通过 workbench_draft_update 修改草稿后，前端轮询当前会话上下文并实时应用。
+  // 只在创作工作区轮询：切到项目 / 素材 / 角色时不发请求，切回创作时立即补一次并恢复轮询。
   useEffect(function () {
-    if (!activeSessionId || !contextReady) return undefined
+    if (!activeSessionId || !contextReady || workspace !== 'create') return undefined
     let alive = true
     async function poll() {
       if (!pageVisible()) return
@@ -638,9 +671,10 @@ function WorkbenchPanel(props) {
         }
       } catch (e) { /* 上下文轮询失败不影响编辑 */ }
     }
+    poll()
     const timer = setInterval(poll, 1500)
     return function () { alive = false; clearInterval(timer) }
-  }, [activeSessionId, contextReady, roles, effectiveMode, maxRefs, aspects, resolutions, showToast])
+  }, [activeSessionId, contextReady, workspace, roles, effectiveMode, maxRefs, aspects, resolutions, showToast])
 
   // 当前槽位不属于当前模式时，回退到缺失的必填槽位或第一个槽位
   useEffect(function () {
@@ -652,9 +686,9 @@ function WorkbenchPanel(props) {
     setTargetSlot(missing || requiredAny[0] || list[0] || 'extra')
   }, [modeDef, slots, targetSlot])
 
-  // 组装预览（防抖）
+  // 组装预览（防抖）：只在创作工作区请求；直接复用对象，避免每次输入都 JSON 序列化再解析。
   const composePayload = useMemo(function () {
-    return JSON.stringify({
+    return {
       mode: effectiveMode,
       prompt: prompt,
       requirement: requirement,
@@ -665,17 +699,18 @@ function WorkbenchPanel(props) {
       presetId: effectivePresetId,
       roleOverrides,
       refs: activeRefs.map(refPayload),
-    })
+    }
   }, [effectiveMode, prompt, requirement, style, projectId, activeShotId, aspect, effectivePresetId, activeRefs, roleOverrides])
 
   useEffect(function () {
+    if (workspace !== 'create') return undefined
     let alive = true
     let controller = null
     setComposeError('')
     const timer = setTimeout(function () {
       controller = typeof AbortController !== 'undefined' ? new AbortController() : null
       setComposeLoading(true)
-      apiPost('/compose', JSON.parse(composePayload), controller ? { signal: controller.signal } : undefined).then(function (r) {
+      apiPost('/compose', composePayload, controller ? { signal: controller.signal } : undefined).then(function (r) {
         if (alive) setComposition(r)
       }).catch(function (e) {
         if (!alive || (e && e.name === 'AbortError')) return
@@ -690,7 +725,7 @@ function WorkbenchPanel(props) {
         try { controller.abort() } catch (e) { /* ignore */ }
       }
     }
-  }, [composePayload])
+  }, [composePayload, workspace])
 
   // 角色参考方案按会话 + 创作模式保存；切换模式时恢复或按新模式重算智能选图。
   useEffect(function () {
@@ -944,6 +979,7 @@ function WorkbenchPanel(props) {
     let alive = true
     let timer = null
     let failures = 0
+    let pollSig = ''
     async function tick() {
       let j
       try {
@@ -971,8 +1007,23 @@ function WorkbenchPanel(props) {
         return true
       }
       if (!alive) return false
+      // 任务状态没有可见变化时跳过重渲染，保持轮询节律即可。
+      const jobSig = [
+        j.status || '', j.stage || '', j.count || 0, j.completed || 0, j.failed || 0, j.cancelled || 0,
+        Array.isArray(j.items) ? j.items.map(function (it) {
+          return it ? [it.status || '', it.index, it.filePath || '', it.error ? 1 : 0].join(':') : ''
+        }).join(',') : '',
+      ].join('|')
+      if (jobSig === pollSig) return true
+      pollSig = jobSig
       setJob(j)
-      taskStore.set('create', { id: j.id, status: j.status, stage: j.stage || '', count: j.count, sessionId: j.sessionId || activeSessionId })
+      const nextSnapshot = { id: j.id, status: j.status, stage: j.stage || '', count: j.count, sessionId: j.sessionId || activeSessionId }
+      const prevSnapshot = taskStore.state && taskStore.state.create
+      if (!prevSnapshot || prevSnapshot.id !== nextSnapshot.id || prevSnapshot.status !== nextSnapshot.status
+        || prevSnapshot.stage !== nextSnapshot.stage || prevSnapshot.count !== nextSnapshot.count
+        || prevSnapshot.sessionId !== nextSnapshot.sessionId) {
+        taskStore.set('create', nextSnapshot)
+      }
         if (j.status !== 'running') {
         writeStoredJob(sessionJobKey(ACTIVE_CREATE_JOB_KEY, activeSessionId), null)
         taskStore.set('create', null)
@@ -1094,6 +1145,7 @@ function WorkbenchPanel(props) {
   const stableToggleTemplateFavorite = useStableCallback(toggleTemplateFavorite)
   const stableDeleteTemplate = useStableCallback(deleteTemplate)
   const stableCancelTaskJob = useStableCallback(cancelTaskJob)
+  const stableCloseCompare = useStableCallback(closeCompare)
   const stablePickEntry = useStableCallback(pickEntry)
   const stableUseLibraryEntry = useStableCallback(useLibraryEntryInCreate)
   const stableManageLibrary = useStableCallback(function () { setWorkspace('assets') })
@@ -1444,7 +1496,8 @@ function WorkbenchPanel(props) {
   }
   const simpleMode = false
   const shelfVisible = true
-  const historyPanelProps = {
+  const historyPanelProps = useMemo(function () {
+    return {
     history: historyView,
     job: job,
     onReuse: stableReuseRecord,
@@ -1482,8 +1535,16 @@ function WorkbenchPanel(props) {
     focusNonce: resultFocus.nonce,
     compareAId: compareA ? compareA.id : '',
     compareBId: compareB ? compareB.id : '',
-    onClearCompare: closeCompare,
-  }
+    onClearCompare: stableCloseCompare,
+    }
+  }, [
+    historyView, job, busy, historyQuery, historyFavOnly, historyLoading, historyTotal, historyMore, historyLoadingMore,
+    resultFocus, compareA, compareB, config, refreshHistory, loadMoreHistory, setHistoryQuery, setHistoryFavOnly,
+    stableReuseRecord, stableFillRecordToChat, stableOnOpenImage, stableOpenGallery, stableToggleFavorite,
+    stableDeleteHistory, stableReuseParams, stableRetryHistory, stableRegenerateHistory, stableRetryDownload,
+    stableDownloadHistory, stableOpenSaveAsset, stableOpenRoleRef, stableSetHistoryBaseline, stableCompareHistory,
+    stableViewPrompt, stableOpenReview, stableBatchReview, stableCloseCompare,
+  ])
 
   return h('div', { className: 'iwb-root iwb-main-root' }, [
     h('div', { key: 'shell', className: 'iwb-root-shell' }, [

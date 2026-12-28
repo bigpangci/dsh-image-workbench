@@ -1,7 +1,8 @@
 // 通用 UI 组件与 hooks。
 import { copyText, cx, useBlobUrl } from './api.js'
 import { STYLE_GROUP_LABELS, STYLE_PRESETS } from './constants.js'
-import { h, useCallback, useEffect, useRef, useState } from './react.js'
+import { isScrolling, onScrollIdle } from './scroll-activity.js'
+import { React, h, useCallback, useEffect, useRef, useState } from './react.js'
 
 function styleOptionNodes(styles, groupLabels) {
   const list = styles || STYLE_PRESETS
@@ -75,7 +76,7 @@ const ICONS = {
   photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 15l-4.5-4.5L8 19"/>',
 }
 
-function Icon(props) {
+const Icon = React.memo(function Icon(props) {
   const name = props && props.name ? props.name : 'image'
   const size = props && props.size ? props.size : 16
   const inner = ICONS[name] || ICONS.image
@@ -85,7 +86,7 @@ function Icon(props) {
     className: props && props.className ? props.className : undefined,
     'aria-hidden': true, style: { flexShrink: 0 },
   }, h('g', { dangerouslySetInnerHTML: { __html: inner } }))
-}
+})
 
 function EmptyState(props) {
   const actions = props && Array.isArray(props.actions) ? props.actions.filter(Boolean) : []
@@ -123,6 +124,71 @@ function Skeleton(props) {
   }, items)
 }
 
+// 共享懒加载观察器：同一 rootMargin 只建一个 IntersectionObserver，
+// 素材库 / 角色 / 项目里成百上千张图片不再各自 new 一个观察器。
+// 滚动过程中进入视口附近的图片先排队，滚动停下后按帧分批揭示，避免边滚边解码造成卡顿。
+const inViewGroups = new Map()
+const revealQueue = []
+let revealScheduled = false
+
+function drainReveal() {
+  revealScheduled = false
+  if (isScrolling()) { onScrollIdle(scheduleReveal); return }
+  const batch = revealQueue.splice(0, 4)
+  for (let i = 0; i < batch.length; i++) {
+    try { batch[i]() } catch (e) { /* ignore */ }
+  }
+  if (revealQueue.length) scheduleReveal()
+}
+
+function scheduleReveal() {
+  if (revealScheduled) return
+  if (isScrolling()) { onScrollIdle(scheduleReveal); return }
+  revealScheduled = true
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(drainReveal)
+  else setTimeout(drainReveal, 16)
+}
+
+function requestReveal(cb) {
+  if (!isScrolling() && !revealQueue.length) {
+    try { cb() } catch (e) { /* ignore */ }
+    return
+  }
+  revealQueue.push(cb)
+  if (isScrolling()) onScrollIdle(scheduleReveal)
+  else scheduleReveal()
+}
+
+function observeInView(node, rootMargin, onEnter) {
+  let group = inViewGroups.get(rootMargin)
+  if (!group) {
+    const callbacks = new Map()
+    const observer = new IntersectionObserver(function (entries) {
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        if (!entry || !entry.isIntersecting) continue
+        const cb = callbacks.get(entry.target)
+        if (!cb) continue
+        callbacks.delete(entry.target)
+        observer.unobserve(entry.target)
+        requestReveal(cb)
+      }
+    }, { rootMargin: rootMargin })
+    group = { observer: observer, callbacks: callbacks }
+    inViewGroups.set(rootMargin, group)
+  }
+  group.callbacks.set(node, onEnter)
+  group.observer.observe(node)
+  return function () {
+    if (group.callbacks.get(node) === onEnter) group.callbacks.delete(node)
+    group.observer.unobserve(node)
+    if (!group.callbacks.size) {
+      group.observer.disconnect()
+      inViewGroups.delete(rootMargin)
+    }
+  }
+}
+
 function useInView(rootMargin) {
   const ref = useRef(null)
   const [near, setNear] = useState(false)
@@ -130,20 +196,12 @@ function useInView(rootMargin) {
     if (near) return undefined
     const node = ref.current
     if (!node || typeof IntersectionObserver === 'undefined') { setNear(true); return undefined }
-    let alive = true
-    const observer = new IntersectionObserver(function (entries) {
-      if (!alive) return
-      for (let i = 0; i < entries.length; i++) {
-        if (entries[i] && entries[i].isIntersecting) { setNear(true); return }
-      }
-    }, { rootMargin: rootMargin || '240px 0px' })
-    observer.observe(node)
-    return function () { alive = false; observer.disconnect() }
+    return observeInView(node, rootMargin || '240px 0px', function () { setNear(true) })
   }, [near, rootMargin])
   return [ref, near]
 }
 
-function Img(props) {
+const Img = React.memo(function Img(props) {
   const path = props.path || ''
   const [holderRef, near] = useInView()
   const url = useBlobUrl(near ? path : '')
@@ -165,7 +223,7 @@ function Img(props) {
     draggable: false,
     decoding: 'async',
   })
-}
+})
 
 function Field(props) {
   return h('label', { className: 'iwb-field' }, [

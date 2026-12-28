@@ -4,7 +4,7 @@ import { resolveActiveSessionId, sessionJobKey, syncWorkbenchContext } from '../
 import { ACTIVE_ROLE_JOB_KEY, apiGet, readStoredJob } from '../shared/api.js'
 import { aiThreadStorageKey, readAiThread, writeAiThread } from '../shared/ai-assist.js'
 import { useEffect, useRef, useState } from '../shared/react.js'
-import { useDialogA11y, useGenerateConfirm } from '../shared/ui.js'
+import { useDialogA11y, useGenerateConfirm, useStableCallback } from '../shared/ui.js'
 import { renderRoleWorkspace } from './RoleWorkspaceMainView.js'
 import { createRoleWorkspaceConsistencyActions } from './RoleWorkspaceConsistencyActions.js'
 import { createRoleWorkspaceReferenceActions } from './RoleWorkspaceReferenceActions.js'
@@ -383,8 +383,18 @@ function RoleWorkspace(props) {
     }
   }
 
+  const stableSelectRole = useStableCallback(selectRole)
+  const stableToggleFavorite = useStableCallback(toggleFavorite)
+  const stableLoadRoleList = useStableCallback(loadRoleList)
+  const stableStartCreate = useStableCallback(startCreate)
+  const stableOpenTrash = useStableCallback(openTrash)
   const view = {
     actionBusy,
+    stableSelectRole,
+    stableToggleFavorite,
+    stableLoadRoleList,
+    stableStartCreate,
+    stableOpenTrash,
     addDraftRefFiles,
     addReferenceFile,
     adjustOpen,

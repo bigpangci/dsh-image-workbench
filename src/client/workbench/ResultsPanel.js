@@ -7,7 +7,7 @@ import { threadView } from '../shared/history-thread.js'
 import { ResultsRefsRow } from '../shared/ResultsRefsRow.js'
 import { React, h, useCallback, useEffect, useMemo, useRef, useState } from '../shared/react.js'
 import { taskItemStatusLabel, taskStatusInfo } from '../shared/studio-model.js'
-import { Icon, Img, SearchInput, useDialogA11y } from '../shared/ui.js'
+import { Icon, Img, SearchInput, useDialogA11y, useInView } from '../shared/ui.js'
 
 const RESULTS_COLLAPSED_KEY = 'dsh-iwb:results-collapsed:v2'
 
@@ -76,6 +76,7 @@ function HistoryCard(props) {
   const busy = !!props.busy
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [previewAnchor, setPreviewAnchor] = useState(null)
+  const [cardRef, cardNear] = useInView('160px 320px')
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])
   function dismissPreview() {
@@ -87,13 +88,13 @@ function HistoryCard(props) {
   const done = r.status === 'done'
   const ok = done && path
   useEffect(function () {
-    if (!ok || props.autoThumb === false || (r.org && r.org.thumb) || thumbReady) return undefined
+    if (!ok || !cardNear || props.autoThumb === false || (r.org && r.org.thumb) || thumbReady) return undefined
     let alive = true
     ensureHistoryThumbnail(r).then(function (res) {
       if (alive && res && res.ok) setThumbReady(true)
     })
     return function () { alive = false }
-  }, [ok, r.id, r.org && r.org.thumb, props.autoThumb, thumbReady])
+  }, [ok, cardNear, r.id, r.org && r.org.thumb, props.autoThumb, thumbReady])
   const displayPath = thumbReady ? historyThumbUrl(r.id) : path
   const analyzeRef = { type: 'history', historyId: r.id, index: 0, name: r.prompt || r.id, path: path }
   const usageLine = resultUsageText(r)
@@ -138,6 +139,7 @@ function HistoryCard(props) {
     const compactWidth = ({ '16:9': 184, '3:2': 166, '4:3': 154, '1:1': 138, '3:4': 128, '2:3': 118, '9:16': 112 }[r.aspect] || 164)
     const compactRatio = ({ '16:9': 16 / 9, '3:2': 3 / 2, '4:3': 4 / 3, '1:1': 1, '3:4': 3 / 4, '2:3': 2 / 3, '9:16': 9 / 16 }[r.aspect] || 1)
     return h('article', {
+      ref: cardRef,
       className: cx('iwb-result-compact', props.current && 'is-current', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'),
       style: { '--iwb-result-width': compactWidth + 'px', '--iwb-result-ratio': String(compactRatio) },
       'data-result-id': r.id,
@@ -209,7 +211,7 @@ function HistoryCard(props) {
       onBlur: function () { setDeleteArmed(false) },
     }, deleteArmed ? '确认删除' : '删除')
   }
-  return h('div', { className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'), 'data-result-id': r.id }, [
+  return h('div', { ref: cardRef, className: cx('iwb-result-card', r.favorite && 'favorite', compareSelected && 'compare-selected', isNew && 'is-new'), 'data-result-id': r.id }, [
     h('div', { key: 'media', className: 'iwb-result-media' },
       ok
         ? h(Img, { path: displayPath, alt: r.prompt || '生成结果', onClick: openPreview })
@@ -341,7 +343,7 @@ function ResultsPanel(props) {
   const list = useMemo(function () {
     return (history || []).filter(function (r) { return r && r.id && ['done', 'failed', 'cancelled'].indexOf(r.status) >= 0 })
   }, [history])
-  const [undoingId, setUndoingId] = useState('')
+  const undoingRef = useRef('')
   const [traceState, setTraceState] = useState(null)
   const openSessionTrace = useCallback(function (record) {
     if (!record || !record.id) return
@@ -359,12 +361,12 @@ function ResultsPanel(props) {
     })
   }, [])
   const undoOrganizeOf = useCallback(function (record) {
-    if (!record || !record.id || undoingId) return
-    setUndoingId(record.id)
+    if (!record || !record.id || undoingRef.current) return
+    undoingRef.current = record.id
     apiPost('/history/' + encodeURIComponent(record.id) + '/undo-organize', {}).then(function () {
       if (refresh) refresh()
-    }).catch(function () { /* 刷新后可看到最新状态 */ }).finally(function () { setUndoingId('') })
-  }, [refresh, undoingId])
+    }).catch(function () { /* 刷新后可看到最新状态 */ }).finally(function () { undoingRef.current = '' })
+  }, [refresh])
   const gallery = useMemo(function () {
     const items = []
     const firstIndex = new Map()

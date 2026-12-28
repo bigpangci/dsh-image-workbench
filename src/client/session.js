@@ -3,7 +3,7 @@ import { apiPost } from './shared/api.js'
 import { API, IMAGE_WORKBENCH_TAB_KIND } from './shared/constants.js'
 import { useEffect, useState } from './shared/react.js'
 
-const composerState = { pending: null, busy: false, ctx: null }
+const composerState = { pending: null, busy: false, ctx: null, startFillPoll: null }
 
 function clientService(name) {
   const ctx = composerState.ctx
@@ -384,6 +384,7 @@ function requestFillChat(pending, openConversation) {
   if (!pending || (!pending.text && !(pending.fileSpecs && pending.fileSpecs.length))) return
   composerState.pending = { text: pending.text || '', fileSpecs: pending.fileSpecs || [], at: Date.now() }
   if (typeof openConversation === 'function') openConversation()
+  if (typeof composerState.startFillPoll === 'function') composerState.startFillPoll()
 }
 
 function syncWorkbenchContext(payload, explicitSessionId) {

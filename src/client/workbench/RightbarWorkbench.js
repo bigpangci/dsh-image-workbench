@@ -147,6 +147,7 @@ function RightbarWorkbench(props) {
     let alive = true
     let timer = null
     let failures = 0
+    let pollSig = ''
     const storageKey = sessionJobKey(ACTIVE_CREATE_JOB_KEY, sessionId)
     async function tick() {
       let current
@@ -172,7 +173,9 @@ function RightbarWorkbench(props) {
       }
       if (!alive) return false
       const activeSnapshot = taskStore.state && taskStore.state.create
-      if (activeSnapshot && activeSnapshot.id === current.id) {
+      if (activeSnapshot && activeSnapshot.id === current.id
+        && (activeSnapshot.status !== current.status || activeSnapshot.stage !== (current.stage || '')
+          || activeSnapshot.count !== current.count || activeSnapshot.sessionId !== (current.sessionId || sessionId))) {
         taskStore.set('create', { id: current.id, status: current.status, stage: current.stage || '', count: current.count, sessionId: current.sessionId || sessionId })
       }
       if (current.status !== 'running') {
@@ -189,7 +192,16 @@ function RightbarWorkbench(props) {
         }
         return false
       }
-      setJob(current)
+      const jobSig = [
+        current.status || '', current.stage || '', current.count || 0, current.completed || 0, current.failed || 0, current.cancelled || 0,
+        Array.isArray(current.items) ? current.items.map(function (it) {
+          return it ? [it.status || '', it.index, it.filePath || '', it.error ? 1 : 0].join(':') : ''
+        }).join(',') : '',
+      ].join('|')
+      if (jobSig !== pollSig) {
+        pollSig = jobSig
+        setJob(current)
+      }
       return true
     }
     async function loop() {
@@ -203,6 +215,7 @@ function RightbarWorkbench(props) {
     return function () { alive = false; clearTimeout(timer) }
   }, [job && job.id, job && job.status, loadData, showToast, sessionId])
 
+  const latestHistoryId = history && history[0] ? String(history[0].id || '') : ''
   useEffect(function () {
     const sid = sessionId || resolveActiveSessionId()
     if (!hydratedRef.current || !sid) return undefined
@@ -230,7 +243,7 @@ function RightbarWorkbench(props) {
       }, sid)
     }, 350)
     return function () { clearTimeout(timer) }
-  }, [sessionId, hydrated, prompt, style, aspect, resolution, count, transparent, history])
+  }, [sessionId, hydrated, prompt, style, aspect, resolution, count, transparent, latestHistoryId])
 
   const defaults = (state && state.config && state.config.defaults) || {}
   const options = (state && state.options) || {}

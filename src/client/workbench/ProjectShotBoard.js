@@ -1,7 +1,7 @@
 // 分镜镜头列表区：标头工具按钮、相邻差异提示、状态筛选与镜头卡片列表。
 import { cx } from '../shared/api.js'
 import { h } from '../shared/react.js'
-import { EmptyState, Icon } from '../shared/ui.js'
+import { EmptyState } from '../shared/ui.js'
 
 /** 按镜头进度显示制作操作，辅助检查收进镜头工具。 */
 function shotToolbar(props, hasShots) {

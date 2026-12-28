@@ -398,7 +398,13 @@ function compactStats(values) {
 }
 
 function startServer() {
-  const css = ['styles.css', 'studio.css', 'library.css']
+  const css = [
+    'styles/base.css', 'styles/ui-system.css', 'styles/studio-v2.css',
+    'styles/studio-v2-details.css', 'styles/studio-v2-fidelity.css', 'styles/views.css',
+    'styles/theme-light.css', 'studio.css', 'library.css',
+    'styles/studio-v5.css', 'styles/studio-v6.css', 'styles/studio-v7.css',
+    'styles/studio-v8.css', 'styles/studio-v9.css',
+  ]
     .map((name) => readFileSync(path.join(ROOT, 'src', 'client', name), 'utf8'))
     .join('\n')
   const html = Buffer.from(fixtureHtml(), 'utf8')

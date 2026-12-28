@@ -1599,7 +1599,7 @@ async function main() {
     check('tool.call.toolview 全部是函数组件', toolviews.every((r) => r.componentType === 'function'), JSON.stringify(toolviews.map((r) => r.componentType)))
 
     check('注册了全局 mousedown/keydown 监听', applied.addedListeners.indexOf('mousedown') >= 0 && applied.addedListeners.indexOf('keydown') >= 0, JSON.stringify(applied.addedListeners))
-    check('启动了 composer fill 定时器', applied.liveIntervals === 1, '实际 ' + applied.liveIntervals)
+    check('composer fill 空闲时不常驻定时器', applied.liveIntervals === 0, '实际 ' + applied.liveIntervals)
 
     const ghostsBefore = await evaluate('window.__smoke__.observerProbe()')
     check('模态退出动画 observer 生效（dispose 前产生 ghost）', ghostsBefore >= 1, 'ghost=' + ghostsBefore)

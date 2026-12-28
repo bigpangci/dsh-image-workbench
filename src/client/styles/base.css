@@ -112,7 +112,6 @@
     .iwb-brand > .iwb-tx { min-width: 0; }
     .iwb-logo { display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .iwb-title { white-space: nowrap; }
-    .iwb-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .iwb-top-actions { display: flex; align-items: center; flex-shrink: 0; }
     .iwb-top-tools, .iwb-top-status { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .iwb-top-status { flex-shrink: 0; }
@@ -206,8 +205,6 @@
     .iwb-role-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
     .iwb-role-panel-sub { color: var(--iwb-muted); font-size: var(--iwb-text-xs); margin-top: 3px; }
     .iwb-role-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-    .iwb-role-identity { display: flex; align-items: flex-start; gap: 14px; }
-    .iwb-role-identity .iwb-role-avatar { width: 76px; height: 92px; }
     .iwb-role-name-input { font-size: 16px; font-weight: 700; }
     .iwb-role-side-foot { flex-shrink: 0; padding: 8px 12px; border-top: 1px solid var(--iwb-line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .iwb-role-side-foot .iwb-link { border: 0; background: transparent; padding: 0; font-size: var(--iwb-text-xs); }
@@ -251,8 +248,6 @@
     .iwb-baseline-suggest { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--iwb-radius-md); background: var(--iwb-accent-soft); color: var(--iwb-text); font-size: var(--iwb-text-xs); }
     .iwb-consistency-card .iwb-img { width: 100%; height: 96px; object-fit: contain; display: block; cursor: zoom-in; }
     .iwb-consistency-card.fail { display: flex; align-items: center; justify-content: center; }
-    .iwb-consistency-score { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .iwb-consistency-score .iwb-input.small { width: auto; flex: 1 1 100px; min-width: 90px; }
     .iwb-source-card { border: 1px solid var(--iwb-line); border-radius: var(--iwb-radius-md); overflow: hidden; background: var(--iwb-surface-2); padding: 6px; display: flex; flex-direction: column; gap: 6px; }
     .iwb-source-card img { display: block; width: 100%; max-height: 120px; object-fit: contain; background: var(--iwb-media-bg); border-radius: var(--iwb-radius-xs); }
     .iwb-asset-stage { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 14px; background: radial-gradient(circle at 50% 35%, var(--iwb-accent-soft), transparent 62%); }
@@ -308,7 +303,6 @@
     .iwb-slot-more .iwb-slot-grid { margin-top: 9px; }
     .iwb-slot:hover { border-color: var(--iwb-line-2); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,.16); }
     .iwb-slot.active { border-color: var(--iwb-accent); background: var(--iwb-accent-soft); box-shadow: 0 0 0 1px var(--iwb-accent-line) inset, 0 5px 16px rgba(0,0,0,.14); }
-    .iwb-slot-head { display: flex; align-items: center; gap: 6px; }
     .iwb-ref-name { font-size: var(--iwb-text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 
@@ -346,9 +340,6 @@
     .iwb-seg-btn { flex: 1; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--iwb-muted); cursor: pointer; font-size: var(--iwb-text-xs); transition: color .15s, background .15s, box-shadow .15s; }
     .iwb-seg-btn:hover { color: var(--iwb-text); background: rgba(255,255,255,.05); }
     .iwb-seg-btn.active { background: var(--iwb-accent-soft); color: var(--iwb-accent); box-shadow: inset 0 0 0 1px var(--iwb-accent-line); }
-    .iwb-toggle { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--iwb-line); background: rgba(255,255,255,.018); color: var(--iwb-muted); cursor: pointer; text-align: left; font-size: var(--iwb-text-xs); transition: color .16s, border-color .16s, background .16s; }
-    .iwb-toggle:hover { color: var(--iwb-text); border-color: var(--iwb-line-2); background: rgba(255,255,255,.05); }
-    .iwb-toggle.active { color: var(--iwb-accent); border-color: var(--iwb-accent-line); background: var(--iwb-accent-soft); }
     .iwb-note { font-size: var(--iwb-text-xs); color: var(--iwb-warn); line-height: 1.5; }
     .iwb-validation { font-size: var(--iwb-text-xs); line-height: 1.55; padding: 7px 9px; }
     .iwb-error-banner-wrap { margin: 8px 16px 0; }

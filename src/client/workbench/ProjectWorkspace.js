@@ -40,6 +40,17 @@ function outfitPlanLabel(o) {
   return o.text ? '服装：' + o.text : '服装：文字'
 }
 
+// 项目草稿脏检查：稳定 key 序列化（键排序），只在草稿 / 角色列表变化时重算。
+function dirtyKeyOf(d, ids) {
+  const payload = Object.assign(projectPayloadOf(d || {}), { characterIds: Array.isArray(ids) ? ids.slice() : [] })
+  return JSON.stringify(payload, function (key, value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    const sorted = {}
+    Object.keys(value).sort().forEach(function (k) { sorted[k] = value[k] })
+    return sorted
+  })
+}
+
 const PROJECT_MENU_SELECTOR = '.iwb-project-ws .iwb-project-more[open], .iwb-project-ws .iwb-project-menu[open], .iwb-project-ws .iwb-shot-assist[open]'
 
 function closeProjectMenus() {
@@ -245,37 +256,32 @@ function ProjectWorkspace(props) {
       finalizedCount: list.filter(function (shot) { return shot.status === 'done' && !!shot.finalHistoryId }).length,
     }
   }, [shots, effectiveBatchFilter])
-  const finalGalleryItems = finalizedShots.map(function (item) {
-    const hid = item.finalHistoryId
-    const rec = hid ? records[hid] || null : null
-    const path = historyImagePath(hid, 0)
-    const title = item.title || '未命名镜头'
-    const score = shotReviewScore(rec)
-    return {
-      path: path,
-      caption: title + ' · 定稿',
-      title: title,
-      body: (rec && rec.prompt) || item.prompt || item.description || '项目定稿作品',
-      kindLabel: '项目定稿',
-      meta: [rec && rec.aspect, rec && rec.resolution, score !== null ? 'AI 评图 ' + score + ' 分' : '', '定稿'],
-      ref: { type: 'history', historyId: hid, index: 0, name: title, path: path },
-    }
-  })
+  const finalGalleryItems = useMemo(function () {
+    return finalizedShots.map(function (item) {
+      const hid = item.finalHistoryId
+      const rec = hid ? records[hid] || null : null
+      const path = historyImagePath(hid, 0)
+      const title = item.title || '未命名镜头'
+      const score = shotReviewScore(rec)
+      return {
+        path: path,
+        caption: title + ' · 定稿',
+        title: title,
+        body: (rec && rec.prompt) || item.prompt || item.description || '项目定稿作品',
+        kindLabel: '项目定稿',
+        meta: [rec && rec.aspect, rec && rec.resolution, score !== null ? 'AI 评图 ' + score + ' 分' : '', '定稿'],
+        ref: { type: 'history', historyId: hid, index: 0, name: title, path: path },
+      }
+    })
+  }, [finalizedShots, records])
   const roles = Array.isArray(props.roles) ? props.roles : []
   const projectTypeDef = PROJECT_TYPES.find(function (t) { return t.value === normalizeProjectType(draft.type) }) || PROJECT_TYPES[0]
   const activeProjectType = projectTypeDef.value
-  const dirtyKeyOf = function (d, ids) {
-    const payload = Object.assign(projectPayloadOf(d || {}), { characterIds: Array.isArray(ids) ? ids.slice() : [] })
-    return JSON.stringify(payload, function (key, value) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-      const sorted = {}
-      Object.keys(value).sort().forEach(function (k) { sorted[k] = value[k] })
-      return sorted
-    })
-  }
-  const currentDirtyKey = dirtyKeyOf(draft, castIds)
-  const emptyDirtyKey = dirtyKeyOf(emptyProjectDraft(), [])
-  const savedDirtyKey = selected ? dirtyKeyOf(projectDraftOf(selected), selected.characterIds || []) : emptyDirtyKey
+  const currentDirtyKey = useMemo(function () { return dirtyKeyOf(draft, castIds) }, [draft, castIds])
+  const emptyDirtyKey = useMemo(function () { return dirtyKeyOf(emptyProjectDraft(), []) }, [])
+  const savedDirtyKey = useMemo(function () {
+    return selected ? dirtyKeyOf(projectDraftOf(selected), selected.characterIds || []) : emptyDirtyKey
+  }, [selected, emptyDirtyKey])
   const projectDirty = newMode
     ? currentDirtyKey !== emptyDirtyKey
     : !!(selected && draftProjectId === selected.id && currentDirtyKey !== savedDirtyKey)
@@ -295,22 +301,28 @@ function ProjectWorkspace(props) {
       return h('option', { key: r, value: r }, r)
     }))
   }
-  const addableRoles = roles.filter(function (role) { return role && role.id && castIds.indexOf(role.id) < 0 })
-  const castNames = castIds.map(function (id) {
-    const role = roles.find(function (x) { return x && x.id === id })
-    return role ? (role.name || '') : ''
-  }).filter(Boolean)
+  const addableRoles = useMemo(function () {
+    return roles.filter(function (role) { return role && role.id && castIds.indexOf(role.id) < 0 })
+  }, [roles, castIds])
+  const castNames = useMemo(function () {
+    return castIds.map(function (id) {
+      const role = roles.find(function (x) { return x && x.id === id })
+      return role ? (role.name || '') : ''
+    }).filter(Boolean)
+  }, [castIds, roles])
   // 项目角色表（含已失效引用），供顶部摘要条、设定页角色卡与概览栏共用。
-  const castEntries = castIds.map(function (id) {
-    const role = roles.find(function (x) { return x && x.id === id }) || null
-    return {
-      id: id,
-      role: role,
-      name: role ? (role.name || '未命名角色') : '已失效角色',
-      missing: !role,
-      locked: !!(role && role.status === '已锁定'),
-    }
-  })
+  const castEntries = useMemo(function () {
+    return castIds.map(function (id) {
+      const role = roles.find(function (x) { return x && x.id === id }) || null
+      return {
+        id: id,
+        role: role,
+        name: role ? (role.name || '未命名角色') : '已失效角色',
+        missing: !role,
+        locked: !!(role && role.status === '已锁定'),
+      }
+    })
+  }, [castIds, roles])
   // 场景 / 商品项目角色可选；其余项目（分镜叙事等）角色是主要带入对象。
   const castNeedsRole = activeProjectType !== 'scene' && activeProjectType !== 'product'
   const assistSubjectPresets = castNames.length ? castNames : (draft.name ? [draft.name] : [])

@@ -958,8 +958,8 @@ function renderFooter(v) {
   ])
 }
 
-function renderSidebar(v) {
-  const { creating, filter, loadRoleList, openTrash, roleListBusy, roleMoreBusy, roleTotal, roles, search, selectRole, selectedId, setFilter, setSearch, startCreate, toggleFavorite, visibleRoles } = v
+const RoleSidebar = React.memo(function RoleSidebar(props) {
+  const { creating, filter, loadRoleList, openTrash, roleListBusy, roleMoreBusy, roleTotal, roles, search, selectRole, selectedId, setFilter, setSearch, startCreate, toggleFavorite, visibleRoles } = props
   const filtering = String(search || '').trim() !== '' || filter !== 'all'
   const emptyTitle = filtering ? '没有匹配的角色' : (roleTotal === 0 ? '还没有角色' : '没有匹配的角色')
   const emptySub = '换个关键词或筛选条件'
@@ -1030,7 +1030,7 @@ function renderSidebar(v) {
       h('button', { key: 'trash', type: 'button', className: 'iwb-link', onClick: openTrash }, '回收站'),
     ]),
   ])
-}
+})
 
 function renderCompareModal(v) {
   const { compare, compareDialogRef, selectedRole, setCompare, latestVersion, onOpenImage } = v
@@ -1177,7 +1177,15 @@ function renderRoleWorkspace(v) {
   const wordcardDef = v.wordcardField ? ROLE_ELEMENT_FIELDS.find(function (f) { return f.key === v.wordcardField }) : null
   return h(React.Fragment, null, [
     h('div', { key: 'layout', className: cx('iwb-role-layout iwb-role-simple', roleAside && 'iwb-role-with-aside') }, [
-      renderSidebar(v),
+      h(RoleSidebar, {
+        key: 'sidebar',
+        creating: v.creating, filter: v.filter, loadRoleList: v.stableLoadRoleList || v.loadRoleList,
+        openTrash: v.stableOpenTrash || v.openTrash, roleListBusy: v.roleListBusy, roleMoreBusy: v.roleMoreBusy,
+        roleTotal: v.roleTotal, roles: v.roles, search: v.search, selectRole: v.stableSelectRole || v.selectRole,
+        selectedId: v.selectedId, setFilter: v.setFilter, setSearch: v.setSearch,
+        startCreate: v.stableStartCreate || v.startCreate, toggleFavorite: v.stableToggleFavorite || v.toggleFavorite,
+        visibleRoles: v.visibleRoles,
+      }),
       h('main', { key: 'main', className: 'iwb-role-main iwb-role-panel' }, [
         renderMainHeader(v),
         v.creating ? null : renderRoleModuleTabs(v),

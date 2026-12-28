@@ -1,5 +1,6 @@
 // 工作台样式注入。
 // styles/ 下的分层文件按固定顺序拼接，保持与拆分前完全一致的层叠顺序。
+import { setScrolling } from './scroll-activity.js'
 import base from '../styles/base.css'
 import uiSystem from '../styles/ui-system.css'
 import studioV2 from '../styles/studio-v2.css'
@@ -17,55 +18,30 @@ import studioV9 from '../styles/studio-v9.css'
 
 const CSS = [base, uiSystem, studioV2, studioV2Details, studioV2Fidelity, views, themeLight].join('')
 
-// 灯台追光：把指针坐标写进 .iwb-stage-scroll 的 CSS 变量，样式层用固定尺寸光斑 transform 跟随
-// （只走合成层，不重绘整块灯台）。降动效或触屏环境下不装监听。
-function installStageLight() {
-  if (typeof document === 'undefined'
-    || typeof document.addEventListener !== 'function'
-    || typeof document.querySelector !== 'function') return function () {}
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return function () {}
-    if (window.matchMedia('(hover: none)').matches) return function () {}
+// 滚动期间给 <html> 加 iwb-scrolling：CSS 据此暂停卡片悬停位移 / 阴影 / 图片缩放，
+// 避免滚轮滚动时鼠标掠过的卡片逐帧触发过渡与重绘。滚动结束后 140ms 自动恢复。
+function installScrollActivity() {
+  if (typeof document === 'undefined' || !document.documentElement || typeof document.addEventListener !== 'function') {
+    return function () {}
   }
-  let frame = 0
-  let pointerX = 0
-  let pointerY = 0
-  let stage = null
-  let lit = false
-  function apply() {
-    frame = 0
-    if (!stage || !stage.isConnected) {
-      const next = document.querySelector('.iwb-main-root .iwb-studio .iwb-stage-scroll')
-      if (next !== stage) lit = false
-      stage = next
-    }
-    if (!stage || typeof stage.getBoundingClientRect !== 'function') return
-    const rect = stage.getBoundingClientRect()
-    const inside = pointerX >= rect.left - 60 && pointerX <= rect.right + 60
-      && pointerY >= rect.top - 60 && pointerY <= rect.bottom + 60
-    if (inside) {
-      const x = Math.max(0, Math.min(rect.width, pointerX - rect.left))
-      const y = Math.max(0, Math.min(rect.height, pointerY - rect.top))
-      stage.style.setProperty('--iwb-light-x', x.toFixed(0) + 'px')
-      stage.style.setProperty('--iwb-light-y', y.toFixed(0) + 'px')
-    }
-    if (inside !== lit) {
-      lit = inside
-      stage.style.setProperty('--iwb-light-a', inside ? '1' : '0')
-    }
+  const root = document.documentElement
+  let timer = 0
+  function onScroll() {
+    setScrolling(true)
+    if (!root.classList.contains('iwb-scrolling')) root.classList.add('iwb-scrolling')
+    clearTimeout(timer)
+    timer = setTimeout(function () {
+      timer = 0
+      root.classList.remove('iwb-scrolling')
+      setScrolling(false)
+    }, 140)
   }
-  function onMove(ev) {
-    if (ev.pointerType === 'touch') return
-    pointerX = ev.clientX
-    pointerY = ev.clientY
-    if (!frame && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(apply)
-  }
-  document.addEventListener('pointermove', onMove, { passive: true })
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true })
   return function () {
-    if (typeof document.removeEventListener === 'function') document.removeEventListener('pointermove', onMove)
-    if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
-    frame = 0
-    stage = null
+    document.removeEventListener('scroll', onScroll, { capture: true })
+    clearTimeout(timer)
+    root.classList.remove('iwb-scrolling')
+    setScrolling(false)
   }
 }
 
@@ -79,9 +55,9 @@ function injectStyles() {
     document.head.appendChild(style)
   }
   style.textContent = [CSS, studio, library, studioV5, studioV6, studioV7, studioV8, studioV9].join('\n')
-  const removeStageLight = installStageLight()
+  const removeScrollActivity = installScrollActivity()
   return function () {
-    removeStageLight()
+    removeScrollActivity()
     const el = document.getElementById(id)
     if (el && el.parentNode) el.parentNode.removeChild(el)
   }

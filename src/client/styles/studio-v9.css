@@ -1405,3 +1405,94 @@ body:not([data-ds-dark-theme]) .iwb-search-modal .iwb-search-result-cover {
   .iwb-search-modal .iwb-search-example,
   .iwb-search-modal .iwb-search-command { transition: none; }
 }
+
+/* ============ 9. 性能收口：去掉常驻毛玻璃 ============ */
+/* 毛玻璃会让滚动与列表/卡片刷新时反复重算背景模糊；大面积表面改为高不透明度纯色，
+ * 小徽标本来就有半透明底色，直接关闭模糊即可，视觉层次不变但不再占用合成层。 */
+.iwb-modal-overlay,
+.iwb-lightbox { backdrop-filter: none; }
+.iwb-main-root .iwb-topbar { backdrop-filter: none; }
+.iwb-rb-root .iwb-rb-head { backdrop-filter: none; }
+.iwb-main-root .iwb-studio .iwb-stage-caption { backdrop-filter: none; }
+.iwb-workspace > .iwb-pane-scrim { backdrop-filter: none; }
+.iwb-rb-frame { backdrop-filter: none; }
+.iwb-story-overlay { backdrop-filter: none; }
+.iwb-lib-check,
+.iwb-lib-fav,
+.iwb-lib-dropmask,
+.iwb-lib-img-count,
+.iwb-lib-card-tags .iwb-pill,
+.iwb-slot-more,
+.iwb-slot-drop-overlay,
+.iwb-role-card .iwb-role-star,
+.iwb-role-ref-badge,
+.iwb-role-draft-ref-badge,
+.iwb-role-draft-ref-remove,
+.iwb-rb-detail-backdrop,
+.iwb-main-root .iwb-studio .iwb-result-compact-index,
+.iwb-workspace > .iwb-side .iwb-shelf-card-add,
+.iwb-workspace > .iwb-side .iwb-shelf-card-used { backdrop-filter: none; }
+.iwb-workspace > .iwb-side,
+.iwb-workspace > .iwb-right,
+.iwb-library-layout > .iwb-side,
+.iwb-library-layout > .iwb-lib-detail,
+.iwb-role-layout > .iwb-side,
+.iwb-role-layout > .iwb-role-main,
+.iwb-slot { backdrop-filter: none; }
+
+/* ============ 10. 滚动性能：离屏跳过渲染 + 滚动中暂停卡片悬停动效 ============ */
+/* 长列表/网格离屏项跳过布局与绘制，滚入视口时再渲染（auto 会记住首次真实尺寸，减少滚动条跳动） */
+.iwb-library-grid > .iwb-lib-card,
+.iwb-shelf-list > .iwb-shelf-card,
+.iwb-role-layout > .iwb-side .iwb-role-card,
+.iwb-project-shot-board > .iwb-project-shot-card,
+.iwb-project-final-grid > .iwb-project-final-card,
+.iwb-history-row > .iwb-result-card,
+.iwb-history-row > .iwb-result-compact {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+.iwb-role-layout > .iwb-side .iwb-role-card,
+.iwb-shelf-list > .iwb-shelf-card { contain-intrinsic-size: auto 150px; }
+.iwb-history-row > .iwb-result-compact { contain-intrinsic-size: auto 170px; }
+
+/* 滚轮/触控板滚动时指针会不断掠过卡片，悬停位移、阴影与图片缩放会逐帧触发重绘；滚动期间临时停用 */
+html.iwb-scrolling .iwb-root .iwb-lib-card:hover,
+html.iwb-scrolling .iwb-root .iwb-shelf-card:hover,
+html.iwb-scrolling .iwb-root .iwb-role-card:hover,
+html.iwb-scrolling .iwb-root .iwb-role-card:hover .iwb-asset-thumb,
+html.iwb-scrolling .iwb-root .iwb-result-card:hover,
+html.iwb-scrolling .iwb-root .iwb-result-compact:hover,
+html.iwb-scrolling .iwb-root .iwb-project-shot-card:hover,
+html.iwb-scrolling .iwb-root .iwb-project-final-card:hover,
+html.iwb-scrolling .iwb-root .iwb-project-ws-item:hover,
+html.iwb-scrolling .iwb-root .iwb-slot:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
+html.iwb-scrolling .iwb-root :is(.iwb-lib-card, .iwb-shelf-card, .iwb-role-card, .iwb-result-card, .iwb-result-compact, .iwb-project-shot-card, .iwb-project-final-card, .iwb-project-ws-item) {
+  transition: none !important;
+}
+html.iwb-scrolling .iwb-root :is(.iwb-lib-card, .iwb-shelf-card, .iwb-role-card, .iwb-result-card, .iwb-result-compact, .iwb-project-shot-card, .iwb-project-final-card, .iwb-project-ws-item) .iwb-img {
+  transform: none !important;
+  transition: none !important;
+}
+html.iwb-scrolling .iwb-root .iwb-slot-thumb .iwb-img,
+html.iwb-scrolling .iwb-root .iwb-stage-image-btn .iwb-img {
+  transform: none !important;
+  filter: none !important;
+  transition: none !important;
+}
+/* 滚动链收敛到当前面板内，避免滚到底后带动宿主页面一起滚动 */
+.iwb-main-root .iwb-canvas-inner,
+.iwb-main-root .iwb-prompt-form,
+.iwb-main-root .iwb-shelf-list,
+.iwb-role-panel-body,
+.iwb-role-aside-body,
+.iwb-project-ws-editor,
+.iwb-project-overview-body,
+.iwb-history-side-scroll,
+.iwb-history-main .iwb-history-row-wrap,
+.iwb-history-row {
+  overscroll-behavior: contain;
+}

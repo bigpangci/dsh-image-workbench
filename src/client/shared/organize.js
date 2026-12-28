@@ -68,27 +68,58 @@ function makePhash(img) {
   return hex
 }
 
-/** 为已完成的历史结果生成缩略图与 dHash 并上传；同一记录只尝试一次。 */
-export async function ensureHistoryThumbnail(record, opts) {
-  if (!record || !record.id || !record.files || !record.files[0]) return null
-  if (record.org && record.org.thumb) return { ok: true, skipped: true }
-  if (opts && opts.force) attempted.delete(record.id)
-  if (attempted.has(record.id)) return null
-  attempted.add(record.id)
-  try {
-    const res = await fetch(historyImagePath(record.id, 0), { credentials: 'same-origin', cache: 'no-store' })
-    if (!res.ok) throw new Error('HTTP ' + res.status)
-    const blob = await res.blob()
-    const img = await loadImage(blob)
-    const dataUrl = makeThumbnail(img)
-    const phash = makePhash(img)
-    if (typeof img.close === 'function') { try { img.close() } catch (e) { /* ignore */ } }
-    const result = await apiPost('/history/' + encodeURIComponent(record.id) + '/thumb', { dataUrl, phash })
-    return { ok: true, result, dataUrl }
-  } catch (e) {
-    attempted.delete(record.id)
-    return null
+// 缩略图与 dHash 生成涉及整图解码 + 两次 Canvas 绘制 + 上传，不能批量并发：
+// 串行排队并优先在浏览器空闲时执行，避免打开历史列表或滚动时一次性卡住主线程。
+const thumbQueue = []
+let thumbBusy = false
+
+function runNextThumb() {
+  if (thumbBusy) return
+  const task = thumbQueue.shift()
+  if (!task) return
+  thumbBusy = true
+  const start = function () {
+    Promise.resolve().then(task.run).catch(function () { /* ignore */ }).then(function () {
+      thumbBusy = false
+      runNextThumb()
+    })
   }
+  if (typeof requestIdleCallback === 'function' && !task.urgent) {
+    requestIdleCallback(start, { timeout: 1200 })
+  } else {
+    setTimeout(start, 0)
+  }
+}
+
+/** 为已完成的历史结果生成缩略图与 dHash 并上传；同一记录只尝试一次。 */
+export function ensureHistoryThumbnail(record, opts) {
+  if (!record || !record.id || !record.files || !record.files[0]) return Promise.resolve(null)
+  if (record.org && record.org.thumb) return Promise.resolve({ ok: true, skipped: true })
+  if (opts && opts.force) attempted.delete(record.id)
+  if (attempted.has(record.id)) return Promise.resolve(null)
+  attempted.add(record.id)
+  return new Promise(function (resolve) {
+    thumbQueue.push({
+      urgent: !!(opts && opts.force),
+      run: async function () {
+        try {
+          const res = await fetch(historyImagePath(record.id, 0), { credentials: 'same-origin' })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          const blob = await res.blob()
+          const img = await loadImage(blob)
+          const dataUrl = makeThumbnail(img)
+          const phash = makePhash(img)
+          if (typeof img.close === 'function') { try { img.close() } catch (e) { /* ignore */ } }
+          const result = await apiPost('/history/' + encodeURIComponent(record.id) + '/thumb', { dataUrl, phash })
+          resolve({ ok: true, result, dataUrl })
+        } catch (e) {
+          attempted.delete(record.id)
+          resolve(null)
+        }
+      },
+    })
+    runNextThumb()
+  })
 }
 
 export function historyThumbUrl(historyId) {
