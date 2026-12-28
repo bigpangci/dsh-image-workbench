@@ -402,6 +402,18 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   assert.match(workspaceText, /导出 Brief 文档/)
   assert.equal((workspaceText.match(/导演模式/g) || []).length, 1)
 
+  const finalWorkspaceTree = ui.ProjectWorkspace({
+    projects: [{
+      id: 'p1', name: '定稿渲染项目', type: 'film', brief: '测试', characterIds: [], styleKeywords: '', refs: [],
+      shots: [{ id: 's1', title: '镜头一', status: 'done', finalHistoryId: 'h1', candidateHistoryIds: ['h1'], prompt: '雨夜', mode: 'free' }],
+    }],
+    activeId: 'p1', roles: [], presets: [], aspects: ['16:9'], resolutions: ['1K'],
+  })
+  const finalWorkspaceText = JSON.stringify(finalWorkspaceTree)
+  assert.match(finalWorkspaceText, /定稿管理/)
+  assert.match(finalWorkspaceText, /一页一镜/)
+  assert.match(finalWorkspaceText, /按顺序导出/)
+
   const presetWorkspaceTree = ui.ProjectWorkspace({
     projects: [{
       id: 'p1', name: '模型渲染项目', type: 'film', brief: '测试', characterIds: [], styleKeywords: '', refs: [],

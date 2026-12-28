@@ -217,7 +217,7 @@ function ProjectWorkspace(props) {
     () => batchScopedShots.filter(function (shot) { return isShotBatchGeneratable(shot, batchRunningIds) }),
     [batchScopedShots, batchRunningIds],
   )
-  const { stageOfShot, activeShots, finalizedShots } = useMemo(
+  const { stageOfShot, activeShots, finalizedShots, stageCounts } = useMemo(
     () => projectShotSelection(shots, { shotFilter, batchRunningIds }),
     [shots, shotFilter, batchRunningIds],
   )
