@@ -12,8 +12,6 @@ function roleBaselineSourceLabel(source) { return BASELINE_SOURCE_LABELS[source]
 
 const ROLE_STATUSES = ['草稿', '可用', '已锁定', '归档']
 
-const CONSISTENCY_PROBLEM_TAGS = ['脸型漂移', '五官变化', '发型变化', '服装变化', '体型变化', '配饰变化', '场景串扰', '其他']
-
 const ROLE_LOCK_FIELDS = [
   ['face', '脸型 / 五官', '例如：鹅蛋脸，眼尾微挑，鼻梁挺直'],
   ['hair', '发型 / 发色', '例如：银白色齐肩直发，薄刘海'],
@@ -103,32 +101,6 @@ function elementChangeRolePatch(role, changes) {
   if (appearance !== String(role.appearance || '')) out.appearance = appearance
   if (!out.signature && signature !== String(role.signature || '')) out.signature = signature
   return out
-}
-
-function consistencyValuesEqual(key, draftValue, savedValue) {
-  if (key === 'score') {
-    const a = draftValue === '' || draftValue === null || draftValue === undefined ? null : Number(draftValue)
-    const b = savedValue === '' || savedValue === null || savedValue === undefined ? null : Number(savedValue)
-    return (Number.isFinite(a) && Number.isFinite(b)) ? a === b : a === b
-  }
-  if (key === 'problems') {
-    const a = Array.isArray(draftValue) ? draftValue : []
-    const b = Array.isArray(savedValue) ? savedValue : []
-    return JSON.stringify(a) === JSON.stringify(b)
-  }
-  return String(draftValue === undefined || draftValue === null ? '' : draftValue) === String(savedValue === undefined || savedValue === null ? '' : savedValue)
-}
-
-/** 保存某字段成功后，只移除该字段的草稿；请求期间用户新输入的其他内容保持不变。 */
-function mergeConsistencyDraftAfterSave(draft, patch) {
-  if (!draft || typeof draft !== 'object') return null
-  if (!patch || typeof patch !== 'object') return draft
-  const next = Object.assign({}, draft)
-  Object.keys(patch).forEach(function (key) {
-    if (!Object.prototype.hasOwnProperty.call(next, key)) return
-    if (consistencyValuesEqual(key, next[key], patch[key])) delete next[key]
-  })
-  return Object.keys(next).length ? next : null
 }
 
 const ROLE_LOCK_LABELS = ROLE_LOCK_FIELDS.reduce(function (acc, x) { acc[x[0]] = x[1]; return acc }, {})
@@ -516,25 +488,6 @@ function applyRolePlanToSlots(prevSlots, plan, roles, modeDef, maxRefs) {
   return normalizeRoleMainInSlots(next)
 }
 
-/** 一致性有效状态：旧数据可能出现「已标记通过但没有分数」，按待评分处理。 */
-function roleConsistencyStateOf(role) {
-  const c = role && role.consistency && typeof role.consistency === 'object' ? role.consistency : {}
-  const results = Array.isArray(c.results) ? c.results : []
-  const hasResultScore = results.some(function (r) {
-    return r && r.score !== null && r.score !== undefined && r.score !== '' && Number.isFinite(Number(r.score))
-  })
-  const overallScore = Number(c.score)
-  const hasOverallScore = Number.isFinite(overallScore) && overallScore > 0
-  const rawStatus = c.status === 'passed' || c.status === 'failed' ? c.status : 'pending'
-  const status = rawStatus === 'passed' && !hasResultScore && !hasOverallScore ? 'pending' : rawStatus
-  return {
-    status: status,
-    rawStatus: rawStatus,
-    hasScores: hasResultScore || hasOverallScore,
-    hasResults: results.length > 0,
-  }
-}
-
 /** 只读角色进度推导：不修改持久化状态，也不自动锁定。 */
 function roleLifecycleOf(role) {
   const r = role && typeof role === 'object' ? role : {}
@@ -545,50 +498,35 @@ function roleLifecycleOf(role) {
   const hasSheet = kinds.indexOf('sheet') >= 0
   const hasAnyRefs = refs.length > 0
   const refsComplete = hasPortrait && (hasFullBody || hasSheet)
-  const c = r.consistency && typeof r.consistency === 'object' ? r.consistency : {}
-  const consistencyState = roleConsistencyStateOf(r)
-  const consistencyStatus = consistencyState.status
-  const consistencyResults = Array.isArray(c.results) ? c.results : []
-  const consistencyPending = consistencyStatus === 'pending' && consistencyResults.length > 0
-  const consistencyPassed = consistencyStatus === 'passed'
   const locked = r.status === '已锁定'
   const archived = r.status === '归档'
   let stageKey = 'draft'
   if (archived) stageKey = 'archived'
   else if (locked) stageKey = 'locked'
-  else if (consistencyPassed) stageKey = 'verified'
   else if (refsComplete) stageKey = 'refs-complete'
   else if (hasAnyRefs) stageKey = 'refs-basic'
   const stageLabels = {
     draft: '草稿',
     'refs-basic': '基础参考',
     'refs-complete': '完整参考',
-    verified: '一致性通过',
     locked: '已锁定',
     archived: '已归档',
   }
   let nextKey = stageKey
-  if (stageKey === 'refs-complete') {
-    nextKey = consistencyStatus === 'failed'
-      ? 'consistency_retry'
-      : (consistencyPending ? 'consistency_score' : 'consistency')
-  }
+  if (stageKey === 'refs-complete') nextKey = 'use_or_lock'
   else if (stageKey === 'draft') nextKey = 'refs-basic'
   else if (stageKey === 'refs-basic') nextKey = 'refs-complete'
-  else if (stageKey === 'verified') nextKey = 'use_or_lock'
   else if (stageKey === 'locked') nextKey = 'unlock'
   else if (stageKey === 'archived') nextKey = 'restore'
   const steps = [
     { key: 'draft', label: '草稿', done: true },
     { key: 'refs-basic', label: '基础参考', done: hasAnyRefs },
     { key: 'refs-complete', label: '完整参考', done: refsComplete },
-    { key: 'verified', label: '一致性通过', done: consistencyPassed },
     { key: 'locked', label: '已锁定', done: locked },
   ]
   return {
     stageKey,
     stageLabel: stageLabels[stageKey],
-    consistencyState,
     nextKey,
     steps,
     hasPortrait,
@@ -596,10 +534,6 @@ function roleLifecycleOf(role) {
     hasSheet,
     hasAnyRefs,
     refsComplete,
-    consistencyStatus,
-    consistencyPending,
-    hasConsistencyResults: consistencyResults.length > 0,
-    consistencyPassed,
     locked,
     archived,
   }
@@ -645,21 +579,6 @@ function roleVersionRefSummary(refs) {
   return parts.join('；') || '无图片'
 }
 
-function roleConsistencyScoreInfo(role) {
-  const c = role && role.consistency && typeof role.consistency === 'object' ? role.consistency : {}
-  const raw = c.score
-  const hasScore = raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw))
-  const score = hasScore ? Number(raw) : null
-  const status = c.status === 'passed' ? '通过' : c.status === 'failed' ? '未通过' : '待评分'
-  return {
-    hasScore,
-    score,
-    status: c.status || '',
-    label: hasScore ? score + ' 分' : '无评分',
-    text: hasScore ? score + ' 分 · ' + status : '无评分',
-  }
-}
-
 function roleVersionRefKey(ref) {
   const r = ref && typeof ref === 'object' ? ref : {}
   return r.id ? 'id:' + r.id : 'label:' + String(r.label || r.refRole || '') + '|' + String(r.refRole || '')
@@ -685,8 +604,6 @@ function roleVersionCompare(snapshot, current) {
     removed: refs.removed,
     beforePrimary: rolePrimaryRefOf(snapshot),
     afterPrimary: rolePrimaryRefOf(current),
-    beforeScore: roleConsistencyScoreInfo(snapshot),
-    afterScore: roleConsistencyScoreInfo(current),
   }
 }
 
@@ -747,6 +664,6 @@ function roleSummaryOf(role) {
   }
 }
 
-export { roleConsistencyScoreInfo, roleVersionRefChanges, roleVersionCompare }
+export { roleVersionRefChanges, roleVersionCompare }
 
-export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, mergeConsistencyDraftAfterSave, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleConsistencyStateOf, roleLifecycleOf, roleVersionDiffRows, shouldConfirmRoleLeave, roleSummaryOf }
+export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleLifecycleOf, roleVersionDiffRows, shouldConfirmRoleLeave, roleSummaryOf }

@@ -24,7 +24,7 @@ function renderPromptExtraField(v) {
 }
 
 function renderRoleAssistBar(v, opts) {
-  const { assistInfo, creating, roleAssistBusy, roleAssistNote, roleAssistScope, roleAssistFeedback, roleAssistUndo, setRoleAssistFeedback, undoRoleAssist, runRoleAssist, selectedRole } = v
+  const { assistInfo, creating, roleAssistBusy, roleAssistNote, roleAssistFeedback, roleAssistUndo, setRoleAssistFeedback, undoRoleAssist, runRoleAssist, selectedRole } = v
 
   const options = opts || {}
   const info = assistInfo || {}
@@ -32,9 +32,8 @@ function renderRoleAssistBar(v, opts) {
   const locked = !creating && !!selectedRole && selectedRole.status === '已锁定'
   const hasRefs = !!options.hasRefs
   const promptOnly = options.mode === 'prompt' || options.hideExtract === true
-  const scopedNote = roleAssistScope === 'consistency' ? '' : roleAssistNote
   const notice = roleAssistNotice(info, {
-    busy: busy, locked: locked, promptOnly: promptOnly, hasRefs: hasRefs, note: scopedNote, infoHint: true,
+    busy: busy, locked: locked, promptOnly: promptOnly, hasRefs: hasRefs, note: roleAssistNote, infoHint: true,
     noRefsTitle: creating ? '先上传一张参考图，AI 才能识别' : '这个角色还没有图片，先上传原始参考图或生成角色资产',
   })
   const extractTitle = notice.extractTitle
@@ -62,7 +61,7 @@ function renderRoleAssistBar(v, opts) {
       }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 润色'),
     ]),
     disabledReasons.length ? h('div', { key: 'disabled', className: 'iwb-foot-hint' }, disabledReasons.join('；')) : null,
-    hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', scopedNote && 'ok') }, hint) : null,
+    hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', roleAssistNote && 'ok') }, hint) : null,
     h('div', { key: 'feedback', className: 'iwb-role-assist-feedback-row' }, [
       h('input', {
         key: 'in', type: 'text', className: 'iwb-input small',

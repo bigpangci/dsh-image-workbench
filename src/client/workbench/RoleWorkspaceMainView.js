@@ -1,6 +1,6 @@
 // 角色库主视图：两种模式（参考图 / 提示词）与统一的元素设定、生成流程。
 import { GenerateConfirmModal } from '../modals/GenerateConfirmModal.js'
-import { ROLE_ELEMENT_FIELDS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, normalizeLocksClient, roleConsistencyStateOf, roleKindLabel, roleLifecycleOf, rolePrimaryRefOf, roleRefTypeOfClient, roleRefUseContainClient, roleRefsByOrigin, roleVersionCompare } from '../roles/role-model.js'
+import { ROLE_ELEMENT_FIELDS, ROLE_LOCK_FIELDS, ROLE_STATUSES, emptyRoleDraft, normalizeLocksClient, roleKindLabel, roleLifecycleOf, rolePrimaryRefOf, roleRefTypeOfClient, roleRefUseContainClient, roleRefsByOrigin, roleVersionCompare } from '../roles/role-model.js'
 import { RoleWordcardModal } from '../roles/RoleWordcardModal.js'
 import { fieldMaxLenOf } from '../roles/role-wordbank-model.js'
 import { cx } from '../shared/api.js'
@@ -20,7 +20,7 @@ import {
   renderRoleManageNode,
   renderRolePreviewNode,
 } from './RoleWorkspaceFormViews.js'
-import { renderConsistencyNode, renderConsistencyOverallBar, renderDangerNode, renderVersionsNode } from './RoleWorkspaceViews.js'
+import { renderDangerNode, renderVersionsNode } from './RoleWorkspaceViews.js'
 import { roleAssistNotice, roleCardTitle, roleSectionTitle, roleTip } from './role-help.js'
 
 function renderModeSwitch(v) {
@@ -184,32 +184,14 @@ function roleGenAction(v, kind) {
   return v.generatePortrait()
 }
 
-function roleConsistencyBadge(role) {
-  const state = roleConsistencyStateOf(role)
-  if (state.status === 'passed') return { text: '通过', cls: 'ok' }
-  if (state.status === 'failed') return { text: '未通过', cls: 'lock' }
-  if (state.hasResults) return { text: '待评分', cls: 'warn' }
-  return null
-}
-
-function roleConsistencyStatusLabel(role) {
-  const state = roleConsistencyStateOf(role)
-  if (state.status === 'passed') return '通过'
-  if (state.status === 'failed') return '未通过'
-  return state.hasResults ? '待评分' : '未测试'
-}
-
 function renderRoleModuleTabs(v) {
   const { roleModule, selectedRole, setRoleModule } = v
   if (!selectedRole) return null
   const active = roleModule || 'dossier'
-  const cBadge = roleConsistencyBadge(selectedRole)
-  // 按工作流排列、职责单一：设定 → 输入/产出资产 → 一致性 → 版本 → 资料与删除。
-  // 「角色资产的生成与筛选」从设定页拆到「参考与资产」，「版本」不再和资产混名。
+  // 按工作流排列、职责单一：设定 → 输入/产出资产 → 版本 → 资料与删除。
   const tabs = [
     { id: 'dossier', label: '角色设定' },
     { id: 'assets', label: '参考与资产' },
-    { id: 'consistency', label: '一致性测试', badge: cBadge },
     { id: 'versions', label: '版本记录' },
     { id: 'manage', label: '角色资料' },
   ]
@@ -233,7 +215,6 @@ function renderRoleIdentityHeader(v) {
   const status = selectedRole.status || '草稿'
   const busy = !!saving || !!actionBusy
   const statusKey = status === '可用' ? 'ok' : status === '已锁定' ? 'locked' : status === '归档' ? 'archived' : 'draft'
-  const consistencyState = roleConsistencyStateOf(selectedRole)
   return h('div', { key: 'identity-head', className: 'iwb-role-identity-head' }, [
     h('div', { key: 'av', className: 'iwb-role-avatar iwb-role-avatar-sm' },
       primaryRef
@@ -252,12 +233,6 @@ function renderRoleIdentityHeader(v) {
           value: status, disabled: busy, 'aria-label': '角色状态', title: '切换角色状态',
           onChange: function (e) { v.setRoleStatus(e.target.value) },
         }, ROLE_STATUSES.map(function (s) { return h('option', { key: s, value: s }, s) })),
-        h('button', {
-          key: 'consistency', type: 'button',
-          className: cx('iwb-pill iwb-role-consistency-link', consistencyState.status === 'passed' && 'ok', consistencyState.status === 'failed' && 'lock'),
-          title: '查看一致性测试',
-          onClick: function () { v.setRoleModule('consistency') },
-        }, '一致性 · ' + roleConsistencyStatusLabel(selectedRole)),
       ]),
       // 指标即模块快捷入口：点击直接跳到对应模块，不再只是一行说明文字。
       h('div', { key: 'stats', className: 'iwb-role-stats' }, [
@@ -341,45 +316,15 @@ function renderNextStepBanner(v) {
       }, actionBusy === recommendedKind ? '生成中…' : '生成' + roleKindLabel(recommendedKind)),
     ]
   } else if (lc.stageKey === 'refs-complete') {
-    const failed = lc.consistencyStatus === 'failed' && lc.hasConsistencyResults
-    const pendingScore = !!lc.consistencyPending
-    title = pendingScore ? '给一致性测试评分' : (failed ? '修复一致性问题' : '运行一致性测试')
-    hint = pendingScore
-      ? '测试图已生成，尚未评分；不需要重新生成。点击后切到「一致性」并定位到第一个未评分场景。'
-      : (failed
-        ? '一致性测试未通过。去「一致性」查看问题标签、用 AI 修复设定，然后重跑失败或低分场景。'
-        : '参考图已基本完整。运行一致性测试，检查角色在不同场景下是否稳定；结果在「一致性」模块查看和评分。')
-    actions = pendingScore
-      ? [
-        h('button', {
-          key: 'score', type: 'button', className: 'iwb-btn primary',
-          disabled: busy || locked,
-          onClick: function () { v.goToConsistencyScore() },
-        }, '去一致性评分'),
-      ]
-      : (failed
-        ? [
-          h('button', {
-            key: 'inspect', type: 'button', className: 'iwb-btn primary',
-            disabled: busy || locked,
-            onClick: function () { v.goToModule('consistency') },
-          }, '去一致性查看问题'),
-          h('button', {
-            key: 'retry', type: 'button', className: 'iwb-btn small',
-            disabled: busy || locked,
-            onClick: v.rerunFailedOrLow,
-          }, '重跑失败 / 低分'),
-        ]
-        : [
-          h('button', {
-            key: 'run', type: 'button', className: 'iwb-btn primary',
-            disabled: busy || locked,
-            onClick: v.runConsistency,
-          }, actionBusy === 'consistency' ? '一致性测试生成中…' : '运行一致性测试'),
-        ])
-    if (actionBusy === 'consistency' && v.roleJob && v.roleJob.id) {
-      actions.push(h('button', { key: 'cancel', type: 'button', className: 'iwb-btn small', onClick: v.cancelRoleJob }, '取消'))
-    }
+    title = '参考图已基本完整'
+    hint = '可继续补充角色资产，或直接用于角色出演；锁定角色后可防止误改。'
+    actions = [
+      h('button', {
+        key: 'lock', type: 'button', className: 'iwb-btn small',
+        disabled: busy || locked || !!v.saving,
+        onClick: function () { v.setRoleStatus('已锁定') },
+      }, v.saving ? '保存中…' : '锁定角色'),
+    ]
   } else if (lc.stageKey === 'locked') {
     title = '角色已锁定'
     hint = '编辑、参考图变更、生成和回滚已停用；可在顶部状态菜单解锁。'
@@ -664,7 +609,7 @@ function renderParameterGrid(v) {
 }
 
 function renderParametersSection(v) {
-  const { assistInfo, draft, elementsOpen, roleAssistBusy, roleAssistNote, roleAssistScope, roleAssistFeedback, roleAssistUndo, setRoleAssistFeedback, undoRoleAssist, roleMode, runRoleAssist, selectedRole, setElementsOpen } = v
+  const { assistInfo, draft, elementsOpen, roleAssistBusy, roleAssistNote, roleAssistFeedback, roleAssistUndo, setRoleAssistFeedback, undoRoleAssist, roleMode, runRoleAssist, selectedRole, setElementsOpen } = v
   const roleLocked = selectedRole.status === '已锁定'
   const info = assistInfo || {}
   const busy = !!roleAssistBusy
@@ -675,9 +620,8 @@ function renderParametersSection(v) {
     const hasValue = String(draft[fieldKey] || '').trim() !== ''
     return count + (hasValue && locks.indexOf(item[0]) >= 0 ? 1 : 0)
   }, 0)
-  const assistNote = roleAssistScope === 'consistency' ? '' : roleAssistNote
   const notice = roleAssistNotice(info, {
-    busy: busy, locked: roleLocked, hasRefs: hasRefs, note: assistNote,
+    busy: busy, locked: roleLocked, hasRefs: hasRefs, note: roleAssistNote,
     refinePromptOnly: roleMode === 'prompt',
     noRefsTitle: '这个角色还没有图片，先上传原始参考图或生成角色资产',
     noRefsReason: '这个角色还没有参考图：AI 识别角色元素不可用（先上传原始参考图或生成角色资产），AI 润色仍可用',
@@ -830,7 +774,6 @@ function renderRoleManageModule(v) {
 function renderRoleDetailModule(v) {
   const module = v.roleModule || 'dossier'
   if (module === 'assets') return renderRoleAssetsModule(v)
-  if (module === 'consistency') return [renderConsistencyNode(v)]
   if (module === 'versions') return [renderVersionsNode(v)]
   if (module === 'manage') return renderRoleManageModule(v)
   return renderRoleSettingsModule(v)
@@ -1038,7 +981,7 @@ function renderCompareModal(v) {
   const snapshot = compare.snapshot
   const cmp = selectedRole ? roleVersionCompare(snapshot, selectedRole) : null
   const locked = !!(selectedRole && selectedRole.status === '已锁定')
-  function sideCard(key, title, role, primary, score) {
+  function sideCard(key, title, role, primary) {
     const path = primary ? roleRefPath(selectedRole.id, primary.id) : ''
     const refs = Array.isArray(role && role.refs) ? role.refs.length : 0
     return h('div', { key, className: 'iwb-version-compare-side' }, [
@@ -1050,7 +993,6 @@ function renderCompareModal(v) {
         }))
         : h('div', { key: 'im', className: 'iwb-version-compare-media empty' }, '无主参考图'),
       h('div', { key: 'p', className: 'iwb-foot-hint' }, '主参考：' + (primary ? (primary.label || primary.refRole || '已设置') : '未设置') + ' · 参考图 ' + refs + ' 张'),
-      h('div', { key: 's', className: 'iwb-foot-hint' }, '一致性评分：' + score.text),
     ])
   }
   const rows = cmp ? cmp.rows : []
@@ -1068,15 +1010,15 @@ function renderCompareModal(v) {
     h('div', { key: 'body', className: 'iwb-modal-body' }, !selectedRole ? null : [
       locked ? h('div', { key: 'locked', className: 'iwb-validation' }, '角色已锁定：可以查看版本对比，但回滚不可用；请先在顶部状态菜单解锁。') : null,
       h('div', { key: 'sides', className: 'iwb-version-compare-grid' }, [
-        sideCard('old', compare.version, snapshot, cmp.beforePrimary, cmp.beforeScore),
-        sideCard('now', '当前 ' + latestVersion, selectedRole, cmp.afterPrimary, cmp.afterScore),
+        sideCard('old', compare.version, snapshot, cmp.beforePrimary),
+        sideCard('now', '当前 ' + latestVersion, selectedRole, cmp.afterPrimary),
       ]),
       h('div', { key: 'refs', className: 'iwb-version-compare-refs' }, [
         h('div', { key: 'add', className: 'iwb-foot-hint' }, '新增引用：' + (cmp.added.length ? cmp.added.join('、') : '无')),
         h('div', { key: 'rm', className: 'iwb-foot-hint' }, '移除引用：' + (cmp.removed.length ? cmp.removed.join('、') : '无')),
       ]),
       rows.length === 0
-        ? h('div', { key: 'same', className: 'iwb-empty' }, [h('div', { key: 'a' }, '这个版本与当前版本没有字段差异'),         h('div', { key: 'b', className: 'iwb-empty-sub' }, '仍可对照主参考与评分')])
+        ? h('div', { key: 'same', className: 'iwb-empty' }, [h('div', { key: 'a' }, '这个版本与当前版本没有字段差异'),         h('div', { key: 'b', className: 'iwb-empty-sub' }, '仍可对照主参考与图片')])
         : h('div', { key: 'diffs', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, rows.map(function (r, i) {
           return h('div', { key: i, className: 'iwb-version-row', style: { alignItems: 'flex-start' } }, [
             h('div', { key: 'm', style: { flex: 1, minWidth: 0 } }, [
@@ -1124,13 +1066,6 @@ function renderTrashModal(v) {
           ])
         }))),
   ]))
-}
-
-function renderRoleConsistencyDock(v) {
-  if (v.creating || !v.selectedRole || (v.roleModule || 'dossier') !== 'consistency') return null
-  const bar = renderConsistencyOverallBar(v)
-  if (!bar) return null
-  return h('div', { key: 'consistency-dock', className: 'iwb-role-consistency-dock' }, bar)
 }
 
 function renderRoleAside(v) {
@@ -1189,11 +1124,10 @@ function renderRoleWorkspace(v) {
       h('main', { key: 'main', className: 'iwb-role-main iwb-role-panel' }, [
         renderMainHeader(v),
         v.creating ? null : renderRoleModuleTabs(v),
-        /* 「下一步」引导放到模块页签下方常驻：切到参考与资产 / 一致性 / 版本 / 资料时也能看到当前该做什么 */
+        /* 「下一步」引导放到模块页签下方常驻：切到参考与资产 / 版本 / 资料时也能看到当前该做什么 */
         v.creating ? null : renderNextStepBanner(v),
         h('div', { key: 'body', className: cx('iwb-role-panel-body', v.creating && 'iwb-role-create-body') },
           v.creating ? h('div', { key: 'create', className: 'iwb-role-create' }, renderRolePanelBody(v)) : renderRolePanelBody(v)),
-        renderRoleConsistencyDock(v),
         renderFooter(v),
       ]),
       roleAside,

@@ -1,12 +1,11 @@
 // 角色库工作区。
-import { emptyRoleDraft, emptyRoleElementEdits, roleBaselineSourceLabel, roleConsistencyStateOf, roleDraftIsDirty, roleKindLabel, roleElementChangesOf, rolePrimaryRefOf, roleToDraft } from '../roles/role-model.js'
+import { emptyRoleDraft, emptyRoleElementEdits, roleBaselineSourceLabel, roleDraftIsDirty, roleKindLabel, roleElementChangesOf, rolePrimaryRefOf, roleToDraft } from '../roles/role-model.js'
 import { resolveActiveSessionId, sessionJobKey, syncWorkbenchContext } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiGet, readStoredJob } from '../shared/api.js'
 import { aiThreadStorageKey, readAiThread, writeAiThread } from '../shared/ai-assist.js'
 import { useEffect, useRef, useState } from '../shared/react.js'
 import { useDialogA11y, useGenerateConfirm, useStableCallback } from '../shared/ui.js'
 import { renderRoleWorkspace } from './RoleWorkspaceMainView.js'
-import { createRoleWorkspaceConsistencyActions } from './RoleWorkspaceConsistencyActions.js'
 import { createRoleWorkspaceReferenceActions } from './RoleWorkspaceReferenceActions.js'
 import { createRoleWorkspaceCoreActions } from './RoleWorkspaceCoreActions.js'
 
@@ -61,12 +60,6 @@ function RoleWorkspace(props) {
   const roleListSeqRef = useRef(0)
   const roleListAbortRef = useRef(null)
   const roleFilterReadyRef = useRef(false)
-  const [consistencyScore, setConsistencyScore] = useState('')
-  const [consistencyNote, setConsistencyNote] = useState('')
-  const [consistencyScenes, setConsistencyScenes] = useState(function () {
-    return rolePrompts && Array.isArray(rolePrompts.consistency) ? rolePrompts.consistency.join('\n') : ''
-  })
-  const [consistencyDrafts, setConsistencyDrafts] = useState({})
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [trashOpen, setTrashOpen] = useState(false)
   const [trashItems, setTrashItems] = useState([])
@@ -74,7 +67,6 @@ function RoleWorkspace(props) {
   const [trashBusy, setTrashBusy] = useState('')
   const [roleAssistBusy, setRoleAssistBusy] = useState('')
   const [roleAssistNote, setRoleAssistNote] = useState('')
-  const [roleAssistScope, setRoleAssistScope] = useState('')
   const [roleAssistFeedback, setRoleAssistFeedback] = useState('')
   const [roleAssistUndo, setRoleAssistUndo] = useState(null)
   const roleAssistThreadKey = aiThreadStorageKey('role-assist', creating ? 'new' : (selectedRole && selectedRole.id) || 'none')
@@ -137,7 +129,7 @@ function RoleWorkspace(props) {
     return String(draft[key] || '') !== String(emptyBase[key] || '')
   }))
   const rolePresetId = modelPresetId || activePresetId || (presets[0] && presets[0].id) || ''
-  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
+  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
   const { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, applyRoleAssistFields, runRoleAssist, runFieldAssist, applyElementChangesToRole, setRoleStatus, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration } = coreActions
 
   const visibleRoles = roles
@@ -184,12 +176,10 @@ function RoleWorkspace(props) {
   useEffect(function () {
     const saved = readAiThread(roleAssistThreadKey)
     if (saved && typeof saved === 'object') {
-      setRoleAssistScope(saved.scope === 'consistency' ? 'consistency' : 'elements')
       setRoleAssistNote(typeof saved.note === 'string' ? saved.note : '')
       setRoleAssistFeedback(typeof saved.feedback === 'string' ? saved.feedback : '')
       setRoleAssistUndo(saved.undo && typeof saved.undo === 'object' ? saved.undo : null)
     } else {
-      setRoleAssistScope('')
       setRoleAssistNote('')
       setRoleAssistFeedback('')
       setRoleAssistUndo(null)
@@ -200,23 +190,12 @@ function RoleWorkspace(props) {
     if (roleAssistSkipSaveRef.current) { roleAssistSkipSaveRef.current = false; return }
     if (!creating && !selectedRole) return
     writeAiThread(roleAssistThreadKey, {
-      scope: roleAssistScope,
       note: roleAssistNote,
       feedback: roleAssistFeedback,
       undo: roleAssistUndo,
       savedAt: new Date().toISOString(),
     })
-  }, [roleAssistThreadKey, roleAssistScope, roleAssistNote, roleAssistFeedback, roleAssistUndo])
-
-  useEffect(function () {
-    setConsistencyDrafts({})
-    if (!selectedRole) { setConsistencyScore(''); setConsistencyNote(''); return }
-    const c = selectedRole.consistency || {}
-    const consistencyState = roleConsistencyStateOf(selectedRole)
-    const autoPendingNote = consistencyState.status === 'pending' && /等待人工评分/.test(c.note || '')
-    setConsistencyScore(c.score ? String(c.score) : '')
-    setConsistencyNote(autoPendingNote ? '' : (c.note || ''))
-  }, [selectedRole && selectedRole.id])
+  }, [roleAssistThreadKey, roleAssistNote, roleAssistFeedback, roleAssistUndo])
 
   useEffect(function () {
     if (creating) return
@@ -291,11 +270,8 @@ function RoleWorkspace(props) {
   }, [selectedRole && selectedRole.id, selectedRole && selectedRole.versions && selectedRole.versions.length])
 
   const elementChanges = roleElementChangesOf(elementEdits)
-  const referenceActions = createRoleWorkspaceReferenceActions({ actionBusy, applyRoleToList, elementChanges, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, setVersionDetail, setVersionDetailBusy, setVersionDetailError, setVersionSelected, toast, trashBusy, uploadRefRole, versionReqRef })
-  const { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, adoptBestConsistencyBaseline, removeReference, compareVersion, selectVersion, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression } = referenceActions
-
-  const consistencyActions = createRoleWorkspaceConsistencyActions({ actionBusy, consistencyDrafts, consistencyNote, consistencyScenes, consistencyScore, genConfirm, modelPresetId: rolePresetId, providerLabel, refreshRoleData, runRoleJobFlow, selectedRole, setActionBusy, setConsistencyDrafts, setNote, toast })
-  const { parseConsistencyScenes, consistencyAdviceFor, consistencyDraftOf, updateConsistencyDraft, saveConsistencyResult, requestConsistencyRun, runConsistency, rerunConsistencyScene, rerunFailedOrLow, saveConsistency, rollback } = consistencyActions
+  const referenceActions = createRoleWorkspaceReferenceActions({ actionBusy, applyRoleToList, elementChanges, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setNote, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, setVersionDetail, setVersionDetailBusy, setVersionDetailError, setVersionSelected, toast, trashBusy, uploadRefRole, versionReqRef })
+  const { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, removeReference, compareVersion, selectVersion, rollback, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression } = referenceActions
 
   const primaryRef = rolePrimaryRefOf(selectedRole)
   const baselineInfo = selectedRole && selectedRole.baseline && primaryRef && selectedRole.baseline.refId === primaryRef.id
@@ -309,7 +285,6 @@ function RoleWorkspace(props) {
   const roleAssetPrompts = ['portrait', 'fullBody', 'expression', 'threeView']
     .map(function (kind) { return rolePrompts && rolePrompts.assets ? rolePrompts.assets[kind] : null })
     .filter(Boolean)
-  const consistencyPrompts = rolePrompts && Array.isArray(rolePrompts.consistency) ? rolePrompts.consistency : []
 
   const createKind = draftCreateKind()
   const createKindLabel = roleKindLabel(createKind)
@@ -336,7 +311,7 @@ function RoleWorkspace(props) {
   }
 
   function goToModule(module) {
-    setRoleModule(module === 'assets' || module === 'consistency' || module === 'versions' || module === 'manage' ? module : 'dossier')
+    setRoleModule(module === 'assets' || module === 'versions' || module === 'manage' ? module : 'dossier')
   }
 
   function openWordcard(fieldKey) {
@@ -346,17 +321,6 @@ function RoleWorkspace(props) {
 
   function closeWordcard() {
     setWordcardField('')
-  }
-
-  function goToConsistencyScore() {
-    setRoleModule('consistency')
-    if (typeof window === 'undefined') return
-    setTimeout(function () {
-      const body = document.querySelector('.iwb-role-panel-body')
-      const card = body && body.querySelector('.iwb-consistency-card')
-      const target = card || body
-      if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    }, 60)
   }
 
   async function polishDraftField(field) {
@@ -399,7 +363,6 @@ function RoleWorkspace(props) {
     addReferenceFile,
     adjustOpen,
     assetFilter,
-    adoptBestConsistencyBaseline,
     adoptHistoryBaseline,
     assistInfo,
     baselineSourceText,
@@ -407,12 +370,6 @@ function RoleWorkspace(props) {
     compare,
     compareDialogRef,
     compareVersion,
-    consistencyAdviceFor,
-    consistencyDraftOf,
-    consistencyNote,
-    consistencyPrompts,
-    consistencyScenes,
-    consistencyScore,
     createDirty,
     createKind,
     createKindLabel,
@@ -438,7 +395,6 @@ function RoleWorkspace(props) {
     onUseRole,
     openTrash,
     outfitEntries,
-    parseConsistencyScenes,
     previewBusy,
     primaryRef,
     providerLabel,
@@ -450,13 +406,10 @@ function RoleWorkspace(props) {
     removeDraftRef,
     removeReference,
     removeSelectedRole,
-    rerunConsistencyScene,
-    rerunFailedOrLow,
     restoreFromTrash,
     roleAssetPrompts,
     roleAssistBusy,
     roleAssistNote,
-    roleAssistScope,
     roleAssistFeedback,
     roleAssistUndo,
     setRoleAssistFeedback,
@@ -494,17 +447,13 @@ function RoleWorkspace(props) {
     toggleElementEdit,
     updateElementEdit,
     goToModule,
-    goToConsistencyScore,
     setRoleModule,
     setRoleStatus,
     roleTotal,
     roles,
     rollback,
     selectVersion,
-    runConsistency,
     runRoleAssist,
-    saveConsistency,
-    saveConsistencyResult,
     saveRole,
     saving,
     search,
@@ -514,9 +463,6 @@ function RoleWorkspace(props) {
     setCompare,
     setAdjustOpen,
     setAssetFilter,
-    setConsistencyNote,
-    setConsistencyScenes,
-    setConsistencyScore,
     setCreateGen,
     setCreateGenTouched,
     setCreating,
@@ -545,7 +491,6 @@ function RoleWorkspace(props) {
     trashItems,
     trashLoading,
     trashOpen,
-    updateConsistencyDraft,
     updateDraft,
     updateDraftRef,
     uploadRefRole,

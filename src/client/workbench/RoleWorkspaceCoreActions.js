@@ -4,7 +4,7 @@ import { resolveActiveSessionId, sessionJobKey, sleepMs } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiDelete, apiGet, apiPost, apiPut, isAbortError, prepareReferenceDataUrl, taskStore, writeStoredJob } from '../shared/api.js'
 
 export function createRoleWorkspaceCoreActions(ctx) {
-  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
+  const { actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast } = ctx
   async function loadRoleList(options) {
     const opts = options || {}
     const append = !!opts.append
@@ -133,7 +133,6 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
     setFieldAssistBusy(field)
     setRoleAssistNote('')
-    setRoleAssistScope('')
     try {
       const fields = assistAction === 'change'
         ? Object.assign({}, draft)
@@ -178,7 +177,7 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
   }
 
-  async function runRoleAssist(action, focus, scope) {
+  async function runRoleAssist(action, focus) {
     if (roleAssistBusy) return
     if (!assistInfo.available) {
       toast('DSH 当前没有可用的对话模型，请先在 DSH 中选择模型', 'error')
@@ -216,7 +215,6 @@ export function createRoleWorkspaceCoreActions(ctx) {
     }
     setRoleAssistBusy(action)
     setRoleAssistNote('')
-    setRoleAssistScope('')
     if (typeof setRoleAssistUndo === 'function') setRoleAssistUndo(null)
     const beforeDraft = Object.assign({}, draft)
     try {
@@ -225,7 +223,6 @@ export function createRoleWorkspaceCoreActions(ctx) {
       if (updatedCount && typeof setRoleAssistUndo === 'function') setRoleAssistUndo(beforeDraft)
       const note = (res && res.notes) || (action === 'extract' ? '已根据最多 2 张参考图提取角色元素，请检查后保存' : '已整理外观与视觉锚点，请检查后保存')
       setRoleAssistNote(note)
-      setRoleAssistScope(scope === 'consistency' ? 'consistency' : 'elements')
       if (!updatedCount) {
         toast('AI 没有补充新内容' + (note ? '：' + note : '，请先填写更多关键词再试'), 'info')
       } else {
@@ -263,7 +260,6 @@ export function createRoleWorkspaceCoreActions(ctx) {
     setNote('')
     setRolePromptExtra('')
     setRoleAssistNote('')
-    setRoleAssistScope('')
     setRolePreview(null)
     setDeleteArmed(false)
     setRoleMode(role.refs && role.refs.length ? 'ref' : (Array.isArray(role.refs) && role.refs.length === 0 ? 'prompt' : ''))
@@ -297,7 +293,6 @@ export function createRoleWorkspaceCoreActions(ctx) {
     setNote('')
     setRolePromptExtra('')
     setRoleAssistNote('')
-    setRoleAssistScope('')
     setRolePreview(null)
     setDeleteArmed(false)
     setDraftRefs([])
@@ -443,7 +438,6 @@ export function createRoleWorkspaceCoreActions(ctx) {
   }
 
   function roleJobSuccessMessage(kind) {
-    if (kind === 'consistency') return '一致性测试图已生成，请检查并评分'
     return roleKindLabel(kind) + '已生成并加入角色资产'
   }
 
@@ -466,10 +460,8 @@ export function createRoleWorkspaceCoreActions(ctx) {
       } catch (detailErr) { updated = null }
       if (!roleMountedRef.current) return
       await refreshRoleData(updated || null)
-      if (kind !== 'consistency') {
-        setElementEdits(emptyRoleElementEdits())
-        setRolePromptExtra('')
-      }
+      setElementEdits(emptyRoleElementEdits())
+      setRolePromptExtra('')
       clearActiveRoleJob()
       toast(roleJobSuccessMessage(kind), 'success')
     } catch (e) {
@@ -503,7 +495,7 @@ export function createRoleWorkspaceCoreActions(ctx) {
     try {
       const job = await pollRoleJob(jobId, kind, roleId)
       if (!job) return
-      if (job.status !== 'done') throwRoleJobError(job, kind === 'consistency' ? '一致性测试生成' : '生成')
+      if (job.status !== 'done') throwRoleJobError(job, '生成')
       let updated = null
       try {
         const detail = await apiGet('/roles/' + encodeURIComponent(roleId))
@@ -511,17 +503,15 @@ export function createRoleWorkspaceCoreActions(ctx) {
       } catch (detailErr) { updated = null }
       if (!roleMountedRef.current) return
       await refreshRoleData(updated || null)
-      if (kind !== 'consistency') {
-        setElementEdits(emptyRoleElementEdits())
-        setRolePromptExtra('')
-      }
+      setElementEdits(emptyRoleElementEdits())
+      setRolePromptExtra('')
       clearActiveRoleJob()
       toast(successMessage || roleJobSuccessMessage(kind), 'success')
     } catch (e) {
       if (!roleMountedRef.current) return
       clearActiveRoleJob()
       const msg = String((e && e.message) || e)
-      toast(e && e.cancelled ? msg : ((kind === 'consistency' ? '一致性测试失败：' : '生成失败：') + msg), e && e.cancelled ? 'info' : 'error')
+      toast(e && e.cancelled ? msg : ('生成失败：' + msg), e && e.cancelled ? 'info' : 'error')
     } finally {
       if (roleMountedRef.current) {
         setRoleJob(null)

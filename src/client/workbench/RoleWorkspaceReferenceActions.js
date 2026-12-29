@@ -4,7 +4,7 @@ import { ROLE_REF_ROLE_OPTIONS } from '../shared/constants.js'
 import { baselineDefaultsForPrompt } from '../shared/format.js'
 
 export function createRoleWorkspaceReferenceActions(ctx) {
-  const { actionBusy, applyRoleToList, elementChanges, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, setVersionDetail, setVersionDetailBusy, setVersionDetailError, setVersionSelected, toast, trashBusy, uploadRefRole, versionReqRef } = ctx
+  const { actionBusy, applyRoleToList, elementChanges, filter, loadRoleList, onRoleMutation, refBusy, refreshRoleData, requestRoleGeneration, roleMountedRef, rolePromptExtra, selectedRole, setActionBusy, setCompare, setCreating, setNote, setRefBusy, setRoleTotal, setSelectedRole, setTrashBusy, setTrashItems, setTrashLoading, setTrashOpen, setVersionDetail, setVersionDetailBusy, setVersionDetailError, setVersionSelected, toast, trashBusy, uploadRefRole, versionReqRef } = ctx
   async function toggleFavorite(role, ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation()
     try {
@@ -72,7 +72,7 @@ export function createRoleWorkspaceReferenceActions(ctx) {
         label: o.label || defaults.label,
         refRole: o.refRole || defaults.refRole,
         primary: true,
-        source: o.source || 'consistency',
+        source: o.source || 'history',
         note: o.note || '采纳为角色基准',
       })
       if (res && res.role) await refreshRoleData(res.role)
@@ -80,22 +80,6 @@ export function createRoleWorkspaceReferenceActions(ctx) {
     } catch (e) {
       toast('设为角色基准失败：' + String((e && e.message) || e), 'error')
     } finally { if (roleMountedRef.current) setActionBusy('') }
-  }
-
-  function adoptBestConsistencyBaseline(c) {
-    const results = c && Array.isArray(c.results) ? c.results.filter(function (r) { return r && r.historyId }) : []
-    if (!results.length) { toast('还没有可采纳的一致性测试结果', 'info'); return }
-    const sorted = results.slice().sort(function (a, b) {
-      const sa = Number.isFinite(Number(a.score)) ? Number(a.score) : -1
-      const sb = Number.isFinite(Number(b.score)) ? Number(b.score) : -1
-      return sb - sa
-    })
-    const best = sorted[0]
-    adoptHistoryBaseline(best.historyId, {
-      prompt: best.prompt,
-      source: 'consistency',
-      note: '一致性测试通过，采纳最佳结果为基准',
-    })
   }
 
   async function removeReference(refId, label) {
@@ -182,6 +166,30 @@ export function createRoleWorkspaceReferenceActions(ctx) {
     } finally { setTrashBusy('') }
   }
 
+  async function rollback(version, options) {
+    if (!selectedRole) return
+    if (selectedRole.status === '已锁定') {
+      toast('角色已锁定，解锁后才能回滚', 'error')
+      return
+    }
+    const opts = options && typeof options === 'object' ? options : {}
+    const impact = Array.isArray(opts.impact) ? opts.impact : []
+    const added = Array.isArray(opts.added) ? opts.added : []
+    const removed = Array.isArray(opts.removed) ? opts.removed : []
+    const impactLines = []
+    if (impact.length) impactLines.push('将恢复的差异：' + impact.join('、'))
+    if (added.length) impactLines.push('旧版本没有的新增引用：' + added.join('、'))
+    if (removed.length) impactLines.push('将重新恢复的引用：' + removed.join('、'))
+    const message = '回滚到 ' + version + '？\n' + (impactLines.length ? impactLines.join('\n') + '\n' : '该版本与当前版本没有字段或引用差异。\n') + '回滚会生成新的版本快照；旧历史记录仍保留生成当时的角色引用版本。'
+    if (typeof window !== 'undefined' && !window.confirm(message)) return
+    try {
+      const res = await apiPost('/roles/' + encodeURIComponent(selectedRole.id) + '/rollback', { version: version })
+      await refreshRoleData(res.role)
+      setNote('')
+      toast('已回滚到 ' + version + '（会生成一个新版本快照）', 'success')
+    } catch (e) { toast('回滚失败：' + String((e && e.message) || e), 'error') }
+  }
+
   function generatePortrait() { return requestRoleGeneration('portrait', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '头像已生成并加入角色资产' }) }
 
   function generateFullBody() { return requestRoleGeneration('fullBody', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '全身图已生成并加入角色资产' }) }
@@ -189,5 +197,5 @@ export function createRoleWorkspaceReferenceActions(ctx) {
   function generateThreeView() { return requestRoleGeneration('threeView', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '转面板已生成并加入角色资产' }) }
 
   function generateExpression() { return requestRoleGeneration('expression', selectedRole && selectedRole.id, rolePromptExtra, { elementChanges: elementChanges, successMessage: '表情已生成并加入角色资产' }) }
-  return { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, adoptBestConsistencyBaseline, removeReference, compareVersion, selectVersion, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression }
+  return { toggleFavorite, addReferenceFile, setPrimary, setReferenceType, adoptHistoryBaseline, removeReference, compareVersion, selectVersion, rollback, loadTrash, openTrash, restoreFromTrash, generatePortrait, generateFullBody, generateThreeView, generateExpression }
 }

@@ -36,14 +36,12 @@ import {
   captureRolePlanFromSlots,
   elementChangeRolePatch,
   emptyRoleElementEdits,
-  mergeConsistencyDraftAfterSave,
   normalizeLocksClient,
   roleDraftIsDirty,
   roleElementChangesOf,
   roleLifecycleOf,
   roleRefOriginOf,
   roleRefTypeOfClient,
-  roleConsistencyScoreInfo,
   roleRefUseContainClient,
   roleRefsByOrigin,
   roleToDraft,
@@ -388,16 +386,6 @@ test('applying one-off element changes updates stale appearance and signature te
   assert.equal(outfitOnly.defaultOutfit, '白色衬衫')
   assert.equal(Object.hasOwn(outfitOnly, 'appearance'), false)
   assert.equal(Object.hasOwn(outfitOnly, 'signature'), false)
-})
-
-test('consistency draft merge only clears the field that finished saving', () => {
-  const draft = { score: '85', problems: ['发型变化'], note: '脸型基本一致' }
-  const afterScore = mergeConsistencyDraftAfterSave(draft, { score: 85 })
-  assert.deepEqual(afterScore, { problems: ['发型变化'], note: '脸型基本一致' })
-  const afterNote = mergeConsistencyDraftAfterSave(afterScore, { note: '脸型基本一致' })
-  assert.deepEqual(afterNote, { problems: ['发型变化'] })
-  const whileEditing = mergeConsistencyDraftAfterSave({ score: '90' }, { score: 85 })
-  assert.deepEqual(whileEditing, { score: '90' })
 })
 
 test('client mode order hides legacy sheet mode and renames the white-background style preset', () => {
@@ -769,7 +757,7 @@ test('annotation base ref preserves history lineage and marks request payload', 
   assert.equal(lineageOfRefs([{ type: 'upload', role: 'base', annotation: true, annotationSource: { type: 'history', historyId: 'h2', index: 0 } }]).parentHistoryId, 'h2')
 })
 
-test('role lifecycle derives read-only progress from refs, consistency and manual status', () => {
+test('role lifecycle derives read-only progress from refs and manual status', () => {
   const draft = roleLifecycleOf({ status: '草稿', refs: [] })
   assert.equal(draft.stageKey, 'draft')
   assert.equal(draft.nextKey, 'refs-basic')
@@ -783,26 +771,11 @@ test('role lifecycle derives read-only progress from refs, consistency and manua
 
   const complete = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 's', refRole: '转面板' }] })
   assert.equal(complete.stageKey, 'refs-complete')
-  assert.equal(complete.nextKey, 'consistency')
-  assert.equal(complete.consistencyPending, false)
+  assert.equal(complete.nextKey, 'use_or_lock')
 
-  const failed = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'failed', results: [{ historyId: 'h1' }] } })
-  assert.equal(failed.stageKey, 'refs-complete')
-  assert.equal(failed.nextKey, 'consistency_retry')
-
-  const pendingScore = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'pending', results: [{ historyId: 'h1' }] } })
-  assert.equal(pendingScore.stageKey, 'refs-complete')
-  assert.equal(pendingScore.nextKey, 'consistency_score')
-  assert.equal(pendingScore.consistencyPending, true)
-
-  const verified = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed', score: 90 } })
-  assert.equal(verified.stageKey, 'verified')
-  assert.equal(verified.nextKey, 'use_or_lock')
-
-  const unscoredPassed = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed', score: 0, note: '等待人工评分', results: [{ historyId: 'h1', score: null }] } })
-  assert.equal(unscoredPassed.stageKey, 'refs-complete')
-  assert.equal(unscoredPassed.consistencyStatus, 'pending')
-  assert.equal(unscoredPassed.nextKey, 'consistency_score')
+  const legacyConsistency = roleLifecycleOf({ status: '可用', refs: [{ id: 'p', refRole: '头像' }, { id: 'b', refRole: '全身' }], consistency: { status: 'passed', score: 90 } })
+  assert.equal(legacyConsistency.stageKey, 'refs-complete')
+  assert.equal(legacyConsistency.nextKey, 'use_or_lock')
 
   const locked = roleLifecycleOf({ status: '已锁定', refs: [{ id: 'p', refRole: '头像' }] })
   assert.equal(locked.stageKey, 'locked')
@@ -830,9 +803,6 @@ test('role reference origin split and version diff rows', () => {
   )
   assert.deepEqual(rows.map((r) => r.label), ['外观描述', '固定字段', '参考图 / 角色资产'])
 
-  assert.equal(roleConsistencyScoreInfo({ consistency: { status: 'pending' } }).label, '无评分')
-  assert.equal(roleConsistencyScoreInfo({ consistency: { status: 'failed', score: 0 } }).label, '0 分')
-  assert.equal(roleConsistencyScoreInfo({ consistency: { status: 'passed', score: 0 } }).text, '0 分 · 通过')
   assert.deepEqual(
     roleVersionRefChanges(
       { refs: [{ id: 'r1', label: '正面' }, { id: 'r2', label: '旧发型' }] },
@@ -841,13 +811,11 @@ test('role reference origin split and version diff rows', () => {
     { added: ['新服装'], removed: ['旧发型'] },
   )
   const compare = roleVersionCompare(
-    { appearance: '旧外观', refs: [{ id: 'r1', label: '正面', primary: true }], consistency: { score: 0, status: 'failed' } },
-    { appearance: '新外观', refs: [{ id: 'r1', label: '正面' }, { id: 'r2', label: '头像', primary: true }], consistency: { status: 'pending' } },
+    { appearance: '旧外观', refs: [{ id: 'r1', label: '正面', primary: true }] },
+    { appearance: '新外观', refs: [{ id: 'r1', label: '正面' }, { id: 'r2', label: '头像', primary: true }] },
   )
   assert.deepEqual(compare.added, ['头像'])
   assert.deepEqual(compare.removed, [])
-  assert.equal(compare.beforeScore.label, '0 分')
-  assert.equal(compare.afterScore.label, '无评分')
   assert.equal(compare.beforePrimary.id, 'r1')
   assert.equal(compare.afterPrimary.id, 'r2')
   assert.ok(compare.rows.some((r) => r.label === '外观描述'))

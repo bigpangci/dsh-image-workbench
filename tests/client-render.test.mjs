@@ -826,7 +826,7 @@ test('角色已保存状态收成单行状态条，空态卡片带主操作', as
       roles: [role], visibleRoles: [role], roleTotal: 1, selectedId: 'r1', selectedRole: role,
       creating: false, roleDirty: false, createDirty: false, saving: false, detailBusy: false,
       filter: 'all', search: '', roleMode: '', draft: Object.assign({}, role), draftRefs: [],
-      refBusy: false, createRefBusy: false, uploadRefRole: '参考图', refFileRef: { current: null },
+      refBusy: false, createRefBusy: false, uploadRefRole: '参考图', refFileRef: { current: null }, draftRefFileRef: { current: null },
       wordcardField: '', roleModule: 'dossier', assetFilter: 'all', adjustOpen: false,
       elementChanges: {}, rolePromptExtra: '', actionBusy: '', roleJob: null, deleteArmed: false,
       trashOpen: false, trashItems: [], trashLoading: false, trashBusy: '',
@@ -857,6 +857,9 @@ test('角色已保存状态收成单行状态条，空态卡片带主操作', as
       undoRoleAssist: fn, applyElementChangesToRole: fn, startCreate: fn, openCompare: fn, closeCompare: fn,
       openWordcard: fn, closeWordcard: fn, handleSelectVersion: fn, openRoleTrash: fn, openRoleCompare: fn,
       toggleRoleTrash: fn, applyConsistency: fn, toggleConsistency: fn, saveConsistency: fn,
+      chooseCreateMode: fn, addDraftRefFiles: fn, removeDraftRef: fn, setDraftPrimary: fn, updateDraftRef: fn,
+      toggleElementEdit: fn, updateElementEdit: fn, clearElementEdits: fn, polishDraftField: fn, polishChangeField: fn,
+      applyElementChanges: fn, goToModule: fn,
     }, overrides || {})
   }
   const collect = function (node, out, pred) {
@@ -884,8 +887,10 @@ test('角色已保存状态收成单行状态条，空态卡片带主操作', as
   assert.doesNotMatch(String(dirtyFooters[0].props.className), /iwb-role-saved-bar/)
   assert.match(JSON.stringify(dirtyFooters[0]), /保存角色设定/)
 
-  // 角色设定（默认模块）只承载角色参数；参考图与资产拆到「参考与资产」模块。
-  assert.equal(byClass(savedTree, /^iwb-role-module-tab(\s|$)/).length, 5)
+  // 角色设定（默认模块）只承载角色参数；参考图与资产拆到「参考与资产」模块；一致性测试已移除。
+  const moduleTabs = byClass(savedTree, /^iwb-role-module-tab(\s|$)/)
+  assert.equal(moduleTabs.length, 4)
+  assert.doesNotMatch(JSON.stringify(moduleTabs), /一致性/)
   assert.equal(byClass(savedTree, /iwb-role-gallery-empty/).length, 0)
   const assetsTree = ui.renderRoleWorkspace(view({ roleModule: 'assets' }))
   const galleryEmpties = byClass(assetsTree, /iwb-role-gallery-empty/)
@@ -912,4 +917,11 @@ test('角色已保存状态收成单行状态条，空态卡片带主操作', as
   const assistHints = byClass(savedTree, /iwb-role-assist-hint/)
   assert.equal(assistHints.length, 1)
   assert.match(JSON.stringify(assistHints[0]), /DSH 当前没有可用的对话模型/)
+
+  // 创建角色的两种模式都会渲染 AI 辅助栏，不能因未定义变量导致白屏。
+  const createDraft = { name: '', status: '草稿', appearance: '', face: '', hair: '', eyes: '', body: '', signature: '', defaultOutfit: '', persona: '', tags: '', aliases: '', locks: [] }
+  const createRefTree = ui.renderRoleWorkspace(view({ creating: true, selectedId: '', selectedRole: null, roleMode: 'ref', draft: createDraft }))
+  assert.match(JSON.stringify(createRefTree), /从参考图创建/)
+  const createPromptTree = ui.renderRoleWorkspace(view({ creating: true, selectedId: '', selectedRole: null, roleMode: 'prompt', draft: createDraft }))
+  assert.match(JSON.stringify(createPromptTree), /从文字创建/)
 })
