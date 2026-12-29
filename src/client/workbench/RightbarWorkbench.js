@@ -334,7 +334,7 @@ function RightbarWorkbench(props) {
         preview: previewRes.preview,
         budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
-        confirmLabel: nextCount > 1 ? ('确认并生成 ' + nextCount + ' 张') : '确认并生成',
+        confirmLabel: '确认生成 ' + nextCount + ' 张',
         onCancel: function () { setJob(null) },
         onConfirm: async function (token, opts) {
           setJob({ id: '', status: 'submitting', stage: '提交任务…', items: [], count: nextCount })
@@ -746,7 +746,7 @@ function RightbarWorkbench(props) {
             onClick: function () { quickGenerate() },
           }, [
             busy ? h('span', { key: 's', className: 'iwb-spinner' }) : h(Icon, { key: 'i', name: 'sparkles', size: 13 }),
-            busy ? '生成中…' : '生成',
+            busy ? '生成中…' : '预览提示词',
           ]),
         ]),
         sessionRefCount > 0 ? h('div', { key: 'refwarn', className: 'iwb-rb-refwarn' }, [

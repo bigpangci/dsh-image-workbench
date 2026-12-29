@@ -10,7 +10,7 @@ import {
   DOCK_TARGETS, MAX_DOCK_CHAT_MESSAGES, chatMessagesFromEntries, dockTargetOf, dockThreadStorageKey,
   isSuggestionStale, readDockThread, recommendDockActions, reviveDockEntries, writeDockThread,
 } from '../src/client/shared/assistant-dock.js'
-import { activeRefsOf, emptySlots, lineageOfRefs, refPayload, slotForShelfAsset } from '../src/client/shared/slots.js'
+import { missingReferenceGroups, replaceSlotReference, activeRefsOf, emptySlots, lineageOfRefs, refPayload, slotForShelfAsset } from '../src/client/shared/slots.js'
 import { nextTargetSlot, slotDropIntent } from '../src/client/shared/ref-drag.js'
 
 import { markdownToPlainText, parseInlineMarkdown, parseMarkdownBlocks } from '../src/client/shared/markdown.js'
@@ -55,6 +55,24 @@ import {
   smartRoleRefsClient,
   sortedRoleRefsClient,
 } from '../src/client/roles/role-model.js'
+
+test('换装必填提示随服饰和两种人物来源更新', () => {
+  const wardrobe = { required: ['outfit'], requiredAny: ['base', 'character'] }
+  assert.deepEqual(missingReferenceGroups(wardrobe, {}), [['outfit'], ['base', 'character']])
+  assert.deepEqual(missingReferenceGroups(wardrobe, { outfit: [{}] }), [['base', 'character']])
+  for (const slot of ['base', 'character']) {
+    assert.deepEqual(missingReferenceGroups(wardrobe, { outfit: [{}], [slot]: [{}] }), [])
+  }
+})
+
+test('替换保留多图顺序和其他槽位，目标已移除时不会追加', () => {
+  const slots = { pose: [{ uid: 'a' }, { uid: 'b' }], outfit: [{ uid: 'c' }] }
+  const next = replaceSlotReference(slots, 'pose', 'b', { uid: 'd' })
+  assert.deepEqual(next.pose, [{ uid: 'a' }, { uid: 'd', role: 'pose' }])
+  assert.equal(next.outfit, slots.outfit)
+  assert.equal(slots.pose[1].uid, 'b')
+  assert.equal(replaceSlotReference(next, 'pose', 'b', { uid: 'e' }), next)
+})
 
 test('shared AI assistant helpers summarize context, apply prompts and trim history', () => {
   assert.ok(AI_ASSIST_GOALS.some((g) => g[0] === '更具体'))

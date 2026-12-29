@@ -91,7 +91,10 @@ function renderCreateWorkspace(v) {
             return nodes
           }, [])),
           h('div', { key: 'goal', className: 'iwb-mode-goal', title: modeDef.goal || '' }, modeDef.goal || ''),
-          h('div', { key: 'panes', className: 'iwb-pane-toggles' }, [
+          v.canStartCompact && !v.quickStart ? h('button', {
+            key: 'compact', type: 'button', className: 'iwb-btn small', onClick: v.onCompact,
+          }, '精简视图') : null,
+          !v.quickStart && h('div', { key: 'panes', className: 'iwb-pane-toggles' }, [
             h('button', {
               key: 'shelf', type: 'button', className: cx('iwb-btn small', mobilePane === 'shelf' && 'active'),
               'aria-expanded': mobilePane === 'shelf',
@@ -108,7 +111,7 @@ function renderCreateWorkspace(v) {
           error: error, onRetry: loadAll, copyId: 'create-load-all',
         })) : null,
         loading && !state ? h('div', { key: 'loading', className: 'iwb-loading' }, [h('span', { key: 's', className: 'iwb-spinner' }), '载入工作台…']) : null,
-        h('div', { key: 'workspace', className: cx('iwb-workspace', !shelfVisible && 'iwb-workspace-no-shelf', mobilePane === 'shelf' && 'iwb-pane-open-shelf', mobilePane === 'inspector' && 'iwb-pane-open-inspector') }, [
+        h('div', { key: 'workspace', className: cx('iwb-workspace', v.quickStart && 'iwb-quick-workspace', !shelfVisible && 'iwb-workspace-no-shelf', mobilePane === 'shelf' && 'iwb-pane-open-shelf', mobilePane === 'inspector' && 'iwb-pane-open-inspector') }, [
           mobilePane ? h('button', {
             key: 'scrim', type: 'button', className: 'iwb-pane-scrim', 'aria-label': '关闭面板',
             onClick: function () { if (onMobilePane) onMobilePane('') },
@@ -140,9 +143,11 @@ function renderCreateWorkspace(v) {
           toast: showToast,
           onError: stableOnShelfError,
         }) : null,
-        h(StudioCanvas, {
+        !v.quickStart && h(StudioCanvas, {
           key: 'canvas', results: resultsProps, Panel: MemoResultsPanel,
           stage: {
+            revealPane: v.revealCreatePane,
+            setTargetSlot,
             modeDef: modeDef,
             slots: slots,
             targetSlot: targetSlot,
@@ -192,7 +197,7 @@ function renderCreateWorkspace(v) {
         ),
 
         h(MemoPromptPanel, {
-          key: 'prompt',
+          key: 'prompt', quickStart: v.quickStart, revealPane: v.revealCreatePane,
           simple: simpleMode,
           modeDef: modeDef,
           editKind: mode === 'edit' ? editKind : '',

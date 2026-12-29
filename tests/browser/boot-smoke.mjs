@@ -374,7 +374,7 @@ function pageHtml() {
     return null
   }
 
-  function mountTest(key, props, parent) {
+  function mountTest(key, props, parent, options) {
     var test = window.__mod__ && window.__mod__.__test
     var component = test && test[key]
     if (typeof component !== 'function') throw new Error('未知测试组件：' + key)
@@ -405,7 +405,7 @@ function pageHtml() {
           appendVNode(frag, fakeReact.createElement(component, runner.props))
           while (container.firstChild) container.removeChild(container.firstChild)
           container.appendChild(frag)
-          var effects = pendingEffects.slice()
+          var effects = options && options.skipEffects ? [] : pendingEffects.slice()
           pendingEffects = []
           for (var i = 0; i < effects.length; i++) {
             var ef = effects[i]
@@ -1152,6 +1152,25 @@ function pageHtml() {
       }
     },
 
+    // 独立测草稿布局与 DOM 操作，不启动工作台轮询和会话恢复。
+    createLayout: async function (pane) {
+      var mounted = mountTest('WorkbenchPanel', {}, document.body, { skipEffects: true })
+      try {
+        var field = mounted.query('.iwb-quick-composer textarea')
+        var button = findButton(mounted.container, pane === 'shelf' ? '添加参考图' : '详细设置')
+        if (!field || !button) return { ready: false }
+        var visible = field.getBoundingClientRect().width > 0 && getComputedStyle(field).visibility === 'visible'
+        field.value = '雨后书店'
+        mounted.change(field)
+        mounted.click(findButton(mounted.container, button.textContent.trim()))
+        await new Promise(function (resolve) { requestAnimationFrame(resolve) })
+        var input = mounted.query('#iwb-prompt-textarea')
+        var panel = mounted.query(pane === 'shelf' ? '.iwb-side' : '.iwb-right')
+        return { ready: visible, preserved: input && input.value === '雨后书店',
+          opened: panel && getComputedStyle(panel).visibility === 'visible' && panel.contains(document.activeElement) }
+      } finally { mounted.unmount() }
+    },
+
     /** 当前视口下工作区切换器 / 下拉框的计算样式。 */
     cssProbe: function () {
       return new Promise(function (resolve) {
@@ -1611,6 +1630,9 @@ async function main() {
     check('1200px 时 .iwb-workspace-switch 可见', wide.switchEl.display !== 'none' && wide.switchEl.rendered, JSON.stringify(wide.switchEl))
     check('1200px 时 .iwb-workspace-select 隐藏', wide.selectEl.display === 'none' && !wide.selectEl.rendered, JSON.stringify(wide.selectEl))
 
+    const wideCreate = await evaluate("window.__smoke__.createLayout('inspector')")
+    check('宽屏从中央描述框展开参数并保留草稿', wideCreate.ready && wideCreate.preserved && wideCreate.opened, JSON.stringify(wideCreate))
+
     await setViewport(2280, 1392)
     const desktop = await evaluate('window.__smoke__.cssProbe()')
     check('大屏参考槽位保持紧凑', desktop.slotHeight >= 58 && desktop.slotHeight <= 86, JSON.stringify(desktop))
@@ -1624,6 +1646,10 @@ async function main() {
     check('深浅主题切换后强调色变化且布局稳定', dark.accent && desktop.accent && dark.accent !== desktop.accent && dark.stageHeight === desktop.stageHeight, JSON.stringify(dark))
     await evaluate('document.body.removeAttribute("data-ds-dark-theme")')
     await setViewport(700, 900)
+    for (const pane of ['shelf', 'inspector']) {
+      const flow = await evaluate('window.__smoke__.createLayout(' + JSON.stringify(pane) + ')')
+      check('窄屏展开 ' + pane + ' 并保留草稿和焦点', flow.ready && flow.preserved && flow.opened, JSON.stringify(flow))
+    }
     const narrow = await evaluate('window.__smoke__.cssProbe()')
     check('700px 视口宽度生效', narrow.viewportWidth === 700, String(narrow.viewportWidth))
     check('700px 时 .iwb-workspace-switch 隐藏', narrow.switchEl.display === 'none' && !narrow.switchEl.rendered, JSON.stringify(narrow.switchEl))

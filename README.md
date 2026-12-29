@@ -96,9 +96,9 @@ dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
 
 ## 创作台说明
 
-1. 选择上方创作模式（自由 / 局部修改 / 换装 / 角色出演 / 姿势复刻 / 设定图 / 风格重绘）。
-2. 在中间点击目标参考槽位（高亮边框），再从左侧本地素材库点击素材，或点「上传」加入图片。
-3. 在右侧填写提示词、选择画幅、分辨率和张数，点击生成。
+1. 首次自由创作可直接在中央填写画面描述。点「添加参考图」打开素材架，点「详细设置」调整画风、画幅和张数，已写的描述会保留。
+2. 改图、换装或角色出演时，在完整工作台选择目标槽位，按提示上传或从素材架选图。画布上的「替换」只更新当前参考图。
+3. 点「预览提示词」核对本次参数，再点「确认生成」提交。草稿的「带入对话」在输入区下方，用量统计在工作台设置中。
 4. 结果出现在底部「生成结果」折叠栏（默认收起，点「展开」查看，状态会记住）；也可从顶栏「历史」在任意工作区打开全局生成历史弹窗。点「用于修改」会切到局部修改模式并把该图放入「原图」槽位。
 5. 多张生成会按 Provider 单张能力拆成 N 次独立请求，受配置并发限制。
 
@@ -152,7 +152,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ```powershell
 cd E:/github/dsh-image-workbench
-npm test                  # node:test，含 mock Ark HTTP 服务（当前 380 项）
+npm test                  # node:test，含 mock Ark HTTP 服务（当前 382 项）
 
 npm run test:browser      # 真实 Edge/Chrome headless + CDP 启动/交互烟测（无浏览器时 SKIP）
 npm run bench:browser     # Edge/Chrome headless 浏览器渲染基线（无浏览器时 SKIP）
