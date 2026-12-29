@@ -182,9 +182,14 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
         import { ProjectWorkspace } from './workbench/ProjectWorkspace.js'
         import { MatrixModal } from './workbench/MatrixModal.js'
         import { RoleWordcardModal } from './roles/RoleWordcardModal.js'
+        import { InlinePolishPanel, inlinePolishStale, appendInlineSuggestion } from './shared/inline-polish.js'
+        import { RoleAssistPreviewPanel, roleAssistSnapshotFields, buildRoleAssistPreviewFields, roleAssistFieldState, collectRoleAssistApply, defaultRoleAssistSelection } from './shared/role-assist-preview.js'
+        import { roleFieldIsFixed, roleAllLockableFieldsFixed } from './roles/role-model.js'
+        import { renderFieldToolbar, renderChangeChipsEditor } from './workbench/RoleWorkspaceFormViews.js'
+        import { renderVersionsNode } from './workbench/RoleWorkspaceViews.js'
         import { createWorkbenchHistoryActions } from './workbench/WorkbenchHistoryActions.js'
         export function apply() {}
-        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectStoryViewer, ProjectWorkspace, MatrixModal, RoleWordcardModal, ContinueEditModal, createWorkbenchHistoryActions }
+        export const __test = { AssetLibraryWorkspace, CompareModal, TaskCenterModal, GenerateConfirmModal, ImageReviewModal, ImageGenRow, WorkbenchToolRow, SlotGrid, ProjectExportModal, ProjectReviewView, ProjectFinalGallery, ProjectShotBoard, ProjectShotCandidates, ProjectStoryViewer, ProjectWorkspace, MatrixModal, RoleWordcardModal, ContinueEditModal, createWorkbenchHistoryActions, InlinePolishPanel, inlinePolishStale, appendInlineSuggestion, RoleAssistPreviewPanel, roleAssistSnapshotFields, buildRoleAssistPreviewFields, roleAssistFieldState, collectRoleAssistApply, defaultRoleAssistSelection, roleFieldIsFixed, roleAllLockableFieldsFixed, renderFieldToolbar, renderChangeChipsEditor, renderVersionsNode }
       `,
     },
     write: false, bundle: true, format: 'cjs', external: ['react'],
@@ -489,6 +494,472 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   assert.match(wordcardText, /只写入字段文本；保存角色设定后才会生效/)
   assert.match(wordcardText, /完成/)
 
+  const toolbarCalls = []
+  const toolbarTree = ui.renderFieldToolbar({
+    activeRoleField: 'hair',
+    draft: { face: '鹅蛋脸', hair: '银白长发', locks: ['face', 'hair'] },
+    assistInfo: { available: true },
+    creating: false,
+    selectedRole: { status: '可用' },
+    openWordcard: function () {},
+    openFieldPolish: function (kind, key, label) { toolbarCalls.push(['open', kind, key, label]) },
+    fieldAssistBusy: '',
+  }, [
+    { key: 'face', lockKey: 'face', label: '脸型 / 五官', hint: '脸部轮廓' },
+    { key: 'hair', lockKey: 'hair', label: '发型 / 发色', hint: '长度、发色' },
+  ])
+  const toolbarText = JSON.stringify(toolbarTree)
+  assert.match(toolbarText, /当前字段/)
+  assert.match(toolbarText, /发型 \/ 发色/)
+  assert.match(toolbarText, /打开词卡：发型 \/ 发色/)
+  assert.match(toolbarText, /AI 润色：发型 \/ 发色/)
+  const toolbarButtons = []
+  function collectToolbar(node) {
+    if (Array.isArray(node)) return node.forEach(collectToolbar)
+    if (node?.type === 'button') toolbarButtons.push(node.props)
+    if (node?.props) collectToolbar(node.props.children)
+  }
+  collectToolbar(toolbarTree)
+  toolbarButtons.find((p) => p['aria-label'] === 'AI 润色：发型 / 发色').onClick()
+  assert.deepEqual(toolbarCalls, [['open', 'field', 'hair', '发型 / 发色']])
+
+  const polishApplyCalls = []
+  const readyPolishSession = {
+    targetKey: 'field:hair', targetLabel: '发型 / 发色', contextKey: 'role-1',
+    baseValue: '银白长发', status: 'ready', actionKey: 'optimize', actionLabel: '优化润色',
+    suggestion: '银白长发，齐肩直发带薄刘海', notes: '补足长度与刘海', error: '',
+  }
+  const toolbarPanelTree = ui.renderFieldToolbar({
+    activeRoleField: 'hair',
+    draft: { face: '鹅蛋脸', hair: '银白长发', locks: ['face'] },
+    assistInfo: { available: true },
+    creating: false,
+    selectedRole: { id: 'role-1', status: '可用' },
+    fieldPolishSession: readyPolishSession,
+    fieldPolishContextKey: 'role-1',
+    openWordcard: function () {},
+    openFieldPolish: function () {},
+    runFieldPolish: function () {},
+    applyFieldPolish: function (mode, params) { polishApplyCalls.push([mode, params]) },
+    cancelFieldPolish: function () {},
+    fieldAssistBusy: '',
+  }, [
+    { key: 'face', lockKey: 'face', label: '脸型 / 五官', hint: '脸部轮廓' },
+    { key: 'hair', lockKey: 'hair', label: '发型 / 发色', hint: '长度、发色' },
+  ])
+  const toolbarPanelText = JSON.stringify(toolbarPanelTree)
+  assert.match(toolbarPanelText, /AI 润色 · 发型 \/ 发色/)
+  assert.match(toolbarPanelText, /原文（生成时）/)
+  assert.match(toolbarPanelText, /银白长发，齐肩直发带薄刘海/)
+  assert.match(toolbarPanelText, /替换原文/)
+  assert.match(toolbarPanelText, /插入到末尾/)
+  const toolbarPanelButtons = []
+  function collectToolbarPanel(node) {
+    if (Array.isArray(node)) return node.forEach(collectToolbarPanel)
+    if (node?.type === 'button') toolbarPanelButtons.push(node.props)
+    if (node?.props) collectToolbarPanel(node.props.children)
+  }
+  collectToolbarPanel(toolbarPanelTree)
+  toolbarPanelButtons.find((p) => JSON.stringify(p.children).includes('替换原文')).onClick()
+  assert.equal(JSON.stringify(polishApplyCalls), JSON.stringify([['replace', { allowStale: false }]]))
+
+  const stalePolishTree = ui.InlinePolishPanel({
+    session: readyPolishSession,
+    currentValue: '银白长发（已改）',
+    available: true,
+    onGenerate: function () {},
+    onCancel: function () {},
+    onApply: function (mode, params) { polishApplyCalls.push([mode, params]) },
+  })
+  const stalePolishText = JSON.stringify(stalePolishTree)
+  assert.match(stalePolishText, /原文已修改/)
+  assert.match(stalePolishText, /仍要替换当前内容/)
+  const staleButtons = []
+  function collectStale(node) {
+    if (Array.isArray(node)) return node.forEach(collectStale)
+    if (node?.type === 'button') staleButtons.push(node.props)
+    if (node?.props) collectStale(node.props.children)
+  }
+  collectStale(stalePolishTree)
+  assert.equal(staleButtons.some((p) => JSON.stringify(p.children).includes('替换原文')), false)
+  staleButtons.find((p) => JSON.stringify(p.children).includes('仍要替换当前内容')).onClick()
+  assert.equal(JSON.stringify(polishApplyCalls.at(-1)), JSON.stringify(['replace', { allowStale: true }]))
+
+  const changeApplyCalls = []
+  const changeTree = ui.renderChangeChipsEditor({
+    actionBusy: '', assistInfo: { available: true }, creating: false, saving: false,
+    selectedRole: { id: 'role-1', status: '可用' },
+    draft: { locks: [] },
+    elementEdits: { hair: { enabled: true, value: '齐肩短发' } },
+    elementChanges: { hair: '齐肩短发' },
+    fieldPolishSession: {
+      targetKey: 'change:hair', targetLabel: '发型 / 发色 · 本次修改', contextKey: 'role-1',
+      baseValue: '齐肩短发', status: 'ready', actionKey: 'optimize', actionLabel: '优化润色',
+      suggestion: '齐肩短发，发尾自然内扣', notes: '', error: '',
+    },
+    fieldPolishContextKey: 'role-1',
+    openFieldPolish: function () {},
+    runFieldPolish: function () {},
+    applyFieldPolish: function (mode, params) { changeApplyCalls.push([mode, params]) },
+    cancelFieldPolish: function () {},
+    toggleElementEdit: function () {}, updateElementEdit: function () {},
+    clearElementEdits: function () {}, applyElementChanges: function () {},
+  })
+  const changeText = JSON.stringify(changeTree)
+  assert.match(changeText, /AI 润色 · 发型 \/ 发色 · 本次修改/)
+  assert.match(changeText, /齐肩短发，发尾自然内扣/)
+  const changeButtons = []
+  function collectChange(node) {
+    if (Array.isArray(node)) return node.forEach(collectChange)
+    if (node?.type === 'button') changeButtons.push(node.props)
+    if (node?.props) collectChange(node.props.children)
+  }
+  collectChange(changeTree)
+  changeButtons.find((p) => JSON.stringify(p.children).includes('插入到末尾')).onClick()
+  assert.equal(JSON.stringify(changeApplyCalls), JSON.stringify([['append', { allowStale: false }]]))
+  const fixedChangeTree = ui.renderChangeChipsEditor({
+    actionBusy: '', assistInfo: { available: true }, creating: false, saving: false,
+    selectedRole: { id: 'role-1', status: '可用' },
+    draft: { locks: ['hair'] },
+    elementEdits: { hair: { enabled: true, value: '齐肩短发' } },
+    elementChanges: { hair: '齐肩短发' },
+    fieldPolishSession: {
+      targetKey: 'change:hair', targetLabel: '发型 / 发色 · 本次修改', contextKey: 'role-1',
+      baseValue: '齐肩短发', status: 'ready', actionKey: 'optimize', actionLabel: '优化润色',
+      suggestion: '齐肩短发，发尾自然内扣', notes: '', error: '',
+    },
+    fieldPolishContextKey: 'role-1',
+    openFieldPolish: function () {}, runFieldPolish: function () {},
+    applyFieldPolish: function () { changeApplyCalls.push(['fixed-change-apply']) },
+    cancelFieldPolish: function () {}, toggleElementEdit: function () {}, updateElementEdit: function () {},
+    clearElementEdits: function () {}, applyElementChanges: function () {},
+  })
+  const fixedChangeText = JSON.stringify(fixedChangeTree)
+  assert.match(fixedChangeText, /当前字段已固定：仅展示 AI 建议，不会默认勾选或应用/)
+  const fixedChangeButtons = []
+  function collectFixedChange(node) {
+    if (Array.isArray(node)) return node.forEach(collectFixedChange)
+    if (node?.type === 'button') fixedChangeButtons.push(node.props)
+    if (node?.props) collectFixedChange(node.props.children)
+  }
+  collectFixedChange(fixedChangeTree)
+  const fixedChangeAppend = fixedChangeButtons.find((p) => JSON.stringify(p.children).includes('插入到末尾'))
+  assert.equal(fixedChangeAppend.disabled, true)
+  fixedChangeAppend.onClick()
+  assert.equal(changeApplyCalls.some((c) => c[0] === 'fixed-change-apply'), false)
+
+  const roleBase = {
+    appearance: '银发红瞳', face: '鹅蛋脸', hair: '银白长发', eyes: '红瞳',
+    body: '身形纤细', signature: '左耳银色耳坠', defaultOutfit: '白色衬衫', locks: [],
+  }
+  const roleSnapshot = ui.roleAssistSnapshotFields(Object.assign({ name: '星澜', locks: ['face'] }, roleBase))
+  assert.equal(roleSnapshot.hair, '银白长发')
+  assert.equal(roleSnapshot.defaultOutfit, '白色衬衫')
+  const rolePreviewFields = ui.buildRoleAssistPreviewFields(roleBase, {
+    appearance: '银发红瞳，冷淡气质', face: '鹅蛋脸，眼尾微挑', hair: '银白色齐肩直发',
+    eyes: '红瞳', body: '', signature: '左耳银色耳坠',
+  })
+  assert.equal(rolePreviewFields.length, 5)
+  assert.equal(rolePreviewFields[0].label, '外观描述')
+  assert.equal(rolePreviewFields[2].key, 'hair')
+  const rolePreview = {
+    requestId: 7, contextKey: 'role-1', roleName: '星澜', scope: 'elements', status: 'ready',
+    baseFields: roleBase, fields: rolePreviewFields, notes: '补足锚点', error: '',
+  }
+  const roleDefaultSelected = ui.defaultRoleAssistSelection(rolePreview, roleBase)
+  assert.equal(JSON.stringify(roleDefaultSelected), JSON.stringify({ appearance: true, face: true, hair: true }))
+  const staleFaceDraft = Object.assign({}, roleBase, { face: '手动新脸型' })
+  const staleBlocked = ui.collectRoleAssistApply(rolePreview, staleFaceDraft, ['appearance', 'face', 'hair'], {})
+  assert.equal(JSON.stringify(staleBlocked.updates), JSON.stringify({ appearance: '银发红瞳，冷淡气质', hair: '银白色齐肩直发' }))
+  assert.equal(staleBlocked.blocked.length, 1)
+  assert.equal(staleBlocked.blocked[0].key, 'face')
+  const staleConfirmed = ui.collectRoleAssistApply(rolePreview, staleFaceDraft, ['appearance', 'face', 'hair'], { face: '手动新脸型' })
+  assert.equal(staleConfirmed.blocked.length, 0)
+  assert.equal(staleConfirmed.updates.face, '鹅蛋脸，眼尾微挑')
+  const staleMovedAgain = ui.collectRoleAssistApply(rolePreview, Object.assign({}, roleBase, { face: '又改一次' }), ['face'], { face: '手动新脸型' })
+  assert.equal(staleMovedAgain.blocked.length, 1)
+  assert.equal(Object.keys(staleMovedAgain.updates).length, 0)
+  assert.equal(ui.roleAssistFieldState(rolePreviewFields[3], Object.assign({}, roleBase, { eyes: '蓝瞳' }), {}).stale, true)
+
+  const roleApplyCalls = []
+  const rolePreviewTree = ui.RoleAssistPreviewPanel({
+    preview: rolePreview,
+    draft: roleBase,
+    available: true,
+    roleLocked: false,
+    onApply: function (keys, confirmed) { roleApplyCalls.push(['apply', keys, confirmed]) },
+    onCancel: function () { roleApplyCalls.push(['cancel']) },
+    onRetry: function () { roleApplyCalls.push(['retry']) },
+  })
+  const rolePreviewText = JSON.stringify(rolePreviewTree)
+  assert.match(rolePreviewText, /润色角色设定 · 目标：星澜/)
+  assert.match(rolePreviewText, /不自动写入，不自动保存/)
+  assert.match(rolePreviewText, /原文（生成时）/)
+  assert.match(rolePreviewText, /AI 建议/)
+  assert.match(rolePreviewText, /银发红瞳，冷淡气质/)
+  assert.match(rolePreviewText, /已选 3 项/)
+  assert.match(rolePreviewText, /AI 说明：补足锚点/)
+  const rolePreviewButtons = []
+  const rolePreviewInputs = []
+  function collectRolePreview(node) {
+    if (Array.isArray(node)) return node.forEach(collectRolePreview)
+    if (node?.type === 'button') rolePreviewButtons.push(node.props)
+    if (node?.type === 'input') rolePreviewInputs.push(node.props)
+    if (node?.props) collectRolePreview(node.props.children)
+  }
+  collectRolePreview(rolePreviewTree)
+  assert.equal(rolePreviewInputs.filter((p) => p.type === 'checkbox' && p.checked).length, 3)
+  rolePreviewButtons.find((p) => /应用所选/.test(JSON.stringify(p.children)) && p.className.includes('primary')).onClick()
+  assert.equal(JSON.stringify(roleApplyCalls[0]), JSON.stringify(['apply', ['appearance', 'face', 'hair'], {}]))
+
+  const staleRoleTree = ui.RoleAssistPreviewPanel({
+    preview: rolePreview,
+    draft: staleFaceDraft,
+    available: true,
+    roleLocked: false,
+    onApply: function (keys, confirmed) { roleApplyCalls.push(['stale-apply', keys, confirmed]) },
+    onCancel: function () {},
+    onRetry: function () {},
+  })
+  const staleRoleText = JSON.stringify(staleRoleTree)
+  assert.match(staleRoleText, /原文已变化：当前为「手动新脸型」/)
+  assert.match(staleRoleText, /确认覆盖当前原文/)
+  const staleRoleButtons = []
+  function collectStaleRole(node) {
+    if (Array.isArray(node)) return node.forEach(collectStaleRole)
+    if (node?.type === 'button') staleRoleButtons.push(node.props)
+    if (node?.props) collectStaleRole(node.props.children)
+  }
+  collectStaleRole(staleRoleTree)
+  staleRoleButtons.find((p) => /应用所选/.test(JSON.stringify(p.children)) && p.className.includes('primary')).onClick()
+  assert.equal(JSON.stringify(roleApplyCalls.at(-1)), JSON.stringify(['stale-apply', ['appearance', 'hair'], {}]))
+
+  const runningRoleTree = ui.RoleAssistPreviewPanel({
+    preview: { requestId: 8, roleName: '星澜', scope: 'elements', status: 'running', fields: [], notes: '', error: '' },
+    draft: roleBase, available: true, roleLocked: false,
+    onApply: function () {}, onCancel: function () { roleApplyCalls.push(['running-cancel']) }, onRetry: function () {},
+  })
+  const runningRoleText = JSON.stringify(runningRoleTree)
+  assert.match(runningRoleText, /正在生成角色设定润色建议/)
+  assert.match(runningRoleText, /不会自动写入或保存草稿/)
+  const runningRoleButtons = []
+  function collectRunningRole(node) {
+    if (Array.isArray(node)) return node.forEach(collectRunningRole)
+    if (node?.type === 'button') runningRoleButtons.push(node.props)
+    if (node?.props) collectRunningRole(node.props.children)
+  }
+  collectRunningRole(runningRoleTree)
+  runningRoleButtons.find((p) => /取消/.test(JSON.stringify(p.children))).onClick()
+  assert.equal(JSON.stringify(roleApplyCalls.at(-1)), JSON.stringify(['running-cancel']))
+
+  const failedRoleTree = ui.RoleAssistPreviewPanel({
+    preview: { requestId: 9, roleName: '星澜', scope: 'consistency', status: 'error', fields: [], notes: '', error: '角色 AI 助手失败：模拟错误' },
+    draft: roleBase, available: true, roleLocked: false,
+    onApply: function () {}, onCancel: function () {}, onRetry: function () { roleApplyCalls.push(['error-retry']) },
+  })
+  const failedRoleText = JSON.stringify(failedRoleTree)
+  assert.match(failedRoleText, /模拟错误/)
+  assert.match(failedRoleText, /生成失败不会修改当前草稿/)
+  const failedRoleButtons = []
+  function collectFailedRole(node) {
+    if (Array.isArray(node)) return node.forEach(collectFailedRole)
+    if (node?.type === 'button') failedRoleButtons.push(node.props)
+    if (node?.props) collectFailedRole(node.props.children)
+  }
+  collectFailedRole(failedRoleTree)
+  failedRoleButtons.find((p) => JSON.stringify(p.children).includes('重试')).onClick()
+  assert.equal(JSON.stringify(roleApplyCalls.at(-1)), JSON.stringify(['error-retry']))
+  const lockedRoleTree = ui.RoleAssistPreviewPanel({
+    preview: rolePreview, draft: roleBase, available: true, roleLocked: true,
+    onApply: function () {}, onCancel: function () {}, onRetry: function () {},
+  })
+  const lockedRoleText = JSON.stringify(lockedRoleTree)
+  assert.match(lockedRoleText, /角色已锁定，解锁后才能应用 AI 建议/)
+  const lockedRoleButtons = []
+  function collectLockedRole(node) {
+    if (Array.isArray(node)) return node.forEach(collectLockedRole)
+    if (node?.type === 'button') lockedRoleButtons.push(node.props)
+    if (node?.props) collectLockedRole(node.props.children)
+  }
+  collectLockedRole(lockedRoleTree)
+  assert.equal(lockedRoleButtons.find((p) => /应用所选/.test(JSON.stringify(p.children))).disabled, true)
+  assert.equal(lockedRoleButtons.some((p) => JSON.stringify(p.children).includes('确认覆盖当前原文')), false)
+
+  const outfitPreviewFields = rolePreviewFields.concat([
+    { key: 'defaultOutfit', label: '默认服饰', original: '白色衬衫', suggestion: '白色衬衫配深色背带裙' },
+  ])
+  assert.equal(ui.roleFieldIsFixed({ locks: ['outfit'] }, 'defaultOutfit'), true)
+  assert.equal(ui.roleFieldIsFixed({ locks: ['outfit'] }, 'face'), false)
+  assert.equal(ui.roleFieldIsFixed({ locks: ['face', 'hair', 'eyes', 'body', 'signature', 'outfit'] }, 'appearance'), false)
+  assert.equal(ui.roleAllLockableFieldsFixed({ locks: ['face', 'hair', 'eyes', 'body', 'signature', 'outfit'] }), true)
+  assert.equal(ui.roleAllLockableFieldsFixed({ locks: [] }), false)
+  const fixedOutfitDraft = Object.assign({}, roleBase, { locks: ['outfit'] })
+  const fixedOutfitSelected = ui.defaultRoleAssistSelection(Object.assign({}, rolePreview, { fields: outfitPreviewFields }), fixedOutfitDraft)
+  assert.equal(fixedOutfitSelected.defaultOutfit, undefined)
+  assert.equal(fixedOutfitSelected.hair, true)
+  const fixedOutfitApply = ui.collectRoleAssistApply(
+    Object.assign({}, rolePreview, { fields: outfitPreviewFields }),
+    fixedOutfitDraft,
+    ['appearance', 'defaultOutfit'], {}
+  )
+  assert.equal(fixedOutfitApply.blocked.length, 1)
+  assert.equal(fixedOutfitApply.blocked[0].key, 'defaultOutfit')
+  assert.equal(fixedOutfitApply.blocked[0].reason, '字段已固定')
+  assert.equal(fixedOutfitApply.updates.defaultOutfit, undefined)
+  assert.equal(fixedOutfitApply.updates.appearance, '银发红瞳，冷淡气质')
+  const fixedFaceDraft = Object.assign({}, roleBase, { locks: ['face'] })
+  const fixedFaceSelected = ui.defaultRoleAssistSelection(rolePreview, fixedFaceDraft)
+  assert.equal(fixedFaceSelected.face, undefined)
+  assert.equal(fixedFaceSelected.appearance, true)
+  const fixedFaceApply = ui.collectRoleAssistApply(rolePreview, fixedFaceDraft, ['appearance', 'face', 'hair'], {})
+  assert.equal(fixedFaceApply.blocked.length, 1)
+  assert.equal(fixedFaceApply.blocked[0].reason, '字段已固定')
+  assert.equal(fixedFaceApply.updates.face, undefined)
+  assert.equal(fixedFaceApply.updates.hair, '银白色齐肩直发')
+
+  const fixedApplyCalls = []
+  const fixedPreviewTree = ui.RoleAssistPreviewPanel({
+    preview: Object.assign({}, rolePreview, { fields: outfitPreviewFields }),
+    draft: Object.assign({}, roleBase, { locks: ['face', 'outfit'] }),
+    available: true, roleLocked: false,
+    onApply: function (keys, confirmed) { fixedApplyCalls.push([keys, confirmed]) },
+    onCancel: function () {}, onRetry: function () {},
+  })
+  const fixedPreviewText = JSON.stringify(fixedPreviewTree)
+  assert.match(fixedPreviewText, /已固定 2 个字段/)
+  assert.match(fixedPreviewText, /固定字段只展示 AI 建议，不会默认勾选或应用/)
+  assert.match(fixedPreviewText, /请先在字段卡片上点「固定」取消固定/)
+  assert.match(fixedPreviewText, /字段已固定：仅展示 AI 建议/)
+  const fixedButtons = []
+  const fixedInputs = []
+  function collectFixedPreview(node) {
+    if (Array.isArray(node)) return node.forEach(collectFixedPreview)
+    if (node?.type === 'button') fixedButtons.push(node.props)
+    if (node?.type === 'input') fixedInputs.push(node.props)
+    if (node?.props) collectFixedPreview(node.props.children)
+  }
+  collectFixedPreview(fixedPreviewTree)
+  assert.equal(fixedInputs.find((p) => p['aria-label'] === '应用建议：脸型 / 五官').disabled, true)
+  assert.equal(fixedInputs.find((p) => p['aria-label'] === '应用建议：默认服饰').disabled, true)
+  assert.equal(fixedInputs.find((p) => p['aria-label'] === '应用建议：发型 / 发色').disabled, false)
+  fixedButtons.find((p) => /应用所选/.test(JSON.stringify(p.children)) && p.className.includes('primary')).onClick()
+  assert.equal(JSON.stringify(fixedApplyCalls[0]), JSON.stringify([['appearance', 'hair'], {}]))
+
+  const allFixedTree = ui.RoleAssistPreviewPanel({
+    preview: Object.assign({}, rolePreview, { contextKey: 'new', fields: outfitPreviewFields }),
+    draft: Object.assign({}, roleBase, { locks: ['face', 'hair', 'eyes', 'body', 'signature', 'outfit'] }),
+    available: true, roleLocked: false,
+    onApply: function (keys) { fixedApplyCalls.push(['all-fixed', keys]) },
+    onCancel: function () {}, onRetry: function () {},
+  })
+  const allFixedText = JSON.stringify(allFixedTree)
+  assert.match(allFixedText, /当前 6 个可固定字段全部处于「固定」状态（新建角色默认如此）/)
+  const allFixedButtons = []
+  function collectAllFixed(node) {
+    if (Array.isArray(node)) return node.forEach(collectAllFixed)
+    if (node?.type === 'button') allFixedButtons.push(node.props)
+    if (node?.props) collectAllFixed(node.props.children)
+  }
+  collectAllFixed(allFixedTree)
+  assert.match(JSON.stringify(allFixedTree), /已选 1 项/)
+  allFixedButtons.find((p) => /应用所选/.test(JSON.stringify(p.children)) && p.className.includes('primary')).onClick()
+  assert.equal(JSON.stringify(fixedApplyCalls.at(-1)), JSON.stringify(['all-fixed', ['appearance']]))
+
+  const fixedStaleTree = ui.RoleAssistPreviewPanel({
+    preview: rolePreview,
+    draft: Object.assign({}, roleBase, { face: '手动新脸型', locks: ['face'] }),
+    available: true, roleLocked: false,
+    onApply: function () {}, onCancel: function () {}, onRetry: function () {},
+  })
+  const fixedStaleText = JSON.stringify(fixedStaleTree)
+  assert.match(fixedStaleText, /字段已固定：仅展示 AI 建议/)
+  assert.doesNotMatch(fixedStaleText, /确认覆盖当前原文/)
+
+  const fixedInlineCalls = []
+  const fixedInlineTree = ui.InlinePolishPanel({
+    session: readyPolishSession,
+    currentValue: '银白长发',
+    available: true,
+    fixed: true,
+    onGenerate: function () {},
+    onCancel: function () {},
+    onApply: function (mode, params) { fixedInlineCalls.push([mode, params]) },
+  })
+  const fixedInlineText = JSON.stringify(fixedInlineTree)
+  assert.match(fixedInlineText, /当前字段已固定：仅展示 AI 建议，不会默认勾选或应用/)
+  assert.match(fixedInlineText, /请先在字段卡片上点「固定」取消固定/)
+  const fixedInlineButtons = []
+  function collectFixedInline(node) {
+    if (Array.isArray(node)) return node.forEach(collectFixedInline)
+    if (node?.type === 'button') fixedInlineButtons.push(node.props)
+    if (node?.props) collectFixedInline(node.props.children)
+  }
+  collectFixedInline(fixedInlineTree)
+  const fixedReplaceBtn = fixedInlineButtons.find((p) => JSON.stringify(p.children).includes('替换原文'))
+  assert.equal(fixedReplaceBtn.disabled, true)
+  fixedReplaceBtn.onClick()
+  assert.equal(fixedInlineCalls.length, 0)
+
+  const generatedPolish = []
+  const retryTree = ui.InlinePolishPanel({
+    session: Object.assign({}, readyPolishSession, { status: 'error', error: 'AI 润色失败：模拟错误' }),
+    currentValue: '银白长发',
+    available: true,
+    onGenerate: function (key) { generatedPolish.push(key) },
+    onCancel: function () {},
+    onApply: function () {},
+  })
+  const retryText = JSON.stringify(retryTree)
+  assert.match(retryText, /模拟错误/)
+  const retryButtons = []
+  function collectRetry(node) {
+    if (Array.isArray(node)) return node.forEach(collectRetry)
+    if (node?.type === 'button') retryButtons.push(node.props)
+    if (node?.props) collectRetry(node.props.children)
+  }
+  collectRetry(retryTree)
+  retryButtons.find((p) => JSON.stringify(p.children).includes('重试')).onClick()
+  assert.deepEqual(generatedPolish, ['optimize'])
+  const emptyPolishText = JSON.stringify(ui.InlinePolishPanel({
+    session: {
+      targetKey: 'prompt', targetLabel: '画面描述', contextKey: 'p1', baseValue: '',
+      status: 'idle', actionKey: '', actionLabel: '', suggestion: '', notes: '', error: '',
+    },
+    currentValue: '',
+    available: true,
+    onGenerate: function () {}, onCancel: function () {}, onApply: function () {},
+  }))
+  assert.match(emptyPolishText, /帮写一版/)
+  assert.match(emptyPolishText, /（空）/)
+  assert.equal(ui.inlinePolishStale(readyPolishSession, '银白长发'), false)
+  assert.equal(ui.inlinePolishStale(readyPolishSession, '银白长发（已改）'), true)
+  assert.equal(ui.appendInlineSuggestion('银白长发', '齐肩直发'), '银白长发；齐肩直发')
+  assert.equal(ui.appendInlineSuggestion('', '齐肩直发'), '齐肩直发')
+
+  const versionSnapshot = {
+    hair: '黑色短发', refs: [{ id: 'old', label: '旧头像', refRole: '参考图', primary: true }],
+    consistency: { status: 'failed', score: 70, results: [] },
+  }
+  const versionCurrent = {
+    hair: '银白长发', refs: [{ id: 'new', label: '原始头像', refRole: '参考图', primary: true }],
+    consistency: { status: 'passed', score: 88, results: [] },
+    versions: [{ version: 'v1', note: '初始角色', time: '2026-12-27T00:00:00Z' }, { version: 'v2', note: '更新发型', time: '2026-12-28T00:00:00Z' }],
+  }
+  const versionsText = JSON.stringify(ui.renderVersionsNode({
+    creating: false, selectedRole: versionCurrent, latestVersion: 'v2', versionSelected: 'v1',
+    versionDetail: versionSnapshot, versionDetailBusy: false, versionDetailError: '',
+    compareVersion: function () {}, selectVersion: function () {}, setCompare: function () {},
+    rollback: function () {}, onOpenImage: function () {},
+  }))
+  assert.match(versionsText, /与当前版本差异/)
+  assert.match(versionsText, /黑色短发/)
+  assert.match(versionsText, /银白长发/)
+  assert.match(versionsText, /当前新增：原始头像/)
+  assert.match(versionsText, /该版本有、当前已移除：旧头像/)
+  assert.match(versionsText, /与当前比较/)
+  assert.match(versionsText, /回滚到此版本…/)
+  assert.match(versionsText, /当前版本仍保留/)
+
   let finalToggled = ''
   const compareCalls = []
   const candidateTree = ui.ProjectShotCandidates({
@@ -506,6 +977,14 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   assert.match(candidateText, /AI 评图 90 分/)
   assert.match(candidateText, /已定稿/)
   assert.match(candidateText, /候选结果 · 点图预览大图/)
+  assert.match(candidateText, /预览候选 1（已定稿）大图/)
+  assert.match(candidateText, /取消定稿：候选 1/)
+  assert.match(candidateText, /加入 A\/B 对比：候选 2/)
+  assert.match(candidateText, /更多结果操作：候选 1/)
+  assert.match(candidateText, /继续修改/)
+  assert.match(candidateText, /设为镜头参考/)
+  assert.match(candidateText, /设为角色基准/)
+  assert.match(candidateText, /存素材/)
   const candidateButtons = []
   function collectCandidate(node) {
     if (Array.isArray(node)) return node.forEach(collectCandidate)
@@ -519,6 +998,15 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   const compareBtn = candidateButtons.find((p) => /iwb-shot-compare-btn/.test(p.className || ''))
   compareBtn.onClick({ stopPropagation: function () {} })
   assert.deepEqual(compareCalls, ['A:h1'])
+  const compareRoleText = JSON.stringify(ui.ProjectShotCandidates({
+    shot: { id: 's1', title: '候选镜头', finalHistoryId: 'h1', prompt: '雨夜' },
+    candidates: ['h1', 'h2'],
+    records: { h1: { id: 'h1' }, h2: { id: 'h2' } },
+    compareA: { id: 'h1' },
+    compareB: { id: 'h2' },
+  }))
+  assert.match(compareRoleText, /取消 A\/B 对比：候选 1 当前为 A/)
+  assert.match(compareRoleText, /取消 A\/B 对比：候选 2 当前为 B/)
 
   const boardCalls = []
   const renderedShots = []
@@ -528,6 +1016,8 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
     shots: [{ id: 's1' }, { id: 's2' }],
     filterDefs: [['all', '全部未定稿', 2], ['review', '待审片', 1]],
     shotFilter: 'all',
+    shotQuery: '雨夜',
+    onSetShotQuery: function (value) { boardCalls.push('query:' + value) },
     batchFilter: 'batch-1',
     batches: ['batch-1'],
     batchScope: 'batch-1',
@@ -575,6 +1065,16 @@ test('素材库、对比、评图、任务和生成确认可渲染，超限未�
   boardButtons.find((p) => JSON.stringify(p.children).includes('审片并定稿')).onClick()
   boardButtons.find((p) => JSON.stringify(p.children).includes('AI 辅助评图')).onClick()
   assert.deepEqual(boardCalls, ['filter:review', 'mark:outfit', 'review-view', 'review'])
+  assert.match(boardText, /搜索镜头/)
+  const boardInputs = []
+  function collectBoardInputs(node) {
+    if (Array.isArray(node)) return node.forEach(collectBoardInputs)
+    if (node?.type === 'input') boardInputs.push(node.props)
+    if (node?.props) collectBoardInputs(node.props.children)
+  }
+  collectBoardInputs(boardTree)
+  boardInputs.find((p) => p['aria-label'] === '搜索镜头').onChange({ target: { value: '雨夜' } })
+  assert.equal(boardCalls.at(-1), 'query:雨夜')
   for (const budget of [{ blocked: true }, { requiresConfirmation: true }, { known: false }]) {
     const tree = ui.GenerateConfirmModal({ request: {
       budget, preview: { refs: [{ label: '窗户' }], apiPrompt: '清晨' }, referencePaths: ['/local-image'],

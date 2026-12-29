@@ -1315,11 +1315,13 @@ function WorkbenchPanel(props) {
   const stableAssistPrompt = useStableCallback(function (request) {
     const req = request && typeof request === 'object' ? request : {}
     const target = req.target === 'requirement' ? 'requirement' : 'prompt'
+    const reqPrompt = target === 'prompt' && typeof req.value === 'string' ? req.value : prompt
+    const reqRequirement = target === 'requirement' && typeof req.value === 'string' ? req.value : requirement
     const body = {
       mode: effectiveMode,
       target: target,
-      prompt: prompt,
-      requirement: requirement,
+      prompt: reqPrompt,
+      requirement: reqRequirement,
       style: style,
       projectId: activeShotId ? projectId : '',
       aspect: aspect,

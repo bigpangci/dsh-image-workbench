@@ -33,6 +33,31 @@ function emptyShotDraft() {
   return { title: '', prompt: '', mode: 'free', aspect: '', resolution: '', style: '', requirement: '', outfitMode: 'inherit', outfit: '', outfitRef: null }
 }
 
+function shotEditDraftOf(shot) {
+  const legacy = shot && shot.mode === 'sheet'
+  return {
+    title: (shot && shot.title) || '',
+    prompt: (shot && shot.prompt) || '',
+    requirement: legacy ? ((shot && shot.requirement) || (FALLBACK_MODES.sheet.requirement || '')) : ((shot && shot.requirement) || ''),
+    mode: legacy ? 'free' : ((shot && shot.mode) || 'free'),
+    aspect: (shot && shot.aspect) || '',
+    resolution: (shot && shot.resolution) || '',
+    style: (shot && shot.style) || '',
+    outfitMode: (shot && shot.outfitMode) || 'inherit',
+    outfit: (shot && shot.outfit) || '',
+    outfitRef: (shot && shot.outfitRef) || null,
+  }
+}
+
+function shotEditDraftDirty(draft, shot) {
+  if (!shot || !draft) return false
+  const base = shotEditDraftOf(shot)
+  return Object.keys(base).some(function (key) {
+    if (key === 'outfitRef') return JSON.stringify(draft.outfitRef || null) !== JSON.stringify(base.outfitRef || null)
+    return String(draft[key] === undefined || draft[key] === null ? '' : draft[key]) !== String(base[key] === undefined || base[key] === null ? '' : base[key])
+  })
+}
+
 function outfitPlanLabel(o) {
   if (!o || !o.mode) return ''
   if (o.mode === 'role') return '服装：角色默认'
@@ -98,10 +123,12 @@ function ProjectWorkspace(props) {
   const [castBusy, setCastBusy] = useState(false)
   const [castIds, setCastIds] = useState(function () { return Array.isArray(initialWorkspace.castIds) ? initialWorkspace.castIds : [] })
   const [roleToAdd, setRoleToAdd] = useState('')
+  const [expandedShotId, setExpandedShotId] = useState('')
   const [editingShotId, setEditingShotId] = useState('')
   const [shotEditDraft, setShotEditDraft] = useState(emptyShotDraft)
   const [shotFilter, setShotFilter] = useState('all')
   const [shotBatchFilter, setShotBatchFilter] = useState('all')
+  const [shotQuery, setShotQuery] = useState('')
   const [batchDeleteTarget, setBatchDeleteTarget] = useState(null)
   const [batchDeleteBusy, setBatchDeleteBusy] = useState(false)
   const [batchDeleteError, setBatchDeleteError] = useState('')
@@ -228,6 +255,17 @@ function ProjectWorkspace(props) {
   const boardActiveShots = boardSelection.activeShots
   const boardFilteredShots = boardSelection.filteredShots
   const boardStageCounts = boardSelection.stageCounts
+  const shotQueryText = String(shotQuery || '').trim().toLowerCase()
+  const boardSearchedShots = useMemo(function () {
+    if (!shotQueryText) return boardFilteredShots
+    return boardFilteredShots.filter(function (shot) {
+      return [shot && shot.title, shot && shot.prompt, shot && shot.description].some(function (value) {
+        return String(value || '').toLowerCase().indexOf(shotQueryText) >= 0
+      })
+    })
+  }, [boardFilteredShots, shotQueryText])
+  const editingShot = editingShotId ? shots.find(function (shot) { return shot && shot.id === editingShotId }) || null : null
+  const shotEditDirty = !!(editingShot && shotEditDraftDirty(shotEditDraft, editingShot))
   const activeDiffHints = useMemo(
     () => selected ? activeShotDiffHints(selected, activeShots, selected.intendedShotDiffs || {}) : [],
     [selected, activeShots],
@@ -345,8 +383,12 @@ function ProjectWorkspace(props) {
     setBatchShotIds([])
     setBatchAspect('')
     setBatchResolution('')
+    setExpandedShotId('')
+    setEditingShotId('')
+    setShotEditDraft(emptyShotDraft())
     setShotFilter('all')
     setShotBatchFilter('all')
+    setShotQuery('')
     setBatchDeleteTarget(null)
     setBatchDeleteBusy(false)
     setBatchDeleteError('')
@@ -405,6 +447,14 @@ function ProjectWorkspace(props) {
     }
     setRepairShotId('')
   }, [repairShotId])
+
+  useEffect(function () {
+    if (expandedShotId && !shots.some(function (shot) { return shot && shot.id === expandedShotId })) setExpandedShotId('')
+    if (editingShotId && !shots.some(function (shot) { return shot && shot.id === editingShotId })) {
+      setEditingShotId('')
+      setShotEditDraft(emptyShotDraft())
+    }
+  }, [shots, expandedShotId, editingShotId])
 
   useEffect(function () {
     function onDocDown(ev) {
@@ -481,8 +531,35 @@ function ProjectWorkspace(props) {
   }
 
   function confirmDiscard(nextAction) {
-    if (!projectDirty || typeof window === 'undefined') return true
-    return window.confirm('当前' + (newMode ? '新建项目' : '项目') + '有未保存的修改，' + (nextAction || '继续操作') + '会丢失这些修改。继续吗？')
+    if (typeof window === 'undefined') return true
+    if (projectDirty && !window.confirm('当前' + (newMode ? '新建项目' : '项目') + '有未保存的修改，' + (nextAction || '继续操作') + '会丢失这些修改。继续吗？')) return false
+    if (shotEditDirty && !window.confirm('当前镜头有未保存的修改，' + (nextAction || '继续操作') + '会丢弃这些修改。继续吗？')) return false
+    return true
+  }
+
+  function confirmDiscardShotEdit(action) {
+    if (!shotEditDirty) return true
+    if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true
+    return window.confirm('当前镜头有未保存的修改，' + (action || '继续操作') + '会丢弃这些修改。继续吗？')
+  }
+
+  function discardShotEdit() {
+    setEditingShotId('')
+    setShotEditDraft(emptyShotDraft())
+  }
+
+  function toggleShotDetails(shot) {
+    if (!shot) return
+    const currentlyOpen = expandedShotId === shot.id
+    if (currentlyOpen) {
+      if (!confirmDiscardShotEdit('收起镜头')) return
+      if (editingShotId === shot.id) discardShotEdit()
+      setExpandedShotId('')
+      return
+    }
+    if (!confirmDiscardShotEdit('切换镜头')) return
+    if (editingShotId) discardShotEdit()
+    setExpandedShotId(shot.id)
   }
 
   function startNew() {
@@ -619,6 +696,7 @@ function ProjectWorkspace(props) {
       setRoleToAdd('')
       setDeleteArmed(false)
       if (props.onProjectsChanged) props.onProjectsChanged(r.items || [], null)
+      if (newMode) setActiveTab('shots')
       toast('已保存项目「' + saved.name + '」', 'success')
     } catch (e) {
       setError('保存失败：' + String((e && e.message) || e))
@@ -996,6 +1074,8 @@ function ProjectWorkspace(props) {
     try {
       const r = await apiDelete('/projects/' + encodeURIComponent(selected.id) + '/shots/' + encodeURIComponent(shot.id))
       if (r && r.project) replaceProject(r.project)
+      if (expandedShotId === shot.id) setExpandedShotId('')
+      if (editingShotId === shot.id) discardShotEdit()
       setArmedShotId('')
       toast('已删除镜头', 'info')
     } catch (e) {
@@ -1976,20 +2056,11 @@ function ProjectWorkspace(props) {
 
   function startEditShot(shot) {
     if (!shot) return
+    if (editingShotId && editingShotId !== shot.id && !confirmDiscardShotEdit('切换镜头')) return
     const legacy = shot.mode === 'sheet'
+    setExpandedShotId(shot.id)
     setEditingShotId(shot.id)
-    setShotEditDraft({
-      title: shot.title || '',
-      prompt: shot.prompt || '',
-      requirement: legacy ? (shot.requirement || (FALLBACK_MODES.sheet.requirement || '')) : (shot.requirement || ''),
-      mode: legacy ? 'free' : (shot.mode || 'free'),
-      aspect: shot.aspect || '',
-      resolution: shot.resolution || '',
-      style: shot.style || '',
-      outfitMode: shot.outfitMode || 'inherit',
-      outfit: shot.outfit || '',
-      outfitRef: shot.outfitRef || null,
-    })
+    setShotEditDraft(shotEditDraftOf(shot))
     if (legacy) toast('旧版设定图模式已下线，保存时将改为自由创作并保留原提示词', 'info')
   }
 
@@ -2019,6 +2090,7 @@ function ProjectWorkspace(props) {
       // 手动编辑后会成为新的基线，清掉旧 AI 线程，避免下次继续优化回退到手改前。
       clearShotAiFor(shot.id)
       setEditingShotId('')
+      setShotEditDraft(emptyShotDraft())
     }
   }
 
@@ -2471,66 +2543,104 @@ function ProjectWorkspace(props) {
       h('div', { key: 'refhint', className: 'iwb-foot-hint' }, '参考图：载入工作台后可在槽位调整，修改会自动同步回此镜头；批量生成会复用这些参考图。'),
       h('div', { key: 'acts', className: 'iwb-row iwb-project-shot-edit-actions' }, [
         h('button', { type: 'button', className: 'iwb-btn small primary', disabled: shotBusy, onClick: function () { saveShotEdit(shot) } }, shotBusy ? '保存中…' : '保存修改'),
-        h('button', { type: 'button', className: 'iwb-btn small', disabled: shotBusy, onClick: function () { setEditingShotId('') } }, '取消'),
+        h('button', { type: 'button', className: 'iwb-btn small', disabled: shotBusy, onClick: function () { discardShotEdit() } }, '取消'),
       ]),
     ]) : null
     const candidateGallery = buildShotCandidateGallery(shot, records)
     const shotRoleCount = effectiveRoleIds(selected, shot).length
+    const expanded = expandedShotId === shot.id
+    const editDirty = editing && shotEditDraftDirty(shotEditDraft, shot)
+    const descriptionText = shot.prompt || shot.description || '（无提示词）'
+    const thumbId = candidates[0] || ''
+    const safeShotId = String(shot.id || index).replace(/[^a-zA-Z0-9_-]/g, '_')
+    const titleId = 'iwb-shot-title-' + safeShotId
+    const detailId = 'iwb-shot-detail-' + safeShotId
+    const moreMenu = h('details', { key: 'more', className: 'iwb-project-more' }, [
+      h('summary', { key: 's', className: 'iwb-project-more-summary', 'aria-label': '更多镜头操作：' + (shot.title || '未命名镜头') }, '更多 ▾'),
+      h('div', { key: 'list', className: 'iwb-project-more-list' }, [
+        props.onApplyShot ? h('button', {
+          key: 'apply', type: 'button', className: 'iwb-project-menu-item',
+          disabled: shotBusy,
+          title: '把镜头参数载入图片创作工作台，生成后自动回填到此镜头',
+          onClick: function (e) { closeMenu(e); props.onApplyShot(selected, shot) },
+        }, '载入工作台') : null,
+        primaryResultId ? h('button', {
+          key: 'review', type: 'button', className: 'iwb-project-menu-item', disabled: shotBusy,
+          title: '查看或运行当前结果的 AI 评图',
+          onClick: function (e) {
+            closeMenu(e)
+            openShotReview(primaryResult || { id: primaryResultId, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' })
+          },
+        }, '评图') : null,
+        primaryResult && props.onDownloadHistory ? h('button', {
+          key: 'download', type: 'button', className: 'iwb-project-menu-item',
+          title: '下载当前定稿 / 最近结果',
+          onClick: function (e) { closeMenu(e); props.onDownloadHistory(primaryResult) },
+        }, '下载') : null,
+        h('button', {
+          key: 'del', type: 'button', className: 'iwb-project-menu-item danger',
+          disabled: shotBusy,
+          onClick: function () { deleteShot(shot) },
+        }, armedShotId === shot.id ? '确认删除' : '删除'),
+      ]),
+    ])
     return h('article', {
-      key: shot.id, className: cx('iwb-project-shot-card', editing && 'is-editing'),
+      key: shot.id,
+      className: cx('iwb-project-shot-card', expanded && 'is-expanded', editing && 'is-editing'),
       ref: shot.id === repairShotId ? repairShotRef : null, tabIndex: -1,
+      'aria-labelledby': titleId,
     }, [
-      h('div', { key: 'head', className: 'iwb-project-shot-card-head' }, [
-        h('div', { key: 'l', className: 'iwb-project-shot-card-title-wrap' }, [
-          h('span', { key: 'i', className: 'iwb-project-shot-index' }, String(index + 1).padStart(2, '0')),
-          h('span', { key: 't', className: 'iwb-project-shot-card-title' }, shot.title || '未命名镜头'),
-          h('span', { key: 's', className: cx('iwb-shot-status', 'tone-' + stage.tone) }, stage.label),
+      h('div', { key: 'summary', className: 'iwb-project-shot-summary' }, [
+        h('div', { key: 'thumb', className: cx('iwb-project-shot-thumb', !thumbId && 'is-empty') },
+          thumbId ? h(Img, { key: 'img', path: historyImagePath(thumbId, 0), alt: (shot.title || '未命名镜头') + ' 缩略图' })
+            : h(Icon, { key: 'ph', name: 'image', size: 18 })),
+        h('div', { key: 'main', className: 'iwb-project-shot-summary-main' }, [
+          h('div', { key: 'line', className: 'iwb-project-shot-summary-line' }, [
+            h('span', { key: 'i', className: 'iwb-project-shot-index' }, String(index + 1).padStart(2, '0')),
+            h('span', { key: 't', id: titleId, className: 'iwb-project-shot-card-title' }, shot.title || '未命名镜头'),
+            h('span', { key: 's', className: cx('iwb-shot-status', 'tone-' + stage.tone) }, stage.label),
+            editDirty ? h('span', { key: 'draft', className: 'iwb-shot-draft-pill' }, '草稿未保存')
+              : (editing ? h('span', { key: 'editing', className: 'iwb-shot-draft-pill' }, '编辑中') : null),
+            h('span', { key: 'c', className: 'iwb-shot-candidate-count' }, candidates.length ? '候选 ' + candidates.length : '无候选'),
+          ]),
+          h('div', { key: 'desc', className: 'iwb-project-shot-summary-desc' }, descriptionText),
         ]),
-        editing ? null : h('div', { key: 'acts', className: 'iwb-project-shot-actions' }, [
-          h('button', {
+        h('div', { key: 'acts', className: 'iwb-project-shot-summary-actions' }, [
+          editing ? null : h('button', {
             key: 'gen', type: 'button', className: 'iwb-btn small primary',
             disabled: !!batchBusy || !!batchPreview || shotBusy,
             title: '使用当前镜头设置生成一张，结果会作为该镜头的新候选结果',
             onClick: function () { openBatchPreview([shot.id]) },
           }, '生成'),
           h('button', {
-            key: 'edit', type: 'button', className: 'iwb-btn small',
-            disabled: shotBusy,
-            onClick: function () { startEditShot(shot) },
-          }, '编辑'),
-          h('details', { key: 'more', className: 'iwb-project-more' }, [
-            h('summary', { key: 's', className: 'iwb-project-more-summary', 'aria-label': '更多镜头操作' }, '更多 ▾'),
-            h('div', { key: 'list', className: 'iwb-project-more-list' }, [
-              props.onApplyShot ? h('button', {
-                key: 'apply', type: 'button', className: 'iwb-project-menu-item',
-                disabled: shotBusy,
-                title: '把镜头参数载入图片创作工作台，生成后自动回填到此镜头',
-                onClick: function (e) { closeMenu(e); props.onApplyShot(selected, shot) },
-              }, '载入工作台') : null,
-              primaryResultId ? h('button', {
-                key: 'review', type: 'button', className: 'iwb-project-menu-item', disabled: shotBusy,
-                title: '查看或运行当前结果的 AI 评图',
-                onClick: function (e) {
-                  closeMenu(e)
-                  openShotReview(primaryResult || { id: primaryResultId, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' })
-                },
-              }, '评图') : null,
-              primaryResult && props.onDownloadHistory ? h('button', {
-                key: 'download', type: 'button', className: 'iwb-project-menu-item',
-                title: '下载当前定稿 / 最近结果',
-                onClick: function (e) { closeMenu(e); props.onDownloadHistory(primaryResult) },
-              }, '下载') : null,
-              h('button', {
-                key: 'del', type: 'button', className: 'iwb-project-menu-item danger',
-                disabled: shotBusy,
-                onClick: function () { deleteShot(shot) },
-              }, armedShotId === shot.id ? '确认删除' : '删除'),
-            ]),
-          ]),
+            key: 'toggle', type: 'button', className: 'iwb-btn small iwb-shot-toggle',
+            'aria-expanded': expanded ? 'true' : 'false',
+            'aria-controls': detailId,
+            title: expanded ? '收起镜头详情' : '展开镜头详情',
+            onClick: function () { toggleShotDetails(shot) },
+          }, expanded ? '收起' : '详情 ▾'),
         ]),
       ]),
-      editing ? editBody : h(React.Fragment, null, [
-        h('div', { key: 'prompt', className: 'iwb-project-shot-card-prompt' }, shot.prompt || shot.description || '（无提示词）'),
+      expanded ? h('div', {
+        key: 'detail', id: detailId, className: 'iwb-project-shot-detail',
+        role: 'region', 'aria-label': (shot.title || '未命名镜头') + ' 详情',
+      }, [
+        editing ? editBody : h(React.Fragment, null, [
+          h('div', { key: 'detail-head', className: 'iwb-project-shot-detail-head' }, [
+            h('span', { key: 'title', className: 'iwb-project-shot-detail-title' }, '镜头详情'),
+            h('div', { key: 'acts', className: 'iwb-project-shot-actions' }, [
+              h('button', {
+                key: 'edit', type: 'button', className: 'iwb-btn small',
+                disabled: shotBusy,
+                onClick: function () { startEditShot(shot) },
+              }, '编辑'),
+              moreMenu,
+            ]),
+          ]),
+        h('section', { key: 'prompt', className: 'iwb-project-shot-detail-section' }, [
+          h('div', { key: 'l', className: 'iwb-field-label' }, '提示词 / 画面描述'),
+          h('div', { key: 'v', className: 'iwb-project-shot-card-prompt' }, descriptionText),
+        ]),
         h('div', { key: 'meta', className: 'iwb-project-shot-card-meta' }, [
           modeLabelOf(shot.mode),
           shot.style || '',
@@ -2663,7 +2773,8 @@ function ProjectWorkspace(props) {
           onRoleRef: openRoleRefModal,
           onSaveAsset: props.onSaveAsset,
         }),
-      ]),
+        ]),
+      ]) : null,
     ])
   }
 
@@ -2786,23 +2897,12 @@ function ProjectWorkspace(props) {
       }, tab.label + (tab.count !== undefined ? ' (' + tab.count + ')' : ''))
     })) : null
 
-  const projectTypeNode = h('div', { key: 'project-type', className: 'iwb-project-type-block' }, [
-    h('div', { key: 'head', className: 'iwb-project-type-head' }, [
-      h('div', { key: 't', className: 'iwb-project-style-title' }, '项目类型'),
-      h('div', { key: 's', className: 'iwb-project-style-sub' }, projectTypeDef.summary + ' · 类型只影响默认建议，不限制可用功能'),
-    ]),
-    h('div', { key: 'grid', className: 'iwb-project-type-grid' }, PROJECT_TYPES.map(function (t) {
-      const active = activeProjectType === t.value
-      return h('button', {
-        key: t.value, type: 'button',
-        className: cx('iwb-project-type-card', active && 'active'),
-        'aria-pressed': active,
-        onClick: function () { updateField('type', t.value) },
-      }, [
-        h('span', { key: 'n', className: 'iwb-project-type-name' }, t.label),
-        h('span', { key: 's', className: 'iwb-project-type-summary' }, t.summary),
-      ])
-    })),
+  const projectTypeNode = h('label', { key: 'type', className: 'iwb-project-field' }, [
+    h('span', { key: 'label', className: 'iwb-field-label' }, '项目类型'),
+    h('select', { key: 'select', className: 'iwb-input', value: activeProjectType,
+      onChange: e => updateField('type', e.target.value),
+    }, PROJECT_TYPES.map(t => h('option', { key: t.value, value: t.value }, t.label))),
+    h('span', { key: 'hint', className: 'iwb-foot-hint' }, projectTypeDef.summary),
   ])
 
   const currentStyleWords = splitStyleKeywords(draft.styleKeywords)
@@ -2969,98 +3069,107 @@ function ProjectWorkspace(props) {
     const viewTab = newMode ? 'settings' : activeTab
     let tabContent = null
     if (viewTab === 'settings') {
-      tabContent = h('section', { key: 'style', className: 'iwb-project-ws-card' }, [
+      tabContent = h('section', { key: newMode ? 'new-project' : selected.id, className: 'iwb-project-ws-card' }, [
         h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
           h('div', { key: 't' }, [
             h('div', { key: 'a', className: 'iwb-section-title' }, newMode ? '新建项目' : 'Style Bible / 项目设定'),
-            h('div', { key: 'b', className: 'iwb-section-sub' }, newMode ? '填写名称与风格设定，创建后可添加分镜镜头' : '项目风格会自动加入提示词，并供 AI 助手与 Agent 读取'),
+            h('div', { key: 'b', className: 'iwb-section-sub' }, newMode ? '填写名称即可创建，接下来可添加第一个镜头' : '项目风格会自动加入提示词，并供 AI 助手与 Agent 读取'),
           ]),
           h('div', { key: 'a', className: 'iwb-row iwb-project-head-actions' }, [
             h('button', {
-              key: 'ai', type: 'button', className: 'iwb-btn small primary',
+              key: 'ai', type: 'button', className: 'iwb-btn small',
               disabled: !!busy || props.assistAvailable === false,
               title: '打开项目 AI 助手：分镜策划 / 续写 / 风格推荐',
               onClick: openStoryboardDraft,
             }, [h(Icon, { key: 'i', name: 'sparkles', size: 13 }), '起草分镜']),
           ]),
         ]),
-        projectTypeNode,
         h('div', { key: 'basic', className: 'iwb-project-basic-grid' }, [
-          field('name', '项目名称', { placeholder: '例如：雨夜侦探分镜', wide: true }),
-          field('brief', '项目目标 / 简介', { multiline: true, rows: 3, wide: true, placeholder: '这组图要表达什么、使用场景、交付目标；也是 AI 生成设定与分镜的主要依据' }),
+          field('name', '项目名称（必填）', { placeholder: '例如：雨夜侦探分镜' }),
+          projectTypeNode,
+          field('brief', '项目简介（可选）', { multiline: true, rows: 3, wide: true, placeholder: '这组图要表达什么、使用场景、交付目标；也是 AI 生成设定与分镜的主要依据' }),
         ]),
-        presetChoices.length > 1 ? h('div', { key: 'preset-row', className: 'iwb-project-basic-grid' }, [
-          h('label', { key: 'model-preset', className: 'iwb-project-field' }, [
-            h('span', { key: 'l', className: 'iwb-field-label' }, '项目默认生图模型'),
-            h('select', {
-              key: 's', className: 'iwb-input', value: draft.defaultPresetId || '',
-              onChange: function (e) { updateField('defaultPresetId', e.target.value) },
-            }, [h('option', { key: '', value: '' }, '跟随全局默认模型')].concat(presetChoices.map(function (p) {
-              return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
-            }))),
-            h('span', { key: 'h', className: 'iwb-foot-note' }, '项目批量生成、导演模式与未单独选择模型的镜头会使用该预设'),
-          ]),
-        ]) : null,
-        styleBlockNode,
-        projectRefsNode,
-        h('details', { key: 'advanced', className: 'iwb-project-advanced' }, [
-          h('summary', { key: 'sum', className: 'iwb-project-advanced-summary' }, '更多风格与服装设定（可选 · 已填 ' + ['palette', 'lighting', 'camera', 'composition', 'avoid', 'outfit', 'notes'].filter(function (k) { return !!String(draft[k] || '').trim() || (k === 'outfit' && draft.outfitRef) }).length + ' / 7）'),
-          h('div', { key: 'grid', className: 'iwb-project-grid iwb-project-advanced-grid' }, [
-            field('palette', '配色', { placeholder: '例如：青蓝 + 暖橙点缀' }),
-            field('lighting', '光线', { placeholder: '例如：低调侧逆光、湿润地面反光' }),
-            field('camera', '镜头', { placeholder: '例如：35mm、浅景深、低机位' }),
-            field('composition', '构图', { placeholder: '例如：留白、中心对称、电影宽银幕' }),
-            field('avoid', '避免项', { placeholder: '例如：不要文字、不要卡通渲染、不要过曝' }),
-            h('div', { key: 'outfit', className: 'iwb-project-field iwb-project-field-wide' }, h(OutfitControl, {
-              value: { outfitMode: draft.outfitMode || 'inherit', outfit: draft.outfit || '', outfitRef: draft.outfitRef || null },
-              items: outfitItems,
-              inheritLabel: '未指定（沿用角色默认 / 按描述）',
-              label: '项目服装（镜头可单独覆盖）',
-              hint: '项目统一服装；镜头可分别设置文字或参考图',
-              onChange: function (next) {
-                setDraft(function (prev) {
-                  return Object.assign({}, prev || emptyProjectDraft(), {
-                    outfitMode: next.outfitMode, outfit: next.outfit, outfitRef: next.outfitRef,
-                  })
-                })
-              },
-            })),
-            field('notes', '备注 / 验收偏好', { multiline: true, rows: 2, wide: true, placeholder: '角色、道具、场景连续性等长期要求' }),
-          ]),
-        ]),
-        h('div', { key: 'cast', className: 'iwb-project-cast' }, [
-          h('div', { key: 'head', className: 'iwb-row iwb-project-cast-head' }, [
-            h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色（项目角色表）'),
-            h('span', { key: 'h', className: 'iwb-foot-hint' }, castBusy
-              ? '正在保存关联角色…'
-              : (activeProjectType === 'scene' || activeProjectType === 'product'
-                ? '可选：场景 / 商品项目可以不关联角色；关联后会带入 AI 分镜与角色镜头'
-                : '选择即关联并保存；角色会带入 AI 分镜策划与角色镜头批量生成（最多前 3 个）')),
-          ]),
-          castIds.length ? h('div', { key: 'list', className: 'iwb-project-cast-list' }, castIds.map(function (id) {
-            const role = roles.find(function (x) { return x && x.id === id })
-            return h('span', { key: id, className: cx('iwb-project-cast-chip', !role && 'is-missing') }, [
-              h('span', { key: 'n', className: 'iwb-project-cast-name' }, role ? (role.name || '未命名角色') : ('已失效角色 ' + id)),
-              h('button', {
-                key: 'x', type: 'button', className: 'iwb-project-cast-remove',
-                disabled: castBusy,
-                'aria-label': '移除关联角色 ' + (role ? role.name : id), title: '移除关联角色',
-                onClick: function () { removeCast(id) },
-              }, h(Icon, { name: 'x', size: 11 })),
-            ])
-          })) : h('div', { key: 'empty', className: 'iwb-foot-hint' }, '还没有关联角色；在下方选择角色即可立即关联。'),
-          h('div', { key: 'add', className: 'iwb-row iwb-project-cast-add' }, [
-            h('select', {
-              key: 'sel', className: 'iwb-input small', value: roleToAdd,
-              disabled: castBusy || !!busy,
-              'aria-label': '选择要关联的角色',
-              onChange: function (e) { addCast(e.target.value) },
-            }, [h('option', { key: '', value: '' }, addableRoles.length ? '选择角色加入项目…' : '角色库暂无可关联角色')].concat(addableRoles.map(function (role) {
-              return h('option', { key: role.id, value: role.id }, (role.name || '未命名角色') + (role.status === '已锁定' ? ' · 已锁定' : ''))
-            }))),
+        h('details', { key: 'visual', className: 'iwb-form-options' }, [
+          h('summary', { key: 's' }, '风格与生成设置' + (draft.styleKeywords ? ' · ' + draft.styleKeywords : '')),
+          h('div', { key: 'body', className: 'iwb-form-options-body' }, [
+            styleBlockNode,
+            presetChoices.length > 1 ? h('div', { key: 'preset-row', className: 'iwb-project-basic-grid' }, [
+              h('label', { key: 'model-preset', className: 'iwb-project-field' }, [
+                h('span', { key: 'l', className: 'iwb-field-label' }, '项目默认生图模型'),
+                h('select', {
+                  key: 's', className: 'iwb-input', value: draft.defaultPresetId || '',
+                  onChange: function (e) { updateField('defaultPresetId', e.target.value) },
+                }, [h('option', { key: '', value: '' }, '跟随全局默认模型')].concat(presetChoices.map(function (p) {
+                  return h('option', { key: p.id, value: p.id, title: p.model || '' }, presetDisplayName(p))
+                }))),
+                h('span', { key: 'h', className: 'iwb-foot-note' }, '项目批量生成、导演模式与未单独选择模型的镜头会使用该预设'),
+              ]),
+            ]) : null,
+            h('details', { key: 'advanced', className: 'iwb-project-advanced' }, [
+              h('summary', { key: 'sum', className: 'iwb-project-advanced-summary' }, '更多风格与服装设定（可选 · 已填 ' + ['palette', 'lighting', 'camera', 'composition', 'avoid', 'outfit', 'notes'].filter(function (k) { return !!String(draft[k] || '').trim() || (k === 'outfit' && draft.outfitRef) }).length + ' / 7）'),
+              h('div', { key: 'grid', className: 'iwb-project-grid iwb-project-advanced-grid' }, [
+                field('palette', '配色', { placeholder: '例如：青蓝 + 暖橙点缀' }),
+                field('lighting', '光线', { placeholder: '例如：低调侧逆光、湿润地面反光' }),
+                field('camera', '镜头', { placeholder: '例如：35mm、浅景深、低机位' }),
+                field('composition', '构图', { placeholder: '例如：留白、中心对称、电影宽银幕' }),
+                field('avoid', '避免项', { placeholder: '例如：不要文字、不要卡通渲染、不要过曝' }),
+                h('div', { key: 'outfit', className: 'iwb-project-field iwb-project-field-wide' }, h(OutfitControl, {
+                  value: { outfitMode: draft.outfitMode || 'inherit', outfit: draft.outfit || '', outfitRef: draft.outfitRef || null },
+                  items: outfitItems,
+                  inheritLabel: '未指定（沿用角色默认 / 按描述）',
+                  label: '项目服装（镜头可单独覆盖）',
+                  hint: '项目统一服装；镜头可分别设置文字或参考图',
+                  onChange: function (next) {
+                    setDraft(function (prev) {
+                      return Object.assign({}, prev || emptyProjectDraft(), {
+                        outfitMode: next.outfitMode, outfit: next.outfit, outfitRef: next.outfitRef,
+                      })
+                    })
+                  },
+                })),
+                field('notes', '备注 / 验收偏好', { multiline: true, rows: 2, wide: true, placeholder: '角色、道具、场景连续性等长期要求' }),
+              ]),
+            ]),
           ]),
         ]),
-        h('div', { key: 'hint', className: 'iwb-foot-hint' }, '保存项目不会触发付费生成；修改后点击「保存项目」，镜头结果回填后状态会自动更新'),
+        h('details', { key: 'references', className: 'iwb-form-options' }, [
+          h('summary', { key: 's' }, '固定参考与角色 · ' + (draft.refs || []).length + ' 张图 / ' + castIds.length + ' 个角色'),
+          h('div', { key: 'body', className: 'iwb-form-options-body' }, [
+            projectRefsNode,
+            h('div', { key: 'cast', className: 'iwb-project-cast' }, [
+              h('div', { key: 'head', className: 'iwb-row iwb-project-cast-head' }, [
+                h('span', { key: 'l', className: 'iwb-field-label' }, '关联角色（项目角色表）'),
+                h('span', { key: 'h', className: 'iwb-foot-hint' }, castBusy
+                  ? '正在保存关联角色…'
+                  : newMode ? '所选角色会随项目一起保存。' : (activeProjectType === 'scene' || activeProjectType === 'product'
+                    ? '可选：场景 / 商品项目可以不关联角色；关联后会带入 AI 分镜与角色镜头'
+                    : '选择即关联并保存；角色会带入 AI 分镜策划与角色镜头批量生成（最多前 3 个）')),
+              ]),
+              castIds.length ? h('div', { key: 'list', className: 'iwb-project-cast-list' }, castIds.map(function (id) {
+                const role = roles.find(function (x) { return x && x.id === id })
+                return h('span', { key: id, className: cx('iwb-project-cast-chip', !role && 'is-missing') }, [
+                  h('span', { key: 'n', className: 'iwb-project-cast-name' }, role ? (role.name || '未命名角色') : ('已失效角色 ' + id)),
+                  h('button', {
+                    key: 'x', type: 'button', className: 'iwb-project-cast-remove',
+                    disabled: castBusy,
+                    'aria-label': '移除关联角色 ' + (role ? role.name : id), title: '移除关联角色',
+                    onClick: function () { removeCast(id) },
+                  }, h(Icon, { name: 'x', size: 11 })),
+                ])
+              })) : h('div', { key: 'empty', className: 'iwb-foot-hint' }, '暂无关联角色'),
+              h('div', { key: 'add', className: 'iwb-row iwb-project-cast-add' }, [
+                h('select', {
+                  key: 'sel', className: 'iwb-input small', value: roleToAdd,
+                  disabled: castBusy || !!busy,
+                  'aria-label': '选择要关联的角色',
+                  onChange: function (e) { addCast(e.target.value) },
+                }, [h('option', { key: '', value: '' }, addableRoles.length ? '选择角色加入项目…' : '角色库暂无可关联角色')].concat(addableRoles.map(function (role) {
+                  return h('option', { key: role.id, value: role.id }, (role.name || '未命名角色') + (role.status === '已锁定' ? ' · 已锁定' : ''))
+                }))),
+              ]),
+            ]),
+          ]),
+        ]),
       ])
     } else if (viewTab === 'final') {
       tabContent = h(ProjectFinalGallery, {
@@ -3095,10 +3204,12 @@ function ProjectWorkspace(props) {
       tabContent = h(ProjectShotBoard, {
         key: 'shots',
         activeShots: boardActiveShots,
-        filteredShots: boardFilteredShots,
+        filteredShots: boardSearchedShots,
         shots: shots,
         filterDefs: filterDefs,
         shotFilter: shotFilter,
+        shotQuery: shotQuery,
+        onSetShotQuery: setShotQuery,
         onSetShotFilter: setShotFilter,
         batchFilter: effectiveBatchFilter,
         batches: shotBatchIds,
@@ -3305,7 +3416,7 @@ function ProjectWorkspace(props) {
     h('div', { key: 'head', className: 'iwb-modal-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', id: 'iwb-shot-add-title', className: 'iwb-modal-title' }, '添加镜头'),
-        h('div', { key: 'b', className: 'iwb-modal-sub' }, '填写画面描述与参数，或让 AI 结合项目设定与现有镜头续写；镜头会加入当前项目。'),
+        h('div', { key: 'b', className: 'iwb-modal-sub' }, '标题和画面描述至少填写一项，参数可沿用默认值。'),
       ]),
       h('button', {
         key: 'x', type: 'button', className: 'iwb-icon-btn', 'aria-label': '关闭添加镜头',
@@ -3313,91 +3424,6 @@ function ProjectWorkspace(props) {
       }, h(Icon, { name: 'x', size: 18 })),
     ]),
     h('div', { key: 'body', className: 'iwb-modal-body iwb-shot-modal-body' }, [
-      h('div', { key: 'ai', className: 'iwb-shot-ai-box' }, [
-        h('div', { key: 'head', className: 'iwb-shot-ai-head' }, [
-          h('span', { key: 't', className: 'iwb-shot-ai-title' }, [
-            h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
-            'AI 生成这个镜头',
-          ]),
-          h('span', { key: 'h', className: 'iwb-foot-hint' }, addShotExistingCount
-            ? ('结合项目设定与现有 ' + addShotExistingCount + ' 个镜头续写')
-            : '结合项目设定生成首版镜头'),
-        ]),
-        h('div', { key: 'chips', className: 'iwb-shot-ai-chips' }, addShotAiDirections.map(function (g) {
-          return h('button', {
-            key: g[0], type: 'button', className: 'iwb-chip',
-            disabled: shotAddAiBusy || !!busy,
-            title: addShotAiHasResult ? '基于当前 AI 建议按这个方向继续调整' : '按这个方向生成镜头',
-            onClick: function () {
-              if (addShotAiHasResult) refineAddShotAi(g[1])
-              else {
-                setShotAddAiInstruction(g[1])
-                generateAddShotAi(g[1], [])
-              }
-            },
-          }, g[0])
-        })),
-        h('div', { key: 'compose', className: 'iwb-shot-ai-compose' }, [
-          h('input', {
-            key: 'in', type: 'text', className: 'iwb-input',
-            value: shotAddAiInstruction,
-            placeholder: addShotExistingCount
-              ? '可选：这个镜头想拍什么？例如：紧接着上一镜，补一个发现线索的特写'
-              : '可选：第一个镜头想拍什么？',
-            disabled: shotAddAiBusy || !!busy,
-            'aria-label': 'AI 生成镜头的方向要求',
-            onChange: function (e) { setShotAddAiInstruction(e.target.value) },
-            onKeyDown: function (e) {
-              if (e.key === 'Enter' && !e.isComposing) {
-                e.preventDefault()
-                generateAddShotAi(shotAddAiInstruction, [])
-              }
-            },
-          }),
-          h('button', {
-            key: 'go', type: 'button', className: 'iwb-btn primary small',
-            disabled: shotAddAiBusy || !!busy,
-            onClick: function () { generateAddShotAi(shotAddAiInstruction, []) },
-          }, shotAddAiBusy ? '生成中…' : (addShotAiHasResult ? '重新生成' : 'AI 生成镜头')),
-        ]),
-        shotAddAiError ? h('div', { key: 'err', className: 'iwb-validation' }, shotAddAiError) : null,
-        addShotAiHasResult ? h(React.Fragment, { key: 'result' }, [
-          addShotAiLog.length ? h('div', { key: 'log', className: 'iwb-shot-ai-log' }, addShotAiLog.map(function (m, i) {
-            return h('div', { key: i, className: 'iwb-shot-ai-log-item' }, '你：' + m.content)
-          })) : null,
-          shotAddAiNote ? h('div', { key: 'note', className: 'iwb-foot-hint' }, 'AI 说明：' + shotAddAiNote) : null,
-          h('div', { key: 'refine', className: 'iwb-shot-ai-refine' }, [
-            h('input', {
-              key: 'in', type: 'text', className: 'iwb-input',
-              value: shotAddAiFeedback,
-              placeholder: '对生成结果不满意？告诉 AI 哪里需要改…',
-              disabled: shotAddAiBusy || !!busy,
-              'aria-label': 'AI 镜头调整意见',
-              onChange: function (e) { setShotAddAiFeedback(e.target.value) },
-              onKeyDown: function (e) {
-                if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); refineAddShotAi() }
-              },
-            }),
-            h('button', {
-              key: 'send', type: 'button', className: 'iwb-btn small',
-              disabled: shotAddAiBusy || !!busy || !shotAddAiFeedback.trim(),
-              onClick: function () { refineAddShotAi() },
-            }, '继续优化'),
-          ]),
-        ]) : null,
-      ]),
-      shotTemplates.length ? h('div', { key: 'templates', className: 'iwb-shot-template-block' }, [
-        h('div', { key: 'l', className: 'iwb-field-label' }, '镜头模板（' + projectTypeDef.label + '）'),
-        h('div', { key: 'chips', className: 'iwb-shot-template-chips' }, shotTemplates.map(function (tpl) {
-          return h('button', {
-            key: tpl.title, type: 'button', className: cx('iwb-chip', shotDraft.title === tpl.title && 'active'),
-            title: tpl.prompt,
-            onClick: function () {
-              setShotDraft(function (prev) { return Object.assign({}, prev || emptyShotDraft(), { title: tpl.title, prompt: tpl.prompt }) })
-            },
-          }, tpl.title)
-        })),
-      ]) : null,
       h('label', { key: 'title', className: 'iwb-project-field' }, [
         h('span', { key: 'l', className: 'iwb-field-label' }, '镜头标题'),
         h('input', {
@@ -3416,62 +3442,157 @@ function ProjectWorkspace(props) {
           onChange: function (e) { updateShotField('prompt', e.target.value) },
         }),
       ]),
-      h('div', { key: 'grid', className: 'iwb-shot-modal-grid' }, [
-        h('label', { key: 'mode', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '创作模式'),
-          h('select', {
-            key: 'in', className: 'iwb-input', value: shotDraft.mode,
-            onChange: function (e) { updateShotField('mode', e.target.value) },
-          }, MODE_ORDER.map(function (m) {
-            return h('option', { key: m, value: m }, (FALLBACK_MODES[m] && FALLBACK_MODES[m].label) || m)
-          })),
-        ]),
-        h('label', { key: 'aspect', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
-          h('select', {
-            key: 'in', className: 'iwb-input', value: shotDraft.aspect,
-            onChange: function (e) { updateShotField('aspect', e.target.value) },
-          }, aspectOptions(shotDraft.aspect, '默认画幅')),
-        ]),
-        h('label', { key: 'resolution', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '分辨率'),
-          h('select', {
-            key: 'in', className: 'iwb-input', value: shotDraft.resolution,
-            onChange: function (e) { updateShotField('resolution', e.target.value) },
-          }, resolutionOptions(shotDraft.resolution, '默认分辨率')),
-        ]),
-        h('label', { key: 'style', className: 'iwb-project-field' }, [
-          h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
-          h('select', {
-            key: 'in', className: 'iwb-input', value: shotDraft.style,
-            onChange: function (e) { updateShotField('style', e.target.value) },
-          }, styleOptionNodes(STYLE_PRESETS, STYLE_GROUP_LABELS)),
+      h('details', { key: 'assist', className: 'iwb-form-options' }, [
+        h('summary', { key: 's' }, 'AI 起草与镜头模板'),
+        h('div', { key: 'body', className: 'iwb-form-options-body' }, [
+          h('div', { key: 'ai', className: 'iwb-shot-ai-box' }, [
+            h('div', { key: 'head', className: 'iwb-shot-ai-head' }, [
+              h('span', { key: 't', className: 'iwb-shot-ai-title' }, [
+                h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
+                'AI 生成这个镜头',
+              ]),
+              h('span', { key: 'h', className: 'iwb-foot-hint' }, addShotExistingCount
+                ? ('结合项目设定与现有 ' + addShotExistingCount + ' 个镜头续写')
+                : '结合项目设定生成首版镜头'),
+            ]),
+            h('div', { key: 'chips', className: 'iwb-shot-ai-chips' }, addShotAiDirections.map(function (g) {
+              return h('button', {
+                key: g[0], type: 'button', className: 'iwb-chip',
+                disabled: shotAddAiBusy || !!busy,
+                title: addShotAiHasResult ? '基于当前 AI 建议按这个方向继续调整' : '按这个方向生成镜头',
+                onClick: function () {
+                  if (addShotAiHasResult) refineAddShotAi(g[1])
+                  else {
+                    setShotAddAiInstruction(g[1])
+                    generateAddShotAi(g[1], [])
+                  }
+                },
+              }, g[0])
+            })),
+            h('div', { key: 'compose', className: 'iwb-shot-ai-compose' }, [
+              h('input', {
+                key: 'in', type: 'text', className: 'iwb-input',
+                value: shotAddAiInstruction,
+                placeholder: addShotExistingCount
+                  ? '可选：这个镜头想拍什么？例如：紧接着上一镜，补一个发现线索的特写'
+                  : '可选：第一个镜头想拍什么？',
+                disabled: shotAddAiBusy || !!busy,
+                'aria-label': 'AI 生成镜头的方向要求',
+                onChange: function (e) { setShotAddAiInstruction(e.target.value) },
+                onKeyDown: function (e) {
+                  if (e.key === 'Enter' && !e.isComposing) {
+                    e.preventDefault()
+                    generateAddShotAi(shotAddAiInstruction, [])
+                  }
+                },
+              }),
+              h('button', {
+                key: 'go', type: 'button', className: 'iwb-btn primary small',
+                disabled: shotAddAiBusy || !!busy,
+                onClick: function () { generateAddShotAi(shotAddAiInstruction, []) },
+              }, shotAddAiBusy ? '生成中…' : (addShotAiHasResult ? '重新生成' : 'AI 生成镜头')),
+            ]),
+            shotAddAiError ? h('div', { key: 'err', className: 'iwb-validation' }, shotAddAiError) : null,
+            addShotAiHasResult ? h(React.Fragment, { key: 'result' }, [
+              addShotAiLog.length ? h('div', { key: 'log', className: 'iwb-shot-ai-log' }, addShotAiLog.map(function (m, i) {
+                return h('div', { key: i, className: 'iwb-shot-ai-log-item' }, '你：' + m.content)
+              })) : null,
+              shotAddAiNote ? h('div', { key: 'note', className: 'iwb-foot-hint' }, 'AI 说明：' + shotAddAiNote) : null,
+              h('div', { key: 'refine', className: 'iwb-shot-ai-refine' }, [
+                h('input', {
+                  key: 'in', type: 'text', className: 'iwb-input',
+                  value: shotAddAiFeedback,
+                  placeholder: '对生成结果不满意？告诉 AI 哪里需要改…',
+                  disabled: shotAddAiBusy || !!busy,
+                  'aria-label': 'AI 镜头调整意见',
+                  onChange: function (e) { setShotAddAiFeedback(e.target.value) },
+                  onKeyDown: function (e) {
+                    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); refineAddShotAi() }
+                  },
+                }),
+                h('button', {
+                  key: 'send', type: 'button', className: 'iwb-btn small',
+                  disabled: shotAddAiBusy || !!busy || !shotAddAiFeedback.trim(),
+                  onClick: function () { refineAddShotAi() },
+                }, '继续优化'),
+              ]),
+            ]) : null,
+          ]),
+          shotTemplates.length ? h('div', { key: 'templates', className: 'iwb-shot-template-block' }, [
+            h('div', { key: 'l', className: 'iwb-field-label' }, '镜头模板（' + projectTypeDef.label + '）'),
+            h('div', { key: 'chips', className: 'iwb-shot-template-chips' }, shotTemplates.map(function (tpl) {
+              return h('button', {
+                key: tpl.title, type: 'button', className: cx('iwb-chip', shotDraft.title === tpl.title && 'active'),
+                title: tpl.prompt,
+                onClick: function () {
+                  setShotDraft(function (prev) { return Object.assign({}, prev || emptyShotDraft(), { title: tpl.title, prompt: tpl.prompt }) })
+                },
+              }, tpl.title)
+            })),
+          ]) : null,
         ]),
       ]),
-      h('label', { key: 'requirement', className: 'iwb-project-field' }, [
-        h('span', { key: 'l', className: 'iwb-field-label' }, '自定义自动要求（可选）'),
-        h('input', {
-          key: 'in', type: 'text', className: 'iwb-input',
-          placeholder: '留空使用模式默认要求',
-          value: shotDraft.requirement,
-          onChange: function (e) { updateShotField('requirement', e.target.value) },
-        }),
+      h('details', { key: 'options', className: 'iwb-form-options' }, [
+        h('summary', { key: 's' }, '画幅、风格与服装'),
+        h('div', { key: 'body', className: 'iwb-form-options-body' }, [
+          h('div', { key: 'grid', className: 'iwb-shot-modal-grid' }, [
+            h('label', { key: 'mode', className: 'iwb-project-field' }, [
+              h('span', { key: 'l', className: 'iwb-field-label' }, '创作模式'),
+              h('select', {
+                key: 'in', className: 'iwb-input', value: shotDraft.mode,
+                onChange: function (e) { updateShotField('mode', e.target.value) },
+              }, MODE_ORDER.map(function (m) {
+                return h('option', { key: m, value: m }, (FALLBACK_MODES[m] && FALLBACK_MODES[m].label) || m)
+              })),
+            ]),
+            h('label', { key: 'aspect', className: 'iwb-project-field' }, [
+              h('span', { key: 'l', className: 'iwb-field-label' }, '画幅'),
+              h('select', {
+                key: 'in', className: 'iwb-input', value: shotDraft.aspect,
+                onChange: function (e) { updateShotField('aspect', e.target.value) },
+              }, aspectOptions(shotDraft.aspect, '默认画幅')),
+            ]),
+            h('label', { key: 'resolution', className: 'iwb-project-field' }, [
+              h('span', { key: 'l', className: 'iwb-field-label' }, '分辨率'),
+              h('select', {
+                key: 'in', className: 'iwb-input', value: shotDraft.resolution,
+                onChange: function (e) { updateShotField('resolution', e.target.value) },
+              }, resolutionOptions(shotDraft.resolution, '默认分辨率')),
+            ]),
+            h('label', { key: 'style', className: 'iwb-project-field' }, [
+              h('span', { key: 'l', className: 'iwb-field-label' }, '画风'),
+              h('select', {
+                key: 'in', className: 'iwb-input', value: shotDraft.style,
+                onChange: function (e) { updateShotField('style', e.target.value) },
+              }, styleOptionNodes(STYLE_PRESETS, STYLE_GROUP_LABELS)),
+            ]),
+          ]),
+          h('label', { key: 'requirement', className: 'iwb-project-field' }, [
+            h('span', { key: 'l', className: 'iwb-field-label' }, '自定义自动要求（可选）'),
+            h('input', {
+              key: 'in', type: 'text', className: 'iwb-input',
+              placeholder: '留空使用模式默认要求',
+              value: shotDraft.requirement,
+              onChange: function (e) { updateShotField('requirement', e.target.value) },
+            }),
+          ]),
+          h(OutfitControl, {
+            key: 'outfit',
+            value: shotDraft,
+            items: outfitItems,
+            inheritLabel: '跟随项目服装',
+            label: '此镜头服装',
+            hint: '可为每个镜头设置不同服装',
+            onChange: function (next) {
+              setShotDraft(function (prev) {
+                return Object.assign({}, prev || emptyShotDraft(), {
+                  outfitMode: next.outfitMode, outfit: next.outfit, outfitRef: next.outfitRef,
+                })
+              })
+            },
+          }),
+        ]),
       ]),
-      h(OutfitControl, {
-        key: 'outfit',
-        value: shotDraft,
-        items: outfitItems,
-        inheritLabel: '跟随项目服装',
-        label: '此镜头服装',
-        hint: '可为每个镜头设置不同服装',
-        onChange: function (next) {
-          setShotDraft(function (prev) {
-            return Object.assign({}, prev || emptyShotDraft(), {
-              outfitMode: next.outfitMode, outfit: next.outfit, outfitRef: next.outfitRef,
-            })
-          })
-        },
-      }),
       shotAddError ? h('div', { key: 'err', className: 'iwb-validation' }, shotAddError) : null,
     ]),
     h('div', { key: 'foot', className: 'iwb-modal-foot' }, [
@@ -3852,6 +3973,21 @@ function ProjectWorkspace(props) {
       h('span', { key: 's' }, '批量前核对'),
     ]),
     h('div', { key: 'body', className: 'iwb-project-overview-body' }, [
+      h('section', { key: 'next', className: 'iwb-overview-block' }, [
+        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '下一步'),
+        h('div', { key: 'card', className: 'iwb-overview-next' }, [
+          h('b', { key: 't' }, nextStep.title),
+          h('p', { key: 'p' }, nextStep.copy),
+          h('button', {
+            key: 'a', type: 'button', className: 'iwb-btn small',
+            onClick: function () {
+              if (nextStep.act === 'add') openAddShot()
+              else if (nextStep.act === 'save') saveProject()
+              else setActiveTab(nextStep.act)
+            },
+          }, nextStep.btn),
+        ]),
+      ]),
       h('section', { key: 'style', className: 'iwb-overview-block' }, [
         h('div', { key: 'k', className: 'iwb-overview-kicker' }, 'Style Bible'),
         h('div', { key: 'v', className: 'iwb-overview-title' }, String(draft.styleKeywords || '').trim() || '尚未填写风格关键词'),
@@ -3867,21 +4003,6 @@ function ProjectWorkspace(props) {
           h('div', { key: 'cast', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '角色'), h('b', { key: 'b' }, castNames.length ? castNames.join('、') : '未关联')]),
           h('div', { key: 'outfit', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '项目服装'), h('b', { key: 'b', title: outfitLabel }, outfitLabel)]),
           h('div', { key: 'model', className: 'iwb-overview-row' }, [h('span', { key: 'a' }, '默认模型'), h('b', { key: 'b', title: presetLabel }, presetLabel)]),
-        ]),
-      ]),
-      h('section', { key: 'next', className: 'iwb-overview-block' }, [
-        h('div', { key: 'k', className: 'iwb-overview-kicker' }, '下一步'),
-        h('div', { key: 'card', className: 'iwb-overview-next' }, [
-          h('b', { key: 't' }, nextStep.title),
-          h('p', { key: 'p' }, nextStep.copy),
-          h('button', {
-            key: 'a', type: 'button', className: 'iwb-btn small',
-            onClick: function () {
-              if (nextStep.act === 'add') openAddShot()
-              else if (nextStep.act === 'save') saveProject()
-              else setActiveTab(nextStep.act)
-            },
-          }, nextStep.btn),
         ]),
       ]),
       h('section', { key: 'check', className: 'iwb-overview-block' }, [

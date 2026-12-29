@@ -12,7 +12,9 @@ import { AssistantDock } from './workbench/AssistantDock.js'
 import { ImageWorkbenchSettings } from './workbench/ImageWorkbenchSettings.js'
 import { ModelPresetPanel } from './workbench/ModelPresetPanel.js'
 import { ProjectWorkspace } from './workbench/ProjectWorkspace.js'
+import { PromptPanel } from './workbench/PromptPanel.js'
 import { RightbarWorkbench } from './workbench/RightbarWorkbench.js'
+import { RoleWorkspace } from './workbench/RoleWorkspace.js'
 import { HistoryModal, ResultsPanel } from './workbench/ResultsPanel.js'
 import { SlotGrid } from './workbench/SlotGrid.js'
 import { ImageGenRow, WorkbenchToolRow } from './workbench/Tools.js'
@@ -211,6 +213,8 @@ const client = {
     ImageWorkbenchSettings: ImageWorkbenchSettings,
     ModelPresetPanel: ModelPresetPanel,
     ProjectWorkspace: ProjectWorkspace,
+    PromptPanel: PromptPanel,
+    RoleWorkspace: RoleWorkspace,
     SidebarIcon: SidebarIcon,
   },
 }

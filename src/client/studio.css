@@ -1,4 +1,16 @@
 /* 创作工作台：只让画布吸收额外高度，引用与结果各占一条。 */
+/* 项目与角色表单使用原生折叠区，保持键盘操作、焦点和未保存字段。 */
+.iwb-form-options {
+  min-width: 0; border: 1px solid var(--iwb-line); border-radius: 8px; background: var(--iwb-panel);
+}
+.iwb-form-options > summary {
+  padding: 11px 14px; cursor: pointer; font-weight: 600; color: var(--iwb-text); overflow-wrap: anywhere;
+}
+.iwb-form-options > summary:focus-visible { outline: 2px solid var(--iwb-accent); outline-offset: -2px; }
+.iwb-form-options-body { display: grid; min-width: 0; gap: 12px; padding: 0 14px 14px; }
+.iwb-form-options-body > .iwb-btn { justify-self: start; }
+.iwb-role-create { max-width: 820px; margin-inline: auto; width: 100%; box-sizing: border-box; }
+
 /* 空白自由创作使用同一个草稿编辑器；只在需要参考或详细参数时展开三栏。 */
 .iwb-main-root .iwb-workspace.iwb-quick-workspace {
   display: flex; flex-direction: column; align-items: center; overflow: auto;

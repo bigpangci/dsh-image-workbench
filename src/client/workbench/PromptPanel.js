@@ -3,6 +3,7 @@ import { cx } from '../shared/api.js'
 import { ASPECTS, ASPECT_LABELS, RESOLUTIONS, STYLE_GROUP_LABELS, STYLE_PRESETS } from '../shared/constants.js'
 import { presetDisplayName } from '../shared/config-model.js'
 import { aspectBox } from '../shared/format.js'
+import { InlinePolishPanel, inlinePolishGoal, useInlinePolish } from '../shared/inline-polish.js'
 import { React, h, useEffect, useRef, useState } from '../shared/react.js'
 import { IssueNotice } from '../shared/IssueNotice.js'
 import { PromptWarnings } from '../shared/prompt-display.js'
@@ -65,6 +66,71 @@ function PromptPanel(props) {
   const requirementDetailsRef = useRef(null)
   const requirementBackupRef = useRef('')
   const assistantReveal = props.assistantReveal || null
+  const promptPolish = useInlinePolish()
+  const promptPolishContextKey = [(project && project.id) || '', (shot && shot.id) || '', (modeDef && modeDef.id) || '', props.editKind || ''].join('|')
+  useEffect(function () {
+    if (promptPolish.session && promptPolish.session.contextKey !== promptPolishContextKey) promptPolish.cancel()
+  }, [promptPolishContextKey])
+
+  function openPromptPolish() {
+    if (!assistInfo.available) return
+    if (promptPolish.session && promptPolish.session.targetKey === 'prompt' && promptPolish.session.contextKey === promptPolishContextKey) {
+      promptPolish.cancel()
+      return
+    }
+    promptPolish.open({
+      targetKey: 'prompt',
+      targetLabel: modeDef.promptLabel || '画面描述',
+      contextKey: promptPolishContextKey,
+      currentValue: prompt,
+    })
+  }
+
+  function runPromptPolish(actionKey) {
+    const session = promptPolish.session
+    if (!session) return Promise.resolve(false)
+    const targetLabel = session.targetLabel || modeDef.promptLabel || '画面描述'
+    return promptPolish.generate({
+      targetKey: 'prompt',
+      targetLabel: targetLabel,
+      contextKey: promptPolishContextKey,
+      currentValue: prompt,
+      actionKey: actionKey,
+      goal: inlinePolishGoal(actionKey, targetLabel),
+      run: function (req) {
+        if (typeof props.onPolishPrompt !== 'function') return Promise.reject(new Error('当前没有可用的 AI 润色入口'))
+        return props.onPolishPrompt({
+          target: 'prompt',
+          value: req.value,
+          goal: req.goal,
+          actionLabel: req.actionLabel,
+          signal: req.signal,
+        })
+      },
+      extract: function (res) {
+        return res && typeof res.prompt === 'string' ? res.prompt : (res && typeof res === 'string' ? res : '')
+      },
+      emptyMessage: '模型没有返回可用的画面描述，请重试',
+    })
+  }
+
+  function applyPromptPolish(mode, params) {
+    const session = promptPolish.session
+    if (!session) return false
+    return promptPolish.apply({
+      mode: mode,
+      targetKey: session.targetKey,
+      contextKey: promptPolishContextKey,
+      currentValue: prompt,
+      allowStale: !!(params && params.allowStale),
+      onApply: function (next) {
+        if (typeof setPrompt === 'function') setPrompt(next)
+        if (promptFieldRef.current && typeof promptFieldRef.current.focus === 'function') {
+          try { promptFieldRef.current.focus() } catch (e) { /* ignore */ }
+        }
+      },
+    })
+  }
   useEffect(function () {
     if (!assistantReveal || !assistantReveal.nonce) return
     if (assistantReveal.target === 'requirement') {
@@ -304,15 +370,29 @@ function PromptPanel(props) {
             ]),
             h('button', {
               key: 'assist', type: 'button',
-              className: cx('iwb-assist-trigger', prompt.trim() && 'has-text'),
+              className: cx('iwb-assist-trigger', (prompt.trim() || promptPolish.session) && 'has-text'),
               disabled: !assistInfo.available || busy,
+              'aria-expanded': promptPolish.session && promptPolish.session.targetKey === 'prompt' ? 'true' : 'false',
               title: assistInfo.available
-                ? '打开底部工作台助手：优化 / 帮写 / 问答（使用 ' + (assistInfo.model || 'DSH 当前对话模型') + '）'
+                ? '就近润色当前「' + (modeDef.promptLabel || '画面描述') + '」：先预览原文与建议，再由你替换、插入或取消；不会自动应用（使用 ' + (assistInfo.model || 'DSH 当前对话模型') + '）'
                 : 'DSH 尚未配置可用对话模型，请先在 DSH 设置中选择模型',
-              onClick: function () { if (props.onOpenAssistant) props.onOpenAssistant('prompt') },
+              onClick: openPromptPolish,
             }, [
               h(Icon, { key: 'i', name: 'sparkles', size: 12 }),
               'AI 润色',
+            ]),
+            h('button', {
+              key: 'dock', type: 'button', className: 'iwb-assist-trigger',
+              disabled: busy,
+              'aria-label': '打开工作台助手',
+              title: '打开底部工作台助手：提示词诊断、画面方向、风格建议、多轮对话与交给 DSH 对话（原入口保留）',
+              onClick: function () {
+                if (promptPolish.session) promptPolish.cancel()
+                if (props.onOpenAssistant) props.onOpenAssistant('prompt')
+              },
+            }, [
+              h(Icon, { key: 'i', name: 'chat', size: 12 }),
+              '助手',
             ]),
           ]),
         ]),
@@ -328,6 +408,16 @@ function PromptPanel(props) {
             }
           },
         }),
+        promptPolish.session && promptPolish.session.contextKey === promptPolishContextKey ? h(InlinePolishPanel, {
+          key: 'prompt-inline-polish',
+          session: promptPolish.session,
+          currentValue: prompt,
+          available: !!assistInfo.available,
+          allowAppend: true,
+          onGenerate: runPromptPolish,
+          onCancel: promptPolish.cancel,
+          onApply: applyPromptPolish,
+        }) : null,
         h('div', { key: 'foot', className: 'iwb-field-foot' }, [
           h('span', { key: 'c', className: 'iwb-hint' }, String(prompt || '').length + ' 字'),
           h('span', { key: 'h', className: 'iwb-hint' }, 'Ctrl + Enter 预览提示词'),

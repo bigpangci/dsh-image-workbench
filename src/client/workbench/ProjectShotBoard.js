@@ -1,7 +1,7 @@
 // 分镜镜头列表区：标头工具按钮、相邻差异提示、状态筛选与镜头卡片列表。
 import { cx } from '../shared/api.js'
 import { h } from '../shared/react.js'
-import { Icon } from '../shared/ui.js'
+import { Icon, SearchInput } from '../shared/ui.js'
 
 /** 按镜头进度显示制作操作，辅助检查收进镜头工具。 */
 function shotToolbar(props, hasShots) {
@@ -60,6 +60,7 @@ function ProjectShotBoard(props) {
   const filterDefs = Array.isArray(props.filterDefs) ? props.filterDefs : []
   const activeDiffHints = Array.isArray(props.activeDiffHints) ? props.activeDiffHints : []
   const shotFilter = props.shotFilter || 'all'
+  const shotQuery = String(props.shotQuery || '')
   const batchFilter = props.batchFilter || 'all'
   const batchSummary = props.batchSummary && typeof props.batchSummary === 'object' ? props.batchSummary : null
   const showBatchBar = batchFilter !== 'all' && batchFilter !== 'none' && !!batchSummary && batchSummary.batchId === batchFilter
@@ -71,7 +72,7 @@ function ProjectShotBoard(props) {
     h('div', { key: 'head', className: 'iwb-project-ws-card-head' }, [
       h('div', { key: 't' }, [
         h('div', { key: 'a', className: 'iwb-section-title' }, '分镜镜头（' + activeShots.length + '）'),
-        h('div', { key: 'b', className: 'iwb-section-sub' }, '仅显示未定稿镜头；定稿后的结果在「定稿管理」查看。点候选图预览，下方按钮设为定稿。'),
+        h('div', { key: 'b', className: 'iwb-section-sub' }, '仅显示未定稿镜头；默认展示摘要，点「详情」逐个查看提示词、参数、候选图与分镜辅助；定稿后的结果在「定稿管理」查看。'),
       ]),
       shotToolbar(props, shots.length > 0),
     ]),
@@ -91,15 +92,22 @@ function ProjectShotBoard(props) {
         h('button', { key: 'm', type: 'button', className: 'iwb-btn tiny', disabled: busy || batchBusy, onClick: function () { call('onMarkIntent', hint) } }, '标记为有意变化'),
       ])
     })) : null,
-    activeShots.length ? h('div', { key: 'filters', className: 'iwb-project-shot-filters', role: 'group', 'aria-label': '按镜头状态筛选' },
-      filterDefs.map(function (x) {
-        return h('button', {
-          key: x[0], type: 'button',
-          className: cx('iwb-chip', shotFilter === x[0] && 'active'),
-          'aria-pressed': shotFilter === x[0],
-          onClick: function () { call('onSetShotFilter', x[0]) },
-        }, x[1] + ' ' + x[2])
-      })) : null,
+    activeShots.length ? h('div', { key: 'filters-row', className: 'iwb-project-shot-filter-row' }, [
+      h('div', { key: 'filters', className: 'iwb-project-shot-filters', role: 'group', 'aria-label': '按镜头状态筛选' },
+        filterDefs.map(function (x) {
+          return h('button', {
+            key: x[0], type: 'button',
+            className: cx('iwb-chip', shotFilter === x[0] && 'active'),
+            'aria-pressed': shotFilter === x[0],
+            onClick: function () { call('onSetShotFilter', x[0]) },
+          }, x[1] + ' ' + x[2])
+        })),
+      h(SearchInput, {
+        key: 'search', className: 'iwb-project-shot-search', value: shotQuery, placeholder: '搜索镜头',
+        onChange: function (e) { call('onSetShotQuery', e.target.value) },
+        onClear: function () { call('onSetShotQuery', '') },
+      }),
+    ]) : null,
     activeShots.length
       ? (filteredShots.length
         ? h('div', { key: 'list', className: 'iwb-project-shot-board' }, filteredShots.map(function (shot) {
