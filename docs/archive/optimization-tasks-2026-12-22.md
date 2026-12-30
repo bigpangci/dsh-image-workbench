@@ -1,5 +1,7 @@
 # 产品优化任务清单（2026-12-22）
 
+> **历史资料**。以下计划、状态与示例仅反映当时的设计。当前实现见[功能清单](../features.md)和源码，后续提案见[路线图](../roadmap.md)。
+
 > **文档目的**：本文档由产品分析产出，供 AI 开发模型直接执行。每个任务包含背景、改动点、文件定位、验收标准与风险提示。
 > **基线**：`main @ c8ec72d`，版本 `0.32.0 / M60`，测试 250 项全绿。
 > **分支**：`optimize/product-ux`
@@ -174,7 +176,7 @@
 
 1. `ProjectWorkspace.js`（P1-5 拆分后的 `ProjectHeader.js`）：导演模式入口移入「更多 → 高级」菜单。
 2. `ProjectAssistModal.js`：分镜体检 Tab 保留但默认收起，AI 助手对话中可通过自然语言触发体检流程。
-3. `docs/README.md` 功能描述同步（「导演模式」标注为高级能力）。
+3. `README.md` 功能描述同步（「导演模式」标注为高级能力）。
 
 ### 验收标准
 
@@ -209,7 +211,7 @@
 
 1. **`persona` 字段移除**：README 已明确 `role.persona` 不进入图片提示词，对生图工作台是死字段。`lib/roles.js` 的 normalize 逻辑保留读取兼容（旧数据导入时丢弃并记录 warning），不再写入、不再展示输入框。
 2. **锚点字段收进高级区**：`face/hair/eyes/body/signature/fixed/negative` 在角色详情页默认显示摘要（M45-M47 已做「摘要默认、编辑才展开」），确认无回退；`hairVariants/situational` 等低频字段确认已在折叠区。
-3. **schema 文档同步**：`docs/implementation-plan.md` 的 `role.json` 核心字段列表更新。
+3. **schema 文档同步**：`docs/archive/implementation-plan.md` 的 `role.json` 核心字段列表更新。
 
 ### 验收标准
 

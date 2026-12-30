@@ -1,141 +1,27 @@
-# Repository Guidelines
+# 图片工作台开发约定
 
-## Project Overview
+这是 DeepSeek Harness（DSH）插件。先按任务查[架构与源码入口](docs/architecture.md)。已交付能力见[功能清单](docs/features.md)，提案见[路线图](docs/roadmap.md)。`docs/archive/` 只供追溯，旧任务、分支和验收记录不代表当前要求。
 
-`dsh-image-workbench` is a DSH (`deepseek-harness`) plugin providing an AI image creation workbench: image generation through a provider adapter (Volcengine Ark Seedream 5.5), a prompt/slot composer, an asset library, a character/role library with versions and consistency checks, prompt templates, history with favorites/retry, backup/restore, and three chat tools (`image_generate`, `image_library`, `role_library`).
+## 开发与验证
 
-Two halves in one package:
-- **Host half** (`lib/*.js`, Node ESM): HTTP API, chat tools, in-process job queue, provider adapter, disk stores.
-- **Browser half** (`src/client/*.js` → built `lib/client.js`): modular React source bundled by esbuild into the single-file panel bundle DSH's module loader requires, three workspaces (图片创作 / 素材库 / 角色库).
+- 使用 Node.js 22+、npm 和已提交的锁文件。宿主直接运行 `lib/` 下的 ESM，只依赖 `node:` 内置模块和仓库内模块，不引入运行时依赖或导入 `@deepseek-ai/*`。
+- 客户端只改 `src/client/`。修改后运行 `npm run build:client`，一并交付生成的 `lib/client.js` 和 `lib/client.js.map`，禁止手改产物。
+- 每次修改后运行 `npm test` 和 `npm run check`。界面交互另有 `npm run test:browser`。详见[测试说明](docs/testing.md)。
+- 行为变化在 `tests/<area>.test.mjs` 补回归。使用 `node:test`、`node:assert/strict` 和 `tests/helpers.mjs`，用临时目录与 mock Ark，在 `finally` 中清理。测试数量变化时同步测试说明和 README。
+- `npm run smoke` 只校验配置，无密钥会跳过。`-- --probe` 会真实计费，仅在用户明确同意后执行。
 
-Version `0.40.0`, MIT.
+## 编码与宿主集成
 
-## Architecture & Data Flow
+- JavaScript ESM，相对导入带 `.js` 后缀，单引号、两空格缩进、无分号。模块头用中文 JSDoc，界面和错误文案用中文。错误通过 `error.status` 映射到 HTTP。
+- Cordis 注册通过 `ctx.effect` 管理释放。兼容工具重复注册和可选服务缺失或晚绑定。文本与视觉辅助复用 DSH 当前模型，附件使用持久引用。
+- 客户端用 `React.createElement`，不写 JSX。保持 React 外置、DSH 单文件加载器和样式注入契约。修改模式时同步 `lib/prompt.js` 与 `src/client/shared/constants.js`。
 
-```
-Browser (lib/client.js)
-  fetch /api/image-workbench/*  (same-origin)
-        │
-        ▼
-lib/http.js  createHandler(ctx)  — hand-rolled prefix router
-  ├─ /config, /state ──► config.js ──► credentials.js (optional ctx.credentials)
-  ├─ /upload-ref ──────► refs.js (workbench/tmp)
-  ├─ /compose ─────────► engine.composePreview ──► prompt.buildPrompts
-  ├─ /prompt/assist ───► prompt-assist.refinePrompt ──► ctx.llm.stream (DSH default model)
-  ├─ /workbench/generate/preview ─► planGeneration ─► confirmations.createConfirmation
-  ├─ /workbench/generate ► confirmations.consumeConfirmation ─► engine.startPlannedJob ─┐
-  ├─ /roles/*/generate/preview, /roles/*/consistency/preview, /history/*/retry/preview, /library/extract/preview
-  │                         ► build plan ─► confirmations.createConfirmation
-  ├─ /roles/*/generate ─► role-actions.js ──┼─► engine.startTaskJob ─► FIFO queue
-  └─ /job, /jobs, /job/cancel ◄─ engine.getJob/listJobs/cancelJob
-                              │
-                              ▼
-                     engine.runOne(plan)
-                       ├─ provider.generate() ─► providers/registry ─► ark-seedream.js ─► fetch(Ark API)
-                       ├─ outputs/YYYY-MM/<id>.png
-                       └─ history.appendHistory (running → done/failed/cancelled)
-Chat tools (lib/index.js) ─► engine.runToolGeneration(normalizeToolArgs(args))
-```
+## 不可破坏的行为
 
-Key invariants:
-- **Dependency-free host code**: only `node:` builtins and sibling files; never import `@deepseek-ai/*` host packages.
-- **Plugins via Cordis**: `lib/index.js` exports `name = 'image-workbench'`, `inject = ['tools', 'webServer']`, `apply(ctx)`. Every registration goes through `ctx.effect(disposer, label)`; duplicate tool registration is tolerated.
-- **Provider contract**: `{ id, label, description, capabilities, configDefaults, configLimits, validateConfig, generate({prompt, refs, options, signal, onEvent}) }`. Capabilities drive allowed resolutions/aspects/formats/backgrounds/maxRefs.
-- **Prompt assembly**: `engine.planGeneration` resolves refs to data URIs, builds `fullPrompt` (display/record) and `apiPrompt` (compact, truncated to `promptMaxChars`, default 300, aspect embedded as `【画幅：x:y】`), validates config, then queues.
-- **Confirm before paid generation**: every generation endpoint has a `*/preview` route that returns the exact `apiPrompt/fullPrompt` and a one-time `confirmToken`. Confirmation payloads store only lightweight references/recipes (no base64 image data); confirm rebuilds the plan (or re-reads the temp ref for asset extraction) and rejects with 409 if full/api prompt, provider, or model changed. Tokens are TTL 10 min, kind-scoped and single-use; missing/reused/expired tokens return 409/400. `/image` follows the same two-step flow: `/image <prompt>` returns preview + token, `/image confirm <token>` submits; it never calls the provider directly.
-- **Task prompt records and persistence**: `engine` jobs expose `prompt/requirement/fullPrompt/apiPrompt/model/aspect/resolution/prompts[]`; `publicJob` returns them. Every job snapshot is appended to `<workbenchRoot>/tasks.jsonl` (`lib/tasks.js`, recent 200, compacted), and `listJobs`/`getJob` merge live jobs with persisted history; `recoverInterruptedTasks` runs on plugin apply. `runToolGeneration` now creates a persisted `tool-generate` job and waits for completion. `history` records retain `prompt/fullPrompt/apiPrompt/requirement/requestRefs`; retry rebuilds from stored fields (including custom `requirement`). Role consistency results store `fullPrompt/apiPrompt` per scene.
-- **Job counters**: `publicJob` exposes `completed` / `failed` / `cancelled` as three separate counts — user-initiated cancellation must never be reported as failure. `engine.countItems` / `applyCounts` are the single place that recomputes them; `doneStageText` renders the mixed-outcome stage string (e.g. `完成（2 张成功，1 张已取消）`).
-- **Agent confirmation policy**: `defaults.agentConfirmBeforeGenerate` (default true) controls all model-calling tools: `image_generate`, `role_manage` (generate/consistency), `asset_manage` (extract), `image_batch_generate`. Without `confirmToken` they validate/plan and return `{ pending:true, requiresConfirmation:true, confirmToken, apiPrompt/fullPrompt or prompts }` without calling the provider; the follow-up call with `confirmToken` consumes the token, rebuilds/verifies prompts/provider/model, and executes. `allowed-once` native approval reuses the exact prepared plan (`prepareRoleToolAction` / `prepareAssetToolAction`). `image_generate` runs via `runToolGeneration`; role/asset tools wait for their jobs by default (`wait:false` returns jobId); batch returns a `batch-generate` jobId by default (`wait:true` waits). Chat tool output/presentation includes `apiPrompt/fullPrompt/requirement/jobId`; the chat view renders a “等待确认提示词” card for pending results.
-- **Agent write tools & workbench context**: `lib/agent-tools.js` implements `role_manage` (list/get/create/update/favorite/generate/consistency/addRefFromHistory/rollback), `asset_manage` (extract/saveHistory/use) and read-only `historyQuery`; `lib/index.js` registers them alongside `image_batch_generate`, read-only `workbench_context` and `image_history`. `lib/context.js` stores lightweight workbench state from `POST /context` (workspace/mode/prompt/requirement/refs/selectedRole/recentResult); the client syncs it from create/role/assets workspaces with `baseDraftRevision`, so a stale frontend sync cannot overwrite an Agent draft. Switching sessions resets draft/slots before applying the target context. Client 「带入对话」 tries formal DSH services first (`uiWorkspace`/`sessions`/`conversation.input.setDraft` + `conversation.createDrafts/addAttachments`, or `uiWorkspace.startSession` for text), falling back to the DOM composer bridge only if unavailable.
-- **Consistency workflow**: `roles.consistency` stores `version` and per-result `{historyId,prompt,fullPrompt,apiPrompt,status,error,score,problems[],note}`; `recordConsistency` updates overall, `scoreConsistencyResult` saves per-image scoring and recomputes the average; `previewRoleConsistency(roleId,{prompts,merge})` supports 1–3 custom scenes and merge reruns (replace matching prompt, preserve other results). HTTP adds `POST /roles/:id/consistency/result`; preview/confirm tokens store `merge` + prompts.
-- **History is source of truth for outputs**: `GET /file?h=<historyId>&i=<idx>` streams via `findHistory` → `outputAbs`; retry reuses stored `requestRefs`. History is append-only JSONL patches (`{id, deleted: true}` tombstones); never rewrite rows in place.
-- **Storage**: default root `<DSH_HOME>/image-studio/` (legacy compatible); precedence: test override > `DSH_IMAGE_WORKBENCH_DATA_DIR` > pointer file `<DSH_HOME>/image-workbench-storage.json` > default. Layout: `library/<category>/`, `outputs/YYYY-MM/`, `workbench/{config.json,history.jsonl,tasks.jsonl,roles/,tmp/,prompt-templates.json}`, `.trash/`. Migration in `storage.js` is transactional (stage → verify → rename → switch pointer → rollback on failure).
-- **Secrets**: API key resolution order: local `config.json` → DSH credentials service → env (`apiKeyEnv`, default `ARK_API_KEY`). Never returned by `/config` or `/state` (masked `••••<last4>`, `hasKey/keyHint/keySource`). Backup never includes keys; excludes `outputs/`.
-- **Path safety**: every user-supplied path segment validated by `safeSegment` + `isInside` before filesystem access.
-- **Roles**: locked (`已锁定`) roles reject ref/generation/consistency ops; deleting a ref never deletes the image file (version rollback); `role.persona` excluded from image prompts.
-- **Client bundle**: source lives in `src/client/**` as ESM modules; `scripts/build-client.mjs` bundles it with esbuild into `lib/client.js` (single DSH loader artifact). The built bundle must keep `window.__ModuleLoader__.load({ id: 'dsh-image-workbench', factory })` envelope and `{ name: 'image-workbench', inject: ['slots', 'sidebarRightTabs', 'sidebarRight'], apply(ctx) }` shape; `react` stays external (`require('react')`), components use `React.createElement` (no JSX), CSS comes from `src/client/styles.css` via esbuild text loader and is injected via `<style id="dsh-image-workbench-styles">`. Client `FALLBACK_MODES` in `src/client/shared/constants.js` duplicates `MODE_DEFS` in `lib/prompt.js`; keep both in sync (server also serves options via `/state`).
-
-## Key Directories
-
-- `lib/` — host source (ESM) + generated browser bundle (`client.js` / `client.js.map`).
-- `src/client/` — browser source modules (`shared/`, `modals/`, `workbench/`, `roles/`, `index.js`, `styles.css`).
-- `lib/providers/` — provider registry and adapters (`ark-seedream.js`).
-- `tests/` — Node built-in test runner suites (`*.test.mjs`) + `helpers.mjs`.
-- `scripts/` — `build-client.mjs` browser bundle build/check; `smoke-seedream.mjs` smoke/validation CLI.
-- `locale/` — `en.json`, `zh.json` metadata only (UI strings are hardcoded Chinese).
-- `docs/` — `implementation-plan.md` (architecture, API table, milestones), `image-workbench-preview.html` (static design prototype, not runtime).
-
-## Development Commands
-
-```bash
-npm test                 # node --test tests/*.test.mjs
-npm run build:client     # rebuild lib/client.js + .map from src/client
-npm run check            # node --check lib/client.js + verify bundle matches src/client
-npm run smoke            # local config validation; exits 0 (SKIP) without API key
-npm run smoke -- --probe # real billed Seedream 1K image probe
-npm run smoke -- --require-key  # exit 2 instead of skipping when no key
-```
-
-Install for local dev (from README):
-```bash
-dsh plugin --profile desktop add link:E:/github/dsh-image-workbench
-# or: dsh plugin --profile desktop add github:bigpangci/dsh-image-workbench
-```
-Restart DSH desktop after installing. Client edits require `npm run build:client` before loading; no lint/typecheck/CI.
-
-## Code Conventions & Common Patterns
-
-- **Style**: modern JS, no semicolons, 2-space indent, single quotes, no TypeScript. Host and `src/client` files are ESM with explicit `.js` extensions in relative imports; the generated `lib/client.js` is a CJS-style factory bundle (do not hand-edit it, edit `src/client` and rebuild).
-- **File headers**: each module starts with a Chinese JSDoc block describing layout/invariants. User-facing messages and error strings are Chinese.
-- **Errors**: plain `Error` with ad-hoc fields (`Object.assign(new Error(msg), { status: 400 })` or local `fail()`/`bad()` helpers), sometimes `aborted`, `retryable`, `validation`, `historyId`, `downloadFailed`. `http.js` maps `error.status` to HTTP and returns `{ error, validation? }`. Side-effect cleanup uses `catch { /* ignore */ }` — best-effort never blocks plugin load.
-- **Validation**: per-module `normalizeX(raw)` using `text(v,max)`, `str`, `int`, `oneOf`, `isObj`, `clone`; never trust disk/HTTP input.
-- **Persistence**: atomic writes via `${file}.tmp-${pid}-${rand}` + `renameSync`, `JSON.stringify(..., null, 2)`, mode `0o600`; append-only JSONL for history. Module-level caches invalidated by `size:mtime` signature or TTL; dynamic imports avoided.
-- **Async**: `async/await` in handlers, serialized `pump()` queue in engine, `AbortController`/`AbortSignal` threaded through provider requests and job cancel; timers call `.unref()`.
-- **DI / host integration**: no framework DI. Host services reached reflectively through `ctx` (`tools`, `webServer`, `logger`, `credentials`, `layout`) and must tolerate absence/late binding (e.g. `credentials.js` fallback to `config.json`/env).
-- **Client state**: React hooks + tiny external store (`taskStore` with listener `Set`, `useActiveTasks`); active job ids in `localStorage` (`dsh-iwb:active-create-job:v1`, `dsh-iwb:active-role-job:v1`); no router.
-- **Test hooks**: exported `__test` objects and `__*ForTest` reset helpers (`__setRootForTest`, `__setDshHomeForTest`, `__resetConfigCacheForTest`, `clearStorageCache`, `resetCredentialBinding`).
-
-## Important Files
-
-| Path | Role |
-|---|---|
-| `package.json` | Exports, `dsh` manifest, scripts (`build:client`, `check`), `engines` (`node >=22`, `dsh ^0.3.0-rc.3`), devDependency `esbuild`. `files` ships `lib` (including the built client bundle). |
-| `cordis.patch.yml` | Bundle patch inserting plugin id/name `image-workbench` / `dsh-image-workbench`. |
-| `lib/index.js` | Host entry: `name`, `inject`, `apply(ctx)`, tool registration, HTTP prefix registration, startup cleanup/recovery, `normalizeToolArgs`, `__test`. |
-| `lib/http.js` | `API_PREFIX = '/api/image-workbench'`, `createHandler(ctx)` routes (config, storage, backup, library, file, compose, generate, jobs, history, roles, maintenance, state). |
-| `lib/engine.js` | Orchestrator: `planGeneration`, `publicPlanPreview`, `promptSummaryOfPlan`, `composePreview`, `runOne`, `startJob`, `startPlannedJob`, `startTaskJob`, `getJob`, `listJobs`, `cancelJob`, `abortAllJobs`, `runToolGeneration`, `cleanupJobs`. Jobs carry prompt metadata (`prompt/fullPrompt/apiPrompt/prompts[]`). Concurrency 1–8 (default 2) per provider; `count` 1–4 split into N calls. |
-| `lib/confirmations.js` | In-memory one-time confirmation tokens: `createConfirmation(kind, payload)` (lightweight recipes/refs only, TTL 10 min, max 24), `consumeConfirmation(token, kind)` (single-use; missing/expired 409, kind mismatch 400), `__peekConfirmation`, `__clearConfirmations`. |
-| `lib/tasks.js` | Persistent task log (`tasks.jsonl`): `saveTask`, `listTasks`, `getTask`, `exportTaskRecords`, `importTaskRecords`, `recoverInterruptedTasks`, compaction to recent 200; merged into `engine.listJobs/getJob`; full backups include/import it. |
-| `lib/context.js` | In-memory workbench context store (`setWorkbenchContext`, `getWorkbenchContext`, `workbenchContextText`); synced via `/context` and read by `workbench_context` tool. |
-| `lib/agent-tools.js` | Agent write operations: `roleManage`, `assetManage`, exported `historyImageDataUrl`; role generation/consistency wait for jobs, asset extraction/save history write library entries. |
-| `lib/providers/ark-seedream.js` | Seedream 5.5 adapter: `validateConfig`, `buildRequestBody`, `generate` (429/5xx retry, b64/URL download, magic-byte sniff, `ApiError`). |
-| `lib/config.js` | Config schema/normalize/validate, key resolution and masking, atomic write. |
-| `lib/prompt.js` | `SLOT_DEFS`, `SLOT_ORDER`, `MODE_DEFS`, `MODE_ORDER`, `STYLE_PRESETS`, `validateMode`, `flattenRefs`, `buildPrompts`. |
-| `lib/prompt-assist.js` | One-shot prompt help over DSH `ctx.llm.stream` with `ctx.agentDefaultModel.currentSelection()`; no extra text-model key. Returns `{prompt, notes, model}`; 45s timeout mapped to HTTP 504; unavailable model maps to 503. |
-| `lib/history.js` | Append-only JSONL merge index, query/count, soft-delete to `.trash/history`, `compactHistory`, `recoverRunningHistory`, `outputAbs`. |
-| `lib/refs.js` | Ref limits (`MAX_REFS=10`, 30MB each, 48MB total), `resolveRef`/`resolveRefMeta`, temp refs, 24h cleanup. |
-| `lib/roles.js`, `lib/role-actions.js` | Role CRUD/versions/rollback/import, generation kinds (`portrait` 头像, `fullBody` 全身图, `expression` 表情, `threeView` 转面板; aliases `turnaround`/`avatar`) and consistency jobs. Role asset generation skips sheet refs (转面板/表情) when clean refs exist; client 关联角色 adds all role refs (primary first, ≤ maxRefs). |
-| `lib/asset-actions.js` | AI asset extraction (`POST /library/extract/preview` → `previewAssetExtract`, `POST /library/extract` → `startAssetExtractJob(options, { prepared })`): extracts outfit/hair/pose/scene/prop from a source image via `planGeneration` (1K, no watermark, optional transparent PNG) and saves the result to the local library as background job kind `asset-extract`. |
-| `lib/library.js` | Legacy-compatible asset library scan (15s TTL cache) and `saveEntry/updateEntry/deleteEntry/queryLibrary`. |
-| `lib/storage.js`, `lib/maintenance.js`, `lib/backup.js`, `lib/templates.js` | Storage migration, stats/cleanup, dependency-free ZIP backup/import (64MB/entry, 256MB total, 20000 entries), prompt templates. |
-| `lib/paths.js`, `lib/credentials.js` | Directory resolution/precedence and credential seam. |
-| `src/client/` | Modular browser source: `shared/` (react, constants, api, paths, format, slots, project/config models, ui, gallery, prompt display), `modals/`, `workbench/` (WorkbenchPanel, Shelf, SlotGrid, PromptPanel, ResultsPanel, Asset/Role workspaces, HistoryModals, Rightbar, settings, tools), `roles/role-model.js`, `session.js`, `styles.css`, `index.js`. Build with `npm run build:client`. |
-| `lib/client.js` | Generated single-file DSH client bundle from `src/client/` (do not hand-edit); `lib/client.js.map` is served as source map. Pure helper logic lives in `src/client/shared/*` and `src/client/roles/role-model.js`, covered by `tests/client-logic.test.mjs`. |
-| `tests/helpers.mjs` | Temp-root setup/cleanup, mock Ark HTTP server, `configureMockProvider`, `waitForJob`, `PNG_1X1`. |
-
-## Runtime/Tooling Preferences
-
-- **Runtime**: Node `>=22` (global `fetch`, `AbortSignal`), DSH `^0.3.0-rc.3` (`^0.3.x`). No Bun.
-- **Package manager**: npm; `package-lock.json` is committed. Only devDependency is `esbuild` for `scripts/build-client.mjs`; no runtime dependencies — keep it that way.
-- **Build step (client only)**: `src/client/**` is ESM source bundled to `lib/client.js` by esbuild; run `npm run build:client` after client changes. Host `lib/*.js` is shipped directly without transpilation.
-- **No lint/typecheck/CI**: verification surface is `npm test`, `npm run check`, and optionally `npm run smoke`.
-- **Platform**: works cross-platform (Windows-safe chmod fallbacks, `EXDEV` copy fallback); UI/server strings are Chinese.
-
-## Testing & QA
-
-- **Framework**: Node built-in `node:test` + `node:assert/strict`; `.mjs` ESM files under `tests/`. 52 test files + `helpers.mjs` (372 cases). No coverage config or thresholds.
-- **Style**: flat `test('description', async () => { ... })`, no `describe`/hooks; lifecycle via `try/finally` with `cleanupRoot(dir)`. Integration-style: real HTTP handler/provider pipeline against temp roots and local mock Ark server (`startMockArk`), asserting on persisted files and recorded requests.
-- **Fixtures**: `makeTempRoot()` (sets `__setRootForTest`, resets config cache, `loadConfig`, `invalidateLibrary`, `ensureDirs`), `configureMockProvider(baseUrl)`, `waitForJob`, `PNG_DATA_URL`/`PNG_1X1`, synthetic providers via `registerProvider`, host mocks as plain objects (`ctx.credentials`).
-- **Error assertions**: `assert.throws(fn, (e) => e.status === 413 && /…/.test(e.message))`.
-- **Smoke**: `npm run smoke` validates config locally (auto-SKIP exit 0 without key; `--require-key` exits 2; `--probe` calls the paid API). Never logs full keys.
-- **Expectations for changes**: run `npm test` and `npm run check` after edits; edit `src/client/**` and run `npm run build:client` for client changes (never hand-edit `lib/client.js`); update/add tests for behavior changes under `tests/<area>.test.mjs`; keep the test count/coverage checklist in `docs/testing.md` (and its count in `README.md`) in sync where touched. Tool schemas/registrations live in `lib/index.js` (`__test` exports schemas); all model-calling tools must enforce `agentConfirmBeforeGenerate` and record jobs.
+- HTTP 生图及 `/image` 先预览、再确认。Agent 生图遵守 `agentConfirmBeforeGenerate`，导演流程独立确认。保留预算校验、原生单次审批和令牌校验，禁止绕过队列。草稿更新不触发生图。
+- 令牌按操作区分、一次有效，只存轻量配方，不放 base64。确认时重建并校验计划，变化时拒绝执行。模型参数和参考图限制来自当前预设能力。
+- 任务和历史保留原始描述、要求、完整与实际发送的提示词及重试所需信息。成功、失败和取消分别统计。贯通 `AbortSignal`，保留中断恢复。
+- 按会话隔离草稿，切换时先清空原状态。携带 `baseDraftRevision`，旧同步不能覆盖 Agent 修改。
+- 锁定角色禁止改参考、生成、一致性测试和回滚。移除引用须保留版本回滚所需图片。`role.persona` 不进入生图提示词。
+- 归一化 HTTP 和磁盘输入。文件路径使用 `safeSegment` 与 `isInside` 校验。配置等 JSON 用临时文件原子替换，保护文件权限。历史只追加补丁，删除写墓碑。
+- 接口、日志和备份不得泄露密钥。保留迁移校验、失败回滚和旧数据兼容。

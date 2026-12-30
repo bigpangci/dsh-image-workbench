@@ -1,5 +1,7 @@
 # 借鉴评估：dsh-imagegen 可吸收的优点
 
+> **历史资料**。以下计划、状态与示例仅反映当时的设计。当前实现见[功能清单](../features.md)和源码，后续提案见[路线图](../roadmap.md)。
+
 > 对比对象：`E:\github\dsh-imagegen`（`@dickpy/dsh-imagegen` v1.27.2 / `90a2fce`，TS/TSX，153 个源码文件约 5 万行，33 个运行时依赖）。
 > 对比基线：本仓库 main `0b9a761`（2026-12-23 拉取最新后复核；0.32.0，lib 50 文件约 5.98 万行、客户端 82 文件约 2.88 万行，40 个测试文件 / 261 项测试）。
 > 本文只做**评估与设计建议**，不代表已排期。
@@ -215,7 +217,7 @@
 
 - 已有 `tests/client-render.test.mjs`：用 `vm` 加载已构建 `lib/client.js`，用假 React 调入口组件，捕获渲染期同步抛错（1 个用例）。
 - 已有 `tests/browser/boot-smoke.mjs`：验证客户端装载与 slot 注册。
-- 仍缺的是**交互级断言**：点击槽位、打开确认弹窗、提交/取消、单张重做后的状态变化等，由人工走查（`docs/qa/ui-audit-2026-12-21/report.md`、`docs/qa/ui-clickthrough-2026-12-21/`）覆盖。
+- 仍缺的是**交互级断言**：点击槽位、打开确认弹窗、提交/取消、单张重做后的状态变化等，由人工走查（`docs/archive/qa/ui-audit-2026-12-21/report.md`、`docs/qa/ui-clickthrough-2026-12-21/`）覆盖。
 
 **建议**：
 

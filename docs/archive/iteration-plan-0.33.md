@@ -1,5 +1,7 @@
 # 图片工作台 · 0.33–0.38 开发交接与迭代看板
 
+> **历史资料**。以下计划、状态与示例仅反映当时的设计。当前实现见[功能清单](../features.md)和源码，后续提案见[路线图](../roadmap.md)。
+
 当前包版本为 0.40.0。前四轮集中改进创作、看图和选材，跨越多个计划版本。下方版本号表示计划分组，第四轮结束不代表 0.36 已发布。任务状态以各版本表为准。
 
 ## 接手指南
@@ -15,12 +17,12 @@
 
 | 轮次 | 已完成的实现 | 主要入口 |
 |---|---|---|
-| 第一、二轮 | 创作画布、参考与结果切换、缩放控件、紧凑槽位、结果缩略条和参数区布局 | [创作页](../src/client/workbench/WorkbenchPanelCreateView.js)、[画布](../src/client/workbench/CreateStage.js)、[样式](../src/client/studio.css) |
-| 第三轮 | 大图原尺寸、收起信息栏、按住空格隐藏工具。双图并排、联动或独立缩放、滑动分割、参数差异 | [大图](../src/client/shared/gallery.js)、[弹窗](../src/client/workbench/WorkbenchPanelModalsView.js)、[双图](../src/client/workbench/CompareCanvas.js) |
-| 第三轮 | 确认页展示可用参考图与费用，评图建议可勾选和编辑，任务按结果计数并提供有历史记录的失败生图项重试 | [确认](../src/client/modals/GenerateConfirmModal.js)、[评图](../src/client/modals/ImageReviewModal.js)、[任务](../src/client/workbench/HistoryModals.js)、[任务引擎](../lib/engine.js) |
-| 第四轮 | 素材密度和封面显示、跨分类选材托盘、自动或指定槽位、提交前校验。当前列表管理勾选独立于托盘 | [素材库](../src/client/workbench/AssetLibraryWorkspace.js)、[选材与任务逻辑](../src/client/shared/studio-model.js)、[样式](../src/client/library.css) |
+| 第一、二轮 | 创作画布、参考与结果切换、缩放控件、紧凑槽位、结果缩略条和参数区布局 | [创作页](../../src/client/workbench/WorkbenchPanelCreateView.js)、[画布](../../src/client/workbench/CreateStage.js)、[样式](../../src/client/studio.css) |
+| 第三轮 | 大图原尺寸、收起信息栏、按住空格隐藏工具。双图并排、联动或独立缩放、滑动分割、参数差异 | [大图](../../src/client/shared/gallery.js)、[弹窗](../../src/client/workbench/WorkbenchPanelModalsView.js)、[双图](../../src/client/workbench/CompareCanvas.js) |
+| 第三轮 | 确认页展示可用参考图与费用，评图建议可勾选和编辑，任务按结果计数并提供有历史记录的失败生图项重试 | [确认](../../src/client/modals/GenerateConfirmModal.js)、[评图](../../src/client/modals/ImageReviewModal.js)、[任务](../../src/client/workbench/HistoryModals.js)、[任务引擎](../../lib/engine.js) |
+| 第四轮 | 素材密度和封面显示、跨分类选材托盘、自动或指定槽位、提交前校验。当前列表管理勾选独立于托盘 | [素材库](../../src/client/workbench/AssetLibraryWorkspace.js)、[选材与任务逻辑](../../src/client/shared/studio-model.js)、[样式](../../src/client/library.css) |
 
-**交接时验证记录**　客户端构建和一致性检查通过，Node 测试 281/281 通过，本地无头 Edge 启动与布局烟测通过。可先读 [预算预占测试](../tests/budget-reservation.test.mjs)、[计划校验测试](../tests/generation-confirm.test.mjs)、[交互逻辑测试](../tests/studio-model.test.mjs)、[组件渲染测试](../tests/client-render.test.mjs)、[失败任务测试](../tests/engine.test.mjs) 和 [浏览器烟测](../tests/browser/boot-smoke.mjs)。烟测检查加载和局部布局，未覆盖完整操作链。后续测试数见 [测试文档](testing.md)。
+**交接时验证记录**　客户端构建和一致性检查通过，Node 测试 281/281 通过，本地无头 Edge 启动与布局烟测通过。可先读 [预算预占测试](../../tests/budget-reservation.test.mjs)、[计划校验测试](../../tests/generation-confirm.test.mjs)、[交互逻辑测试](../../tests/studio-model.test.mjs)、[组件渲染测试](../../tests/client-render.test.mjs)、[失败任务测试](../../tests/engine.test.mjs) 和 [浏览器烟测](../../tests/browser/boot-smoke.mjs)。烟测检查加载和局部布局，未覆盖完整操作链。后续测试数见 [测试文档](../testing.md)。
 
 **待验收时优先复现**　用本地模拟数据执行下列场景并记录结果。
 
@@ -28,7 +30,7 @@
 - D1 保留已有参考，跨三类选材后尝试清空、切筛选、重新选择并带入。分别模拟封面失效、重复和超限，确认整组未写入。切会话后托盘清空，批量管理不会操作隐藏的选材。
 - A4、A5 用下文四张图场景验证。费用缺失或币种不一致时不合计。另测无参考图路径的入口，确认仍能核对引用信息。
 
-参考 [现有能力](features.md)、[Precision Studio v3 设计稿](precision-studio-v3-preview.html)、[历史走查](qa/ui-audit-2026-12-21/report.md) 和 [上一轮优化清单](optimization-tasks-2026-12-22.md)。设计稿用于核对意图，实际行为以源码和运行结果为准。历史问题先复测再修复。
+参考 [现有能力](../features.md)、[Precision Studio v3 设计稿](precision-studio-v3-preview.html)、[历史走查](qa/ui-audit-2026-12-21/report.md) 和 [上一轮优化清单](optimization-tasks-2026-12-22.md)。设计稿用于核对意图，实际行为以源码和运行结果为准。历史问题先复测再修复。
 
 ## 交付顺序
 
@@ -158,7 +160,7 @@ F1、F2 使用临时目录运行 `npm run bench:local` 对应脚本，包含 10,
 
 ## 实施与回归
 
-- **合并旧清单**　项目拆分归 E1，预算弹窗归 A4。工具合并先查旧调用兼容性。会话信任、回车直提、默认隐藏整组专业功能暂缓，保留现有确认策略与入口。定时创作和新 Provider 继续留在 [长期路线图](roadmap.md)。
+- **合并旧清单**　项目拆分归 E1，预算弹窗归 A4。工具合并先查旧调用兼容性。会话信任、回车直提、默认隐藏整组专业功能暂缓，保留现有确认策略与入口。定时创作和新 Provider 继续留在 [长期路线图](../roadmap.md)。
 - **每项交付**　行为变化补 Node 测试，客户端修改从 src/client 构建，执行 npm run build:client、npm run check、npm test、npm run test:browser。同步测试计数。浏览器启动烟测仅覆盖加载与基础契约，关键交互另做点击走查。
 - **视觉证据**　每次改动截取受影响区域的前后图。首轮固定 1440×900、1024×768、700×800、360×720，深浅两套。补验 125% 缩放、减少动效、长中文名、无鼠标操作。记录实际插件容器宽度。
 - **发布阻断**　草稿丢失、跨会话写入、重复付费、按钮被遮挡且无法到达、键盘无法退出弹窗，任一复现均暂停发布。默认使用模拟服务，真实付费调用需单独明确同意。

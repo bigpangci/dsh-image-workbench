@@ -1,17 +1,19 @@
 # dsh-image-workbench 开发计划
 
-本文档保存 `dsh-image-workbench` 的初始落地计划与当前实现状态，方便后续迭代时对照。
+> **历史资料**。以下计划、状态与示例仅反映当时的设计。当前实现见[功能清单](../features.md)和源码，后续提案见[路线图](../roadmap.md)。
+
+早期 API 表只覆盖部分接口。现行路由以 [lib/http.js](../../lib/http.js) 为准，工具以 [lib/index.js](../../lib/index.js) 为准。
 
 - 设计预览： [`image-workbench-preview.html`](./image-workbench-preview.html)
 - 插件仓库： `https://github.com/bigpangci/dsh-image-workbench`
 - 当前版本： `0.40.0`
 - 最后更新： `2026-12-24`
 
-## 当前状态快览
+## 历史状态快览
 
-- 已落地三个工作区：图片创作 / 素材库 / 角色库
-- 已完成里程碑：M0–M64（见 [changelog.md](./changelog.md)）
-- 自动化测试：380 项全部通过（`npm test`，见 [testing.md](./testing.md)）
+- 最初设计包含图片创作、素材库和角色库，后续新增了独立项目工作区。
+- 已完成里程碑：M0–M64（见 [changelog.md](../changelog.md)）
+- 自动化测试：380 项全部通过（`npm test`，见 [testing.md](../testing.md)）
 - 最新一轮：配置 v3 供应商账号与模型选项拆分（同账号多个模型共享 Key / Base URL / 连接参数，旧 v2 预设自动迁移合并并保留 `presetId`），同步更新设置界面、备份脱敏与测试；此前已补全字节 Seedream 模型档案（5.5 / 5.0-pro / 5.0-flash / 4.0）、参考图首张免费计价与 4.0 的 1K/2K/4K / 14 参考图能力
 - 明确暂缓：Mask / 局部蒙版暂不实现（方案已评估并记录在 M20 后，后续需要时可直接参考）
 - 已评估但未排期：见「九、后续可选工作」
@@ -200,7 +202,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 - 启动时清理超过 24 小时的临时文件
 - 项目 / 提示词模板按文件 `size + mtime` 签名缓存，损坏 JSON 会保留 `.corrupt-*` 副本并通过 `/state` 的 `projectsWarning` / `templatesWarning` 提示
 
-## 五、API 设计（已实现）
+## 五、早期 API 设计（非完整清单）
 
 | 接口 | 用途 |
 |---|---|
@@ -521,7 +523,7 @@ Provider 元信息由 `/config` 与 `/state` 返回，前端按 `activeProvider`
 
 ## 七、验证与测试
 
-- 以下测试均已包含在 `npm test` 中（当前共 380 项；完整最新覆盖清单见 [testing.md](./testing.md)）。
+- 以下测试均已包含在 `npm test` 中（当前共 380 项；完整最新覆盖清单见 [testing.md](../testing.md)）。
 
 ### 单元 / 接口测试
 
@@ -599,7 +601,7 @@ npm run smoke -- --probe     # 真实生成一张 1K 测试图（可能计费）
 
 ## 九、后续可选工作
 
-完整待办、状态与验收标准见 [`roadmap.md`](./roadmap.md)（当前基线 `0.40.0 / M63`）。摘要：
+完整待办、状态与验收标准见 [`roadmap.md`](../roadmap.md)（当前基线 `0.40.0 / M63`）。摘要：
 
 ### 已完成（M45–M63）
 
