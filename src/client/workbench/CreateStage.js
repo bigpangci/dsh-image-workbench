@@ -1,5 +1,6 @@
 // 创作工作区参考舞台：当前目标槽位的参考图与最近生成结果大图预览。
 import { apiPost, cx } from '../shared/api.js'
+import { missingReferenceGroups } from '../shared/slots.js'
 import { SLOT_DEFS } from '../shared/constants.js'
 import { formatTime } from '../shared/format.js'
 import { historyImagePath } from '../shared/paths.js'
@@ -109,24 +110,18 @@ function CreateStage(props) {
     ? (props.selected ? '已选作品' : '最新结果') + (latest.createdAt ? ' · ' + formatTime(latest.createdAt) : '')
     : slotDef.label + '槽位'
   const compareLatest = !!(latest && (props.compareAId === latest.id || props.compareBId === latest.id))
-  function focusShelf() {
-    const el = document.querySelector('.iwb-workspace > .iwb-side .iwb-search-box .iwb-search-input')
-    if (el && typeof el.focus === 'function') el.focus()
-  }
-  function focusPrompt() {
-    const el = typeof document !== 'undefined' ? document.getElementById('iwb-prompt-textarea') : null
-    if (!el) return
-    if (typeof el.scrollIntoView === 'function') {
-      try { el.scrollIntoView({ block: 'nearest' }) } catch (e) { /* ignore */ }
-    }
-    if (typeof el.focus === 'function') el.focus()
+  const missing = missingReferenceGroups(modeDef, slots)
+  const neededSlot = missing.find(group => group.includes(targetSlot)) ? targetSlot : missing[0]?.[0]
+  function openReferences() {
+    if (neededSlot) props.setTargetSlot(neededSlot)
+    props.revealPane('shelf')
   }
   const uploadInput = h('input', {
     key: 'file', ref: uploadInputRef, type: 'file', accept: 'image/*', multiple: false, style: { display: 'none' },
     onChange: function (ev) {
       const files = ev.target.files ? Array.from(ev.target.files) : []
       ev.target.value = ''
-      if (files.length && typeof props.onUploadFiles === 'function') props.onUploadFiles(files, targetSlot)
+      if (files.length && typeof props.onUploadFiles === 'function') props.onUploadFiles(files, targetSlot, ref?.uid)
     },
   })
   const canAnnotate = !!(targetSlot === 'base' && ref && ref.path && (props.interactiveEdit !== false))
@@ -191,13 +186,13 @@ function CreateStage(props) {
           })
           : h('div', { key: 'empty', className: 'iwb-stage-empty', 'data-drop-slot': targetSlot }, [
             h('span', { key: 'i', className: 'iwb-stage-empty-icon' }, h(Icon, { name: 'photo', size: 22 })),
-            h('b', { key: 't' }, '从这里开始'),
-            h('p', { key: 'p' }, (modeDef.required && modeDef.required.indexOf(targetSlot) >= 0)
-              ? '写描述，或放一张「' + slotDef.label + '」参考图；当前模式需要参考图，写描述和放图都可以。'
-              : '写一句画面描述，或从素材架放一张参考图；之后可随时补充。'),
+            h('b', { key: 't' }, missing.length ? '先补齐参考图' : '添加参考图或画面描述'),
+            h('p', { key: 'p' }, missing.length
+              ? '还需添加：' + missing.map(group => group.map(id => SLOT_DEFS[id]?.label || id).join('或')).join('、')
+              : '可以直接写描述，也可以先加入参考图。'),
             h('div', { key: 'a', className: 'iwb-stage-empty-actions' }, [
-              h('button', { key: 'write', type: 'button', className: 'iwb-btn iwb-btn-secondary small primary', onClick: focusPrompt }, [h(Icon, { key: 'i', name: 'edit', size: 13 }), '写描述']),
-              h('button', { key: 'pick', type: 'button', className: 'iwb-btn iwb-btn-secondary small', onClick: focusShelf, title: '从素材架选择或上传参考图' }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), '放参考图']),
+              h('button', { key: 'write', type: 'button', className: cx('iwb-btn iwb-btn-secondary small', !neededSlot && 'primary'), onClick: () => props.revealPane('inspector') }, [h(Icon, { key: 'i', name: 'edit', size: 13 }), '写描述']),
+              h('button', { key: 'pick', type: 'button', className: cx('iwb-btn iwb-btn-secondary small', neededSlot && 'primary'), onClick: openReferences, title: '从素材架选择或上传参考图' }, [h(Icon, { key: 'i', name: 'layoutGrid', size: 13 }), neededSlot ? '添加' + (SLOT_DEFS[neededSlot]?.label || '参考图') : '放参考图']),
             ]),
           ]),
       ]),

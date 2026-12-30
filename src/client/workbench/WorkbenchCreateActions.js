@@ -185,7 +185,7 @@ export function createWorkbenchCreateActions(ctx) {
     return false
   }
 
-  async function uploadFiles(files, forcedSlot) {
+  async function uploadFiles(files, forcedSlot, replaceUid) {
     const list = files || []
     if (!list.length) return
     const slot = forcedSlot || targetSlot
@@ -206,6 +206,14 @@ export function createWorkbenchCreateActions(ctx) {
             name: r.ref.name,
             label: r.ref.name,
             path: r.ref.urlPath,
+          }
+          if (replaceUid) {
+            if (!ctx.replaceUploadedRef(slot, replaceUid, ref)) {
+              showToast('参考图已变更，请重新选择要替换的图片', 'info')
+              return
+            }
+            showToast('已替换「' + slotLabel(slot) + '」参考图', 'success')
+            return
           }
           addRef(slot, ref)
           added++
@@ -255,7 +263,7 @@ export function createWorkbenchCreateActions(ctx) {
         referencePaths: activeRefs.map(ref => ref.path || ''),
         budget: previewRes.budget || null,
         confirmToken: previewRes.confirmToken,
-        confirmLabel: payload.count > 1 ? '确认并生成 ' + payload.count + ' 张' : '确认并生成',
+        confirmLabel: '确认生成 ' + payload.count + ' 张',
         onCancel: function () { setJob(null); taskStore.set('create', null) },
         onConfirm: async function (token, opts) {
           setJob({ id: '', status: 'submitting', stage: '提交任务…', items: [], count: payload.count })

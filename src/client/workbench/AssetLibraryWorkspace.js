@@ -1172,9 +1172,8 @@ function AssetLibraryWorkspace(props) {
             h('span', { key: 'n' }, '收藏'), h('span', { key: 'c', className: 'iwb-lib-count' }, String(favoriteCount)),
           ]),
         ]),
-        h('div', { key: 'tags', className: 'iwb-lib-nav-section' }, [
+        (tagFacets.length > 0 || tag) && h('div', { key: 'tags', className: 'iwb-lib-nav-section' }, [
           h('div', { key: 't', className: 'iwb-lib-nav-title' }, '标签'),
-          tagFacets.length === 0 ? h('div', { key: 'none', className: 'iwb-empty-sub', style: { padding: '2px 4px' } }, '暂无标签') : null,
           h('div', { key: 'chips', className: 'iwb-lib-tag-list' }, tagFacets.map(function (t) {
             const active = tag && tag.toLowerCase() === t.name.toLowerCase()
             return h('button', { key: t.name, type: 'button', className: cx('iwb-chip', active && 'active'), onClick: function () { setTag(active ? '' : t.name) } }, t.name + ' ' + t.count)
@@ -1186,11 +1185,11 @@ function AssetLibraryWorkspace(props) {
       h('header', { key: 'gallery-head', className: 'iwb-lib-gallery-head' }, [
         h('strong', { key: 'title' }, favoriteOnly ? '我的收藏' : CAT_LABELS[category] || '全部素材'),
         h('span', { key: 'count' }, total + ' 项'),
-        h('label', { key: 'scale' }, ['缩略图', h('input', {
+        items.length > 0 && h('label', { key: 'scale' }, ['缩略图', h('input', {
           key: 'range', type: 'range', min: 124, max: 288, step: 4, value: density, 'aria-label': '缩略图大小',
           onChange: e => setDensity(Number(e.target.value)),
         })]),
-        h('button', { key: 'fit', type: 'button', className: 'iwb-btn small', onClick: () => setFit(fit === 'contain' ? 'cover' : 'contain') },
+        items.length > 0 && h('button', { key: 'fit', type: 'button', className: 'iwb-btn small', onClick: () => setFit(fit === 'contain' ? 'cover' : 'contain') },
           fit === 'contain' ? '切换铺满' : '显示全图'),
       ]),
       h('div', { key: 'toolbar', className: 'iwb-lib-toolbar', role: 'toolbar', 'aria-label': '素材库工具栏' }, [
@@ -1205,7 +1204,7 @@ function AssetLibraryWorkspace(props) {
           h(Icon, { key: 'i', name: 'refresh', size: 13, className: refreshing ? 'iwb-spinning' : undefined }),
           refreshing ? '刷新中…' : '刷新',
         ]),
-        h('button', {
+        items.length > 0 && h('button', {
           key: 'pickall', type: 'button', className: 'iwb-btn tiny', disabled: !items.length, onClick: toggleAll,
           title: '只全选当前已加载的素材；未加载的请先点「加载更多」',
         }, [

@@ -6,7 +6,8 @@ function ResultActionMenu(props) {
   const blocked = !!props.disabled || !record
   const isFinal = props.kind === 'final'
   const subject = isFinal ? '定稿' : '结果'
-  const summaryLabel = isFinal ? '更多定稿操作' : '更多结果操作'
+  const contextLabel = props.contextLabel ? '：' + String(props.contextLabel) : ''
+  const summaryLabel = (isFinal ? '更多定稿操作' : '更多结果操作') + contextLabel
   const onContinue = typeof props.onContinue === 'function' ? props.onContinue : null
   const onSetShotRef = typeof props.onSetShotRef === 'function' ? props.onSetShotRef : null
   const onRoleRef = typeof props.onRoleRef === 'function' ? props.onRoleRef : null

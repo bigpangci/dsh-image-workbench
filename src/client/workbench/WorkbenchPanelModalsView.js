@@ -241,6 +241,7 @@ function renderWorkbenchModals(v) {
       projectId: v.projectId || '',
       toast: showToast,
       extraActions: [
+        v.onOpenUsage ? { key: 'usage', label: '用量统计', onClick: v.onOpenUsage } : null,
         v.onOpenBudget ? { key: 'budget', label: '费用与预算', onClick: v.onOpenBudget } : null,
         v.onOpenMaintenance ? { key: 'maintenance', label: '维护与备份', onClick: v.onOpenMaintenance } : null,
         v.onRefreshData ? { key: 'refresh', label: '刷新数据', onClick: v.onRefreshData } : null,

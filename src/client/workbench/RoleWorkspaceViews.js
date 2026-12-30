@@ -3,6 +3,7 @@ import { CONSISTENCY_PROBLEM_TAGS, normalizeLocksClient, roleConsistencyScoreInf
 import { cx } from '../shared/api.js'
 import { formatTime } from '../shared/format.js'
 import { historyImagePath, roleRefPath } from '../shared/paths.js'
+import { roleAssistPreviewNode } from '../shared/role-assist-preview.js'
 import { h } from '../shared/react.js'
 import { Img } from '../shared/ui.js'
 import { roleSectionTitle } from './role-help.js'
@@ -67,6 +68,7 @@ function renderConsistencyNode(v) {
             consistencyAssistNote ? h('span', { key: 'ai-note', className: 'iwb-foot-hint' }, consistencyAssistNote) : null,
           ]),
         ]),
+        roleAssistPreviewNode(v),
         baselineSuggestion,
         h('details', { key: 'consistency-scenes', className: 'iwb-role-prompt-view' }, [
           h('summary', { key: 's' }, '自定义测试场景（每行一个，最多 3 个）'),
@@ -208,6 +210,17 @@ function renderVersionsNode(v) {
   const fixedCount = snapshot ? normalizeLocksClient(snapshot.locks).length : 0
   const compareSummary = snapshot && !isCurrent ? roleVersionCompare(snapshot, selectedRole) : null
   const diffRows = compareSummary ? compareSummary.rows : []
+  const refDiffLines = compareSummary ? [
+    compareSummary.added.length ? '当前新增：' + compareSummary.added.join('、') : '',
+    compareSummary.removed.length ? '该版本有、当前已移除：' + compareSummary.removed.join('、') : '',
+    (compareSummary.beforePrimary && compareSummary.beforePrimary.id) !== (compareSummary.afterPrimary && compareSummary.afterPrimary.id)
+      ? '基准：' + ((compareSummary.beforePrimary && (compareSummary.beforePrimary.label || compareSummary.beforePrimary.refRole)) || '未设置')
+        + ' → ' + ((compareSummary.afterPrimary && (compareSummary.afterPrimary.label || compareSummary.afterPrimary.refRole)) || '未设置')
+      : '',
+    compareSummary.beforeScore && compareSummary.afterScore && compareSummary.beforeScore.text !== compareSummary.afterScore.text
+      ? '一致性评分：' + compareSummary.beforeScore.text + ' → ' + compareSummary.afterScore.text
+      : '',
+  ].filter(Boolean) : []
   const scoreInfo = snapshot ? roleConsistencyScoreInfo(snapshot) : null
   const images = snapshot && Array.isArray(snapshot.refs) ? snapshot.refs : []
   return h('div', { key: 'versions', className: 'iwb-role-section iwb-role-versions' }, [
@@ -260,26 +273,42 @@ function renderVersionsNode(v) {
                   }))
                   : null,
                 !isCurrent ? h('div', { key: 'diff', className: 'iwb-version-diff' }, [
-                  h('span', { key: 'l', className: 'iwb-version-diff-label' }, '与当前版本差异'),
-                  diffRows.length
-                    ? h('div', { key: 'v', className: 'iwb-version-diff-value' }, diffRows.map(function (r) { return r.label }).join('、'))
-                    : h('div', { key: 'v', className: 'iwb-foot-hint' }, '与当前版本没有差异'),
+                  h('div', { key: 'head', className: 'iwb-version-diff-head' }, [
+                    h('span', { key: 'l', className: 'iwb-version-diff-label' }, '与当前版本差异'),
+                    h('span', { key: 'c', className: 'iwb-foot-hint' }, diffRows.length ? '字段差异 ' + diffRows.length + ' 项' : '无字段差异'),
+                  ]),
+                  diffRows.length ? h('div', { key: 'rows', className: 'iwb-version-diff-rows' }, diffRows.map(function (r) {
+                    return h('div', { key: r.label, className: 'iwb-version-diff-row' }, [
+                      h('span', { key: 'l', className: 'iwb-version-diff-field' }, r.label),
+                      h('span', { key: 'b', className: 'iwb-version-diff-before', title: r.before || '' }, r.before || '（空）'),
+                      h('span', { key: 'a', className: 'iwb-version-diff-arrow', 'aria-hidden': 'true' }, '→'),
+                      h('span', { key: 'n', className: 'iwb-version-diff-after', title: r.now || '' }, r.now || '（空）'),
+                    ])
+                  })) : null,
+                  refDiffLines.length ? h('div', { key: 'images', className: 'iwb-version-diff-images' }, refDiffLines.map(function (line, i) {
+                    return h('div', { key: 'ref' + i, className: 'iwb-version-diff-image-row' }, line)
+                  })) : null,
+                  !diffRows.length && !refDiffLines.length
+                    ? h('div', { key: 'same', className: 'iwb-foot-hint' }, '与当前版本没有字段或图片差异')
+                    : null,
                 ]) : null,
                 h('div', { key: 'acts', className: 'iwb-version-detail-actions' }, [
                   !isCurrent ? h('button', {
-                    key: 'compare', type: 'button', className: 'iwb-btn small',
+                    key: 'compare', type: 'button', className: 'iwb-btn small primary',
+                    title: '对比所选版本与当前版本的字段和图片差异',
                     onClick: function () {
                       if (snapshot) setCompare({ version: activeVersion, snapshot: snapshot })
                       else compareVersion(activeVersion)
                     },
-                  }, '对比当前') : null,
+                  }, '与当前比较') : null,
                   !isCurrent ? h('button', {
-                    key: 'rollback', type: 'button', className: 'iwb-btn small primary',
-                    disabled: locked, title: locked ? '角色已锁定，解锁后才能回滚' : '回滚前会显示将恢复的字段与引用影响，并生成新版本快照',
+                    key: 'rollback', type: 'button', className: 'iwb-btn small iwb-btn-soft',
+                    disabled: locked, title: locked ? '角色已锁定，解锁后才能回滚' : '低频操作：回滚前会确认影响并生成新版本快照，当前版本仍保留',
                     onClick: function () { rollback(activeVersion, { impact: diffRows.map(function (r) { return r.label }), added: compareSummary ? compareSummary.added : [], removed: compareSummary ? compareSummary.removed : [] }) },
-                  }, '回滚到此版本') : null,
+                  }, '回滚到此版本…') : null,
                   isCurrent ? h('span', { key: 'cur', className: 'iwb-foot-hint' }, '当前正在使用这个版本') : null,
                   locked ? h('span', { key: 'locked-hint', className: 'iwb-foot-hint iwb-version-locked-hint' }, '角色已锁定：解锁后才能回滚；旧版本仍可查看与对比。') : null,
+                  !isCurrent ? h('span', { key: 'safe-note', className: 'iwb-foot-hint iwb-version-safe-note' }, '回滚前会二次确认影响；会生成新版本，当前版本仍保留在版本记录中。') : null,
                 ]),
               ]
               : h('div', { key: 'idle', className: 'iwb-foot-hint' }, '选择左侧版本查看快照'),

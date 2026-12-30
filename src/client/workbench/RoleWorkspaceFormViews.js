@@ -1,6 +1,7 @@
 // 角色表单视图：从 RoleWorkspace 拆出的纯渲染片段。
-import { ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, normalizeLocksClient } from '../roles/role-model.js'
+import { ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, normalizeLocksClient, roleFieldIsFixed } from '../roles/role-model.js'
 import { cx } from '../shared/api.js'
+import { InlinePolishPanel } from '../shared/inline-polish.js'
 import { React, h } from '../shared/react.js'
 import { Field, Icon } from '../shared/ui.js'
 import { roleTip } from './role-help.js'
@@ -40,20 +41,20 @@ function renderRoleAssistBar(v, opts) {
   const refineTitle = locked ? '角色已锁定，解锁后才能使用 AI 修改设定'
     : !info.available ? 'DSH 当前没有可用的对话模型'
     : promptOnly
-      ? '只依据已填文字补全空白元素并润色；不读取参考图'
-      : '用 ' + (info.model || 'DSH 对话模型') + ' 整理外观描述、补全视觉元素'
+      ? '只依据已填文字补全空白元素并润色：结果先逐字段预览，手动选择应用；不读取参考图'
+      : '用 ' + (info.model || 'DSH 对话模型') + ' 整理外观描述、补全视觉元素：结果先逐字段预览，手动选择应用'
   const scopedNote = roleAssistScope === 'consistency' ? '' : roleAssistNote
   const hint = scopedNote || (!info.available
     ? 'DSH 当前没有可用的对话模型，请先在 DSH 中选择或配置模型。'
     : promptOnly
-      ? '仅依据已填文字补全，不读取图片；AI 结果只改草稿，保存后才生效。'
+      ? '仅依据已填文字补全，不读取图片；润色结果先预览、手动选择应用，只改草稿，保存后才生效。'
       : (!info.visionAvailable ? (info.visionReason || '当前模型不支持图片识别，可使用 AI 润色。') : 'AI 识别角色元素会读取最多 2 张参考图并填入草稿，保存后才生效。'))
   // 禁用原因写在可见文本里，不能只放在 title。
   const disabledReasons = []
-  if (locked) disabledReasons.push('角色已锁定：解锁后才能使用 AI 识别角色元素 / AI 润色')
-  else if (!info.available) disabledReasons.push('DSH 当前没有可用的对话模型：AI 识别角色元素与 AI 润色都不可用')
-  else if (!promptOnly && !info.visionAvailable) disabledReasons.push((info.visionReason || '当前对话模型不支持图片输入') + '：AI 识别角色元素不可用，AI 润色仍可用')
-  else if (!promptOnly && !hasRefs) disabledReasons.push('还没有参考图：AI 识别角色元素不可用（先上传一张参考图），AI 润色仍可用')
+  if (locked) disabledReasons.push('角色已锁定：解锁后才能使用 AI 识别角色元素 / 润色角色设定')
+  else if (!info.available) disabledReasons.push('DSH 当前没有可用的对话模型：AI 识别角色元素与润色角色设定都不可用')
+  else if (!promptOnly && !info.visionAvailable) disabledReasons.push((info.visionReason || '当前对话模型不支持图片输入') + '：AI 识别角色元素不可用，润色角色设定仍可用')
+  else if (!promptOnly && !hasRefs) disabledReasons.push('还没有参考图：AI 识别角色元素不可用（先上传一张参考图），润色角色设定仍可用')
   return h('div', { key: 'role-assist', className: 'iwb-role-assist' }, [
     h('div', { key: 'head', className: 'iwb-role-assist-head' }, [
       h('span', { key: 't', className: 'iwb-role-assist-title' }, 'AI 辅助'),
@@ -70,8 +71,9 @@ function renderRoleAssistBar(v, opts) {
         key: 'refine', type: 'button', className: 'iwb-btn tiny',
         disabled: busy || locked || !info.available,
         title: refineTitle,
+        'aria-label': '润色角色设定',
         onClick: function () { runRoleAssist('refine') },
-      }, roleAssistBusy === 'refine' ? '整理中…' : 'AI 润色'),
+      }, roleAssistBusy === 'refine' ? '整理中…' : '润色角色设定'),
     ]),
     disabledReasons.length ? h('div', { key: 'disabled', className: 'iwb-foot-hint' }, disabledReasons.join('；')) : null,
     hint ? h('div', { key: 'hint', className: cx('iwb-role-assist-hint', scopedNote && 'ok') }, hint) : null,
@@ -105,20 +107,117 @@ function renderRoleAssistBar(v, opts) {
   ])
 }
 
-function renderElementCard(v, field) {
-  const { assistInfo, creating, draft, fieldAssistBusy, polishDraftField, selectedRole, toggleRoleLock, updateDraft } = v
+function inlineFieldTargetKey(kind, key) {
+  return (kind === 'change' ? 'change:' : 'field:') + String(key || '')
+}
+
+function renderInlineFieldPolish(v, kind, key) {
+  const session = v && v.fieldPolishSession
+  const targetKey = inlineFieldTargetKey(kind, key)
+  if (!session || session.targetKey !== targetKey) return null
+  if (v.fieldPolishContextKey && session.contextKey && session.contextKey !== v.fieldPolishContextKey) return null
+  const draft = v.draft || {}
+  const edits = v.elementEdits || {}
+  const currentValue = kind === 'change'
+    ? String((edits[key] && edits[key].value) || '')
+    : String(draft[key] == null ? '' : draft[key])
+  const info = v.assistInfo || {}
+  const lockedRole = !v.creating && v.selectedRole && v.selectedRole.status === '已锁定'
+  return h(InlinePolishPanel, {
+    key: 'inline-polish-' + targetKey,
+    session: session,
+    currentValue: currentValue,
+    available: !!info.available && !lockedRole,
+    fixed: roleFieldIsFixed(draft, key),
+    allowAppend: true,
+    onGenerate: v.runFieldPolish,
+    onCancel: typeof v.cancelFieldPolish === 'function' ? v.cancelFieldPolish : function () {},
+    onApply: v.applyFieldPolish,
+  })
+}
+
+function activeRoleElementField(v, fields) {
+  const list = Array.isArray(fields) ? fields.filter(Boolean) : []
+  if (!list.length) return null
+  const requested = v && v.activeRoleField
+  const selected = list.find(function (field) { return field.key === requested })
+  if (selected) return selected
+  const draft = v && v.draft ? v.draft : {}
+  const filled = list.find(function (field) { return String(draft[field.key] || '').trim() !== '' })
+  return filled || list[0]
+}
+
+function renderFieldToolbar(v, fields) {
+  const activeField = activeRoleElementField(v, fields)
+  if (!activeField) return null
+  const { assistInfo, creating, fieldAssistBusy, selectedRole } = v
+  const info = assistInfo || {}
   const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
-  const busy = fieldAssistBusy === field.key
-  const aiDisabled = busy || !!fieldAssistBusy || !assistInfo.available || lockedRole
+  const busy = fieldAssistBusy === activeField.key
+  const aiDisabled = busy || !!fieldAssistBusy || !info.available || lockedRole
+  const wordcardAvailable = typeof v.openWordcard === 'function'
+  const polishSession = v.fieldPolishSession
+  const polishOpen = !!(polishSession && polishSession.targetKey === inlineFieldTargetKey('field', activeField.key))
+  const aiTitle = !info.available ? 'DSH 当前没有可用的对话模型'
+    : (lockedRole ? '角色已锁定，解锁后才能修改'
+      : '打开当前字段「' + activeField.label + '」的 AI 润色：先预览原文与建议，再由你替换、插入或取消；结果只写入草稿，保存后才生效')
+  const toolbar = h('div', { key: 'field-toolbar', className: 'iwb-role-field-toolbar', role: 'toolbar', 'aria-label': '当前字段工具' }, [
+    h('div', { key: 'target', className: 'iwb-role-field-toolbar-target' }, [
+      h('span', { key: 'l', className: 'iwb-role-field-toolbar-kicker' }, '当前字段'),
+      h('strong', { key: 'v', className: 'iwb-role-field-toolbar-value' }, activeField.label),
+      h('span', { key: 'h', className: 'iwb-foot-hint iwb-role-field-toolbar-hint' }, activeField.hint),
+    ]),
+    h('div', { key: 'acts', className: 'iwb-role-field-toolbar-actions' }, [
+      h('button', {
+        key: 'wordcard', type: 'button', className: 'iwb-btn tiny',
+        disabled: lockedRole || !wordcardAvailable,
+        title: lockedRole ? '角色已锁定，解锁后才能修改' : '从词卡选择常用描述，追加到当前字段「' + activeField.label + '」',
+        'aria-label': '打开词卡：' + activeField.label,
+        onClick: function () { if (wordcardAvailable) v.openWordcard(activeField.key) },
+      }, '词卡'),
+      h('button', {
+        key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
+        disabled: aiDisabled,
+        title: aiTitle,
+        'aria-label': 'AI 润色：' + activeField.label,
+        'aria-expanded': polishOpen ? 'true' : 'false',
+        onClick: function () {
+          if (typeof v.openFieldPolish === 'function') v.openFieldPolish('field', activeField.key, activeField.label)
+        },
+      }, busy ? '润色中…' : 'AI 润色'),
+    ]),
+  ])
+  const panel = renderInlineFieldPolish(v, 'field', activeField.key)
+  return panel ? h(React.Fragment, null, [toolbar, panel]) : toolbar
+}
+
+function renderElementCard(v, field, opts) {
+  const { assistInfo, creating, draft, selectedRole, toggleRoleLock, updateDraft } = v
+  const options = opts || {}
+  const active = options.active === true
+  const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
   const locks = normalizeLocksClient(draft.locks)
   const locked = locks.indexOf(field.lockKey) >= 0
   const hasValue = String(draft[field.key] || '').trim() !== ''
+  const selectField = function () {
+    if (typeof v.setActiveRoleField === 'function') v.setActiveRoleField(field.key)
+  }
+  const info = assistInfo || {}
   const nodes = [
     h('div', { key: 'head', className: 'iwb-role-element-head' }, [
-      h('span', { key: 'l', className: 'iwb-role-element-label' }, field.label),
+      h('button', {
+        key: 'l', type: 'button',
+        className: cx('iwb-role-element-select', active && 'active'),
+        'aria-pressed': active ? 'true' : 'false',
+        title: field.hint + '（点击设为当前字段）',
+        onClick: selectField,
+      }, [
+        h('span', { key: 't', className: 'iwb-role-element-label' }, field.label),
+        active ? h('span', { key: 'c', className: 'iwb-role-field-current' }, '当前字段') : null,
+      ]),
       hasValue ? h('button', {
         key: 'lock', type: 'button', className: cx('iwb-role-lock-chip', locked && 'on'),
-        'aria-pressed': locked, disabled: lockedRole,
+        'aria-pressed': locked ? 'true' : 'false', disabled: lockedRole,
         title: locked ? '已固定：后续生成与一致性修复必须保持该特征；点击取消固定' : '未固定：点击固定，后续生成与修复必须保持',
         onClick: function () { toggleRoleLock(field.lockKey) },
       }, [
@@ -131,7 +230,9 @@ function renderElementCard(v, field) {
         key: 'outfit-link', className: 'iwb-input small', value: draft.defaultOutfitId || '',
         disabled: lockedRole,
         'aria-label': '关联素材库服饰',
+        onFocus: selectField,
         onChange: function (e) {
+          selectField()
           const id = e.target.value
           const linked = v.outfitEntries.find(function (x) { return x.id === id })
           updateDraft('defaultOutfitId', id)
@@ -147,31 +248,23 @@ function renderElementCard(v, field) {
     h('input', {
       key: 'input', type: 'text', className: 'iwb-input', value: draft[field.key] || '',
       placeholder: field.placeholder, disabled: lockedRole,
-      onChange: function (e) { updateDraft(field.key, e.target.value) },
+      title: field.hint,
+      onFocus: selectField,
+      onChange: function (e) { selectField(); updateDraft(field.key, e.target.value) },
     }),
-    h('div', { key: 'foot', className: 'iwb-role-element-foot' }, [
-      h('span', { key: 'h', className: 'iwb-foot-hint' }, field.hint),
-      h('button', {
-        key: 'wordcard', type: 'button', className: 'iwb-btn tiny',
-        disabled: lockedRole || typeof v.openWordcard !== 'function',
-        title: lockedRole ? '角色已锁定，解锁后才能修改' : '从词卡选择常用描述，点选追加到这个字段',
-        onClick: function () { if (typeof v.openWordcard === 'function') v.openWordcard(field.key) },
-      }, '词卡'),
-      h('button', {
-        key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
-        disabled: aiDisabled,
-        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色 / 补全这个字段，结果只写入草稿，保存后才生效'),
-        onClick: function () { polishDraftField(field.key) },
-      }, busy ? '润色中…' : 'AI 润色'),
-    ]),
   ]
-  return h('div', { key: field.key, className: 'iwb-role-element' }, nodes)
+  return h('div', { key: field.key, className: cx('iwb-role-element', active && 'active', !info.available && 'ai-unavailable') }, nodes)
 }
 
 function renderAppearanceCard(v) {
-  const { assistInfo, creating, draft, fieldAssistBusy, polishDraftField, selectedRole, updateDraft } = v
+  const { assistInfo, creating, draft, fieldAssistBusy, selectedRole, updateDraft } = v
   const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
   const busy = fieldAssistBusy === 'appearance'
+  const polishSession = v.fieldPolishSession
+  const polishOpen = !!(polishSession && polishSession.targetKey === inlineFieldTargetKey('field', 'appearance'))
+  const openAppearancePolish = function () {
+    if (typeof v.openFieldPolish === 'function') v.openFieldPolish('field', 'appearance', '外观描述 / 整体印象')
+  }
   return h('div', { key: 'appearance', className: 'iwb-role-element iwb-role-element-wide' }, [
     h('div', { key: 'head', className: 'iwb-role-element-head' }, [
       h('span', { key: 'l', className: 'iwb-role-element-label' }, '外观描述 / 整体印象'),
@@ -179,7 +272,7 @@ function renderAppearanceCard(v) {
     ]),
     h('textarea', {
       key: 'ta', className: 'iwb-textarea iwb-role-create-appearance', rows: 3, value: draft.appearance || '',
-      placeholder: '例如：银发红瞳的年轻人物，齐肩直发带薄刘海，冷淡气质，左耳银色耳坠',
+      'aria-label': '外观描述', placeholder: '例如：银发红瞳的年轻人物，齐肩直发带薄刘海，冷淡气质，左耳银色耳坠',
       disabled: lockedRole,
       onChange: function (e) { updateDraft('appearance', e.target.value) },
     }),
@@ -188,33 +281,38 @@ function renderAppearanceCard(v) {
       h('button', {
         key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
         disabled: busy || !!fieldAssistBusy || !assistInfo.available || lockedRole,
-        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '让 AI 只润色 / 补全外观描述，结果只写入草稿，保存后才生效'),
-        onClick: function () { polishDraftField('appearance') },
+        'aria-label': 'AI 润色：外观描述 / 整体印象',
+        'aria-expanded': polishOpen ? 'true' : 'false',
+        title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (lockedRole ? '角色已锁定，解锁后才能修改' : '打开外观描述的 AI 润色：先预览原文与建议，再由你替换、插入或取消；结果只写入草稿，保存后才生效'),
+        onClick: openAppearancePolish,
       }, busy ? '润色中…' : 'AI 润色'),
     ]),
+    renderInlineFieldPolish(v, 'field', 'appearance'),
   ])
 }
 
-function renderElementSettingsBlock(v) {
+function renderElementSettingsBlock(v, { showAppearance = true } = {}) {
   const { assistInfo, creating, selectedRole } = v
   const lockedRole = !creating && selectedRole && selectedRole.status === '已锁定'
+  const activeField = activeRoleElementField(v, ROLE_ELEMENT_FIELDS)
   const aiReason = lockedRole
-    ? '角色已锁定：每个字段的「AI 润色」已停用，解锁后恢复。'
+    ? '角色已锁定：当前字段的「AI 润色」与词卡已停用，解锁后恢复。'
     : !(assistInfo && assistInfo.available)
-      ? 'DSH 当前没有可用的对话模型：每个字段的「AI 润色」不可用。'
+      ? 'DSH 当前没有可用的对话模型：当前字段的「AI 润色」不可用。'
       : ''
   return h('div', { key: 'elements', className: 'iwb-role-elements' }, [
-    renderAppearanceCard(v),
+    showAppearance && renderAppearanceCard(v),
+    renderFieldToolbar(v, ROLE_ELEMENT_FIELDS),
     h('div', { key: 'grid', className: 'iwb-role-element-grid' }, ROLE_ELEMENT_FIELDS.map(function (field) {
-      return renderElementCard(v, field)
+      return renderElementCard(v, field, { active: activeField && field.key === activeField.key })
     })),
     aiReason ? h('div', { key: 'ai-note', className: 'iwb-foot-hint' }, aiReason) : null,
-    h('div', { key: 'note', className: 'iwb-foot-hint' }, '这些字段保存进角色设定，会影响后续所有生成、一致性测试与角色出演；固定只强调“必须保持”，不改变字段内容，也不等于角色状态锁定。'),
+    h('div', { key: 'note', className: 'iwb-foot-hint' }, '这些字段保存进角色设定，会影响后续所有生成、一致性测试与角色出演；固定字段不会被 AI 建议覆盖，如需让 AI 应用建议请先取消固定；固定不等于角色状态锁定，仍可手工编辑。'),
   ])
 }
 
 function renderChangeChipsEditor(v) {
-  const { actionBusy, applyElementChanges, assistInfo, clearElementEdits, elementChanges, elementEdits, fieldAssistBusy, polishChangeField, saving, selectedRole, toggleElementEdit, updateElementEdit } = v
+  const { actionBusy, applyElementChanges, assistInfo, clearElementEdits, elementChanges, elementEdits, fieldAssistBusy, saving, selectedRole, toggleElementEdit, updateElementEdit } = v
   const changes = elementChanges || {}
   const count = Object.keys(changes).length
   const locked = selectedRole && selectedRole.status === '已锁定'
@@ -257,10 +355,15 @@ function renderChangeChipsEditor(v) {
           h('button', {
             key: 'ai', type: 'button', className: 'iwb-btn tiny iwb-btn-soft',
             disabled: busy || !!fieldAssistBusy || !assistInfo.available || locked,
-            title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (locked ? '角色已锁定，解锁后才能修改' : '根据当前角色设定润色一句本次修改要求（只写入本次调整，不保存进角色设定）'),
-            onClick: function () { polishChangeField(field.key) },
+            'aria-label': 'AI 润色本次修改：' + field.label,
+            'aria-expanded': !!(v.fieldPolishSession && v.fieldPolishSession.targetKey === inlineFieldTargetKey('change', field.key)) ? 'true' : 'false',
+            title: !assistInfo.available ? 'DSH 当前没有可用的对话模型' : (locked ? '角色已锁定，解锁后才能修改' : '根据当前角色设定润色一句本次修改要求：先预览建议，再决定替换、插入或取消（只写入本次调整，不保存进角色设定）'),
+            onClick: function () {
+              if (typeof v.openFieldPolish === 'function') v.openFieldPolish('change', field.key, field.label + ' · 本次修改')
+            },
           }, busy ? '生成中…' : 'AI 润色'),
         ]),
+        renderInlineFieldPolish(v, 'change', field.key),
       ])
     })) : null,
     count ? h('div', { key: 'actions', className: 'iwb-role-change-actions' }, [
@@ -276,27 +379,19 @@ function renderChangeChipsEditor(v) {
   ])
 }
 
-function renderPromptGuide(v, opts) {
-  const { creating, draft, promptStep, setPromptStep, updateDraft } = v
-  const options = opts || {}
+function renderPromptGuide(v) {
+  const { promptStep, setPromptStep } = v
   const steps = ROLE_GUIDE_STEPS
   const stepIndex = Math.max(0, Math.min(steps.length - 1, Number(promptStep) || 0))
   const step = steps[stepIndex]
   const content = []
-  if (options.creating && stepIndex === 0) {
-    content.push(h(Field, { key: 'name', label: '角色名称' },
-      h('input', {
-        type: 'text', className: 'iwb-input', value: draft.name,
-        placeholder: '例如：小鱼', disabled: false,
-        onChange: function (e) { updateDraft('name', e.target.value) },
-      }),
-      v.createNameError ? h('span', { key: 'name-err', className: 'iwb-field-error' }, '请填写角色名称') : null))
-  }
   if (step.fields.indexOf('appearance') >= 0) content.push(renderAppearanceCard(v))
   const fieldCards = ROLE_ELEMENT_FIELDS.filter(function (field) { return step.fields.indexOf(field.key) >= 0 })
   if (fieldCards.length) {
+    const activeField = activeRoleElementField(v, fieldCards)
+    content.push(renderFieldToolbar(v, fieldCards))
     content.push(h('div', { key: 'grid', className: 'iwb-role-element-grid' }, fieldCards.map(function (field) {
-      return renderElementCard(v, field)
+      return renderElementCard(v, field, { active: activeField && field.key === activeField.key })
     })))
   }
   return h('div', { key: 'prompt-guide', className: 'iwb-role-guide' }, [
@@ -327,9 +422,7 @@ function renderPromptGuide(v, opts) {
           key: 'next', type: 'button', className: 'iwb-btn small primary',
           onClick: function () { setPromptStep(Math.min(steps.length - 1, stepIndex + 1)) },
         }, '下一项')
-        : h('span', { key: 'done', className: 'iwb-foot-hint' }, options.creating
-          ? '元素填写完成；可在下方选择生成类型（可随时修改后再保存）。'
-          : '元素填写完成；可在上方「下一步」卡片选择生成类型，修改后请保存。'),
+        : h('span', { key: 'done', className: 'iwb-foot-hint' }, '修改后请保存角色设定。'),
     ]),
   ])
 }
@@ -409,6 +502,8 @@ function renderRolePreviewNode(v) {
 }
 
 export {
+  renderAppearanceCard,
+  renderFieldToolbar,
   renderPromptExtraField,
   renderRoleAssistBar,
   renderElementCard,

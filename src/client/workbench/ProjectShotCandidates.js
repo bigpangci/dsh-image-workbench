@@ -20,20 +20,22 @@ function ProjectShotCandidates(props) {
   }
   return h('div', { className: 'iwb-shot-candidates' }, [
     h('span', { key: 'l', className: 'iwb-shot-candidates-label' }, candidates.length > 1 ? '候选结果 · 点图预览大图 · 下方「设为定稿」· 右侧「比」选 A/B' : '候选结果 · 点图预览大图 · 下方「设为定稿」'),
-    h('div', { key: 'grid', className: 'iwb-shot-candidate-grid' }, candidates.map(function (hid) {
+    h('div', { key: 'grid', className: 'iwb-shot-candidate-grid' }, candidates.map(function (hid, idx) {
       const isFinal = shot.finalHistoryId === hid
       const rec = records[hid] || null
       const overall = shotReviewScore(rec)
       const tone = overall === null ? '' : (overall >= 85 ? 'good' : overall >= 70 ? 'warn' : 'bad')
       const previewTitle = '点击预览大图' + (overall !== null ? ' · AI 评图 ' + overall + ' 分' : '') + (isFinal ? ' · 当前定稿' : '')
+      const candidateLabel = '候选 ' + (idx + 1)
       const compareRec = rec || { id: hid, files: [''], prompt: shot.prompt || shot.description || '', aspect: shot.aspect || '', resolution: shot.resolution || '', model: '' }
       const compareRole = compareA && compareA.id === hid ? 'A' : (compareB && compareB.id === hid ? 'B' : '')
-      return h('div', { key: hid, className: 'iwb-shot-candidate-card' }, [
+      return h('div', { key: hid, className: 'iwb-shot-candidate-card', role: 'group', 'aria-label': candidateLabel + (isFinal ? '（已定稿）' : '') }, [
         h('button', {
           key: 'pick', type: 'button',
           className: cx('iwb-shot-candidate', isFinal && 'is-final'),
           disabled: shotBusy,
           title: previewTitle,
+          'aria-label': '预览' + candidateLabel + (isFinal ? '（已定稿）' : '') + '大图',
           onClick: function () {
             const ci = candidates.indexOf(hid)
             if (typeof props.onOpenGallery === 'function') props.onOpenGallery(candidateGallery, ci >= 0 ? ci : 0)
@@ -49,7 +51,8 @@ function ProjectShotCandidates(props) {
             key: 'final', type: 'button',
             className: cx('iwb-shot-final-btn', isFinal && 'is-final'),
             disabled: shotBusy,
-            'aria-pressed': isFinal,
+            'aria-pressed': isFinal ? 'true' : 'false',
+            'aria-label': (isFinal ? '取消定稿：' : '设为定稿：') + candidateLabel,
             title: isFinal ? '点击取消定稿' : '设为该镜头定稿',
             onClick: function (e) {
               e.stopPropagation()
@@ -60,7 +63,8 @@ function ProjectShotCandidates(props) {
             key: 'cmp', type: 'button',
             className: cx('iwb-shot-compare-btn', compareRole === 'A' && 'is-a', compareRole === 'B' && 'is-b'),
             disabled: shotBusy,
-            'aria-pressed': !!compareRole,
+            'aria-pressed': compareRole ? 'true' : 'false',
+            'aria-label': compareRole ? ('取消 A/B 对比：' + candidateLabel + ' 当前为 ' + compareRole) : ('加入 A/B 对比：' + candidateLabel),
             title: compareRole ? '点击取消对比选择' : '加入 A/B 对比',
             onClick: function (e) {
               e.stopPropagation()
@@ -76,7 +80,7 @@ function ProjectShotCandidates(props) {
             },
           }, compareRole || '比'),
           h(ResultActionMenu, {
-            key: 'more', kind: 'result', record: rec, disabled: shotBusy,
+            key: 'more', kind: 'result', record: rec, disabled: shotBusy, contextLabel: candidateLabel,
             onContinue: typeof props.onContinue === 'function' ? function () { props.onContinue(shot, rec) } : null,
             onSetShotRef: typeof props.onSetShotRef === 'function' ? function () { props.onSetShotRef(shot, rec) } : null,
             onRoleRef: typeof props.onRoleRef === 'function' ? function (mode) { props.onRoleRef(shot, rec, mode) } : null,

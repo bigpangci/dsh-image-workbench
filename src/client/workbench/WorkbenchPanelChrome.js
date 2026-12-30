@@ -25,7 +25,7 @@ function actionButton(opts) {
 }
 
 function renderWorkbenchTopbar(v) {
-  const { activeTasks, hasKey, onFillChat, onOpenHistory, onOpenSearch, onOpenUsage, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace } = v
+  const { activeTasks, hasKey, onOpenHistory, onOpenSearch, providerLabel, runningJobCount, setShowConfig, setShowTasks, setWorkspace, visibleCreateTask, workspace } = v
   const busyTask = visibleCreateTask || (activeTasks && activeTasks.role) || null
   return h('header', { key: 'top', className: 'iwb-topbar' }, [
     h('div', { key: 'brand', className: 'iwb-brand' }, [
@@ -81,16 +81,6 @@ function renderWorkbenchTopbar(v) {
           title: '生成历史（全局，包含创作 / 项目 / 角色库的生成结果）',
           onClick: onOpenHistory,
         }) : null,
-        (onOpenUsage || onOpenBudget) ? actionButton({
-          key: 'usage', icon: 'analytics', label: '用量', className: 'iwb-usage-open',
-          title: '用量统计（按模型 / 日期统计成功生成与文本辅助调用）',
-          onClick: onOpenUsage || onOpenBudget,
-        }) : null,
-        onFillChat ? actionButton({
-          key: 'chat', icon: 'messageCircle', label: '带入对话', className: 'iwb-fill-chat-open',
-          title: '把当前创作意图与参考图带入对话输入框',
-          onClick: function () { onFillChat() },
-        }) : null,
         setShowConfig ? h('button', {
           key: 'settings', type: 'button', className: 'iwb-icon-btn iwb-top-icon-btn iwb-settings-open',
           title: '工作台设置（生成与模型 / 自动化与偏好 / 数据与存储）', 'aria-label': '工作台设置',
@@ -107,7 +97,7 @@ function renderWorkbenchTopbar(v) {
         }, [
           h('span', { key: 'dot', className: cx('iwb-status-dot', hasKey ? 'ok' : 'bad') }),
           h('span', { key: 'copy', className: 'iwb-conn-copy' }, [
-            h('b', { key: 'b' }, hasKey ? '已连接' : '未配置'),
+            h('b', { key: 'b' }, hasKey ? '已配置' : '未配置'),
             h('span', { key: 's' }, String(providerLabel || '未选择模型').split(' · ').slice(-1)[0]),
           ]),
         ]),

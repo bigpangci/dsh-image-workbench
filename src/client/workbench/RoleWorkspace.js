@@ -1,8 +1,10 @@
 // 角色库工作区。
-import { emptyRoleDraft, emptyRoleElementEdits, roleBaselineSourceLabel, roleConsistencyStateOf, roleDraftIsDirty, roleKindLabel, roleElementChangesOf, rolePrimaryRefOf, roleToDraft } from '../roles/role-model.js'
+import { emptyRoleDraft, emptyRoleElementEdits, roleBaselineSourceLabel, roleConsistencyStateOf, roleDraftIsDirty, roleFieldIsFixed, roleKindLabel, roleElementChangesOf, rolePrimaryRefOf, roleToDraft } from '../roles/role-model.js'
 import { resolveActiveSessionId, sessionJobKey, syncWorkbenchContext } from '../session.js'
 import { ACTIVE_ROLE_JOB_KEY, apiGet, readStoredJob } from '../shared/api.js'
 import { aiThreadStorageKey, readAiThread, writeAiThread } from '../shared/ai-assist.js'
+import { inlinePolishGoal, useInlinePolish } from '../shared/inline-polish.js'
+import { collectRoleAssistApply } from '../shared/role-assist-preview.js'
 import { useEffect, useRef, useState } from '../shared/react.js'
 import { useDialogA11y, useGenerateConfirm } from '../shared/ui.js'
 import { renderRoleWorkspace } from './RoleWorkspaceMainView.js'
@@ -33,6 +35,8 @@ function RoleWorkspace(props) {
   const [compare, setCompare] = useState(null)
   const [creating, setCreating] = useState(false)
   const [draft, setDraft] = useState(emptyRoleDraft)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [note, setNote] = useState('')
@@ -51,7 +55,10 @@ function RoleWorkspace(props) {
   const [elementEdits, setElementEdits] = useState(emptyRoleElementEdits)
   const [fieldAssistBusy, setFieldAssistBusy] = useState('')
   const [elementsOpen, setElementsOpen] = useState(false)
+  const [activeRoleField, setActiveRoleField] = useState('')
   const [wordcardField, setWordcardField] = useState('')
+  const fieldPolish = useInlinePolish()
+  const rolePolishContextKey = creating ? 'new' : ((selectedRole && selectedRole.id) || 'none')
   const [genKind, setGenKind] = useState('')
   const [modelPresetId, setModelPresetId] = useState('')
   const [createNameError, setCreateNameError] = useState(false)
@@ -77,6 +84,18 @@ function RoleWorkspace(props) {
   const [roleAssistScope, setRoleAssistScope] = useState('')
   const [roleAssistFeedback, setRoleAssistFeedback] = useState('')
   const [roleAssistUndo, setRoleAssistUndo] = useState(null)
+  const [roleAssistPreview, setRoleAssistPreview] = useState(null)
+  const roleAssistPreviewRef = useRef(null)
+  const roleAssistSeqRef = useRef(0)
+  const roleAssistAbortRef = useRef(null)
+  const roleAssistBusyRef = useRef('')
+  const roleAssistContextKey = creating ? 'new' : ((selectedRole && selectedRole.id) || 'none')
+  const roleAssistContextRef = useRef(roleAssistContextKey)
+  roleAssistContextRef.current = roleAssistContextKey
+  const roleAssistLocked = !creating && !!(selectedRole && selectedRole.status === '已锁定')
+  const roleAssistLockedRef = useRef(roleAssistLocked)
+  roleAssistLockedRef.current = roleAssistLocked
+  roleAssistPreviewRef.current = roleAssistPreview
   const roleAssistThreadKey = aiThreadStorageKey('role-assist', creating ? 'new' : (selectedRole && selectedRole.id) || 'none')
   const roleAssistKeyRef = useRef(roleAssistThreadKey)
   const roleAssistSkipSaveRef = useRef(true)
@@ -85,6 +104,7 @@ function RoleWorkspace(props) {
     roleAssistSkipSaveRef.current = true
   }
   const [roleModule, setRoleModule] = useState('dossier')
+  const roleModuleRef = useRef(roleModule)
   const [assetFilter, setAssetFilter] = useState('all')
   const [adjustOpen, setAdjustOpen] = useState(false)
   const [versionSelected, setVersionSelected] = useState('')
@@ -102,6 +122,26 @@ function RoleWorkspace(props) {
   const genConfirm = useGenerateConfirm()
   useDialogA11y(!!compare, function () { setCompare(null) }, compareDialogRef)
   useDialogA11y(trashOpen, function () { setTrashOpen(false) }, trashDialogRef)
+  useEffect(function () {
+    if (typeof document === 'undefined') return undefined
+    function closeRefMenus() {
+      var open = document.querySelectorAll('.iwb-role-ref-more[open]')
+      open.forEach(function (details) { details.open = false })
+    }
+    function onDocDown(ev) {
+      var open = document.querySelectorAll('.iwb-role-ref-more[open]')
+      open.forEach(function (details) {
+        if (!details.contains(ev.target)) details.open = false
+      })
+    }
+    function onDocKey(ev) { if (ev.key === 'Escape') closeRefMenus() }
+    document.addEventListener('mousedown', onDocDown, true)
+    document.addEventListener('keydown', onDocKey)
+    return function () {
+      document.removeEventListener('mousedown', onDocDown, true)
+      document.removeEventListener('keydown', onDocKey)
+    }
+  }, [])
   useEffect(function () {
     const timer = setTimeout(function () {
       if (creating) {
@@ -137,8 +177,8 @@ function RoleWorkspace(props) {
     return String(draft[key] || '') !== String(emptyBase[key] || '')
   }))
   const rolePresetId = modelPresetId || activePresetId || (presets[0] && presets[0].id) || ''
-  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, toast })
-  const { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, applyRoleAssistFields, runRoleAssist, runFieldAssist, applyElementChangesToRole, setRoleStatus, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration } = coreActions
+  const coreActions = createRoleWorkspaceCoreActions({ actionBusy, assistInfo, createDirty, createGen, createGenTouched, createNameError, createRefBusy, creating, deleteArmed, draft, draftRef, draftRefs, fieldAssistBusy, filter, genConfirm, modelPresetId: rolePresetId, note, onRoleMutation, providerLabel, roleAssistBusy, roleDirty, roleJob, roleListAbortRef, roleListSeqRef, roleMoreBusy, roleMountedRef, rolePollTokenRef, rolePromptExtra, roles, saving, search, selectedId, selectedRole, setActionBusy, setCreateGen, setCreateGenTouched, setCreateNameError, setCreateRefBusy, setCreating, setDeleteArmed, setDraft, setDraftRefs, setElementEdits, setElementsOpen, setFieldAssistBusy, setGenKind, setNote, setPreviewBusy, setPromptStep, setRoleAssistBusy, setRoleAssistNote, setRoleAssistScope, setRoleAssistUndo, setRoleJob, setRoleListBusy, setRoleMode, setRoleMoreBusy, setRoleModule, setRolePreview, setRolePromptExtra, setRoleTotal, setRoles, setSaving, setSelectedId, setSelectedRole, roleAssistAbortRef, roleAssistBusyRef, roleAssistContextRef, roleAssistLockedRef, roleAssistSeqRef, setRoleAssistPreview: commitRoleAssistPreview, toast })
+  const { loadRoleList, applyRoleToList, refreshRoleData, updateDraft, toggleRoleLock, runRoleAssist, runFieldAssist, applyElementChangesToRole, setRoleStatus, loadRolePreview, selectRole, startCreate, draftCreateKind, updateDraftRef, setDraftPrimary, removeDraftRef, addDraftRefFiles, removeSelectedRole, clearActiveRoleJob, pollRoleJob, throwRoleJobError, roleJobSuccessMessage, resumeRoleJob, cancelRoleJob, runRoleJobFlow, saveRole, requestRoleGeneration } = coreActions
 
   const visibleRoles = roles
 
@@ -154,6 +194,11 @@ function RoleWorkspace(props) {
       roleMountedRef.current = false
       rolePollTokenRef.current++
       roleListSeqRef.current++
+      roleAssistSeqRef.current += 1
+      if (roleAssistAbortRef.current) {
+        try { roleAssistAbortRef.current.abort() } catch (e) { /* ignore */ }
+        roleAssistAbortRef.current = null
+      }
       if (roleListAbortRef.current) {
         try { roleListAbortRef.current.abort() } catch (e) { /* ignore */ }
       }
@@ -180,6 +225,20 @@ function RoleWorkspace(props) {
     const timer = setTimeout(function () { loadRoleList({}) }, 250)
     return function () { clearTimeout(timer) }
   }, [search, filter])
+
+  useEffect(function () {
+    cancelRoleAssistPreview()
+  }, [roleAssistContextKey])
+
+  useEffect(function () {
+    if (roleAssistLocked) cancelRoleAssistPreview()
+  }, [roleAssistLocked])
+
+  useEffect(function () {
+    if (roleModuleRef.current === roleModule) return
+    roleModuleRef.current = roleModule
+    cancelRoleAssistPreview()
+  }, [roleModule])
 
   useEffect(function () {
     const saved = readAiThread(roleAssistThreadKey)
@@ -275,12 +334,21 @@ function RoleWorkspace(props) {
   useEffect(function () {
     setAssetFilter('all')
     setAdjustOpen(false)
+    setActiveRoleField('')
     versionReqRef.current++
     setVersionSelected('')
     setVersionDetail(null)
     setVersionDetailError('')
     setVersionDetailBusy(false)
   }, [selectedRole && selectedRole.id])
+
+  useEffect(function () {
+    if (fieldPolish.session && fieldPolish.session.contextKey !== rolePolishContextKey) fieldPolish.cancel()
+  }, [rolePolishContextKey])
+
+  useEffect(function () {
+    if (roleModule !== 'dossier') fieldPolish.cancel()
+  }, [roleModule])
 
   useEffect(function () {
     versionReqRef.current++
@@ -313,11 +381,6 @@ function RoleWorkspace(props) {
 
   const createKind = draftCreateKind()
   const createKindLabel = roleKindLabel(createKind)
-
-  function chooseCreateMode(mode) {
-    setRoleMode(mode === 'ref' || mode === 'prompt' ? mode : '')
-    setPromptStep(0)
-  }
 
   function toggleElementEdit(key, enabled) {
     setElementEdits(function (prev) {
@@ -359,19 +422,99 @@ function RoleWorkspace(props) {
     }, 60)
   }
 
-  async function polishDraftField(field) {
-    const value = String(draft[field] || '')
-    const next = await runFieldAssist(field, value, '只润色这个字段：保留已有事实，补全必要细节，保持简洁具体，不要改动其他字段。')
-    if (next) updateDraft(field, next)
+  function selectActiveRoleField(key) {
+    if (fieldPolish.session && fieldPolish.session.targetKey !== 'field:' + key) fieldPolish.cancel()
+    setActiveRoleField(key)
   }
 
-  async function polishChangeField(field) {
-    const current = elementEdits && elementEdits[field] ? String(elementEdits[field].value || '').trim() : ''
-    const focus = current
-      ? '用户本次希望把这个元素改为：' + current
-      : '用户还没有写具体内容；请根据当前角色设定，给这个元素一句合理、具体、可用的修改建议，不要复述旧设定。'
-    const next = await runFieldAssist(field, current, focus, 'change')
-    if (next) updateElementEdit(field, next)
+  function fieldPolishTargetKey(kind, key) {
+    return (kind === 'change' ? 'change:' : 'field:') + String(key || '')
+  }
+
+  function fieldPolishFieldKey(targetKey) {
+    const raw = String(targetKey || '')
+    const isChange = raw.indexOf('change:') === 0
+    if (isChange) return { isChange: true, fieldKey: raw.slice('change:'.length) }
+    if (raw.indexOf('field:') === 0) return { isChange: false, fieldKey: raw.slice('field:'.length) }
+    return { isChange: false, fieldKey: raw }
+  }
+
+  function fieldPolishCurrentValue(kind, key, fieldDraft) {
+    if (kind === 'change') return String((elementEdits && elementEdits[key] && elementEdits[key].value) || '')
+    const source = fieldDraft || draft
+    return String(source[key] == null ? '' : source[key])
+  }
+
+  function openFieldPolish(kind, key, label) {
+    if (!key) return
+    const targetKey = fieldPolishTargetKey(kind, key)
+    const contextKey = rolePolishContextKey
+    if (fieldPolish.session && fieldPolish.session.targetKey === targetKey && fieldPolish.session.contextKey === contextKey) {
+      fieldPolish.cancel()
+      return
+    }
+    fieldPolish.open({
+      targetKey: targetKey,
+      targetLabel: label || '当前字段',
+      contextKey: contextKey,
+      currentValue: fieldPolishCurrentValue(kind, key),
+    })
+  }
+
+  function runFieldPolish(actionKey) {
+    const session = fieldPolish.session
+    if (!session) return Promise.resolve(false)
+    const targetKey = session.targetKey
+    const target = fieldPolishFieldKey(targetKey)
+    const targetLabel = session.targetLabel || '当前字段'
+    const fieldKey = target.fieldKey
+    return fieldPolish.generate({
+      targetKey: targetKey,
+      targetLabel: targetLabel,
+      contextKey: rolePolishContextKey,
+      currentValue: fieldPolishCurrentValue(target.isChange ? 'change' : 'field', fieldKey),
+      actionKey: actionKey,
+      goal: inlinePolishGoal(actionKey, targetLabel),
+      run: function (req) {
+        return runFieldAssist(fieldKey, req.value, req.goal, target.isChange ? 'change' : 'refine', {
+          signal: req.signal,
+          silent: true,
+        })
+      },
+      extract: function (res) {
+        if (typeof res === 'string') return res
+        return res && typeof res.value === 'string' ? res.value : ''
+      },
+      emptyMessage: '模型没有返回可用的字段内容，请重试',
+    })
+  }
+
+  function applyFieldPolish(mode, params) {
+    const session = fieldPolish.session
+    if (!session) return false
+    const targetKey = session.targetKey
+    const target = fieldPolishFieldKey(targetKey)
+    const fieldKey = target.fieldKey
+    const latestDraft = draftRef.current || draft
+    if (roleFieldIsFixed(latestDraft, fieldKey)) {
+      if (toast) toast('字段已固定，请先取消固定后再应用 AI 建议', 'error')
+      return false
+    }
+    return fieldPolish.apply({
+      mode: mode,
+      targetKey: targetKey,
+      contextKey: rolePolishContextKey,
+      currentValue: fieldPolishCurrentValue(target.isChange ? 'change' : 'field', fieldKey, latestDraft),
+      allowStale: !!(params && params.allowStale),
+      onApply: function (next) {
+        if (target.isChange) updateElementEdit(fieldKey, next)
+        else updateDraft(fieldKey, next)
+      },
+    })
+  }
+
+  function cancelFieldPolish() {
+    fieldPolish.cancel()
   }
 
   async function applyElementChanges() {
@@ -381,6 +524,81 @@ function RoleWorkspace(props) {
       clearElementEdits()
       setRolePromptExtra('')
     }
+  }
+
+  function commitRoleAssistPreview(next) {
+    roleAssistPreviewRef.current = next
+    setRoleAssistPreview(next)
+  }
+
+  function cancelRoleAssistPreview() {
+    const previewWasActive = !!roleAssistPreviewRef.current
+    const busyAction = roleAssistBusyRef.current
+    const hasPreview = previewWasActive || busyAction === 'refine'
+    if (!hasPreview) return false
+    roleAssistSeqRef.current += 1
+    if (roleAssistAbortRef.current) {
+      try { roleAssistAbortRef.current.abort() } catch (e) { /* ignore */ }
+      roleAssistAbortRef.current = null
+    }
+    if (busyAction === 'refine' || (previewWasActive && busyAction === 'extract')) {
+      roleAssistBusyRef.current = ''
+      if (roleMountedRef.current) setRoleAssistBusy('')
+    }
+    roleAssistPreviewRef.current = null
+    setRoleAssistPreview(null)
+    return true
+  }
+
+  function retryRoleAssistPreview() {
+    const preview = roleAssistPreviewRef.current
+    if (!preview) return
+    const focus = preview.focus || ''
+    const scope = preview.scope === 'consistency' ? 'consistency' : 'elements'
+    const action = preview.action === 'extract' ? 'extract' : 'refine'
+    runRoleAssist(action, focus, scope)
+  }
+
+  function applyRoleAssistPreview(selectedKeys, confirmedStaleValues) {
+    const preview = roleAssistPreviewRef.current
+    if (!preview || preview.status !== 'ready') return false
+    if (String(roleAssistContextRef.current || '') !== String(preview.contextKey || '')) {
+      cancelRoleAssistPreview()
+      return false
+    }
+    if (roleAssistLocked || (roleAssistLockedRef && roleAssistLockedRef.current)) {
+      if (toast) toast('角色已锁定，解锁后才能应用 AI 建议', 'error')
+      return false
+    }
+    if (!assistInfo || !assistInfo.available) {
+      if (toast) toast('DSH 当前没有可用的对话模型，无法应用建议', 'error')
+      return false
+    }
+    const latestDraft = draftRef.current || draft
+    const result = collectRoleAssistApply(preview, latestDraft, selectedKeys, confirmedStaleValues)
+    if (result.blocked.length) {
+      const blocked = result.blocked[0]
+      if (toast) toast(blocked.reason === '字段已固定'
+        ? '「' + blocked.label + '」已固定，请先取消固定后再应用 AI 建议'
+        : '「' + blocked.label + '」原文已变化，请确认后再应用', 'error')
+      return false
+    }
+    const updates = result.updates || {}
+    const changedKeys = Object.keys(updates)
+    if (!changedKeys.length) {
+      if (toast) toast('所选字段没有可应用的变化', 'info')
+      return false
+    }
+    if (typeof updates.defaultOutfit === 'string') updates.defaultOutfitId = ''
+    const before = Object.assign({}, latestDraft)
+    setDraft(function (prev) { return Object.assign({}, prev, updates) })
+    if (typeof setRoleAssistUndo === 'function') setRoleAssistUndo(before)
+    setRoleAssistNote('已应用所选 AI 建议到草稿，点「保存角色设定」后才会写入角色')
+    setRoleAssistScope(preview.scope === 'consistency' ? 'consistency' : 'elements')
+    roleAssistPreviewRef.current = null
+    setRoleAssistPreview(null)
+    if (toast) toast('已应用 ' + changedKeys.length + ' 个字段到草稿，尚未保存', 'success')
+    return true
   }
 
   const view = {
@@ -449,6 +667,10 @@ function RoleWorkspace(props) {
     roleAssistScope,
     roleAssistFeedback,
     roleAssistUndo,
+    roleAssistPreview,
+    applyRoleAssistPreview,
+    cancelRoleAssistPreview,
+    retryRoleAssistPreview,
     setRoleAssistFeedback,
     undoRoleAssist: function () {
       if (!roleAssistUndo) return
@@ -466,18 +688,23 @@ function RoleWorkspace(props) {
     rolePreview,
     rolePromptExtra,
     applyElementChanges,
-    chooseCreateMode,
     clearElementEdits,
     elementChanges,
     elementEdits,
     elementsOpen,
+    activeRoleField,
+    setActiveRoleField: selectActiveRoleField,
     wordcardField,
+    fieldPolishSession: fieldPolish.session,
+    fieldPolishContextKey: rolePolishContextKey,
+    openFieldPolish,
+    runFieldPolish,
+    applyFieldPolish,
+    cancelFieldPolish,
     openWordcard,
     closeWordcard,
     fieldAssistBusy,
     genKind,
-    polishChangeField,
-    polishDraftField,
     promptStep,
     setPromptStep,
     setRoleMode,

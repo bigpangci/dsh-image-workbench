@@ -1,6 +1,22 @@
 // 参考槽位纯函数：创建、展开、请求参数转换。
 import { SLOT_ORDER } from './constants.js'
 
+export function missingReferenceGroups(mode, slots) {
+  const missing = (mode.required || []).filter(id => !slots[id]?.length).map(id => [id])
+  const alternatives = mode.requiredAny || []
+  if (alternatives.length && !alternatives.some(id => slots[id]?.length)) missing.push(alternatives)
+  return missing
+}
+
+export function replaceSlotReference(slots, slot, uid, ref) {
+  const items = slots[slot] || []
+  const index = items.findIndex(item => item.uid === uid)
+  if (index < 0) return slots
+  const next = items.slice()
+  next[index] = { ...ref, role: slot }
+  return { ...slots, [slot]: next }
+}
+
 function emptySlots() {
   const out = {}
   SLOT_ORDER.forEach(function (s) { out[s] = [] })

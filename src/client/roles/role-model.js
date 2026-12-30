@@ -140,6 +140,31 @@ function normalizeLocksClient(value) {
   return ROLE_DEFAULT_LOCKS.filter(function (key) { return value.indexOf(key) >= 0 })
 }
 
+const ROLE_FIELD_LOCK_KEYS = {
+  face: 'face',
+  hair: 'hair',
+  eyes: 'eyes',
+  body: 'body',
+  signature: 'signature',
+  defaultOutfit: 'outfit',
+}
+
+function roleFieldLockKey(fieldKey) {
+  return ROLE_FIELD_LOCK_KEYS[fieldKey] || ''
+}
+
+function roleFieldIsFixed(draft, fieldKey) {
+  const lockKey = roleFieldLockKey(fieldKey)
+  if (!lockKey) return false
+  const locks = normalizeLocksClient(draft && draft.locks)
+  return locks.indexOf(lockKey) >= 0
+}
+
+function roleAllLockableFieldsFixed(draft) {
+  const locks = normalizeLocksClient(draft && draft.locks)
+  return ROLE_LOCK_FIELDS.every(function (item) { return locks.indexOf(item[0]) >= 0 })
+}
+
 function emptyRoleDraft() {
   return {
     name: '', aliases: '', tags: '', status: '草稿',
@@ -749,4 +774,4 @@ function roleSummaryOf(role) {
 
 export { roleConsistencyScoreInfo, roleVersionRefChanges, roleVersionCompare }
 
-export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, mergeConsistencyDraftAfterSave, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleConsistencyStateOf, roleLifecycleOf, roleVersionDiffRows, shouldConfirmRoleLeave, roleSummaryOf }
+export { ROLE_KIND_LABELS, roleKindLabel, BASELINE_SOURCE_LABELS, roleBaselineSourceLabel, ROLE_STATUSES, CONSISTENCY_PROBLEM_TAGS, ROLE_LOCK_FIELDS, ROLE_LOCK_LABELS, ROLE_DEFAULT_LOCKS, ROLE_ELEMENT_FIELDS, ROLE_GUIDE_STEPS, ROLE_VERSION_DIFF_FIELDS, emptyRoleElementEdits, roleElementChangesOf, replaceElementText, elementChangeRolePatch, mergeConsistencyDraftAfterSave, normalizeLocksClient, emptyRoleDraft, roleToDraft, roleDraftIsDirty, rolePrimaryRefOf, roleRefTypeOfClient, roleRefOriginOf, roleRefsByOrigin, roleRefIsSheetClient, roleRefUseContainClient, roleRefUseHintClient, roleRefKindLabelClient, roleRefRankClient, sortedRoleRefsClient, smartRoleRefsClient, roleRefToSlotItem, ROLE_PLANS_STORAGE_PREFIX, rolePlansStorageKey, sanitizeRolePlans, readStoredRolePlans, writeStoredRolePlans, slotsHaveRoleRefs, captureRolePlanFromSlots, normalizeRoleMainInSlots, insertRoleItemsInSlots, appendRoleItemToSlots, removeRoleItemsFromSlots, promoteRoleInSlots, buildSmartRolePlanFromSlots, applyRolePlanToSlots, roleConsistencyStateOf, roleLifecycleOf, roleVersionDiffRows, shouldConfirmRoleLeave, roleSummaryOf, ROLE_FIELD_LOCK_KEYS, roleFieldLockKey, roleFieldIsFixed, roleAllLockableFieldsFixed }
