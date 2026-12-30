@@ -2,6 +2,8 @@
 
 这是 DeepSeek Harness（DSH）插件。先按任务查[架构与源码入口](docs/architecture.md)。已交付能力见[功能清单](docs/features.md)，提案见[路线图](docs/roadmap.md)。`docs/archive/` 只供追溯，旧任务、分支和验收记录不代表当前要求。
 
+接手后台工具优化时，先看[Agent 工具交接](docs/roadmap.md#agent-工具交接)，其中列有复现步骤、源码入口和验收条件。
+
 ## 开发与验证
 
 - 使用 Node.js 22+、npm 和已提交的锁文件。宿主直接运行 `lib/` 下的 ESM，只依赖 `node:` 内置模块和仓库内模块，不引入运行时依赖或导入 `@deepseek-ai/*`。
